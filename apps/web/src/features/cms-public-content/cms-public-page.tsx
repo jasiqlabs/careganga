@@ -11,7 +11,7 @@ import {clientScreenshotHome} from "./cms-client-screenshot-reference";
 import {CampaignPublicCards} from "../campaigns/campaign-public-cards";
 import type {PublicCampaign} from "../campaigns/campaign-public-source";
 import {CmsImpactGroup,CmsImpactPage,CmsCompliance,CmsGallery,CmsArticle,CmsHealthcare,CmsContactInfo} from "./cms-public-extended";
-import {CheckCircle2} from "lucide-react";
+import {CheckCircle2,ShieldCheck} from "lucide-react";
 import {CmsAboutView} from "./cms-about-page";
 
 export type PublicCmsSection={kind:string;order:number;fields:Record<string,unknown>};
@@ -30,9 +30,33 @@ function CmsAction({label,href,variant,navigation}:{label:unknown;href:unknown;v
 function Photo({asset,className}:{asset?:Asset;className:string}){
  return asset?<img className={className} src={asset.src} alt={asset.altText} loading="lazy"/>:null;
 }
-function RichText({fields,asset}:{fields:Record<string,unknown>;asset?:Asset}){
+function RichText({fields,asset,homePrimary}:{fields:Record<string,unknown>;asset?:Asset;homePrimary?:boolean}){
  const isSplitVariant=fields.variant==="SPLIT";
  const highlights=list(fields.highlights);
+ if(homePrimary&&isSplitVariant){
+  const paragraphs=text(fields.body).split(/\n+/).map(p=>p.trim()).filter(Boolean);
+  return <section className={"cg-home-about-split"+(asset?" has-photo":"")}>
+   <div className="cg-home-about-inner">
+    {asset&&<div className="cg-home-about-media">
+     <div className="cg-home-about-frame">
+      <Photo asset={asset} className="cg-home-about-photo"/>
+     </div>
+     {asset.altText.match(/^(AI-generated illustration|Editorial illustration)/)&&<p className="cg-site-provenance">Illustration; not a photograph of Foundation activities.</p>}
+    </div>}
+    <div className="cg-home-about-copy">
+     {text(fields.eyebrow)&&<p className="cg-home-about-pill"><ShieldCheck size={14} aria-hidden="true"/><span>{text(fields.eyebrow)}</span></p>}
+     <h2>{text(fields.heading)}</h2>
+     {paragraphs.map((p,i)=><p key={i} className="cg-home-about-body">{p}</p>)}
+     {highlights.length>0&&<ul className="cg-home-about-list">
+      {highlights.map((line,i)=><li key={i} className={i===1&&highlights.length>=3?"is-featured":""}>
+       <CheckCircle2 size={17} className="cg-home-about-check" aria-hidden="true"/>
+       <span>{line}</span>
+      </li>)}
+     </ul>}
+    </div>
+   </div>
+  </section>;
+ }
  if(isSplitVariant){
   return <section className={"cg-why-section cg-site-content"+(asset?" has-photo":"")}>
    <div className="cg-why-copy">
@@ -297,7 +321,10 @@ export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,si
      const key=section.kind+"-"+section.order+"-"+i;
      if(section.kind==="RICH_TEXT"){
       if(page.kind==="HOME"&&/media gallery/i.test(text(section.fields.heading))&&children)return <Fragment key={key}>{children}</Fragment>;
-      return <RichText key={key} fields={section.fields}
+      /* Hidden per owner instruction (2026-11-29): keep code & CMS data intact; do not render Accountability & Transparency on public Home until re-enabled. */
+      if(page.kind==="HOME"&&/accountability\s*&\s*transparency/i.test(text(section.fields.heading)))return null;
+      const isHomePrimary=page.kind==="HOME"&&section.order===20;
+      return <RichText key={key} fields={section.fields} homePrimary={isHomePrimary}
        asset={assets.find(x=>x.role==="ABOUT"&&x.order===section.order)}/>;
      }
      if(section.kind==="CTA"){
