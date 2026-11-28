@@ -237,24 +237,45 @@ export function CmsAboutView({
   const heroSubtitle = text(hero?.fields.subtitle) || text(hero?.fields.description) || page.seoDescription;
 
   const impactPublished = navigation?.publishedRoutes?.some((r) => r.path === "/our-impact");
-  const quickCards = [
-    { title: "Our Story", sub: "From a vision to real impact", href: "#who-we-are", Icon: Sprout, cls: "is-green" },
-    {
-      title: "Our Mission",
-      sub: "Service to humanity",
-      href: missionSec ? "#mission-vision" : "/about/mission-vision",
-      Icon: Heart,
-      cls: "is-amber",
-    },
-    {
-      title: "Our Impact",
-      sub: "Lives touched, communities strengthened",
-      href: impactPublished ? "/our-impact" : "#focus-areas",
-      Icon: BookOpen,
-      cls: "is-blue",
-    },
-    { title: "Our Team", sub: "Together we make it happen", href: "/about/team", Icon: Users, cls: "is-purple" },
-  ];
+  const rawTags = Array.isArray(hero?.fields.tags)
+    ? (hero.fields.tags.filter((t): t is string => typeof t === "string" && t.trim().length > 0))
+    : [];
+
+  const resolveQuickCard = (label: string, idx: number) => {
+    const low = label.trim().toLowerCase();
+    if (low.includes("story")) {
+      return { title: label, href: "#who-we-are", Icon: Sprout, cls: "is-green" };
+    }
+    if (low.includes("mission") || low.includes("vision")) {
+      return {
+        title: label,
+        href: missionSec || visionSec ? "#mission-vision" : "/about/mission-vision",
+        Icon: Heart,
+        cls: "is-amber",
+      };
+    }
+    if (low.includes("impact")) {
+      return {
+        title: label,
+        href: impactPublished ? "/our-impact" : "#focus-areas",
+        Icon: BookOpen,
+        cls: "is-blue",
+      };
+    }
+    if (low.includes("team")) {
+      return { title: label, href: "/about/team", Icon: Users, cls: "is-purple" };
+    }
+    const fallbacks = [
+      { Icon: Sprout, cls: "is-green", href: "#who-we-are" },
+      { Icon: Heart, cls: "is-amber", href: "#mission-vision" },
+      { Icon: BookOpen, cls: "is-blue", href: "#focus-areas" },
+      { Icon: Users, cls: "is-purple", href: "/about/team" },
+    ];
+    const fb = fallbacks[idx % fallbacks.length];
+    return { title: label, href: fb.href, Icon: fb.Icon, cls: fb.cls };
+  };
+
+  const quickCards = rawTags.map((tag, idx) => resolveQuickCard(tag, idx));
 
   const focusItems = focusSec
     ? parseFocusAreas(text(focusSec.fields.body), list(focusSec.fields.highlights))
@@ -296,30 +317,30 @@ export function CmsAboutView({
             </h1>
             {heroSubtitle && <p className="cg-about-hero-desc">{heroSubtitle}</p>}
 
-            <div className="cg-about-quick-grid">
-              {quickCards.map((card) => (
-                <Link key={card.title} href={card.href} className="cg-about-quick-card">
-                  <span className={"cg-about-quick-icon " + card.cls} aria-hidden="true">
-                    <card.Icon size={18} />
-                  </span>
-                  <strong>{card.title}</strong>
-                  <span>{card.sub}</span>
-                </Link>
-              ))}
-            </div>
+            {quickCards.length > 0 && (
+              <div className="cg-about-quick-grid">
+                {quickCards.map((card) => (
+                  <Link key={card.title} href={card.href} className="cg-about-quick-card">
+                    <span className={"cg-about-quick-icon " + card.cls} aria-hidden="true">
+                      <card.Icon size={18} />
+                    </span>
+                    <strong>{card.title}</strong>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
-
-          {heroAsset && (
-            <div className="cg-about-hero-right">
-              <img src={heroAsset.src} alt={heroAsset.altText} className="cg-about-hero-img" />
-              <div className="cg-about-hero-fade" aria-hidden="true" />
-              <span className="cg-about-hero-motto" aria-hidden="true">
-                Better People,
-                <br />A Brighter Future
-              </span>
-            </div>
-          )}
         </div>
+
+        {heroAsset && (
+          <div className="cg-about-hero-right">
+            <img src={heroAsset.src} alt={heroAsset.altText} className="cg-about-hero-img" />
+            <div className="cg-about-hero-fade" aria-hidden="true" />
+            {text(hero?.fields.description) && (
+              <span className="cg-about-hero-motto">{text(hero?.fields.description)}</span>
+            )}
+          </div>
+        )}
         <svg
           className="cg-about-hero-wave"
           viewBox="0 0 1440 72"
@@ -535,58 +556,163 @@ export function CmsFounderMessageView({
 }) {
   const sections = [...page.sections].sort((a, b) => a.order - b.order);
   const assets = page.assets ?? [];
-  const bannerAsset =
-    assets.find((a) => a.role === "ABOUT") || assets.find((a) => a.role === "HERO");
   const founderSec =
     findSection(sections, /founder|ceo/i) ||
     sections.find((s) => s.kind === "RICH_TEXT" && !s.fields.placement);
+  const valuesSec = findSection(sections, /^our values$/i);
   const cta = sections.find((s) => s.kind === "CTA");
+
+  const founderAsset =
+    (founderSec ? assets.find((a) => a.role === "ABOUT" && a.order === founderSec.order) : undefined) ||
+    assets.find((a) => a.role === "ABOUT");
+
+  const founderHighlights = founderSec ? list(founderSec.fields.highlights) : [];
+  const authorLine = founderHighlights[0] || "";
+  const quoteLine = founderHighlights[1] || "";
+  const rawHeading = text(founderSec?.fields.heading) || "Founder & CEO";
+  const { lead: headingLead, accent: headingAccent } = splitAccentHeading(rawHeading);
+
+  const bodyText = text(founderSec?.fields.body);
+  const paragraphs = bodyText
+    ? bodyText.split(/\n+/).map((p) => p.trim()).filter(Boolean)
+    : [];
+
+  const driveItems = valuesSec
+    ? parseValues(text(valuesSec.fields.body), list(valuesSec.fields.highlights))
+    : [];
+  const pastelCls = ["is-mint", "is-blue", "is-amber", "is-purple"];
 
   return (
     <div className="cg-about-root">
-      <section className="cg-mv-hero">
-        <div className="cg-mv-hero-grid">
-          <div className="cg-mv-hero-copy">
-            <nav className="cg-mv-breadcrumb" aria-label="Breadcrumb">
+      {/* 1. Soft Mint/Cream Hero with Double Wave */}
+      <section className="cg-founder-v2-hero" aria-label={rawHeading}>
+        <div className="cg-founder-v2-hero-inner">
+          <div className="cg-founder-v2-hero-copy">
+            <nav className="cg-founder-v2-breadcrumb" aria-label="Breadcrumb">
               <Link href="/">Home</Link>
               <span aria-hidden="true">›</span>
               <Link href="/about">About Us</Link>
               <span aria-hidden="true">›</span>
-              <span aria-current="page">Founder &amp; CEO&apos;s Message</span>
+              <span aria-current="page">{rawHeading}</span>
             </nav>
+
+            {text(founderSec?.fields.eyebrow) && (
+              <p className="cg-founder-v2-eyebrow">
+                <Leaf size={14} aria-hidden="true" />
+                <span>{text(founderSec?.fields.eyebrow)}</span>
+              </p>
+            )}
+
             <h1>
-              {text(founderSec?.fields.heading) || "Founder & CEO's Message"}
+              {headingLead}
+              {headingAccent ? (
+                <>
+                  {" "}
+                  <span>{headingAccent}</span>
+                </>
+              ) : null}
             </h1>
-            <span className="cg-mv-hero-bar" aria-hidden="true" />
-            <p>{page.seoDescription}</p>
+            <span className="cg-founder-v2-bar" aria-hidden="true" />
+
+            {quoteLine && (
+              <blockquote className="cg-founder-v2-quote">
+                “ {quoteLine} ”
+              </blockquote>
+            )}
+
+            {authorLine && (
+              <div className="cg-founder-v2-author">
+                <strong>
+                  {authorLine}
+                  <ShieldCheck size={15} className="cg-founder-v2-verified" aria-hidden="true" />
+                </strong>
+                <span>{page.title}</span>
+              </div>
+            )}
           </div>
-          {bannerAsset && (
-            <div className="cg-mv-hero-media">
-              <img src={bannerAsset.src} alt={bannerAsset.altText} />
+
+          {founderAsset && (
+            <div className="cg-founder-v2-hero-media">
+              <img src={founderAsset.src} alt={founderAsset.altText} />
             </div>
           )}
         </div>
+
+        <svg
+          className="cg-founder-v2-wave"
+          viewBox="0 0 1440 72"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M0,44 C360,8 720,64 1080,28 C1260,12 1380,28 1440,42 L1440,72 L0,72 Z"
+            fill="#0f2942"
+          />
+          <path
+            d="M0,52 C360,18 720,68 1080,36 C1260,20 1380,34 1440,48 L1440,72 L0,72 Z"
+            fill="#15803d"
+          />
+          <path
+            d="M0,58 C380,26 760,72 1440,44 L1440,72 L0,72 Z"
+            fill="#ffffff"
+          />
+        </svg>
       </section>
 
-      {founderSec && (
+      {/* 2. Message Card */}
+      {founderSec && paragraphs.length > 0 && (
         <section className="cg-about-section">
-          <article className="cg-founder-detail-card">
-            <p className="cg-site-eyebrow">
-              {text(founderSec.fields.eyebrow) || "FOUNDER & CEO'S MESSAGE"}
-            </p>
-            <h2>{text(founderSec.fields.heading) || "Founder & CEO's Message"}</h2>
-            <p className="cg-founder-detail-body">{text(founderSec.fields.body)}</p>
-            {list(founderSec.fields.highlights).length > 0 && (
-              <div className="cg-about-founder-meta">
-                {list(founderSec.fields.highlights).map((line) => (
-                  <span key={line}>{line}</span>
-                ))}
+          <article className="cg-founder-v2-card">
+            <div className="cg-founder-v2-card-head">
+              <div>
+                <h2>{rawHeading}</h2>
+                <span className="cg-founder-v2-bar" aria-hidden="true" />
               </div>
-            )}
+              <span className="cg-founder-v2-qmark" aria-hidden="true">
+                ”
+              </span>
+            </div>
+            <div className="cg-founder-v2-card-body">
+              {paragraphs.map((p, idx) => (
+                <p key={idx}>{p}</p>
+              ))}
+            </div>
           </article>
         </section>
       )}
 
+      {/* 3. What Drives Us / Our Values (4-column pastel cards from CMS) */}
+      {valuesSec && driveItems.length > 0 && (
+        <section className="cg-about-section cg-founder-v2-drives">
+          <div className="cg-about-section-head">
+            <h2 className="cg-founder-v2-drives-title">
+              <Sprout size={20} aria-hidden="true" />
+              <span>{text(valuesSec.fields.heading) || "Our Values"}</span>
+              <Sprout size={20} aria-hidden="true" />
+            </h2>
+            <span className="cg-about-heading-bar" aria-hidden="true" />
+          </div>
+          <div className="cg-founder-v2-drives-grid">
+            {driveItems.slice(0, 4).map((val, idx) => {
+              const { Icon } = valueIcon(val.title, idx);
+              return (
+                <article
+                  key={val.title + "-" + idx}
+                  className={"cg-founder-v2-drive-card " + pastelCls[idx % pastelCls.length]}
+                >
+                  <span className="cg-founder-v2-drive-ico" aria-hidden="true">
+                    <Icon size={18} />
+                  </span>
+                  <h3>{val.title}</h3>
+                  {val.desc && <p>{val.desc}</p>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 4. Bottom CTA Banner */}
       <AboutCtaBanner cta={cta} navigation={navigation} />
     </div>
   );

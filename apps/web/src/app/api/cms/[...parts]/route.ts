@@ -61,9 +61,16 @@ async function handler(request:NextRequest,ctx:Ctx,method:Method){
    if(offset&&/^(0|[1-9][0-9]{0,4})$/.test(offset))
     url.searchParams.set("offset",offset);
   }
-  const res=await fetch(url,{method,cache:"no-store",
+  const canRetry=method==="GET"||(method==="POST"&&parts[0]==="media"&&parts[2]==="confirm");
+  const runFetch=()=>fetch(url,{method,cache:"no-store",
    headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},
-   body,signal:AbortSignal.timeout(15000)});
+   body,signal:AbortSignal.timeout(45000)});
+  let res:Response;
+  try{res=await runFetch();}catch(err){
+   if(!canRetry)throw err;
+   await new Promise(r=>setTimeout(r,250));
+   res=await runFetch();
+  }
   const status=[200,201,202,400,401,403,404,409,413,429].includes(res.status)?
    res.status:503;
   if(!res.ok){
