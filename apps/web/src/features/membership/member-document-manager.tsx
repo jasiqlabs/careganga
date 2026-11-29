@@ -3,7 +3,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 type Brand={configured:boolean;version:number;displayName?:string;signatoryName?:string};
 type AssetKind="LOGO"|"SIGNATURE"|"SEAL";
 type Asset={assetRef:string;kind:AssetKind;verified:boolean;status:string;uploadUrl?:string;uploadHeaders?:Record<string,string>};
-type Pack={packRef:string;status:string;issueRevision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean};
+type Pack={packRef:string;status:string;issueRevision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean;sourceCurrent?:boolean;verificationCode?:string|null};
 type Pending={path:string;body:Record<string,unknown>;kind:"brand"|"issue"};
 const base="/api/membership/documents";
 const kinds=["CARD","CERTIFICATE","WELCOME"] as const;
@@ -21,24 +21,24 @@ async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
 export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:string|null;memberNumber?:string}){
  const [opened,setOpened]=useState(false),[brand,setBrand]=useState<Brand|null>(null),[assets,setAssets]=useState<Partial<Record<AssetKind,string>>>({});
  const [displayName,setDisplayName]=useState(""),[signatoryName,setSignatoryName]=useState(""),[password,setPassword]=useState("");
- const [pack,setPack]=useState<Pack|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
+ const [canIssue,setCanIssue]=useState(false),[pack,setPack]=useState<Pack|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const pending=useRef<Pending|null>(null),working=useRef(false),seq=useRef(0);
  const refresh=useCallback(async()=>{
   const n=++seq.current;setLoading(true);
   try{
    const [current,member]=await Promise.all([
-    api<Brand>("/config"),memberRef?api<{pack:Pack|null}>("/members/"+memberRef):Promise.resolve({pack:null})
+    api<Brand>("/config"),memberRef?api<{pack:Pack|null;canIssue:boolean}>("/members/"+memberRef):Promise.resolve({pack:null,canIssue:false})
    ]);
-   if(n===seq.current&&document.visibilityState==="visible"){setBrand(current);setPack(member.pack);}
+   if(n===seq.current&&document.visibilityState==="visible"){setBrand(current);setPack(member.pack);setCanIssue(member.canIssue);}
   }catch(e){if(n===seq.current)setError(e instanceof Error?e.message:"Official document state is unavailable.");}
   finally{if(n===seq.current)setLoading(false);}
  },[memberRef]);
  useEffect(()=>{if(opened)void refresh();},[opened,refresh]);
  useEffect(()=>{
-  if(memberRef){setOpened(true);setPack(null);}
+  if(memberRef){setOpened(true);setPack(null);setCanIssue(false);}
  },[memberRef]);
  useEffect(()=>{
-  const hide=()=>{if(document.visibilityState==="hidden"){seq.current++;setPack(null);setBrand(null);setPassword("");setAssets({});setLoading(true);}
+  const hide=()=>{if(document.visibilityState==="hidden"){seq.current++;setPack(null);setCanIssue(false);setBrand(null);setPassword("");setAssets({});setLoading(true);}
    else if(opened)void refresh();};
   document.addEventListener("visibilitychange",hide);
   return()=>document.removeEventListener("visibilitychange",hide);
@@ -101,13 +101,15 @@ export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:strin
    {memberRef&&<div className="cg04-panel">
     <h4>Member documents · {memberNumber??"Selected member"}</h4>
     {pack?<><p>Status: <strong>{pack.status==="ISSUED"?"Three verified documents issued":pack.status==="REVOKED"?"Revoked":pack.status==="UNKNOWN"?"Issue outcome uncertain":pack.status}</strong></p>
+     <p>Issue revision {pack.issueRevision}{pack.sourceCurrent===false?" · Previous eligibility or branding; revoke before reissuing for this term.":""}</p>
+     {pack.verificationCode&&<p>Official verification code: <strong>{pack.verificationCode}</strong></p>}
      {pack.canDownload&&<div className="cg04-buttons">{kinds.map(kind=><a key={kind} href={base+"/packs/"+pack.packRef+"/"+kind+"/download"}>{kind==="CARD"?"Member card (front/back)":kind==="CERTIFICATE"?"Certificate":"Welcome letter"} PDF</a>)}</div>}
      {pack.canRetry&&<button type="button" disabled={busy||loading} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/reconcile",{});await refresh();setNote("Original document verification refreshed.");})}>Retry verification of original documents</button>}
      {pack.status!=="REVOKED"&&<><label>Current Foundation password for revocation<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
       <button type="button" disabled={busy||password.length<8} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/revoke",{currentPassword:password});await refresh();setNote("Original official document pack revoked.");})}>Revoke existing pack</button></>}
     </>:<p>No original official member pack has been issued for this person.</p>}
-    {brand?.configured&&(!pack||pack.status==="REVOKED")&&<><label>Confirm current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
-     <button type="button" disabled={busy||loading||!!pending.current||password.length<8} className="cg04-primary" onClick={issue}>Issue three verified membership documents</button></>}
+    {brand?.configured&&canIssue&&<><label>Confirm current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+     <button type="button" disabled={busy||loading||!!pending.current||password.length<8} className="cg04-primary" onClick={issue}>{pack?.status==="REVOKED"?"Reissue three verified membership documents":"Issue three verified membership documents"}</button></>}
    </div>}
    {pending.current&&<div className="cg04-warning" role="status"><p>The official request result is uncertain. Refresh its current status before retrying the identical command. No duplicate issue should be created.</p>
     <label>Re-enter current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>

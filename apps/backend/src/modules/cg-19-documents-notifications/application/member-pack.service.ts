@@ -103,6 +103,22 @@ export class MemberPackService{
    throw changed();
   return {source,brand};
  }
+ private async currentEligibility(tx:PoolClient,realm:string,memberId:string){
+  try{
+   const source=await this.source(tx,realm,memberId),brand=await this.brand(tx,realm);
+   return {termId:source.termId,digest:hash(JSON.stringify([source,brand.config.version]))};
+  }catch(e){if(e instanceof ConflictException)return null;throw e;}
+ }
+ private async visibleStatus(tx:PoolClient,p:Pack,eligibility?:{termId:string;digest:string}|null){
+  const current=eligibility===undefined?await this.currentEligibility(tx,p.root_realm_id,p.member_id):eligibility;
+  const sourceCurrent=current!==null&&current.termId===p.term_id&&current.digest===p.source_digest;
+  let verificationCode:string|null=null;
+  if(sourceCurrent&&p.state==="ISSUED"){
+   const candidate=makeToken(p.root_realm_id,p.id,p.source_digest);
+   if(hash(candidate)===p.qr_token_digest)verificationCode=candidate;
+  }
+  return {...outward(p),sourceCurrent,verificationCode,canDownload:sourceCurrent&&p.state==="ISSUED"&&verificationCode!==null,canRetry:sourceCurrent&&p.attempt_count<5&&(["PENDING","UNKNOWN"].includes(p.state)||(p.state==="VERIFYING"&&!!p.claim_expires_at&&p.claim_expires_at.getTime()<=Date.now()))};
+ }
  async issue(token:string,ref:string,raw:unknown){
   const a=await this.issuer(token),id=uuid(ref),x=object(raw,["requestKey","currentPassword"]),key=uuid(x.requestKey);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)
@@ -137,7 +153,7 @@ export class MemberPackService{
  }
  async info(token:string,ref:string){
   const a=await this.issuer(token);
-  return this.transaction(async tx=>{await this.authorizedIssuer(tx,a);const p=await this.pack(tx,a.realmId,ref);return outward(p);});
+  return this.transaction(async tx=>{await this.authorizedIssuer(tx,a);const p=await this.pack(tx,a.realmId,ref);return this.visibleStatus(tx,p);});
  }
  async memberStatus(token:string,ref:string){
   const a=await this.issuer(token),id=uuid(ref);
@@ -145,10 +161,11 @@ export class MemberPackService{
    await this.authorizedIssuer(tx,a);
    if(!(await tx.query("SELECT 1 FROM member WHERE root_realm_id=$1 AND id=$2",[a.realmId,id])).rowCount)
     throw new NotFoundException("Member unavailable.");
+   const current=await this.currentEligibility(tx,a.realmId,id);
    const p=(await tx.query<Pack>(
-    "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1",
-    [a.realmId,id])).rows[0];
-   return {pack:p?outward(p):null};
+    "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 AND ($3::uuid IS NULL OR term_id=$3) ORDER BY issue_revision DESC,created_at DESC,id DESC LIMIT 1",
+    [a.realmId,id,current?.termId??null])).rows[0];
+   return {pack:p?await this.visibleStatus(tx,p,current):null,canIssue:current!==null&&(!p||p.state==="REVOKED")};
   });
  }
  async mine(token:string){
@@ -158,7 +175,13 @@ export class MemberPackService{
    const rows=(await tx.query<Pack>(
     "SELECT p.* FROM cg19_member_pack p JOIN member m ON m.root_realm_id=p.root_realm_id AND m.id=p.member_id WHERE p.root_realm_id=$1 AND m.account_ref=$2 ORDER BY p.created_at DESC,p.id DESC LIMIT 26",
     [a.realmId,a.accountId])).rows;
-   return {items:rows.slice(0,25).map(outward),hasMore:rows.length>25};
+   const eligibility=new Map<string,{termId:string;digest:string}|null>();
+   const items=[];
+   for(const p of rows.slice(0,25)){
+    if(!eligibility.has(p.member_id))eligibility.set(p.member_id,await this.currentEligibility(tx,p.root_realm_id,p.member_id));
+    items.push(await this.visibleStatus(tx,p,eligibility.get(p.member_id)));
+   }
+   return {items,hasMore:rows.length>25};
   });
  }
  private async readAsset(row:BrandAsset){
@@ -181,7 +204,7 @@ export class MemberPackService{
     [a.realmId,id,claim])).rows[0];
    return {p:updated,claimed:true};
   });
-  if(!state.claimed)return outward(state.p);
+  if(!state.claimed)return this.transaction(async tx=>{await this.authorizedIssuer(tx,a);return this.visibleStatus(tx,await this.pack(tx,a.realmId,id));});
   const p=state.p;
   try{
    const proof=await this.transaction(async tx=>{

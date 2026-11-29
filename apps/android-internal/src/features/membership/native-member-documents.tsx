@@ -16,7 +16,7 @@ export function NativeMemberDocuments({token,memberRef,memberNumber,onExpired}:{
  token:string;memberRef?:string|null;memberNumber?:string;onExpired:()=>void
 }){
  const [open,setOpen]=useState(false),[brand,setBrand]=useState<CG19MemberBrandStatus|null>(null);
- const [assetRefs,setAssetRefs]=useState<Partial<Record<AssetKind,string>>>({}),[pack,setPack]=useState<CG19MemberPackStatus|null>(null);
+ const [assetRefs,setAssetRefs]=useState<Partial<Record<AssetKind,string>>>({}),[canIssue,setCanIssue]=useState(false),[pack,setPack]=useState<CG19MemberPackStatus|null>(null);
  const [displayName,setDisplayName]=useState(""),[signatoryName,setSignatoryName]=useState(""),[password,setPassword]=useState("");
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pending=useRef<Pending|null>(null),running=useRef(false),foreground=useRef(true),seq=useRef(0);
@@ -33,16 +33,16 @@ export function NativeMemberDocuments({token,memberRef,memberNumber,onExpired}:{
   const current=++seq.current;setLoading(true);
   try{
    const [status,membership]=await Promise.all([request<CG19MemberBrandStatus>("/config"),
-    memberRef?request<{pack:CG19MemberPackStatus|null}>("/members/"+memberRef):Promise.resolve({pack:null})]);
-   if(current===seq.current&&foreground.current){setBrand(status);setPack(membership.pack);}
+    memberRef?request<{pack:CG19MemberPackStatus|null;canIssue:boolean}>("/members/"+memberRef):Promise.resolve({pack:null,canIssue:false})]);
+   if(current===seq.current&&foreground.current){setBrand(status);setPack(membership.pack);setCanIssue(membership.canIssue);}
   }catch(e){if(current===seq.current&&foreground.current)setError(e instanceof Error?e.message:"Official documents unavailable.");}
   finally{if(current===seq.current&&foreground.current)setLoading(false);}
  },[token,memberRef]);
- useEffect(()=>{if(memberRef)setOpen(true);setPack(null);},[memberRef]);
+ useEffect(()=>{if(memberRef)setOpen(true);setPack(null);setCanIssue(false);},[memberRef]);
  useEffect(()=>{if(open)void refresh();},[open,refresh]);
  useEffect(()=>{const sub=AppState.addEventListener("change",state=>{
   foreground.current=state==="active";
-  if(state!=="active"){seq.current++;setPack(null);setBrand(null);setAssetRefs({});setPassword("");setLoading(true);}
+  if(state!=="active"){seq.current++;setPack(null);setCanIssue(false);setBrand(null);setAssetRefs({});setPassword("");setLoading(true);}
   else if(open)void refresh();
  });return()=>sub.remove();},[open,refresh]);
  const action=async(fn:()=>Promise<void>)=>{
@@ -131,14 +131,16 @@ export function NativeMemberDocuments({token,memberRef,memberNumber,onExpired}:{
    {memberRef&&<View style={styles.item}>
     <Text style={styles.heading}>Member {memberNumber??"selected"}</Text>
     <Text>Current official pack: {pack?show(pack.status):"Not issued"}</Text>
+    {pack&&<Text style={styles.muted}>Issue revision {pack.issueRevision}{pack.sourceCurrent===false?" · Previous eligibility or branding; revoke before reissuing for this term.":""}</Text>}
+    {pack?.verificationCode&&<Text selectable>Official verification code: {pack.verificationCode}</Text>}
     {pack?.canDownload&&<View style={styles.buttons}>{kinds.map(kind=><React.Fragment key={kind}>
      {chip("Open "+(kind==="CARD"?"front/back card":kind==="CERTIFICATE"?"certificate":"welcome letter")+" PDF",()=>void share(pack.packRef,kind))}
     </React.Fragment>)}</View>}
     {pack?.canRetry&&chip("Retry original PDF verification",()=>void action(async()=>{await request("/packs/"+pack.packRef+"/reconcile",{});await refresh();}))}
-    {brand?.configured&&(!pack||pack.status==="REVOKED")&&<>
+    {brand?.configured&&canIssue&&<>
      <Text style={styles.label}>Current password to issue actual documents</Text>
      <TextInput accessibilityLabel="Password for official member issuance" secureTextEntry style={styles.input} value={password} onChangeText={setPassword}/>
-     {chip("Issue three verified PDF documents",issue,password.length<8||!!pending.current)}
+     {chip(pack?.status==="REVOKED"?"Reissue three verified PDF documents":"Issue three verified PDF documents",issue,password.length<8||!!pending.current)}
     </>}
     {pack&&pack.status!=="REVOKED"&&<>
      <Text style={styles.label}>Current password to revoke document</Text>
