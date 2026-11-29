@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { CG01AccountList, CG01AccountView } from "@careganga/api-contracts";
 import type { RoleOption, Notice, PendingAction, ViewMode, Density } from "./users-management/users-management-types";
 import { formatEmployeeId, formatDisplayDate, accountStatusLabel } from "./users-management/users-management-types";
-import {accountDirectoryQuery,directoryCsvCell} from "./users-management/account-directory-display";
+import {accountDirectoryQuery,directoryCsvCell,collectDirectoryExport} from "./users-management/account-directory-display";
 import { UsersManagementHeader } from "./users-management/users-management-header";
 import { AdvancedSearchPanel } from "./users-management/advanced-search-panel";
 import { EmployeeStatsCards } from "./users-management/employee-stats-cards";
@@ -91,6 +91,8 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
   const [limit] = useState(10);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportLock = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
@@ -465,20 +467,49 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
     }
   };
 
-  const handleExportCSV = () => {
-    if (!list || !list.accounts.length) return;
-    const headers = ["Employee ID", "Full Name", "Email", "Phone", "Role", "Status", "Account registered", "Role assigned"];
-    const rows = list.accounts.map(a => [
-      formatEmployeeId(a),a.displayName,a.email??"",a.phone??"",a.roleName??"Unassigned",
-      accountStatusLabel(a.status),formatDisplayDate(a.createdAt),formatDisplayDate(a.assignedAt)
-    ]);
-    const csv=[headers,...rows].map(row=>row.map(directoryCsvCell).join(",")).join("\r\n");
-    const href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-    const link=document.createElement("a");
-    link.href=href;
-    link.download="CareGanga_Staff_Accounts_Current_Page_"+new Date().toISOString().slice(0,10)+".csv";
-    document.body.appendChild(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(href),1000);
+  const handleExportCSV = async () => {
+    if (exportLock.current || loading || !list || !actions.includes("accounts.view")) return;
+    exportLock.current = true;
+    setExporting(true);
+    setNotice(null);
+    const seq = generation.current;
+    const role = appliedRole.current;
+    const isCurrent = () => seq === generation.current;
+    try {
+      const accounts = await collectDirectoryExport(
+        (skip, pageLimit) => read<CG01AccountList>("accounts?" +
+          new URLSearchParams(accountDirectoryQuery(applied, filter, role, skip, pageLimit)).toString()),
+        isCurrent
+      );
+      if (!accounts || !isCurrent()) return;
+      const access = await read<{ actions: { key: string }[] }>("effective");
+      if (!isCurrent()) return;
+      if (!Array.isArray(access?.actions) || !access.actions.some(x => x?.key === "accounts.view"))
+        throw new Error("Permission denied");
+      if (!accounts.length) {
+        setNotice({kind:"error",text:"No matching staff accounts to export."});
+        return;
+      }
+      const headers = ["Employee ID", "Full Name", "Email", "Phone", "Role", "Status", "Account registered", "Role assigned"];
+      const rows = accounts.map(a => [
+        formatEmployeeId(a),a.displayName,a.email??"",a.phone??"",a.roleName??"Unassigned",
+        accountStatusLabel(a.status),formatDisplayDate(a.createdAt),formatDisplayDate(a.assignedAt)
+      ]);
+      const csv=[headers,...rows].map(row=>row.map(directoryCsvCell).join(",")).join("\r\n");
+      const href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+      const link=document.createElement("a");
+      link.href=href;
+      link.download="CareGanga_Staff_Accounts_"+new Date().toISOString().slice(0,10)+".csv";
+      document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(href),1000);
+    } catch (e) {
+      if (!isCurrent()) return;
+      if (e instanceof Error && /session expired|permission denied/i.test(e.message)) purge(e.message);
+      else setNotice({kind:"error",text:e instanceof Error ? e.message : "Account export could not be completed."});
+    } finally {
+      exportLock.current = false;
+      setExporting(false);
+    }
   };
 
   return (
@@ -531,7 +562,8 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
             rolesTruncated={list?.filterRolesTruncated===true}
             onSearch={(kw, st, role) => void load(kw, 0, st, role)}
             onClear={() => void load("", 0, "all","all")}
-            onExport={handleExportCSV}
+            onExport={() => void handleExportCSV()}
+            exporting={exporting}
             initialQuery={applied}
             initialStatus={filter}
             initialRole={appliedRole.current}

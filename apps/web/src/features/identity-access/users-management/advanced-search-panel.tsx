@@ -14,6 +14,7 @@ import { initialFilters } from "./users-management-types";
 
 interface AdvancedSearchPanelProps {
   loading: boolean;
+  exporting?: boolean;
   roles: {value:string;label:string}[];
   rolesTruncated?:boolean;
   onSearch: (keyword: string, status: string,role:string) => void;
@@ -25,7 +26,7 @@ interface AdvancedSearchPanelProps {
 }
 
 export function AdvancedSearchPanel({
-  loading,
+  loading, exporting = false,
   roles,rolesTruncated=false,
   onSearch,
   onClear,
@@ -291,11 +292,11 @@ export function AdvancedSearchPanel({
               type="button"
               className="cg-um-btn cg-um-btn-outline"
               onClick={onExport}
-              disabled={loading}
-              title="Export the current filtered page as CSV"
+              disabled={loading || exporting}
+              title="Export matching staff accounts as CSV"
             >
               <DownloadIcon size={15} />
-              <span>Export</span>
+              <span>{exporting ? "Exporting…" : "Export"}</span>
             </button>
           </div>
         </div>
