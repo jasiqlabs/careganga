@@ -34,9 +34,9 @@ function csvCell(s:string){
  const clean=s.replace(/[\r\n]/g," ").replace(/"/g,'""');
  return '"'+(/^\s*[=+\-@]/.test(clean)?"'"+clean:clean)+'"';
 }
-export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement}:{
- canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean}){
- const [view,setView]=useState<View>("summary");
+export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,initialView="summary",entryTitle="Financial Statements & Ledger"}:{
+ canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string}){
+ const [view,setView]=useState<View>(initialView);
  const [years,setYears]=useState<Year[]>([]);
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [branches,setBranches]=useState<Branch[]>([]);
@@ -271,7 +271,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   URL.revokeObjectURL(href);
  }
  return <section className="cg-fin-manual">
-  <div className="cg-fin-toolbar"><div><h1>Financial Statements & Ledger</h1>
+  <div className="cg-fin-toolbar"><div><h1>{entryTitle}</h1>
    <p>Original posted double-entry lines. No sample amounts or future partner-project masters.</p></div>
    <button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button></div>
   {error&&<p className="cg-fin-notice" role="alert">{error}</p>}
