@@ -4,8 +4,8 @@ import type { CG01AccountList, CG01AccountView } from "@careganga/api-contracts"
 export function directoryMetric(value:unknown):number|null{
  return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0?value:null;
 }
-export function accountDirectoryQuery(search:string,status:string,role:string,offset:number,limit:number):Record<string,string>{
- return {search:search.trim(),status,offset:String(offset),limit:String(limit),...(role&&role!=="all"?{roleRef:role}:{})};
+export function accountDirectoryQuery(search:string,status:string,role:string,offset:number,limit:number,accountRef?:string):Record<string,string>{
+ return {search:search.trim(),status,offset:String(offset),limit:String(limit),...(role&&role!=="all"?{roleRef:role}:{}),...(accountRef?{accountRef}:{})};
 }
 export function directoryCsvCell(value:unknown):string{
  let text=value==null?"":String(value);

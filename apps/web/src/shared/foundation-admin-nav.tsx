@@ -5,7 +5,8 @@ import { verifiedActionKeys } from "./verified-action-keys";
 import { FoundationAdminMenuGroups } from "./foundation-admin-menu-groups";
 import { hrReferenceLinks } from "./hr-reference-navigation";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useCallback, useTransition } from "react";
+import { useEffect, useRef, useState, useCallback, useTransition, type FormEvent } from "react";
+import type { CG01AccountList } from "@careganga/api-contracts";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { SignOutButton } from "../features/identity-access/signout-button";
 
@@ -161,6 +162,7 @@ function getNavIcon(key: string) {
         </svg>
       );
     case "accounts":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3M17 4a3 3 0 0 1 0 6m1 4a5 5 0 0 1 4 5v2"/></svg>;
     case "account":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -168,6 +170,8 @@ function getNavIcon(key: string) {
           <circle cx="12" cy="7" r="4" />
         </svg>
       );
+    case "healthClinicianActivity":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3v7a5 5 0 0 0 10 0V3M3 3h6m4 0h6m-3 10v3a4 4 0 0 0 8 0"/><circle cx="21" cy="12" r="2"/></svg>;
     case "healthNetwork":
     case "healthCenter":
     case "healthDoctors":
@@ -337,12 +341,7 @@ function getNavIcon(key: string) {
     case "finance":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>;
     case "mis":
-      return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <line x1="12" y1="1" x2="12" y2="23" />
-          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-        </svg>
-      );
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17v-4m5 4V7m5 10v-7"/></svg>;
     case "financeVouchers":
     case "financeInvoices":
       return (
@@ -507,6 +506,13 @@ export function FoundationAdminNav({
 
   // Search state
   const [query, setQuery] = useState("");
+  const [recordQuery,setRecordQuery]=useState("");
+  const [recordResults,setRecordResults]=useState<CG01AccountList["accounts"]|null>(null);
+  const [recordError,setRecordError]=useState("");
+  const [recordBusy,setRecordBusy]=useState(false);
+  const recordRead=useRef<AbortController|null>(null);
+  const closeRecords=()=>{recordRead.current?.abort();recordRead.current=null;setRecordResults(null);setRecordError("");setRecordBusy(false);};
+  useEffect(()=>()=>recordRead.current?.abort(),[]);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const sidebarSearchRef = useRef<HTMLInputElement>(null);
 
@@ -814,6 +820,28 @@ export function FoundationAdminNav({
     ? currentActions.has("accounts.view") ||
       (currentActions.has("accounts.create") && currentActions.has("roles.assign"))
     : canViewAccounts;
+  const canSearchRecords=currentActions?.has("accounts.view")===true;
+  useEffect(()=>{
+    if(!canSearchRecords){recordRead.current?.abort();recordRead.current=null;setRecordResults(null);setRecordError("");setRecordBusy(false);}
+  },[canSearchRecords]);
+  async function searchRecords(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const value=recordQuery.trim();
+    closeRecords();
+    if(!canSearchRecords){setRecordError("Staff search is not permitted for your current role.");return;}
+    if(value.length<2||value.length>80){setRecordError("Enter 2 to 80 characters to search staff accounts.");return;}
+    const controller=new AbortController();recordRead.current=controller;setRecordBusy(true);
+    try{
+      const isRef=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+      const params=new URLSearchParams({limit:"8",offset:"0",...(isRef?{accountRef:value}:{search:value})});
+      const response=await fetch("/api/access/accounts?"+params,{cache:"no-store",credentials:"same-origin",signal:controller.signal});
+      if(!response.ok)throw Error(response.status===401||response.status===403?"Staff search is not currently authorized.":"Staff search is unavailable.");
+      const data=await response.json() as CG01AccountList;
+      if(!Array.isArray(data.accounts)||data.accounts.length>8)throw Error("Search results cannot be verified.");
+      if(recordRead.current===controller&&!controller.signal.aborted)setRecordResults(data.accounts);
+    }catch(error){if(recordRead.current===controller&&!controller.signal.aborted)setRecordError(error instanceof Error?error.message:"Staff search is unavailable.");}
+    finally{if(recordRead.current===controller)setRecordBusy(false);}
+  }
   const rolesAccess = allowed("roles.view", canViewRoles);
   const policyAccess = allowed("identity.security-policy.manage", canManageSecurityPolicy);
   const settingsAccess = allowed("platform.settings.view", canViewSettings);
@@ -1318,26 +1346,23 @@ export function FoundationAdminNav({
 
         {/* Center Section: Pill-shaped Rounded Global Search */}
         <div className="admin-topbar-center">
-          <div className="topbar-search-pill-wrapper">
-            <label htmlFor="admin-topbar-module-search" className="sr-only">
-              Search by Name, ID, Mobile, Email
-            </label>
-            <svg className="topbar-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              ref={searchInputRef}
-              id="admin-topbar-module-search"
-              type="search"
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              placeholder="Search by Name, ID, Mobile, Email..."
-              autoComplete="off"
-              className="topbar-search-input"
-            />
+          <form className="topbar-search-pill-wrapper" onSubmit={searchRecords}
+            onKeyDown={e=>{if(e.key==="Escape"){closeRecords();e.preventDefault();}}}
+            onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))closeRecords();}}
+            style={{position:"relative"}}>
+            <label htmlFor="admin-topbar-module-search" className="sr-only">{canSearchRecords?"Search staff accounts by name, mobile or email":"Search menu"}</label>
+            <svg className="topbar-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input ref={searchInputRef} id="admin-topbar-module-search" type="search"
+              value={canSearchRecords?recordQuery:query}
+              onChange={event=>{if(canSearchRecords){closeRecords();setRecordQuery(event.target.value);}else setQuery(event.target.value);}}
+              placeholder={canSearchRecords?"Search staff by name, mobile, email…":"Search menu…"}
+              maxLength={80} autoComplete="off" className="topbar-search-input"/>
+            {canSearchRecords&&<button type="submit" disabled={recordBusy} aria-label="Search staff accounts" style={{border:0,background:"transparent",color:"inherit",cursor:"pointer",padding:4}}>Search</button>}
             <kbd className="topbar-search-kbd" aria-hidden="true">Ctrl K</kbd>
-          </div>
+            {canSearchRecords&&(recordBusy||recordError||recordResults!==null)&&<div style={{position:"absolute",top:"calc(100% + 6px)",left:0,right:0,zIndex:80,background:"#fff",color:"#1e293b",border:"1px solid #e2e8f0",borderRadius:10,padding:10,boxShadow:"0 8px 24px #0f172a22",maxHeight:"min(55vh,340px)",overflowY:"auto"}} aria-label="Staff search results">
+              {recordBusy?<p role="status">Searching staff accounts…</p>:recordError?<p role="alert">{recordError}</p>:recordResults?.length?recordResults.map(row=><Link key={row.accountRef} href={"/admin/accounts?account="+encodeURIComponent(row.accountRef)} onClick={closeRecords} style={{display:"block",padding:"8px",borderBottom:"1px solid #e2e8f0",overflowWrap:"anywhere"}}><strong>{row.displayName}</strong><small style={{display:"block"}}>{row.roleName??"Unassigned"} · {row.status==="ACTIVE"?"Active":row.status==="SUSPENDED"?"Suspended":"Deactivated"}</small></Link>):<p role="status">No matching staff accounts.</p>}
+            </div>}
+          </form>
         </div>
 
         {/* Right Section: Tools + Dynamic User Profile Dropdown */}
@@ -1530,7 +1555,7 @@ export function FoundationAdminNav({
                 {avatarInitial}
               </div>
               <div className="topbar-profile-meta">
-                <span className="topbar-profile-name">{displayName || "System Administrator"}</span>
+                <span className="topbar-profile-name">{displayName || "Staff Member"}</span>
                 <span className="topbar-profile-role">{roleName || "Staff Member"}</span>
               </div>
               <svg
@@ -1563,7 +1588,7 @@ export function FoundationAdminNav({
                   transition={{ duration: 0.15, ease: "easeOut" }}
                 >
                   <div className="dropdown-identity-header">
-                    <strong className="dropdown-identity-name">{displayName || "System Administrator"}</strong>
+                    <strong className="dropdown-identity-name">{displayName || "Staff Member"}</strong>
                     <span className="dropdown-identity-email">admin@careganga.org</span>
                     <span className="dropdown-role-tag">{roleName || "Staff Member"}</span>
                   </div>

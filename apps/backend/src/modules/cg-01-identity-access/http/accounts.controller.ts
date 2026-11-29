@@ -7,14 +7,14 @@ export class AccountsController {
   constructor(private readonly accounts:AccountsService){}
   @Get("accounts")
   list(@Headers("authorization") bearer:string,@Query("search") search?:string,
-      @Query("status") status?:string,@Query("roleRef") roleRef?:string,
+      @Query("status") status?:string,@Query("roleRef") roleRef?:string,@Query("accountRef") accountRef?:string,
       @Query("limit") limit?:string,@Query("offset") offset?:string){
     const numberOr=(v:string|undefined,d:number)=>{
       if(v===undefined)return d;
       if(!/^(0|[1-9]\d{0,4})$/.test(v))throw new BadRequestException();
       return Number(v);
     };
-    return this.accounts.list(bearer,{search,status,roleRef,limit:numberOr(limit,20),
+    return this.accounts.list(bearer,{search,status,roleRef,accountRef,limit:numberOr(limit,20),
       offset:numberOr(offset,0)});
   }
   @Get("accounts/options")

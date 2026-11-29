@@ -73,7 +73,7 @@ async function change(path: string, method: string, payload: object): Promise<un
   }
 }
 
-export function AccountsPanel({ createOnly = false, roleAssignment = false }: { createOnly?: boolean; roleAssignment?: boolean }) {
+export function AccountsPanel({ createOnly = false, roleAssignment = false, initialAccountRef }: { createOnly?: boolean; roleAssignment?: boolean; initialAccountRef?:string }) {
   const [list, setList] = useState<CG01AccountList | null>(null);
   const [actions, setActions] = useState<string[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
@@ -90,6 +90,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
   const [filter, setFilter] = useState("all");
   const [applied, setApplied] = useState("");
   const appliedRole=useRef("all");
+  const selectedAccountFilter=useRef(initialAccountRef??"");
   const [offset, setOffset] = useState(0);
   const [limit] = useState(10);
   const [loading, setLoading] = useState(true);
@@ -167,7 +168,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
           return;
         }
 
-        const params = new URLSearchParams(accountDirectoryQuery(search,status,role,skip,limit));
+        const params = new URLSearchParams(accountDirectoryQuery(search,status,role,skip,limit,selectedAccountFilter.current));
         const [listResponse, access] = await Promise.all([
           read<CG01AccountList>("accounts?" + params.toString()),
           read<{ actions: { key: string }[] }>("effective")
@@ -490,7 +491,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
     try {
       const accounts = await collectDirectoryExport(
         (skip, pageLimit) => read<CG01AccountList>("accounts?" +
-          new URLSearchParams(accountDirectoryQuery(applied, filter, role, skip, pageLimit)).toString()),
+          new URLSearchParams(accountDirectoryQuery(applied, filter, role, skip, pageLimit, selectedAccountFilter.current)).toString()),
         isCurrent
       );
       if (!accounts || !isCurrent()) return;
@@ -571,14 +572,15 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
       {!createOnly&&activeDirectory==="volunteers"&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={actions.includes("volunteers.export")} canConfigure={false} canIssueCards={actions.includes("volunteers.documents.issue")} canReimburse={false} canImport={false}/>}
       {!createOnly && activeDirectory==="accounts" && (
         <>
+          {selectedAccountFilter.current&&<p role="status">Showing the staff account selected from global search. <button type="button" className="cg-um-btn cg-um-btn-outline cg-um-btn-sm" onClick={()=>{selectedAccountFilter.current="";void load("",0,"all","all");}}>Show all accounts</button></p>}
           {/* Section 1.B: Advanced Digital Search Panel */}
           <AdvancedSearchPanel
             loading={loading}
             roles={list?.filterRoles??[]}
             rolesTruncated={list?.filterRolesTruncated===true}
             canViewEmployeeDirectory={actions.includes("hr.employees.view")}
-            onSearch={(kw, st, role) => void load(kw, 0, st, role)}
-            onClear={() => void load("", 0, "all","all")}
+            onSearch={(kw, st, role) => {selectedAccountFilter.current="";void load(kw, 0, st, role);}}
+            onClear={() => {selectedAccountFilter.current="";void load("", 0, "all","all");}}
             onExport={() => void handleExportCSV()}
             exporting={exporting}
             initialQuery={applied}

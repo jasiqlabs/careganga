@@ -6,8 +6,10 @@ import { AccountsPanel } from "../../../../features/identity-access/accounts-pan
 import { AccessDeniedView } from "../../../../shared/access-denied-view";
 import { AccessVerificationView } from "../../../../shared/access-verification-view";
 export const dynamic="force-dynamic";
-export default async function FoundationAccounts({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
-  const roleAssignment=(await searchParams).view==="role-assignment";
+export default async function FoundationAccounts({searchParams}:{searchParams:Promise<{view?:string|string[];account?:string|string[]}>}){
+  const params=await searchParams;
+  const roleAssignment=params.view==="role-assignment";
+  const accountRef=typeof params.account==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.account)?params.account:undefined;
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)redirect("/admin/login");
   const backend=process.env.BACKEND_URL;
@@ -51,7 +53,7 @@ export default async function FoundationAccounts({searchParams}:{searchParams:Pr
           keys.includes("communications.notices.manage")||
           keys.includes("communications.delivery.view")}
         canViewSupport={keys.includes("support.cases.view")||keys.includes("support.faq.manage")}/>
-      <main className="workspace"><AccountsPanel key={roleAssignment?"role-assignment":"accounts"} createOnly={canCreateOnly} roleAssignment={roleAssignment}/></main>
+      <main className="workspace"><AccountsPanel key={roleAssignment?"role-assignment":accountRef??"accounts"} createOnly={canCreateOnly} roleAssignment={roleAssignment} initialAccountRef={canViewAccounts&&!roleAssignment?accountRef:undefined}/></main>
     </div>;
   }catch(error){
     if(error&&typeof error==="object"&&"digest" in error&&

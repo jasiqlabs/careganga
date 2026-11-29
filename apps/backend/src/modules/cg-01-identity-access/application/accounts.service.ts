@@ -34,14 +34,15 @@ export class AccountsService {
   private async actor(bearer:string,permission:string){
     return this.sessions.requireAction(bearer,permission);
   }
-  async list(bearer:string,query:{search?:string;status?:string;roleRef?:string;offset?:number;limit?:number}={}){
+  async list(bearer:string,query:{search?:string;status?:string;roleRef?:string;accountRef?:string;offset?:number;limit?:number}={}){
     const actor=await this.actor(bearer,"accounts.view");
     if(query.search!==undefined&&typeof query.search!=="string"||
        query.status!==undefined&&typeof query.status!=="string"||
        query.roleRef!==undefined&&typeof query.roleRef!=="string")
       throw new BadRequestException("Check the account search filters");
     const search=(query.search??"").trim().toLowerCase();
-    const status=query.status??"all",roleRef=query.roleRef??"";
+    const status=query.status??"all",roleRef=query.roleRef??"",accountRef=query.accountRef??"";
+    if(typeof accountRef!=="string"||(accountRef!==""&&!UUID.test(accountRef)))throw new BadRequestException("Choose a valid staff account");
     const offset=query.offset??0,limit=query.limit??20;
     if(search.length>80||!["all","ACTIVE","SUSPENDED","DEACTIVATED"].includes(status)
        ||(roleRef!==""&&!UUID.test(roleRef))||!Number.isInteger(offset)||offset<0||offset>10000
@@ -50,9 +51,10 @@ export class AccountsService {
     const term=search?"%"+search.replace(/[\\%_]/g,"\\$&")+"%":"";
     const conditions=String.raw`a.realm_id=$1 AND ($2='' OR lower(a.display_name) LIKE $2 OR a.normalized_email LIKE $2 OR a.normalized_mobile LIKE $2)
       AND ($3='all' OR a.status=$3)
+      AND ($5::uuid IS NULL OR a.id=$5::uuid)
       AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM account_role xr
          WHERE xr.account_id=a.id AND xr.realm_id=a.realm_id AND xr.role_id=$4::uuid AND xr.revoked_at IS NULL))`;
-    const params=[actor.realmId,term,status,roleRef||null];
+    const params=[actor.realmId,term,status,roleRef||null,accountRef||null];
     const records=await this.db.query<{
       id:string;display_name:string;normalized_email:string|null;contact_phone:string|null;status:string;revision:number;
       role_id:string|null;role_name:string|null;is_protected:boolean|null;assigned_at:Date|null;created_at:Date;
@@ -66,7 +68,7 @@ export class AccountsService {
         LIMIT 1) ar ON true
       LEFT JOIN role r ON r.id=ar.role_id AND r.realm_id=a.realm_id
       WHERE ${conditions}
-      ORDER BY a.display_name,a.id LIMIT $5 OFFSET $6`,[...params,limit,offset]);
+      ORDER BY a.display_name,a.id LIMIT $6 OFFSET $7`,[...params,limit,offset]);
     const count=await this.db.query<{n:string}>(String.raw`
       SELECT count(*)::text AS n FROM account a WHERE ${conditions} `,params);
     const summary=await this.db.query<{total:string;active:string;suspended:string;deactivated:string;assigned:string;new_this_month:string}>(String.raw`
