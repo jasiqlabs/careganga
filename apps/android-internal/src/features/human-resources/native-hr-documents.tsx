@@ -85,6 +85,7 @@ export function NativeHrDocuments({token,onExpired,mode,canIssue=false,canApprov
  const [registerSummary,setRegisterSummary]=useState<HrRegisterSummary|null>(null),[pageSize,setPageSize]=useState(10);
  const [applied,setApplied]=useState<HrRegisterFilters>(hrRegisterDefaults);
  const [exporting,setExporting]=useState(false);
+ const [picked,setPicked]=useState<string[]>([]);
  const serverMode=mode==="manage",limit=serverMode?pageSize:25;
  const pending=useRef<Command|null>(null),running=useRef(false),generation=useRef(0),personRead=useRef(0);
  const request=useCallback(<T,>(p:string,v?:object)=>api<T>(token,p,v),[token]);
@@ -134,15 +135,27 @@ export function NativeHrDocuments({token,onExpired,mode,canIssue=false,canApprov
  const invalidDates=!hrRegisterDatesValid(dateFrom,dateTo);
  const visible=serverMode?registerRows:registerRows.filter(x=>hrRegisterMatches(x,{type:registerType,department,from:dateFrom,to:dateTo,status:filter,search:historySearch},title(x.kind)));
  const cards=serverMode&&registerSummary?hrRegisterServerCards(registerSummary):hrRegisterCards(registerRows,hrRegisterMonth());
+ const visibleRefs=visible.map(row=>hrBusinessDocumentNo(row.reference)).filter(Boolean);
+ const fingerprint=visibleRefs.join("|");
+ useEffect(()=>{setPicked([]);},[fingerprint,offset,applied.status]);
+ const chosen=visible.filter(row=>picked.includes(hrBusinessDocumentNo(row.reference)));
+ const allPicked=visibleRefs.length>0&&visibleRefs.every(ref=>picked.includes(ref));
  const applyFilters=()=>{if(invalidDates||blocked)return;setSelected(null);setOffset(0);setApplied({type:registerType,department,from:dateFrom,to:dateTo,status:filter,search:historySearch});};
- const exportRegister=async()=>{if(!serverMode||blocked||loading||registerReadFailed||!registerSummary)return;
-  const expected=registerSummary.filtered;
+ const exportRegister=async(selection:Row[]=[])=>{if(!serverMode||blocked||running.current||loading||registerReadFailed||!registerSummary)return;
+  const expected=selection.length||registerSummary.filtered;
   if(expected===0){setMessage("No matching documents to export.");return;}
   if(expected>1000){setMessage("Narrow the filters to 1,000 documents or fewer before exporting.");return;}
-  setExporting(true);setMessage("");
+  running.current=true;setExporting(true);setMessage("");
   let file:File|undefined;
   try{const collected:Row[]=[],seen=new Set<string>();let more=true;
-   for(let pos=0;more&&pos<1000;pos+=50){
+   if(selection.length){
+    const selectedRefs=new Set(selection.map(x=>hrBusinessDocumentNo(x.reference)));
+    const page=await request<{items:Row[];hasMore:boolean;register?:unknown}>(route+hrRegisterQuery(offset,limit,historyKind,undefined,applied));
+    const totals=readHrRegisterSummary(page.register);
+    if(!totals||!Array.isArray(page.items)||totals.filtered!==registerSummary.filtered||selectedRefs.has(""))throw Error("The register changed. Refresh and try again.");
+    collected.push(...page.items.filter(row=>selectedRefs.has(hrBusinessDocumentNo(row.reference))));
+    more=false;
+   }else for(let pos=0;more&&pos<1000;pos+=50){
     const page=await request<{items:Row[];hasMore:boolean;register?:unknown}>(route+hrRegisterQuery(pos,50,historyKind,undefined,applied));
     const totals=readHrRegisterSummary(page.register);
     if(!totals||totals.filtered!==expected||!Array.isArray(page.items)||page.items.length>50)throw Error("The register changed. Refresh and try again.");
@@ -153,7 +166,7 @@ export function NativeHrDocuments({token,onExpired,mode,canIssue=false,canApprov
    const csv=hrRegisterCsv(collected,title);
    file=new File(Paths.cache,"careganga-document-register-"+Crypto.randomUUID()+".csv");file.create();await file.write(csv);await file.preview({title:"Private document register CSV"});
    setMessage("Export prepared for "+collected.length+" authorized matching documents.");
-  }catch(e){fail(e);}finally{if(file)try{file.delete();}catch{}setExporting(false);}
+  }catch(e){fail(e);}finally{if(file)try{file.delete();}catch{}running.current=false;setExporting(false);}
  };
  const act=(path:string,proof=false,body:Record<string,unknown>={})=>void run(path,body,proof);
  const key=()=>Crypto.randomUUID();
@@ -188,9 +201,10 @@ export function NativeHrDocuments({token,onExpired,mode,canIssue=false,canApprov
  <Field label="Issue date from (YYYY-MM-DD)" value={dateFrom} onChange={v=>setDateFrom(v.slice(0,10))} disabled={blocked}/><Field label="Issue date to (YYYY-MM-DD)" value={dateTo} onChange={v=>setDateTo(v.slice(0,10))} disabled={blocked}/>{invalidDates&&<Text accessibilityRole="alert">Enter valid dates with the end on or after the start.</Text>}
  <Button name="Clear filters" disabled={blocked} onPress={()=>{setRegisterType("ALL");setDepartment("ALL");setDateFrom("");setDateTo("");setFilter("ALL");setHistorySearch("");setOffset(0);setApplied(hrRegisterDefaults);setSelected(null);}}/>
   <Select label={serverMode?"Document status":"Filter current page"} value={filter} options={["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","DISPATCHED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED"].map(s=>({value:s,label:title(s)}))} onChange={setFilter} disabled={blocked}/>
- {serverMode&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button name="Filter" disabled={blocked||invalidDates} onPress={applyFilters}/><Button name={exporting?"Preparing export…":"Export"} disabled={blocked||loading||registerReadFailed||!registerSummary?.filtered} onPress={()=>void exportRegister()}/></View>}
+ {serverMode&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button name="Filter" disabled={blocked||invalidDates} onPress={applyFilters}/><Button name={exporting?"Preparing export…":chosen.length?"Export ("+chosen.length+")":"Export"} disabled={blocked||loading||registerReadFailed||!registerSummary?.filtered} onPress={()=>void exportRegister(chosen)}/></View>}
  {loading?<ActivityIndicator/>:registerReadFailed?<View accessibilityRole="alert"><Text>Document history could not be verified. Refresh to retry.</Text><Button name="Retry document history" disabled={blocked} onPress={()=>void refresh()}/></View>:!visible.length&&<Text>No documents in this view.</Text>}
- {visible.map(x=><View key={x.reference} style={styles.item}><Text style={styles.label}>{title(x.kind)} · {x.snapshot?.recipient??x.recipient}</Text>{!!hrBusinessDocumentNo(x.reference)&&<Text>{hrBusinessDocumentNo(x.reference)}</Text>}<Text>{x.snapshot?.department??"Department not available"} · {x.snapshot?.issueDate??"Date not available"} · {title(x.document?.status??x.status)}</Text><Button name="View details" disabled={blocked} onPress={()=>void open(x)}/></View>)}
+ {serverMode&&!loading&&!registerReadFailed&&visibleRefs.length>0&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:allPicked,disabled:blocked}} disabled={blocked} style={styles.button} onPress={()=>setPicked(allPicked?[]:visibleRefs)}><Text>{allPicked?"✓ ":"○ "}Select all on this page</Text></Pressable>}
+ {visible.map(x=><View key={x.reference} style={styles.item}>{serverMode&&!!hrBusinessDocumentNo(x.reference)&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:picked.includes(x.reference),disabled:blocked}} disabled={blocked} onPress={()=>setPicked(old=>old.includes(x.reference)?old.filter(ref=>ref!==x.reference):[...old,x.reference])} style={styles.button}><Text>{picked.includes(x.reference)?"✓ ":"○ "}Select {hrBusinessDocumentNo(x.reference)}</Text></Pressable>}<Text style={styles.label}>{title(x.kind)} · {x.snapshot?.recipient??x.recipient}</Text>{!!hrBusinessDocumentNo(x.reference)&&<Text>{hrBusinessDocumentNo(x.reference)}</Text>}<Text>{x.snapshot?.department??"Department not available"} · {x.snapshot?.issueDate??"Date not available"} · {title(x.document?.status??x.status)}</Text><Button name="View details" disabled={blocked} onPress={()=>void open(x)}/></View>)}
  {serverMode&&registerSummary&&!loading&&!registerReadFailed&&<><Text>Showing {visible.length?offset+1:0}–{visible.length?offset+visible.length:0} of {registerSummary.filtered} records</Text><Select label="Records per page" value={String(pageSize)} options={[10,25,50].map(v=>({value:String(v),label:String(v)}))} disabled={blocked} onChange={v=>{setPageSize(Number(v));setOffset(0);setSelected(null);}}/></>}
  {offset>0&&<Button name="Previous" disabled={blocked||loading} onPress={()=>{setSelected(null);setOffset(v=>Math.max(0,v-limit));}}/>}{more&&<Button name="Next" disabled={blocked||loading} onPress={()=>{setSelected(null);setOffset(v=>v+limit);}}/>}
  </View><Modal visible={!!selected} animationType="slide" onRequestClose={()=>{if(!blocked&&!running.current)setSelected(null);}}><View style={{flex:1,backgroundColor:hrTheme.surface}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:10}}>{!!message&&<Text accessibilityRole="alert">{message}</Text>}{selected&&<View style={styles.item}><Text style={styles.label}>{title(selected.kind)}</Text><Text>{title(selected.status)}</Text>
