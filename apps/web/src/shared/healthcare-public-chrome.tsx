@@ -15,7 +15,8 @@ export async function HealthcarePublicChrome({children}:{children:ReactNode}){
   <CmsSiteHeader navigation={navigation} contact={{
    address:typeof footer?.address==="string"?footer.address:undefined,
    phone:typeof footer?.phone==="string"?footer.phone:undefined,
-   email:typeof footer?.email==="string"?footer.email:undefined
+   email:typeof footer?.email==="string"?footer.email:undefined,
+    whatsappNumber:typeof footer?.whatsappNumber==="string"?footer.whatsappNumber:undefined
   }}/>
   {children}
   <SiteFooter data={footer??{}} navigation={navigation}/>

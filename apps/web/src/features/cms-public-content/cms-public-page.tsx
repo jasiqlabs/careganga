@@ -7,7 +7,6 @@ import {CmsScrollFlowerButton} from "./cms-scroll-flower";
 import type {CmsMediaType} from "./cms-gallery-grid-client";
 import {effectiveCmsCtaRoute} from "./cms-cta-route";
 import {CmsHeroCarousel} from "./cms-hero-carousel";
-import {clientScreenshotHome} from "./cms-client-screenshot-reference";
 import {CampaignPublicCards} from "../campaigns/campaign-public-cards";
 import type {PublicCampaign} from "../campaigns/campaign-public-source";
 import {CmsImpactGroup,CmsImpactPage,CmsCompliance,CmsGallery,CmsArticle,CmsHealthcare,CmsContactInfo} from "./cms-public-extended";
@@ -219,9 +218,9 @@ export function SiteFooter({data,navigation}:{data:Record<string,unknown>;
      </span>
     </div>
     <div className="cg-site-footer-socials">
-     <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook">f</a>
-     <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram">ig</a>
-     <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" aria-label="YouTube">yt</a>
+     <span aria-label="Facebook — not configured" aria-disabled="true">f</span>
+     <span aria-label="Instagram — not configured" aria-disabled="true">ig</span>
+     <span aria-label="YouTube — not configured" aria-disabled="true">yt</span>
     </div>
    </div>
   </footer>
@@ -250,7 +249,7 @@ export function CmsPublicShell({children,navigation,siteFooter}:{children:ReactN
  const footer=siteFooter??{};
  return <main className="cg-site">
   <CmsSiteHeader navigation={navigation} contact={{
-   address:text(footer.address),phone:text(footer.phone),email:text(footer.email)}}/>
+   address:text(footer.address),phone:text(footer.phone),email:text(footer.email),whatsappNumber:text(footer.whatsappNumber)}}/>
   {children}
   <SiteFooter data={footer} navigation={navigation}/>
  </main>;
@@ -271,41 +270,10 @@ export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,si
   section,hero:assets.find(x=>x.role==="HERO"&&x.order===section.order),
   mobile:assets.find(x=>x.role==="MOBILE_HERO"&&x.order===section.order)
  }));
- const effectiveHeroSlides=(page.kind==="HOME"&&heroes.length<=1)?[
-  ...(heroes.length===1?[heroes[0]]:[]),
-  ...clientScreenshotHome.slides.slice(heroes.length===1?1:0).map((s,idx)=>({
-   section:{
-    kind:"HERO",
-    order:(heroes.length===1?idx+1:idx),
-    fields:{
-     eyebrow:s.eyebrow,
-     heading:s.heading,
-     subtitle:s.subtitle,
-     description:s.description,
-     tags:s.tags,
-     headingFont:s.headingFont,
-     headingWeight:s.headingWeight,
-     headingSize:s.headingSize,
-     headingColor:s.headingColor,
-     subtitleColor:s.subtitleColor,
-     primaryLabel:s.primaryLabel,
-     primaryPath:s.primaryPath,
-     secondaryLabel:s.secondaryLabel,
-     secondaryPath:s.secondaryPath,
-     visible:true
-    }
-   },
-   hero:{
-    role:"HERO",
-    altText:s.heading,
-    src:s.imageSrc,
-    order:(heroes.length===1?idx+1:idx)
-   }
-  }))
- ]:heroes;
+ const effectiveHeroSlides=heroes;
  return <main className="cg-site">
   <CmsSiteHeader navigation={navigation} contact={{
-   address:text(footer.address),phone:text(footer.phone),email:text(footer.email)}}/>
+   address:text(footer.address),phone:text(footer.phone),email:text(footer.email),whatsappNumber:text(footer.whatsappNumber)}}/>
   <div className={sidebar?"cg-site-ngo-layout":undefined}>
    {sidebar&&<aside className="cg-site-ngo-sidebar">{sidebar}</aside>}
    <div className={"cg-site-sections cg-site-page-"+page.kind.toLowerCase()}>
