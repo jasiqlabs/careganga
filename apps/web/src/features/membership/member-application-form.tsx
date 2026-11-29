@@ -6,7 +6,7 @@ import {ReferralCodeCheck} from "../referrals/referral-code-check";
 type Draft={dateOfBirth:string;gender:string;bloodGroup:string;blockMunicipality:string;address:string;city:string;pinCode:string;stateRef:string;districtRef:string;branchRef:string;referral:string;consent:boolean};
 const blank=():Draft=>({dateOfBirth:"",gender:"",bloodGroup:"",blockMunicipality:"",address:"",city:"",pinCode:"",stateRef:"",districtRef:"",branchRef:"",referral:"",consent:false});
 type Command={path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
-export function MemberApplicationForm({application,plans,onSaved}:{application:CG04Application|null;plans:CG04PublicTier[];onSaved:()=>Promise<void>}){
+export function MemberApplicationForm({application,plans,onSaved,onConfirmed}:{application:CG04Application|null;plans:CG04PublicTier[];onSaved:()=>Promise<void>;onConfirmed?:()=>void}){
  const [draft,setDraft]=useState<Draft>(blank),[offer,setOffer]=useState(""),[options,setOptions]=useState<CG04ApplicantOptions|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pending=useRef<Command|null>(null);
@@ -23,7 +23,7 @@ export function MemberApplicationForm({application,plans,onSaved}:{application:C
  const send=async(cmd:Command)=>{if(busy)return;setBusy(true);setError("");setNotice("");
   try{const r=await fetch("/api/community"+cmd.path,{method:cmd.method,headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd.body),cache:"no-store",signal:AbortSignal.timeout(15000)});
    const v=await r.json().catch(()=>null);if(!r.ok||!v)throw Error(typeof v?.message==="string"?v.message:"The result could not be confirmed. Refresh before retrying.");
-   pending.current=null;await onSaved();setNotice("Application saved. Upload and verify your identity proof before submission.");
+   pending.current=null;await onSaved();setNotice("Application saved. Upload and verify your identity proof before submission.");onConfirmed?.();
   }catch(e){setError(e instanceof Error?e.message:"Save result uncertain. Check your application status before retrying.");}
   finally{setBusy(false);}
  };

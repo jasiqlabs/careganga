@@ -6,11 +6,11 @@ import {fetch as expoFetch} from "expo/fetch";
 import type {CG04MembershipEvidenceList,CG04MembershipEvidenceStatus} from "@careganga/api-contracts";
 import {memberEndpoint,memberInvoke} from "./member-native-api";
 type Kind="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT";
-export function NativeMemberProof({token,applicationRef,version,editable,onChange}:{token:string;applicationRef:string;version:number;editable:boolean;onChange:()=>void}){
+export function NativeMemberProof({token,applicationRef,version,editable,onChange,onContinue}:{token:string;applicationRef:string;version:number;editable:boolean;onChange:()=>void;onContinue?:()=>void}){
  const [busy,setBusy]=useState(false),[list,setList]=useState<CG04MembershipEvidenceList|null>(null),[message,setMessage]=useState("");
  const previews=useRef<File[]>([]);
  const refresh=useCallback(async()=>{setList(await memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token));},[applicationRef,token]);
- useEffect(()=>{let active=true;void memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token).then(v=>{if(active)setList(v);}).catch(()=>{if(active)setMessage("Verified evidence could not be read. Retry.");});return()=>{active=false;};},[refresh,version]);
+ useEffect(()=>{let active=true;setList(null);void memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token).then(v=>{if(active)setList(v);}).catch(()=>{if(active)setMessage("Verified evidence could not be read. Retry.");});return()=>{active=false;};},[refresh,version]);
  useEffect(()=>{
   const clear=()=>{for(const f of previews.current)try{f.delete();}catch{}previews.current=[];};
   const sub=AppState.addEventListener("change",state=>{if(state!=="active"){clear();setList(null);}});
@@ -45,12 +45,14 @@ export function NativeMemberProof({token,applicationRef,version,editable,onChang
   finally{try{local.delete();}catch{}previews.current=previews.current.filter(f=>f.uri!==local.uri);}
  });
  const button=(title:string,fn:()=>void)=> <Pressable accessibilityRole="button" disabled={busy} onPress={fn} style={[s.button,busy&&{opacity:.5}]}><Text style={s.text}>{title}</Text></Pressable>;
+ const ready=!!list&&list.files.some(f=>f.classification==="MEMBER_IDENTITY_PROOF"&&f.applicationVersion<=version)&&!list.pending.length;
  return <View style={s.card}><Text style={s.heading}>Private verified documents</Text><Text>Identity proof must be scanned and verified before submission. These files are not public.</Text>
  {!!message&&<Text accessibilityRole="alert">{message}</Text>}
  {editable&&<><View style={s.row}>{button("Select identity proof",()=>upload("MEMBER_IDENTITY_PROOF"))}{button("Optional photo",()=>upload("MEMBER_PORTRAIT"))}</View></>}
  {list?.files.map(f=><View key={f.fileRef} style={s.row}><Text>{f.classification==="MEMBER_IDENTITY_PROOF"?"Verified identity proof":"Verified photo"}</Text>{button("Open privately",()=>preview(f.fileRef,f.mime))}{editable&&button("Revoke",()=>revoke(f.fileRef,f.fileVersion))}</View>)}
  {!!list?.pending.length&&<Text>Document verification is pending. Refresh before submission.</Text>}
  {button("Refresh documents",()=>void act(refresh))}
+ {onContinue&&<Pressable accessibilityRole="button" disabled={busy||!ready} onPress={onContinue} style={[s.button,(busy||!ready)&&{opacity:.45}]}><Text style={s.text}>Continue to Review</Text></Pressable>}
  </View>;
 }
 const s=StyleSheet.create({card:{borderWidth:1,borderColor:"#d6e2dd",backgroundColor:"white",padding:14,borderRadius:12,gap:10},heading:{fontSize:17,fontWeight:"700"},row:{flexDirection:"row",alignItems:"center",gap:10,flexWrap:"wrap"},button:{borderWidth:1,borderColor:"#b8cfbf",borderRadius:9,padding:12,minHeight:44,justifyContent:"center"},text:{fontWeight:"600",color:"#174632"}});

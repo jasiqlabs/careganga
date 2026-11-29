@@ -18,6 +18,7 @@ export function MemberSelfService(){
  const [signed,setSigned]=useState(false),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [apps,setApps]=useState<CG04Application[]>([]),[chosen,setChosen]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[fee,setFee]=useState<CG04MembershipFee|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[code,setCode]=useState("");
  const pending=useRef<Pending|null>(null),sequence=useRef(0);
+ const [step,setStep]=useState<1|2|3>(1);const editable=!!chosen&&["DRAFT","RETURNED"].includes(chosen.status);const currentStep=chosen?(editable?step:4):1;
  const refresh=useCallback(async()=>{
   const n=++sequence.current;
   let phone:{verified:boolean};
@@ -41,26 +42,26 @@ export function MemberSelfService(){
  },[refresh]);
  useEffect(()=>{
   const onVisibility=()=>{
-   if(document.visibilityState!=="visible"){sequence.current++;setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);setVerified(false);setLoading(true);setCode("");}
+   if(document.visibilityState!=="visible"){sequence.current++;setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);setVerified(false);setLoading(true);setCode("");setStep(1);}
    else void refresh().catch(()=>setError("Private membership status could not be confirmed. Retry.")).finally(()=>setLoading(false));
   };
   document.addEventListener("visibilitychange",onVisibility);
   return()=>document.removeEventListener("visibilitychange",onVisibility);
  },[refresh]);
- useEffect(()=>{if(!chosen){setFee(null);return;}let active=true;void api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee").then(x=>{if(active&&document.visibilityState==="visible")setFee(x);}).catch(()=>{if(active&&document.visibilityState==="visible")setFee(null);});return()=>{active=false;};},[chosen?.ref,chosen?.version]);
+ useEffect(()=>{setFee(null);if(!chosen)return;let active=true;void api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee").then(x=>{if(active&&document.visibilityState==="visible")setFee(x);}).catch(()=>{if(active&&document.visibilityState==="visible")setFee(null);});return()=>{active=false;};},[chosen?.ref,chosen?.version]);
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError("");setNotice("");try{await job();}catch(e){setError(e instanceof Error?e.message:"Outcome uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;await refresh();setNotice("The original action has been confirmed. Review the updated status.");});
  const action=(kind:"submit"|"cancel"|"activate")=>{if(!chosen||busy||pending.current)return;send({path:"/applications/"+chosen.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:chosen.version})}});};
- const logout=()=>void act(async()=>{await api("/logout","POST",{});pending.current=null;setSigned(false);setVerified(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);});
+ const logout=()=>void act(async()=>{await api("/logout","POST",{});pending.current=null;setSigned(false);setVerified(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);setStep(1);});
  const verify=()=>void act(async()=>{await api("/mobile/start","POST",{});setNotice("Verification code requested. Delivery is not guaranteed.");});
  const confirm=()=>void act(async()=>{const r=await api<{status:string}>("/mobile/confirm","POST",{code});if(r.status!=="VERIFIED")throw new Error("Mobile verification was not confirmed.");setCode("");await refresh();});
- return <section className="cg04-public cg04-self-service"><header className="cg04-public-title"><h1>Membership Application</h1><p>Apply, renew or check the original Foundation review and payment status.</p></header>
+ return <section className="cg04-public cg04-self-service cg04-registration-wizard"><header className="cg04-wizard-header"><div><strong>CareGanga Foundation</strong><p>Membership Registration{chosen?" — "+chosen.plan+" ("+priceText(chosen.feeMinor)+")":""}</p></div><a href="/membership">Close</a></header>
  {error&&<p className="cg04-error" role="alert">{error}</p>}{notice&&<p role="status" className="cg04-panel">{notice}</p>}
  {loading?<p role="status">Checking membership account…</p>:!signed?<CommunityAuth onSignedIn={refresh}/>:
  <><div className="cg04-panel cg04-buttons"><strong>Your private membership account</strong><button disabled={busy} onClick={logout}>Sign out</button></div>
  {!verified?<section className="cg04-panel"><h2>Verify contact</h2><p>Verify the mobile number on your account before submitting an application.</p><button disabled={busy} onClick={verify}>Request verification code</button><label>Received code<input value={code} onChange={e=>setCode(e.target.value)} maxLength={10}/></label><button disabled={busy||!code} onClick={confirm}>Verify code</button></section>:
  <>
- <section className="cg04-panel"><h2>Current membership</h2>{member?<p>{member.memberNumber} · {member.plan} · {member.status} · Valid {member.expiresOn?"until "+member.expiresOn:"for lifetime"}</p>:<p>No membership identity has been issued yet.</p>}
+ {(member||apps.length>0)&&<section className="cg04-panel"><h2>Current membership</h2>{member?<p>{member.memberNumber} · {member.plan} · {member.status} · Valid {member.expiresOn?"until "+member.expiresOn:"for lifetime"}</p>:<p>No membership identity has been issued yet.</p>}
  {member&&history&&<details><summary>Membership renewals and branch history</summary>
   <h3>Recorded membership terms</h3>
   {!history.terms.length?<p>No historical terms have been recorded.</p>:<div className="cg04-roster-scroll" role="region" tabIndex={0} aria-label="Your recorded membership terms"><table><thead><tr><th>Plan</th><th>Validity</th><th>Accepted fee</th><th>Application</th></tr></thead><tbody>
@@ -73,7 +74,7 @@ export function MemberSelfService(){
   </tbody></table></div>}
   {history.branchesHasMore&&<p className="cg04-muted">Older branch affiliations are available from the Foundation.</p>}
  </details>}
- </section>
+ </section>}
  {member&&<section className="cg04-panel" aria-label="Issued official membership documents"><h2>Official membership documents</h2>
   <p className="cg04-muted">Only original verified, currently eligible PDF documents can be downloaded. Review approval or pending payment is not an issued document.</p>
   {!issued?<p>Official document status cannot be confirmed. Refresh membership before trying again.</p>:
@@ -87,17 +88,20 @@ export function MemberSelfService(){
   {issued?.hasMore&&<p className="cg04-muted">Older document revisions can be requested from the Foundation.</p>}
  </section>}
  <section className="cg04-panel"><h2>Applications and renewal</h2><div className="cg04-buttons">
- {apps.map(a=><button type="button" key={a.ref} aria-pressed={chosen?.ref===a.ref} onClick={()=>setChosen(a)}>{a.applicationNumber} · {a.status}</button>)}
- <button type="button" disabled={busy||apps.some(a=>["DRAFT","RETURNED","SUBMITTED"].includes(a.status))} onClick={()=>setChosen(null)}>New application / renewal</button>
+ {apps.map(a=><button type="button" key={a.ref} aria-pressed={chosen?.ref===a.ref} disabled={busy||!!pending.current} onClick={()=>{setChosen(a);setStep(1);}}>{a.applicationNumber} · {a.status}</button>)}
+ <button type="button" disabled={busy||!!pending.current||apps.some(a=>["DRAFT","RETURNED","SUBMITTED"].includes(a.status))} onClick={()=>{setChosen(null);setStep(1);}}>New application / renewal</button>
  </div></section>
- {(!chosen||["DRAFT","RETURNED"].includes(chosen.status))&&<MemberApplicationForm application={chosen} plans={plans} onSaved={refresh}/>}
- {chosen&&<section className="cg04-panel"><h2>Application {chosen.applicationNumber}</h2><p>Status: <strong>{chosen.status}</strong>. Plan: {chosen.plan}. Accepted fee: {priceText(chosen.feeMinor)}.</p>
- {chosen.reviewReference&&<p>Review {chosen.reviewReference} · {chosen.reviewStatus}</p>}
+ <ol className="cg04-wizard-steps" aria-label="Registration progress">{["Personal Details","Documents","Review","Payment"].map((label,i)=><li key={label} aria-current={i+1===currentStep?"step":undefined} className={i+1<currentStep?"cg04-step-complete":""}><span aria-hidden="true">{i+1}</span><strong>{label}</strong></li>)}</ol>
+ {currentStep===1&&<MemberApplicationForm key={chosen?.ref??"new"} application={chosen} plans={plans} onSaved={refresh} onConfirmed={()=>setStep(2)}/>}
+ {chosen&&editable&&currentStep===2&&<><MemberEvidencePanel key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} version={chosen.version} editable onChange={refresh} onContinue={()=>setStep(3)}/><div className="cg04-wizard-footer"><button disabled={busy||!!pending.current} onClick={()=>setStep(1)}>← Back to Personal Details</button><button disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div></>}
+ {chosen&&editable&&currentStep===3&&<section className="cg04-panel cg04-wizard-review"><h2>Review your application</h2><p>Check your saved details before submitting them for Foundation approval.</p><dl className="cg04-member-detail-fields">{[["Application",chosen.applicationNumber],["Full name",chosen.name],["Date of birth",chosen.dateOfBirth??"Not provided"],["Gender",chosen.gender??"Not provided"],["Mobile",chosen.mobile],["Email",chosen.email??"Not provided"],["Address",[chosen.address,chosen.blockMunicipality,chosen.city,chosen.district,chosen.state,chosen.pinCode].filter(Boolean).join(", ")],["Membership plan",chosen.plan],["Accepted fee",priceText(chosen.feeMinor)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg04-muted">Your identity evidence and accepted plan will be checked again on the server. Approval and verified payment are required before activation.</p><div className="cg04-wizard-footer"><button disabled={busy||!!pending.current} onClick={()=>setStep(2)}>← Back to Documents</button><button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("submit")}>Submit for approval →</button><button disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div></section>}
+ {chosen&&currentStep===4&&<section className="cg04-panel cg04-wizard-review"><h2>Payment and application status</h2><p>Application {chosen.applicationNumber} · {chosen.plan}</p><p>Status: <strong>{chosen.status.replaceAll("_"," ")}</strong></p>
+ {chosen.reviewReference&&<p>Review {chosen.reviewReference} · {chosen.reviewStatus?.replaceAll("_"," ")}</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
- <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. A posted bank entry is not verified payment.</p>
- {["DRAFT","RETURNED"].includes(chosen.status)&&<><MemberEvidencePanel applicationRef={chosen.ref} version={chosen.version} editable onChange={refresh}/><div className="cg04-buttons"><button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("submit")}>Submit for approval</button><button disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div></>}
+ <dl className="cg04-member-detail-fields"><div><dt>Accepted fee</dt><dd>{priceText(chosen.feeMinor)}</dd></div><div><dt>Payment</dt><dd>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</dd></div>{fee&&<div><dt>Verified amount</dt><dd>{priceText(fee.verifiedMinor)}</dd></div>}</dl>
+ <p className="cg04-muted">Only confirmed Foundation finance records establish payment. A posted bank entry is not verified payment. Online membership checkout is not currently available in this flow.</p>
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
- </section>}
+ <div className="cg04-wizard-footer"><button disabled={busy||!!pending.current} onClick={()=>void act(refresh)}>Refresh status</button><a href="/membership">Back to membership plans</a></div></section>}
  {pending.current&&<section role="status" className="cg04-panel"><p>Outcome uncertain. Refresh the current record first, then retry the original request. Do not create a second transaction.</p><div className="cg04-buttons"><button disabled={busy} onClick={()=>void act(refresh)}>Refresh</button><button disabled={busy} onClick={()=>send(pending.current!)}>Retry same request</button></div></section>}
  <PublicRewardsCatalogue/>
  <PublicReferralCode/>

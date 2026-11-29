@@ -8,7 +8,7 @@ type Draft={dateOfBirth:string;gender:string;bloodGroup:string;blockMunicipality
 type Command={path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
 const blank=():Draft=>({dateOfBirth:"",gender:"",bloodGroup:"",blockMunicipality:"",address:"",city:"",pinCode:"",stateRef:"",districtRef:"",branchRef:"",referral:"",consent:false});
 const rupees=(minor:string)=>{if(!/^[0-9]{1,15}$/.test(minor))return "Unavailable";const value=BigInt(minor);return "₹"+(value/100n).toString()+(value%100n===0n?"":"."+String(value%100n).padStart(2,"0"));};
-export function NativeMemberApplication({token,application,plans,initialPlan,onSaved}:{token:string;application:CG04Application|null;plans:CG04PublicTier[];initialPlan?:string|null;onSaved:()=>Promise<void>}){
+export function NativeMemberApplication({token,application,plans,initialPlan,onSaved,onConfirmed}:{token:string;application:CG04Application|null;plans:CG04PublicTier[];initialPlan?:string|null;onSaved:()=>Promise<void>;onConfirmed?:()=>void}){
  const [draft,setDraft]=useState<Draft>(blank),[offer,setOffer]=useState(""),[options,setOptions]=useState<CG04ApplicantOptions|null>(null);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const pending=useRef<Command|null>(null);
@@ -20,7 +20,7 @@ export function NativeMemberApplication({token,application,plans,initialPlan,onS
  {items.map(x=><Pressable accessibilityRole="button" accessibilityState={{selected:selected===x.value}} key={x.value} onPress={()=>onSelect(x.value)} style={[s.choice,selected===x.value&&s.active]}><Text style={{color:selected===x.value?"#fff":"#174632"}}>{x.label}</Text></Pressable>)}
  </ScrollView></View>;
  const send=async(cmd:Command)=>{if(busy)return;setBusy(true);setMessage("");
-  try{await memberInvoke(cmd.path,cmd.method,cmd.body,token);pending.current=null;await onSaved();setMessage("Application saved. Verify your identity proof before submitting.");}
+  try{await memberInvoke(cmd.path,cmd.method,cmd.body,token);pending.current=null;await onSaved();setMessage("Application saved. Verify your identity proof before submitting.");onConfirmed?.();}
   catch(e){setMessage(e instanceof Error?e.message:"Save outcome uncertain. Check before retrying.");}
   finally{setBusy(false);}
  };

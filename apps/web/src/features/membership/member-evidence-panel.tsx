@@ -8,10 +8,10 @@ async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
  if(!r.ok||!value)throw new Error(typeof value?.message==="string"?value.message:"Your protected document result is not confirmed.");
  return value as T;
 }
-export function MemberEvidencePanel({applicationRef,version,editable,onChange}:{applicationRef:string;version:number;editable:boolean;onChange:()=>void}){
+export function MemberEvidencePanel({applicationRef,version,editable,onChange,onContinue}:{applicationRef:string;version:number;editable:boolean;onChange:()=>void;onContinue?:()=>void}){
  const [list,setList]=useState<CG04MembershipEvidenceList|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const refresh=useCallback(async()=>{const x=await api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files");setList(x);},[applicationRef]);
- useEffect(()=>{let alive=true;void api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files").then(v=>{if(alive)setList(v);}).catch(()=>{if(alive)setError("Original secure documents could not be confirmed. Refresh before submitting.");});return()=>{alive=false;};},[applicationRef,version]);
+ useEffect(()=>{let alive=true;setList(null);void api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files").then(v=>{if(alive)setList(v);}).catch(()=>{if(alive)setError("Original secure documents could not be confirmed. Refresh before submitting.");});return()=>{alive=false;};},[applicationRef,version]);
  const upload=async(file:File,classification:"MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT")=>{
   if(busy||!editable)return;setBusy(true);setError("");setNote("");
   try{
@@ -27,12 +27,14 @@ export function MemberEvidencePanel({applicationRef,version,editable,onChange}:{
   }catch(e){setError(e instanceof Error?e.message:"The protected file result is uncertain.");}finally{setBusy(false);}
  };
  const revoke=async(fileRef:string,fileVersion:number)=>{if(busy)return;setBusy(true);setError("");try{await api("/files/"+fileRef+"/revoke",{expectedVersion:fileVersion});await refresh();onChange();setNote("The previous document was revoked.");}catch(e){setError(e instanceof Error?e.message:"Revocation could not be confirmed.");}finally{setBusy(false);}};
+ const ready=!!list&&list.files.some(f=>f.classification==="MEMBER_IDENTITY_PROOF"&&f.applicationVersion<=version)&&!list.pending.length;
  return <section className="cg04-panel"><h3>Secure application documents</h3><p className="cg04-muted">Identity evidence must pass private malware scanning before submission. Your proof is not public.</p>
  {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
  {editable&&<><label>Identity document (PDF or image) <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,"MEMBER_IDENTITY_PROOF");e.target.value="";}}/></label><label>Photo (optional) <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,"MEMBER_PORTRAIT");e.target.value="";}}/></label></>}
  {list?.files.map(f=><div className="cg04-buttons" key={f.fileRef}><strong>{f.classification==="MEMBER_IDENTITY_PROOF"?"Verified identity document":"Verified photo"}</strong><a href={base+"/files/"+f.fileRef+"/download"}>Download privately</a>{editable&&<button type="button" disabled={busy} onClick={()=>void revoke(f.fileRef,f.fileVersion)}>Revoke</button>}</div>)}
  {!!list?.pending.length&&<p role="status">An upload is pending. Refresh its original status before submission; a pending file is not verified.</p>}
  <div className="cg04-buttons"><button disabled={busy} type="button" onClick={()=>void refresh().catch(()=>setError("Documents cannot be confirmed."))}>Refresh documents</button></div>
- <small>{list?.files.some(f=>f.classification==="MEMBER_IDENTITY_PROOF")&&!list.pending.length?"Identity proof verified. You may submit the application.":"Verify one identity proof before submitting."}</small>
+ <small>{ready?"Identity proof verified. You may submit the application.":"Verify one identity proof before submitting."}</small>
+ {onContinue&&<div className="cg04-wizard-footer"><button type="button" className="cg04-primary" disabled={busy||!ready} onClick={onContinue}>Continue to Review →</button></div>}
  </section>;
 }
