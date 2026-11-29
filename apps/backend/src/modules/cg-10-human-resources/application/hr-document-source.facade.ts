@@ -196,7 +196,8 @@ export class HrDocumentSourceFacade{
     AND ($12::text='' OR position(lower($12) in lower(concat_ws(' ',reference,replace(kind,'_',' '),source_snapshot->>'recipient',source_snapshot->>'department',source_snapshot->>'branch'))) > 0)
   )`;
   const args=[...params,options.family,options.kind,options.department,options.from,options.to,options.status,options.search,options.limit];
-  const summary=await tx.query<{total:number;pending:number;issued:number;awaiting:number;received:number;this_month:number;filtered:number;departments:string[]}>(base+` SELECT
+  const q=await tx.query<{rows:HrDocumentRow[];summary:{total:number;pending:number;issued:number;awaiting:number;received:number;this_month:number;filtered:number;departments:string[]}}>(base+`, totals AS (
+SELECT
    count(*)::int AS total,
    count(*) FILTER(WHERE status='SUBMITTED')::int AS pending,
    count(*) FILTER(WHERE document_state='ISSUED')::int AS issued,
@@ -205,9 +206,13 @@ export class HrDocumentSourceFacade{
    count(*) FILTER(WHERE document_state='ISSUED' AND to_char(issue_date,'YYYY-MM')=to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM'))::int AS this_month,
    (SELECT count(*)::int FROM filtered) AS filtered,
    COALESCE(array_agg(DISTINCT source_snapshot->>'department' ORDER BY source_snapshot->>'department') FILTER(WHERE nullif(source_snapshot->>'department','') IS NOT NULL),ARRAY[]::text[]) AS departments
-   FROM family WHERE $4::int>=0 AND $13::int>0`,args);
-  const page=await tx.query<HrDocumentRow>(base+" SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT ($13::int + 1) OFFSET $4",args);
-  return {rows:page.rows,summary:summary.rows[0]};
+   FROM family
+   ), page AS (
+    SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT ($13::int+1) OFFSET $4
+   ) SELECT (SELECT row_to_json(totals) FROM totals) AS summary,
+    COALESCE((SELECT json_agg(page ORDER BY created_at DESC,id DESC) FROM page),'[]'::json) AS rows`,args);
+  if(!q.rows[0])throw new ConflictException("Document register could not be verified");
+  return q.rows[0];
  }
  async verifyCurrent(tx:PoolClient,actor:VerifiedFoundationActor,row:HrDocumentRow){
   const snapshot=row.source_snapshot;
