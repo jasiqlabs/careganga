@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import type { Role, Group } from "./roles-permissions-types";
+import {roleAreaDisplay} from "./roles-permissions-types";
 import {
   IconX,
   IconShield,
@@ -156,7 +157,7 @@ export function RoleDetailsDrawer({ details, groups, onClose }: Props) {
                 <span style={{ color: "#64748B", display: "block" }}>Scope</span>
                 <span style={{ fontWeight: 600, color: "#0F172A", display: "flex", alignItems: "center", gap: "0.3rem" }}>
                   <IconBuilding size={13} />
-                  Foundation
+                  {roleAreaDisplay(details.areaLevel)}
                 </span>
               </div>
               <div>

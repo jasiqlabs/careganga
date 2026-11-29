@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { AuditEvent } from "./roles-permissions-types";
+import {directoryCsvCell} from "../users-management/account-directory-display";
 import {
   IconFileText,
   IconSearch,
@@ -21,13 +22,14 @@ import {
 type Props = {
   history: AuditEvent[] | null;
   historyCursor: string | null;
+  roleName?:string;
   onMoreHistory: () => Promise<void>;
   onBackToDashboard: () => void;
 };
 
 export function AccessHistoryView({
   history,
-  historyCursor,
+  historyCursor,roleName,
   onMoreHistory,
   onBackToDashboard
 }: Props) {
@@ -89,23 +91,10 @@ export function AccessHistoryView({
 
   const handleExportCSV = () => {
     if (!filteredEvents.length) return;
-    const headers = ["Event Type", "Actor", "Target", "Outcome", "Timestamp"];
-    const rows = filteredEvents.map((e) => [
-      `"${e.actionLabel.replace(/"/g, '""')}"`,
-      `"${e.actorDisplay.replace(/"/g, '""')}"`,
-      `"${e.targetDisplay.replace(/"/g, '""')}"`,
-      `"${e.outcome.replace(/"/g, '""')}"`,
-      `"${new Date(e.occurredAt).toLocaleString().replace(/"/g, '""')}"`
-    ]);
-    const csvContent =
-      "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `careganga-access-history-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const headers=["Event Type","Actor","Target","Outcome","Timestamp"];
+    const rows=filteredEvents.map(e=>[e.actionLabel,e.actorDisplay,e.targetDisplay,e.outcome,new Date(e.occurredAt).toLocaleString()]);
+    const href=URL.createObjectURL(new Blob([[headers,...rows].map(row=>row.map(directoryCsvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=href;link.download="careganga-access-history-loaded-"+new Date().toISOString().slice(0,10)+".csv";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
   };
 
   const getEventIcon = (label: string) => {
@@ -149,6 +138,7 @@ export function AccessHistoryView({
 
   return (
     <div className="cg-rp-history-view">
+      {roleName&&<p>Role definition activity with a recorded role identity. Earlier events without a role reference are not included.</p>}
       {/* Breadcrumb */}
       <div className="cg-rp-breadcrumb">
         <button
@@ -159,7 +149,7 @@ export function AccessHistoryView({
           Roles &amp; Permissions
         </button>
         <span>›</span>
-        <span style={{ fontWeight: 600, color: "#0F172A" }}>Access History</span>
+        <span style={{ fontWeight: 600, color: "#0F172A" }}>{roleName?`Role Activity — ${roleName}`:"Access History"}</span>
       </div>
 
       {/* Header Card */}

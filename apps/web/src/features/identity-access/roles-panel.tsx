@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
+import {directoryCsvCell} from "./users-management/account-directory-display";
 import type {
   Role,
   Group,
@@ -81,6 +82,7 @@ export function RolesPanel() {
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<AuditEvent[] | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyRole,setHistoryRole]=useState<{ref:string;name:string}|null>(null);
 
   const searchInput = useRef<HTMLInputElement>(null);
   const requestKey = useRef("");
@@ -103,6 +105,7 @@ export function RolesPanel() {
     setSelectedRoleRef(null);
     setHistory(null);
     setHistoryCursor(null);
+    setHistoryRole(null);
     setEditor(null);
     setPendingRetire(null);
     setDetails(null);
@@ -213,11 +216,13 @@ export function RolesPanel() {
       (editor.source?.roleRef === roleRef ? editor.source : undefined);
     if (!roleRef) {
       setEditor({ mode: "create" });
+      setAreaLevel("ORGANISATION");
       setSelected([]);
       return;
     }
     if (!source || source.protected || !source.active) return;
     setEditor({ mode: "copy", source });
+    setAreaLevel(source.areaLevel??"ORGANISATION");
     const eligible = new Set(
       groups.flatMap((g) => g.actions.filter((c) => c.assignable || c.key === "roles.manage").map((c) => c.key))
     );
@@ -396,13 +401,15 @@ export function RolesPanel() {
     }
   }
 
-  async function audit() {
+  async function audit(role?:Role) {
     const identityGeneration = latestRead.current;
     const request = ++auditRead.current;
     setHistory(null);
+    setHistoryRole(role?{ref:role.roleRef,name:role.name}:null);
     setNotice(null);
     try {
-      const result = await read<{ events: AuditEvent[]; nextCursor: string | null }>("audit?limit=30");
+      const params=new URLSearchParams({limit:"30",...(role?{roleRef:role.roleRef}:{})});
+      const result = await read<{ events: AuditEvent[]; nextCursor: string | null }>("audit?"+params);
       if (identityGeneration !== latestRead.current || request !== auditRead.current) return;
       setHistory(result.events);
       setHistoryCursor(result.nextCursor);
@@ -422,7 +429,7 @@ export function RolesPanel() {
     const request = ++auditRead.current;
     try {
       const result = await read<{ events: AuditEvent[]; nextCursor: string | null }>(
-        "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)
+        "audit?"+new URLSearchParams({limit:"30",cursor:historyCursor,...(historyRole?{roleRef:historyRole.ref}:{})})
       );
       if (identityGeneration !== latestRead.current || request !== auditRead.current) return;
       setHistory((old) => [...(old ?? []), ...result.events]);
@@ -440,23 +447,10 @@ export function RolesPanel() {
   const handleExportRoles = () => {
     if (!roles.length) return;
     const headers = ["Role Name", "Type", "Status", "Assigned Accounts", "Allowed Actions Count", "Description"];
-    const rows = roles.map((r) => [
-      `"${r.name.replace(/"/g, '""')}"`,
-      `"${r.protected ? "System" : "Custom"}"`,
-      `"${r.active ? "Active" : "Retired"}"`,
-      r.assignedCount,
-      r.actionKeys.length,
-      `"${(r.description || "").replace(/"/g, '""')}"`
-    ]);
-    const csvContent =
-      "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `careganga-roles-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const rows=roles.map(r=>[r.name,r.protected?"System":"Custom",r.active?"Active":"Retired",r.assignedCount,r.protected?"Protected":r.actionKeys.length,r.description??""]);
+    const href=URL.createObjectURL(new Blob([[headers,...rows].map(row=>row.map(directoryCsvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=href;link.download="careganga-roles-current-page-"+new Date().toISOString().slice(0,10)+".csv";
+    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
   };
 
   return (
@@ -490,7 +484,8 @@ export function RolesPanel() {
           history={history}
           historyCursor={historyCursor}
           onMoreHistory={moreHistory}
-          onBackToDashboard={() => setHistory(null)}
+          roleName={historyRole?.name}
+          onBackToDashboard={() => {setHistory(null);setHistoryRole(null);}}
         />
       ) : (
         /* Main Roles & Permissions Dashboard (Reference 1) */
@@ -566,12 +561,13 @@ export function RolesPanel() {
                 selectedRole={selectedRole}
                 canManage={canManage}
                 canAudit={canAudit}
+                canViewAccounts={actions.includes("accounts.view")} canAssign={actions.includes("roles.assign")} totalActions={groups.reduce((n,g)=>n+g.actions.length,0)}
                 saving={saving}
                 onViewDetails={(role) => setDetails(role)}
                 onEditRole={(role) => open("edit", role)}
                 onCopyRole={(role) => open("copy", role)}
                 onRetireRole={(role) => setPendingRetire(role)}
-                onViewActivity={() => void audit()}
+                onViewActivity={() => {if(selectedRole)void audit(selectedRole);}}
               />
             </div>
           </div>

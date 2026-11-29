@@ -10,7 +10,7 @@ type Row = {
   id:string;realm_id:string;name:string;normalized_name:string;description:string;
   color_key:string|null;area_level:AreaLevel;is_protected:boolean;active:boolean;revision:number;
 };
-type ListRow = Row & {assigned_count:string;grant_keys:string[]|null};
+type ListRow = Row & {assigned_count:string;grant_keys:string[]|null;created_at:Date;creator_display:string|null};
 type AreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
 const areaLevels=new Set<string>(["ORGANISATION","STATE","DISTRICT","SUBDIVISION","BLOCK"]);
 type Change = {name:string;description?:string;colorKey?:string|null;areaLevel?:AreaLevel;actionKeys:unknown;requestKey:string;expectedRevision?:number};
@@ -61,6 +61,7 @@ function toView(row:ListRow){
   return {
     roleRef:row.id,name:row.name,description:row.description,colorKey:row.color_key,areaLevel:row.area_level,
     protected:row.is_protected,active:row.active,revision:Number(row.revision),
+    createdAt:row.created_at?.toISOString()??null,creatorDisplay:row.creator_display??null,
     assignedCount:Number(row.assigned_count),actionKeys:(row.grant_keys??[])
       .filter(k=>capabilitiesInUse().some(cap=>cap.key===k)).sort()
   };
@@ -114,7 +115,8 @@ export class RolesService {
       AND (${dateParam}::date IS NULL OR (r.created_at>= (${dateParam}::date::timestamp AT TIME ZONE 'Asia/Kolkata')
         AND r.created_at<((${dateParam}::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata')))`;
     const result=await this.db.query<ListRow>(`
-      SELECT r.*,coalesce(count(DISTINCT ar.id),0)::text AS assigned_count,
+      SELECT r.*,CASE WHEN $9::boolean THEN (SELECT ca.display_name FROM role_command rc JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id WHERE rc.role_id=r.id AND rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL ORDER BY rc.id LIMIT 1) ELSE NULL END AS creator_display,
+        coalesce(count(DISTINCT ar.id),0)::text AS assigned_count,
         coalesce(array_agg(DISTINCT rg.capability_key)
           FILTER(WHERE rg.capability_key IS NOT NULL),'{}'::text[]) AS grant_keys
       FROM role r
@@ -126,7 +128,7 @@ export class RolesService {
       ${originFilter('$7','$8')}
       GROUP BY r.id
       ORDER BY r.normalized_name,r.id
-      LIMIT $3 OFFSET $4`,[actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",limit,offset,status,kind,creator,date||null]);
+      LIMIT $3 OFFSET $4`,[actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",limit,offset,status,kind,creator,date||null,canViewCreators]);
     const total=await this.db.query<{n:string}>(`
       SELECT count(*)::text AS n FROM role r WHERE r.realm_id=$1
       AND ($2='' OR r.normalized_name LIKE $2)
@@ -273,11 +275,11 @@ export class RolesService {
   private async finishCommand(client:PoolClient,id:string,roleRef:string,rev:number){
     await client.query("UPDATE role_command SET role_id=$2,result_revision=$3 WHERE id=$1",[id,roleRef,rev]);
   }
-  private async audit(client:PoolClient,actor:VerifiedFoundationActor,action:string,roleName:string,correlationRef:string){
+  private async audit(client:PoolClient,actor:VerifiedFoundationActor,action:string,roleName:string,roleRef:string,correlationRef:string){
     await client.query(`INSERT INTO access_audit
       (realm_id,actor_account_id,action_key,outcome,safe_context,correlation_ref)
       VALUES($1,$2,$3,'SUCCESS',$4::jsonb,$5)`,
-      [actor.realmId,actor.accountId,action,JSON.stringify({targetDisplay:roleName.slice(0,80)}),correlationRef]);
+      [actor.realmId,actor.accountId,action,JSON.stringify({targetDisplay:roleName.slice(0,80),roleRef}),correlationRef]);
   }
   private async replaceGrants(client:PoolClient,roleRef:string,keys:string[]){
     await client.query("DELETE FROM role_grant WHERE role_id=$1",[roleRef]);
@@ -313,7 +315,7 @@ export class RolesService {
         return command.replay;
       }
       const result=await work(client,actor,root);
-      await this.audit(client,actor,"identity.role."+action.toLowerCase(),result.name,correlationRef);
+      await this.audit(client,actor,"identity.role."+action.toLowerCase(),result.name,result.roleRef,correlationRef);
       await this.finishCommand(client,command.id!,result.roleRef,result.revision);
       await client.query("COMMIT");
       return {roleRef:result.roleRef,revision:result.revision,message:"Role change confirmed."};

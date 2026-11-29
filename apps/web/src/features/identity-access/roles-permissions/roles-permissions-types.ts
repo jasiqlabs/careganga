@@ -11,6 +11,8 @@ export type Role = {
   description: string;
   colorKey: string | null;
   areaLevel?:RoleAreaLevel;
+  createdAt?:string|null;
+  creatorDisplay?:string|null;
   protected: boolean;
   active: boolean;
   revision: number;
@@ -18,6 +20,9 @@ export type Role = {
   actionKeys: string[];
 };
 
+export function roleAreaDisplay(level:RoleAreaLevel|undefined):string {
+  return roleAreaChoices.find(x=>x.value===level)?.label??"Not recorded";
+}
 export type Capability = {
   key: string;
   businessLabel: string;
