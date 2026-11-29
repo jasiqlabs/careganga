@@ -222,6 +222,9 @@ export function CmsImpactGroup({section,assets,navigation}:{
 export function CmsCompliance({section,assets,privateDraft=false}:{
  section:PublicCmsSection;assets:Asset[];privateDraft?:boolean}){
  const f=section.fields;
+ const imagePath=privateDraft?/^\/api\/cms-image-preview\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i:/^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+ const hero=assets.find(a=>a.role==="HERO"&&a.order===section.order&&imagePath.test(a.src));
+ const logo=assets.find(a=>a.role==="ABOUT"&&a.order===section.order&&imagePath.test(a.src));
  const safeDocument=(a:Asset)=>a.role==="DOCUMENT"&&(privateDraft? /^\/api\/cms-file-preview\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i : /^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i).test(a.src);
  const proof=assets.find(safeDocument),supported=!privateDraft&&f.verification==="VERIFIED"&&!!proof;
  const draftVerification=privateDraft&&f.verification==="VERIFIED";
@@ -234,6 +237,7 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
  }):[];
  return <section className="cg-site-content cg-site-legal cg-site-ngo-child">
   <nav className="cg-site-ngo-child-breadcrumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true"> › </span><span>NGO Information</span><span aria-hidden="true"> › </span><span>Legal &amp; Registration</span><span aria-hidden="true"> › </span><span aria-current="page">80G Tax Benefit</span></nav>
+  <div className="cg-site-ngo-80g-intro"><div className="cg-site-ngo-80g-intro-copy">
   <div className="cg-site-ngo-heading-row">
    <h1>{text(f.heading)||"80G TAX BENEFIT"}</h1>
    {draftVerification&&<span className="cg-site-ngo-status-pending">Draft verification — approval pending</span>}
@@ -241,11 +245,12 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
   </div>
   {text(f.subtitle)&&<h2 className="cg-site-legal-subtitle cg-site-ngo-orange-sub">{text(f.subtitle)}</h2>}
   <p className="cg-site-ngo-lead">{text(f.summary)}</p>
-  <div className="cg-site-ngo-80g-top-grid">
+  </div>{hero&&<img className="cg-site-ngo-80g-hero-image" src={hero.src} alt={hero.altText}/>}</div>
+  <div className="cg-site-ngo-80g-top-grid cg-site-ngo-80g-full-width">
    <div className="cg-site-ngo-80g-main">
     <div className="cg-site-ngo-cert-split">
      <div className="cg-site-ngo-navy-brand">
-      <div className="cg-site-ngo-navy-emblem"><ShieldCheck size={28} aria-hidden="true"/></div>
+      <div className="cg-site-ngo-navy-emblem">{logo?<img className="cg-site-ngo-80g-logo" src={logo.src} alt={logo.altText}/>:<ShieldCheck size={28} aria-hidden="true"/>}</div>
       <strong>CareGanga Foundation</strong>
       <span>{supported?"Eligible Charitable Organisation":"Foundation disclosure"}</span>
      </div>
@@ -268,39 +273,16 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
      </dl>
     </div>
    </div>
-   <aside className="cg-site-ngo-80g-aside" aria-label="Tax benefit illustration and donate">
-    <div className="cg-site-ngo-80g-illus-card" aria-hidden="true">
-     <svg viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect x="44" y="14" width="152" height="132" rx="12" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2"/>
-      <rect x="90" y="6" width="60" height="16" rx="6" fill="#64748B"/>
-      <text x="120" y="40" textAnchor="middle" fill="#14452F" fontSize="13" fontWeight="800" fontFamily="sans-serif">TAX BENEFIT 80G</text>
-      <rect x="62" y="52" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 60l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="64" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Section 80G</text>
-      <rect x="62" y="75" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 83l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="87" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Deduction Claim</text>
-      <rect x="62" y="98" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 106l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="110" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Donation Receipt</text>
-      <rect x="62" y="121" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 129l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="133" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Tax Savings</text>
-      <circle cx="204" cy="126" r="14" fill="#FACC15"/>
-      <circle cx="204" cy="118" r="14" fill="#EAB308"/>
-      <text x="204" y="122" textAnchor="middle" fill="#14452F" fontSize="12" fontWeight="800" fontFamily="sans-serif">₹</text>
-     </svg>
-    </div>
-    <div className="cg-site-ngo-donate-card">
+  </div>
+    <div className="cg-site-ngo-donate-card cg-site-ngo-80g-donate-row">
      <div className="cg-site-ngo-donate-icon"><Gift size={22} aria-hidden="true"/></div>
-     <h3>{supported||privateDraft?text(f.donateTitle)||"DONATE & GET TAX BENEFIT":"SUPPORT CAREGANGA FOUNDATION"}</h3>
+     <div className="cg-site-ngo-80g-donate-copy"><h3>{supported||privateDraft?text(f.donateTitle)||"DONATE & GET TAX BENEFIT":"SUPPORT CAREGANGA FOUNDATION"}</h3>
      <p>{supported||privateDraft?text(f.donateDescription)||"Subject to applicable law and eligibility":"Contact the Foundation for donation information."}</p>
-     <Link href="/contact" className="cg-site-ngo-donate-cta">
+     </div><Link href="/contact" className="cg-site-ngo-donate-cta">
       <Heart size={14} aria-hidden="true"/> {supported||privateDraft?text(f.donateButtonText)||"DONATE NOW":"CONTACT TO DONATE"} <ArrowRight size={14} aria-hidden="true"/>
      </Link>
     </div>
-   </aside>
-  </div>
+
   <div className="cg-site-ngo-3col">
    <article className="cg-site-ngo-info-card">
     <div className="cg-site-ngo-info-head">
