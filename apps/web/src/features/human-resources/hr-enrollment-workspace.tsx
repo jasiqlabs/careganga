@@ -75,7 +75,9 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
  const [headcounts,setHeadcounts]=useState<{total:number;statuses:Record<string,number>;newJoinersThisMonth:number;attendance:{onApprovedLeaveToday:number;employeesWithPendingLeave:number}|null}|null>(null);
  const [empBranches,setEmpBranches]=useState<Choice[]>([]);
  const [empDepartments,setEmpDepartments]=useState<Choice[]>([]);
- const [empFilter,setEmpFilter]=useState({q:"",status:"ALL",branch:"",department:"",state:"",district:"",role:""});
+ const emptyEmployeeFilter={q:"",status:"ALL",branch:"",department:"",state:"",district:"",role:"",employeeCode:"",designation:"",employmentType:"",joinedFrom:"",joinedTo:""};
+ const [empFilter,setEmpFilter]=useState(emptyEmployeeFilter);
+ const [appliedEmployeeFilter,setAppliedEmployeeFilter]=useState(emptyEmployeeFilter);
  const [empOffset,setEmpOffset]=useState(0);
  const [empMore,setEmpMore]=useState(false);
  const enrollmentKeys=useRef(new Map<string,string>());
@@ -219,20 +221,21 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
     setStaffError(e instanceof Error?e.message:
       "Approved employee headcounts cannot be confirmed.");}
  };
- const loadEmployees=async(page=0)=>{
+ const loadEmployees=async(page=0,filters=appliedEmployeeFilter)=>{
   if(!canViewEmployees)return;
   const seq=++staffRead.current;setStaffError("");setStaffLoading(true);setStaff([]);setEmpMore(false);setEmployeeDetail(null);
   try{
-   const opts=new URLSearchParams({offset:String(page),status:empFilter.status,
-     q:empFilter.q.trim()});
-   if(empFilter.branch)opts.set("branch",empFilter.branch);
-   if(empFilter.department)opts.set("department",empFilter.department);
-   if(empFilter.state)opts.set("state",empFilter.state);if(empFilter.district)opts.set("district",empFilter.district);if(canSelectRoles&&empFilter.role.trim())opts.set("role",empFilter.role.trim());
+   const opts=new URLSearchParams({offset:String(page),status:filters.status,q:filters.q.trim()});
+   for(const key of ["branch","department","state","district","employeeCode","designation","employmentType","joinedFrom","joinedTo"] as const){
+    if(filters[key].trim())opts.set(key,filters[key].trim());
+   }
+   if(canSelectRoles&&filters.role.trim())opts.set("role",filters.role.trim());
    const res=await request("employees?"+opts.toString());
    if(!res||typeof res!=="object"||!("items" in res)||!Array.isArray(res.items))
     throw Error("The approved employee directory is unavailable");
    if(seq!==staffRead.current)return;
    setStaff(res.items as typeof staff);
+   setAppliedEmployeeFilter(filters);
    setEmpMore("hasMore" in res&&res.hasMore===true);setEmpOffset(page);
   }catch(e){if(seq!==staffRead.current)return;
    setStaff([]);setEmpMore(false);setStaffError(e instanceof Error?e.message:
@@ -241,6 +244,12 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   finally{if(seq===staffRead.current)setStaffLoading(false);}
  };
 
+ useEffect(()=>{
+  if(!canViewEmployees)return;
+  void loadEmployees(0,emptyEmployeeFilter);
+  void loadHeadcounts();
+  return()=>{++staffRead.current;};
+ },[canViewEmployees,canSelectRoles]);
  useEffect(()=>{
   if(!canViewEmployees)return;
   let active=true;
@@ -477,6 +486,19 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
        <input style={inputStyle} value={empFilter.q} maxLength={80}
         placeholder="Name or designation"
         onChange={e=>setEmpFilter(x=>({...x,q:e.target.value}))}/></label>
+      <label style={fieldStyle}>Employee ID<input style={inputStyle} value={empFilter.employeeCode} maxLength={100}
+       onChange={e=>setEmpFilter(x=>({...x,employeeCode:e.target.value}))}/></label>
+      <label style={fieldStyle}>Designation<input style={inputStyle} value={empFilter.designation} maxLength={100}
+       onChange={e=>setEmpFilter(x=>({...x,designation:e.target.value}))}/></label>
+      <label style={fieldStyle}>Employment Type<select style={inputStyle} value={empFilter.employmentType}
+       onChange={e=>setEmpFilter(x=>({...x,employmentType:e.target.value}))}>
+       <option value="">All Employment Types</option>
+       {["FULL_TIME","PART_TIME","CONTRACT","VOLUNTEER_STAFF"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
+      </select></label>
+      <label style={fieldStyle}>Joined From<input style={inputStyle} type="date" value={empFilter.joinedFrom}
+       onChange={e=>setEmpFilter(x=>({...x,joinedFrom:e.target.value}))}/></label>
+      <label style={fieldStyle}>Joined To<input style={inputStyle} type="date" value={empFilter.joinedTo}
+       onChange={e=>setEmpFilter(x=>({...x,joinedTo:e.target.value}))}/></label>
       <label style={fieldStyle}>Status
        <select style={inputStyle} value={empFilter.status}
         onChange={e=>setEmpFilter(x=>({...x,status:e.target.value}))}>
@@ -500,8 +522,12 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
          {v.label}</option>)}
        </select></label>}
     </div>
-    <button type="button" onClick={()=>void loadEmployees(0)}
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+     <button type="button" disabled={staffLoading} onClick={()=>void loadEmployees(0,empFilter)}
       style={{...buttonStyle,background:"var(--cg-accent)"}}>Apply directory filters</button>
+     <button type="button" disabled={staffLoading} onClick={()=>{setEmpFilter(emptyEmployeeFilter);void loadEmployees(0,emptyEmployeeFilter);}}
+      style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>Clear All</button>
+    </div>
     {staffError&&<p role="alert" style={{color:"#991B1B"}}>{staffError}</p>}
     {staffLoading&&<p role="status">Loading employee directory…</p>}{!staffLoading&&!staffError&&staff.length===0&&<p>No employees match the filters.</p>}<div style={{overflowX:"auto"}}><table style={{width:"100%",textAlign:"left",borderCollapse:"collapse",minWidth:680}}><thead><tr>{["Employee","Designation","Department","Branch","Joining date","Status","Actions"].map(h=><th key={h} style={{padding:10,background:"#F8FAFC"}} scope="col">{h}</th>)}</tr></thead><tbody>
      {staff.map(row=><tr key={row.reference} style={{borderTop:"1px solid var(--cg-border)"}}><td style={{padding:"10px 8px"}}>

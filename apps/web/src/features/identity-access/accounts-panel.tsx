@@ -564,6 +564,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
             loading={loading}
             roles={list?.filterRoles??[]}
             rolesTruncated={list?.filterRolesTruncated===true}
+            canViewEmployeeDirectory={actions.includes("hr.employees.view")}
             onSearch={(kw, st, role) => void load(kw, 0, st, role)}
             onClear={() => void load("", 0, "all","all")}
             onExport={() => void handleExportCSV()}

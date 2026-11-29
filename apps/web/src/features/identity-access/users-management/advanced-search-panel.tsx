@@ -15,6 +15,7 @@ import { initialFilters } from "./users-management-types";
 interface AdvancedSearchPanelProps {
   loading: boolean;
   exporting?: boolean;
+  canViewEmployeeDirectory?: boolean;
   roles: {value:string;label:string}[];
   rolesTruncated?:boolean;
   onSearch: (keyword: string, status: string,role:string) => void;
@@ -26,7 +27,7 @@ interface AdvancedSearchPanelProps {
 }
 
 export function AdvancedSearchPanel({
-  loading, exporting = false,
+  loading, exporting = false, canViewEmployeeDirectory = false,
   roles,rolesTruncated=false,
   onSearch,
   onClear,
@@ -255,7 +256,7 @@ export function AdvancedSearchPanel({
         </div>
 
         {rolesTruncated&&<p className="cg-um-owner-filter-note">First 200 assigned roles shown.</p>}
-        <p id="um-owner-filter-note" className="cg-um-owner-filter-note">Keyword, role and account status search are available. Employee and location filters require the authorized employment directory.</p>
+        <p id="um-owner-filter-note" className="cg-um-owner-filter-note">Keyword, role and account status search are available. Employee and location filters require the authorized employment directory. {canViewEmployeeDirectory&&<a href="/admin/hr?view=directory">Open Employee Directory</a>}</p>
         {/* Action Row */}
         <div className="cg-um-search-actions">
           <div className="cg-um-search-actions-left">
