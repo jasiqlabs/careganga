@@ -90,10 +90,6 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
 
       if (!response.ok) {
         setLoading(false);
-        const safe = data && typeof data === "object" && !Array.isArray(data)
-          ? (data as Record<string, unknown>)
-          : {};
-        const isSafeLogin = safe.code==="IDENTITY_LOGIN_INVALID";
         const mapped = mapAuthError(response.status, data);
 
         if (mapped.field === "identifier") {
@@ -109,6 +105,12 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
           title: mapped.notificationTitle,
           message: mapped.message
         });
+        return;
+      }
+
+      if (data === null || (data as Record<string, unknown>).signedIn !== true) {
+        setLoading(false);
+        setGlobalError("Sign-in could not be confirmed. Please try again.");
         return;
       }
 
@@ -167,7 +169,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
             className="cg-text-input"
             value={identifier}
             onChange={e => handleIdentifierChange(e.target.value)}
-            placeholder="9876543210"
+            placeholder="Enter mobile number or email"
             maxLength={254}
             autoCapitalize="none"
             autoComplete="username"
