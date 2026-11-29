@@ -36,7 +36,7 @@ export default async function DonationsPage(){
    canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace">
-    <p><Link href="/admin/campaigns">Campaign management</Link></p>
+    {(actions.includes("campaigns.view")||(actions.includes("campaigns.review")&&actions.includes("approvals.review")))&&<p><Link href="/admin/campaigns">Campaign management</Link></p>}
     <DonationAdminWorkspace canView={canView} canRecord={canRecord}
      canReview={canRecord&&actions.includes("approvals.review")}
      canIssue={canRecord&&actions.includes("documents.files.manage")}
