@@ -20,7 +20,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:bo
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
   const params=new URLSearchParams({...filter,cursor});
-  void request<CG04RosterPage>("/api/membership/members?"+params).then(p=>{if(n===seq.current&&document.visibilityState==="visible")setPage(p);}).catch(e=>{if(n===seq.current){setError(e.message);if(e.status===401)window.location.assign("/admin/login");}}).finally(()=>{if(n===seq.current)setLoading(false);});
+  void request<CG04RosterPage>("/api/membership/members?"+params).then(p=>{if(n===seq.current&&document.visibilityState==="visible"){setPage(p);setSelectedRef(ref=>p.items.some(m=>m.ref===ref)?ref:null);}}).catch(e=>{if(n===seq.current){setError(e.message);if(e.status===401)window.location.assign("/admin/login");}}).finally(()=>{if(n===seq.current)setLoading(false);});
   return()=>{seq.current++;};
  },[filter,cursor,epoch]);
  useEffect(()=>{const changed=()=>{if(document.visibilityState!=="visible"){seq.current++;setPage(null);setSelectedRef(null);setLoading(true);}else setEpoch(x=>x+1);};document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed);},[]);

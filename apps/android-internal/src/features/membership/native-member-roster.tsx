@@ -19,7 +19,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0),exporting=useRef(false),foreground=useRef(true);
  const [detail,setDetail]=useState<CG04MemberDetail|null>(null),[detailError,setDetailError]=useState("");
- useEffect(()=>{let current=true;setDetail(null);setDetailError("");if(selectedRef&&foreground.current)void request<CG04MemberDetail>("/api/v1/membership/members/"+encodeURIComponent(selectedRef)).then(value=>{if(current&&foreground.current&&value.ref===selectedRef)setDetail(value);}).catch(e=>{if(current&&foreground.current)setDetailError(e instanceof Error?e.message:"Member details unavailable.");});return()=>{current=false;};},[token,selectedRef,epoch]);
+ useEffect(()=>{let current=true;setDetail(null);setDetailError("");if(selectedRef&&foreground.current)void request<CG04MemberDetail>("/api/v1/membership/members/"+encodeURIComponent(selectedRef)).then(value=>{if(current&&foreground.current&&value.ref===selectedRef&&typeof value.feeMinor==="string"&&/^\d{1,15}$/.test(value.feeMinor))setDetail(value);}).catch(e=>{if(current&&foreground.current)setDetailError(e instanceof Error?e.message:"Member details unavailable.");});return()=>{current=false;};},[token,selectedRef,epoch]);
  async function request<T>(url:string):Promise<T>{
   const response=await identityRequest(url,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   if(response.status===401){onExpired();throw Error("Sign in again.");}
@@ -28,7 +28,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
  }
  useEffect(()=>{const sub=AppState.addEventListener("change",s=>{
   foreground.current=s==="active";
-  if(s!=="active"){seq.current++;setPage(null);setSelectedRef(null);setLoading(true);}
+  if(s!=="active"){seq.current++;setPage(null);setSelectedRef(null);setDetail(null);setDetailError("");setLoading(true);}
   else setEpoch(x=>x+1);
  });return()=>sub.remove();},[]);
  useEffect(()=>{

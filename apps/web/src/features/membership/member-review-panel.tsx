@@ -10,7 +10,7 @@ async function req<T>(path:string,body?:Record<string,unknown>):Promise<T>{
  if(!r.ok||data===null)throw Object.assign(new Error(typeof data?.message==="string"?data.message:"Membership review could not be confirmed."),{status:r.status});
  return data as T;
 }
-const statuses=["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const;
+const statuses=["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const;
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const;
 const paymentStates=["ALL","NOT_DUE","PENDING","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const;
 type SearchFilter={q:string;category:string;payment:string;submittedFrom:string;submittedTo:string};
@@ -29,10 +29,10 @@ const detailTabs=[
 type DetailTab=typeof detailTabs[number]["key"];
 const money=(minor:string)=>{if(!/^\d{1,15}$/.test(minor))return "Unavailable";const v=BigInt(minor);return (v/100n).toString()+"."+String(v%100n).padStart(2,"0");};
 const readable=(s:string)=>s.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-export function MemberReviewPanel({canConfigure=false,initialCaseRef}:{canConfigure?:boolean;initialCaseRef?:string}){
+export function MemberReviewPanel({canConfigure=false,initialCaseRef,initialStatus="ALL"}:{canConfigure?:boolean;initialCaseRef?:string;initialStatus?:"ALL"|"PENDING"}){
  const [policy,setPolicy]=useState<CG04ReviewPolicy|null>(null),[page,setPage]=useState<CG04ReviewPage|null>(null),[detail,setDetail]=useState<CG04ReviewCase|null>(null);
  const [detailTab,setDetailTab]=useState<DetailTab>("OVERVIEW");
- const [status,setStatus]=useState<string>("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(initialCaseRef??null),[epoch,setEpoch]=useState(0);
+ const [status,setStatus]=useState<string>(initialStatus),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(initialCaseRef??null),[epoch,setEpoch]=useState(0);
  const [draftSearch,setDraftSearch]=useState<SearchFilter>(emptySearch),[search,setSearch]=useState<SearchFilter>(emptySearch);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const [action,setAction]=useState<"APPROVE"|"RETURN"|"REJECT">("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[retryPassword,setRetryPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
@@ -48,7 +48,7 @@ export function MemberReviewPanel({canConfigure=false,initialCaseRef}:{canConfig
   return()=>document.removeEventListener("visibilitychange",onVisibility);
  },[]);
  useEffect(()=>{
-  if(initialCaseRef){setLoading(false);return;}
+  if(initialCaseRef){setLoading(false);setError("");return;}
   const n=++seq.current;setLoading(true);setError("");
   void Promise.all([req<CG04ReviewPolicy>("/policy"),req<CG04ReviewPage>("?"+new URLSearchParams({status,offset:String(offset),...search}))])
    .then(([p,list])=>{if(n===seq.current&&document.visibilityState==="visible"){setPolicy(p);setPage(list);if(!list.items.some(x=>x.caseRef===selected))setSelected(null);}})
@@ -57,9 +57,9 @@ export function MemberReviewPanel({canConfigure=false,initialCaseRef}:{canConfig
   return()=>{seq.current++;};
  },[status,offset,search,epoch,initialCaseRef]);
  useEffect(()=>{
-  if(!selected){setDetail(null);return;}let active=true;setDetail(null);
+  if(!selected){setDetail(null);return;}let active=true;setDetail(null);if(initialCaseRef)setError("");
   void req<CG04ReviewCase>("/"+selected).then(v=>{if(active&&document.visibilityState==="visible")setDetail(v);})
-   .catch(e=>{if(active)setError(e.message);});return()=>{active=false;};
+   .catch(e=>{if(active&&document.visibilityState==="visible"){setError(e.message);if(e.status===401)window.location.assign("/admin/login");}});return()=>{active=false;};
  },[selected,epoch]);
  const refresh=()=>setEpoch(x=>x+1);
  const applySearch=(e:FormEvent)=>{e.preventDefault();

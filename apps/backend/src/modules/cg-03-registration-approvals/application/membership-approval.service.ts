@@ -82,7 +82,7 @@ export class MembershipApprovalService{
  }
  async inbox(token:string,q:unknown){
   const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo"]);
-  const status=pick(x.status??"ALL",["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
+  const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
   const category=pick(x.category??"ALL",["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const,"membership category");
   const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
   const term=plain(x.q??"",0,100,"application search").toLowerCase(),offset=x.offset===undefined?0:int(Number(x.offset),0,10000,"page");
@@ -114,7 +114,7 @@ export class MembershipApprovalService{
     "WHEN EXISTS(SELECT 1 FROM finance_membership_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'AWAITING_BANK_VERIFICATION'",
     "ELSE 'PENDING' END AS status) pay",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'",
-    "AND ($3='ALL' OR c.status=$3)",
+    "AND ($3='ALL' OR c.status=$3 OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))",
     "AND ($4='' OR strpos(lower(c.case_number),$4)>0 OR strpos(lower(c.account_name_snapshot),$4)>0",
     "OR strpos(lower(app.application_ref),$4)>0 OR strpos(lower(app.contact_mobile),$4)>0",
     "OR strpos(lower(coalesce(app.contact_email,'')),$4)>0 OR strpos(lower(coalesce(m.member_no,'')),$4)>0)",

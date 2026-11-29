@@ -10,9 +10,9 @@ export function MemberDetail({memberRef,canIssueDocs}:{memberRef:string;canIssue
  useEffect(()=>{
   let controller:AbortController|null=null;let generation=0;
   async function refresh(){
-   const current=++generation;controller?.abort();controller=new AbortController();setData(null);setError("");setLoading(true);
-   const timeout=setTimeout(()=>controller?.abort(),12000);
-   try{const res=await fetch("/api/membership/members/"+encodeURIComponent(memberRef),{cache:"no-store",signal:controller.signal});if(res.status===401){window.location.assign("/admin/login");return;}if(!res.ok)throw Error(res.status===403||res.status===404?"Member record unavailable for your current access.":"Member record could not be confirmed.");const value=await res.json() as CG04MemberDetail;if(value.ref!==memberRef||typeof value.memberNumber!=="string")throw Error("Member record could not be confirmed.");if(current===generation&&document.visibilityState==="visible")setData(value);
+   const current=++generation;controller?.abort();const requestController=new AbortController();controller=requestController;setData(null);setError("");setLoading(true);
+   const timeout=setTimeout(()=>requestController.abort(),12000);
+   try{const res=await fetch("/api/membership/members/"+encodeURIComponent(memberRef),{cache:"no-store",signal:requestController.signal});if(res.status===401){window.location.assign("/admin/login");return;}if(!res.ok)throw Error(res.status===403||res.status===404?"Member record unavailable for your current access.":"Member record could not be confirmed.");const value=await res.json() as CG04MemberDetail;if(value.ref!==memberRef||typeof value.memberNumber!=="string")throw Error("Member record could not be confirmed.");if(current===generation&&document.visibilityState==="visible")setData(value);
    }catch(e){if(current===generation&&document.visibilityState==="visible")setError(e instanceof Error&&e.name!=="AbortError"?e.message:"Member record could not be confirmed. Try again.");}
    finally{clearTimeout(timeout);if(current===generation)setLoading(false);}
   }

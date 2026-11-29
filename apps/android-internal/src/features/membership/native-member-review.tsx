@@ -9,7 +9,7 @@ import {identityRequest} from "../identity-access/http-client";
 
 type Decision="APPROVE"|"RETURN"|"REJECT";
 type Command={ref:string;requestKey:string;expectedRevision:number;action:Decision;remarks:string};
-const statuses=["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"];
+const statuses=["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"];
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
 const paymentStates=["ALL","NOT_DUE","PENDING","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"];
 type SearchFilter={q:string;category:string;payment:string;submittedFrom:string;submittedTo:string};
