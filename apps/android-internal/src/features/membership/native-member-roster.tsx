@@ -14,7 +14,7 @@ const statuses=[["ALL","All"],["ACTIVE","Active"],["EXPIRED","Expired"],["SUSPEN
 const categories=[["ALL","All tiers"],["ANNUAL","Annual"],["LIFETIME","Lifetime"],["HONORARY","Honorary"],["STUDENT","Student"],["OTHER","Other"]];
 const feeClasses=[["ALL","All members"],["GENERAL","General · no fee"],["PAID","Paid"]];
 const human=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=false,onExpired}:{token:string;canExport:boolean;canIssueDocs:boolean;canLifecycle?:boolean;onExpired:()=>void}){
+export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=false,onExpired,onReview}:{token:string;canExport:boolean;canIssueDocs:boolean;canLifecycle?:boolean;onExpired:()=>void;onReview?:(ref:string)=>void}){
  const [draft,setDraft]=useState<Filter>(empty),[filter,setFilter]=useState<Filter>(empty),[cursor,setCursor]=useState(""),[history,setHistory]=useState<string[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0),exporting=useRef(false),foreground=useRef(true);
@@ -36,28 +36,28 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=fa
  });return()=>sub.remove();},[]);
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
-  const params=new URLSearchParams({...filter,cursor});
+  const params=new URLSearchParams({...filter,cursor,includeApplications:"1"});
   void request<CG04RosterPage>("/api/v1/membership/members?"+params.toString()).then(result=>{
-   if(n===seq.current&&foreground.current){setPage(result);setSelectedRef(ref=>result.items.some(m=>m.ref===ref)?ref:null);setSelection([]);}
+   if(n===seq.current&&foreground.current){setPage(result);setSelectedRef(ref=>result.items.some(m=>m.ref===ref&&m.recordKind!=="APPLICATION")?ref:null);setSelection([]);}
   }).catch(e=>{if(n===seq.current&&foreground.current)setError(e instanceof Error?e.message:"Membership records unavailable.");})
   .finally(()=>{if(n===seq.current&&foreground.current)setLoading(false);});
   return()=>{seq.current++;};
  },[token,filter,cursor,epoch]);
  const apply=()=>{if(draft.joinedFrom&&draft.joinedTo&&draft.joinedFrom>draft.joinedTo){setError("Start date must be on or before end date.");return;}setError("");setHistory([]);setCursor("");setFilter({...draft,q:draft.q.trim()});};
  const reset=()=>{setDraft(empty());setFilter(empty());setCursor("");setHistory([]);};
- const presets=[{key:"ALL",label:"All"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
+ const presets=[{key:"ALL",label:"All"},{key:"PENDING",label:"Pending"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
  const preset=(key:typeof presets[number]["key"])=>{
-  const next:Filter={...empty(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
-  if(key==="EXPIRED"||key==="CANCELLED")next.status=key;
+  const next:Filter={...empty(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="EXPIRED"||key==="CANCELLED"||key==="PENDING"?key:"ALL"};
+  if(key==="EXPIRED"||key==="CANCELLED"||key==="PENDING")next.status=key;
   setDraft(next);setFilter(next);setHistory([]);setCursor("");setError("");
  };
  const selectedPreset=filter.q===""&&filter.category==="ALL"&&filter.branch===""&&filter.tier===""&&filter.state===""&&filter.joinedFrom===""&&filter.joinedTo===""
-  ?filter.status==="EXPIRED"||filter.status==="CANCELLED"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
+  ?filter.status==="EXPIRED"||filter.status==="CANCELLED"||filter.status==="PENDING"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
  const chip=(label:string,onPress:()=>void,selected=false,disabled=false)=>(
   <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[styles.chip,selected&&styles.chipSelected,disabled&&styles.disabled]}><Text style={[styles.chipText,selected&&styles.chipTextSelected]}>{label}</Text></Pressable>
  );
  async function shareCsv(){
-  if(exporting.current)return;exporting.current=true;setBusy(true);setError("");setNotice("");
+  if(exporting.current||filter.status==="PENDING")return;exporting.current=true;setBusy(true);setError("");setNotice("");
   let file:File|null=null;
   try{
    const params=new URLSearchParams(filter);
@@ -74,17 +74,17 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=fa
  const disabled=busy||loading;
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
   <Text style={styles.heading}>Members</Text>
-  <Text style={styles.muted}>Approved member directory. Only current permitted Foundation records are shown.</Text>
-  <View style={styles.buttons}>{chip("Refresh",()=>setEpoch(x=>x+1),false,busy)}{canExport&&chip(busy?"Preparing…":"Export roster",()=>void shareCsv(),false,disabled||!page)}</View>
+  <Text style={styles.muted}>Only current permitted Foundation records are shown. Pending applicants require protected review authority.</Text>
+  <View style={styles.buttons}>{chip("Refresh",()=>setEpoch(x=>x+1),false,busy)}{canExport&&chip(busy?"Preparing…":"Export roster",()=>void shareCsv(),false,disabled||!page||filter.status==="PENDING")}</View>
   {canIssueDocs&&<NativeMemberDocuments token={token} memberRef={page?.items.find(m=>m.ref===selectedRef)?.ref} memberNumber={page?.items.find(m=>m.ref===selectedRef)?.memberNumber} onExpired={onExpired}/>}
   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
   {!!notice&&<Text accessibilityRole="text" style={styles.muted}>{notice}</Text>}
-  <View style={styles.buttons} accessibilityLabel="Membership quick filters">{presets.map(item=><React.Fragment key={item.key}>{chip(item.label,()=>preset(item.key),selectedPreset===item.key,busy||loading)}</React.Fragment>)}</View>
+  <View style={styles.buttons} accessibilityLabel="Membership quick filters">{presets.filter(item=>item.key!=="PENDING"||page?.canReviewApplications).map(item=><React.Fragment key={item.key}>{chip(item.label,()=>preset(item.key),selectedPreset===item.key,busy||loading)}</React.Fragment>)}</View>
   <View style={styles.card}>
    <Text style={styles.title}>Find members</Text>
    <TextInput accessibilityLabel="Member name, number or contact" placeholder="Search member number, name or contact" value={draft.q} maxLength={100} onChangeText={v=>setDraft(x=>({...x,q:v}))} style={styles.input}/>
    <Text style={styles.label}>Membership status</Text>
-   <View style={styles.buttons}>{statuses.map(([v,l])=><React.Fragment key={v}>{chip(l,()=>setDraft(x=>({...x,status:v})),draft.status===v,disabled)}</React.Fragment>)}</View>
+   <View style={styles.buttons}>{[...statuses,...(page?.canReviewApplications?[["PENDING","Pending applicants"]]:[])].map(([v,l])=><React.Fragment key={v}>{chip(l,()=>setDraft(x=>({...x,status:v})),draft.status===v,disabled)}</React.Fragment>)}</View>
    <Text style={styles.label}>Membership type</Text>
    <View style={styles.buttons}>{categories.map(([v,l])=><React.Fragment key={v}>{chip(l,()=>setDraft(x=>({...x,category:v})),draft.category===v,disabled)}</React.Fragment>)}</View>
    <Text style={styles.label}>Membership plan</Text><View style={styles.buttons}>{chip("All plans",()=>setDraft(x=>({...x,tier:""})),!draft.tier,disabled)}{Object.keys(page?.overview.byTier??{}).sort().map(name=><React.Fragment key={name}>{chip(name,()=>setDraft(x=>({...x,tier:name})),draft.tier===name,disabled)}</React.Fragment>)}</View>
@@ -105,22 +105,22 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=fa
    <View style={styles.card} accessibilityLabel="Membership overview">
     <Text style={styles.title}>Membership overview</Text>
     <View style={styles.buttons}>
-     {([["Approved members",page.overview.total],["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled],["Suspended",page.overview.suspended],...(page.overview.newThisMonth===undefined?[]:[["New this month",page.overview.newThisMonth] as const]) ] as const).map(([label,value])=>
+     {([["Approved members",page.overview.total],["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled],["Suspended",page.overview.suspended],...(page.overview.pending===undefined?[]:[["Pending applicants",page.overview.pending] as const]),...(page.overview.newThisMonth===undefined?[]:[["New this month",page.overview.newThisMonth] as const]) ] as const).map(([label,value])=>
       <View key={label} style={styles.metric}><Text style={styles.muted}>{label}</Text><Text style={styles.title}>{value}</Text></View>)}
     </View>
     <Text style={styles.muted}>Membership types: {Object.entries(page.overview.byTier??page.overview.byCategory).map(([type,count])=>(page.overview.byTier?type:human(type))+": "+count).join(" · ")||"No approved member records in your permitted scope."}</Text>
    </View>
    <View style={styles.card}><Text style={styles.title}>Recent activities</Text><Text style={styles.muted}>Confirmed activations and renewals in your permitted member scope.</Text>{page.recentActivity?.length?page.recentActivity.map((event,i)=><View key={event.memberNumber+":"+event.occurredAt+":"+i}><Text>{event.kind==="ACTIVATE"?"Member activated":"Membership renewed"} · {event.name}</Text><Text style={styles.muted}>{event.memberNumber} · {new Date(event.occurredAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</Text></View>):<Text style={styles.muted}>No confirmed recent membership activities available.</Text>}</View>
-   <Text style={styles.muted}>Showing {page.items.length} approved member records on this page.</Text>
-   {!page.items.length&&<Text style={styles.muted}>No approved members match these filters.</Text>}
+   <Text style={styles.muted}>Showing {page.items.length} permitted membership records on this page.</Text>
+   {!page.items.length&&<Text style={styles.muted}>No membership records match these filters.</Text>}
    {canLifecycle&&page.canManage&&<View style={styles.card}><Text style={styles.title}>Membership status actions</Text><Text style={styles.muted}>Select members below. Cancellation is permanent. No payment or approval is changed.</Text><View style={styles.buttons}>{["SUSPEND","RESUME","CANCEL"].map(v=><React.Fragment key={v}>{chip(human(v),()=>setOperation(v),operation===v,busy||!!pending.current)}</React.Fragment>)}</View><TextInput accessibilityLabel="Reason" value={reason} onChangeText={setReason} maxLength={500} editable={!busy&&!pending.current} style={styles.input}/><TextInput accessibilityLabel="Current password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input}/>{chip(pending.current?"Retry original action":"Confirm for "+selection.length+" selected",()=>void lifecycle(),false,busy||password.length<8||(!pending.current&&(!selection.length||reason.trim().length<3)))}</View>}
    {page.items.map(m=><View key={m.ref} style={styles.card}>
-    {canLifecycle&&page.canManage&&chip(selection.includes(m.ref)?"Selected for status action":"Select for status action",()=>setSelection(x=>x.includes(m.ref)?x.filter(v=>v!==m.ref):[...x,m.ref]),selection.includes(m.ref),busy||!!pending.current||!m.version||m.status==="CANCELLED")}<Text style={styles.title}>{m.name}</Text><Text style={styles.muted}>{m.memberNumber} · {human(m.status)}</Text>
+    {canLifecycle&&page.canManage&&m.recordKind!=="APPLICATION"&&chip(selection.includes(m.ref)?"Selected for status action":"Select for status action",()=>setSelection(x=>x.includes(m.ref)?x.filter(v=>v!==m.ref):[...x,m.ref]),selection.includes(m.ref),busy||!!pending.current||!m.version||m.status==="CANCELLED")}<Text style={styles.title}>{m.name}</Text><Text style={styles.muted}>{m.memberNumber} · {human(m.status)}</Text>
     <Text>Plan: {m.plan} ({human(m.category)})</Text>
-    <Text>Joined: {m.joinedOn} · Valid until: {m.expiresOn??"Lifetime"}</Text>
+    <Text>{m.recordKind==="APPLICATION"?"Submitted":"Joined"}: {m.joinedOn} · {m.recordKind==="APPLICATION"?"Not issued":"Valid until: "+(m.expiresOn??"Lifetime")}</Text>
     <Text>Location: {m.city}, {m.district}{m.state?", "+m.state:""} · {m.branch??"Foundation"}</Text>
     <Text>Contact: {m.mobile}{m.email?" · "+m.email:""}</Text>
-    {chip(selectedRef===m.ref?"Hide member details":canIssueDocs?"Card preview / official documents":"Preview card",()=>setSelectedRef(current=>current===m.ref?null:m.ref),selectedRef===m.ref,disabled)}
+    {m.recordKind==="APPLICATION"?(onReview?chip("Review application",()=>onReview(m.ref),false,disabled):<Text>Open protected application reviews.</Text>):chip(selectedRef===m.ref?"Hide member details":canIssueDocs?"Card preview / official documents":"Preview card",()=>setSelectedRef(current=>current===m.ref?null:m.ref),selectedRef===m.ref,disabled)}
     {selectedRef===m.ref&&<View style={styles.preview} accessibilityLabel="Non-issued member card preview">
      {!!detailError&&<Text accessibilityRole="alert" style={styles.error}>{detailError}</Text>}{detail&&<View style={styles.card}><Text style={styles.title}>Membership details</Text><Text>Application: {detail.applicationNumber}</Text><Text>Current application: {detail.currentApplicationNumber}</Text><Text>Valid from: {detail.validFrom}</Text><Text>Accepted fee: ₹{(BigInt(detail.feeMinor)/100n).toString()}.{(BigInt(detail.feeMinor)%100n).toString().padStart(2,"0")}</Text>{detail.profile&&<><Text>Date of birth: {detail.profile.dateOfBirth??"Not provided"}</Text><Text>Gender: {detail.profile.gender??"Not provided"}</Text><Text>Blood group: {detail.profile.bloodGroup??"Not provided"}</Text><Text>Address: {detail.profile.address}, {detail.profile.pinCode}</Text></>}{detail.terms?.map(t=><Text key={t.applicationNumber}>{t.plan} · {t.startsOn} to {t.expiresOn??"Lifetime"}</Text>)}{detail.activity?.map((e,i)=><Text key={i}>{human(e.kind)} · {new Date(e.occurredAt).toLocaleString("en-IN")}</Text>)}{detail.payment&&<><Text>Payment status: {human(detail.payment.paymentStatus)}</Text><Text>Verified amount: ₹{(BigInt(detail.payment.verifiedMinor)/100n).toString()}.{(BigInt(detail.payment.verifiedMinor)%100n).toString().padStart(2,"0")}</Text></>}{detail.referrals&&<><Text>Committed member referrals: {detail.referrals.members}</Text><Text>Committed volunteer referrals: {detail.referrals.volunteers}</Text><Text>Held for review: {detail.referrals.held}</Text></>}{detail.canManage&&detail.notes?.map(n=><Text key={n.ref}>{n.note} · {n.author}</Text>)}{detail.canManage&&<NativeStaffNote key={detail.ref} token={token} memberRef={detail.ref} onExpired={onExpired} onSaved={()=>setEpoch(x=>x+1)}/>}</View>}
      <Text style={styles.title}>Member card preview — not issued</Text>

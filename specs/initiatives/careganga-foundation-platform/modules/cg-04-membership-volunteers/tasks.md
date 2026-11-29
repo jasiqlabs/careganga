@@ -125,9 +125,9 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-01 | Baseline and regression scenarios | IN_PROGRESS: base pinned; existing CG04 and multibranch trace retained |
 | CG-MEM-02 | Canonical requirements/design/QA | IN_PROGRESS: new screenshot acceptance listed here; formal change review pending |
 | CG-MEM-03 | Separate navigation | SOURCE_AUTHORED: capability-gated Members route, existing tier and review links preserved |
-| CG-MEM-04 | Unified application/member projection | PARTIAL: same Members workspace pending tab backed by protected original CG03 review inbox; one merged projection and renewal deduplication open |
-| CG-MEM-05 | Six KPIs and growth | PARTIAL: approved totals/active/expired/cancelled/suspended plus current/prior calendar month; pending application count and unified growth presentation open |
-| CG-MEM-06 | Filters and status tabs | PARTIAL: scoped state/tier filters plus pending review tab and pending status on Web/Internal Android; single merged filter contract open |
+| CG-MEM-04 | Unified application/member projection | SOURCE_AUTHORED: protected CG03 current pending source merged with approved members, deduplicated per applicant, existing-member renewals excluded from directory and retained in original review inbox; branch-only users see approved records; runtime gate open |
+| CG-MEM-05 | Six KPIs and growth | PARTIAL: approved totals/active/expired/cancelled/suspended plus current/prior calendar month; pending new applicant count shown only under current protected Foundation review authority; growth visual comparison pending |
+| CG-MEM-06 | Filters and status tabs | PARTIAL: scoped state/tier filters plus pending review tab and pending status on Web/Internal Android; merged pending/approved search, branch, state, tier, category, fee and date filters; original approved-only export retained; runtime gate open |
 | CG-MEM-07 | Member table and pagination | PARTIAL: reference column grouping and existing cursor pagination; profile initials only |
 | CG-MEM-08 | Charts and activity | PARTIAL: authorized approved-status donut, exact current tier-name distribution and latest five immutable activation/renewal effects in scoped Web/Internal Android; runtime comparison open |
 | CG-MEM-09 | Add member | SOURCE_AUTHORED: Foundation-wide protected staff intake, unverified candidate only; original applicant registration/consent/approval remain mandatory |
@@ -593,3 +593,5 @@ Original US002-QA05/11/20 and US003-QA05/10: native membership and volunteer now
 - CG-MEM-18 / CG19 official issue status: current eligible term selection, source-digest freshness, protected verification code, bounded reconciliation retry including expired claims, explicit revoke/reissue on Web and Internal Android. Historical packs remain immutable; download and issue availability reflect original eligibility. Source implemented; runtime/DB verification pending.
 
 - Protected membership detail: original CG09 current-term payment status, original CG13 committed application attribution counts (not conversions or points), native append-only note command; no unrelated applicant identity or financial credentials exposed. Source authored, execution pending.
+
+- Unified directory source slice: current protected CG03 review authority and Foundation-wide branch scope checked in original transaction; current exact submitted version/digest only; one pending new applicant per account and no renewal double-count. Same stable pagination and filter contract on Web/Internal Android with correct application detail navigation. Pending applicants cannot be selected for member lifecycle or card issuance and do not enter approved-member CSV. Build, SQL execution and visual QA pending.

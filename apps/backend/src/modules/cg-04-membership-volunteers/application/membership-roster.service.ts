@@ -6,16 +6,17 @@ import {SessionService} from "../../cg-01-identity-access/application/session.se
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
+import {MembershipApprovalService} from "../../cg-03-registration-approvals/application/membership-approval.service";
 import {MembershipFeesService} from "../../cg-09-finance-accounting/application/membership-fees.service";
 import {memberReferralSummary} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {object,plain,uuid} from "../domain/tier-input";
 import {parseMemberLifecycle,nextMemberStatus} from "../domain/member-lifecycle-input";
 import {parseMemberStaffIntake} from "../domain/member-staff-intake-input";
 import {rosterCsvCell} from "../domain/roster-csv-cell";
-type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;tier:string;state:string;at:string|null;id:string|null};
-type Row={version:number;ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
+type Filter={includeApplications:boolean;q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;tier:string;state:string;at:string|null;id:string|null};
+type Row={recordKind?:"MEMBER"|"APPLICATION";reviewReference?:string|null;version:number|null;ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
-const statuses=["ALL","ACTIVE","EXPIRED","SUSPENDED","CANCELLED"];
+const statuses=["ALL","ACTIVE","EXPIRED","SUSPENDED","CANCELLED","PENDING"];
 const feeClasses=["ALL","GENERAL","PAID"];
 function joinDate(value:unknown,label:string):string|null{
  if(value===undefined||value===null||value==="")return null;
@@ -25,7 +26,7 @@ function joinDate(value:unknown,label:string):string|null{
  return value;
 }
 function read(raw:unknown):Filter{
- const x=object(raw,["q","status","category","feeClass","joinedFrom","joinedTo","branch","tier","state","cursor"]),status=x.status??"ALL",category=x.category??"ALL",feeClass=x.feeClass??"ALL";
+ const x=object(raw,["q","status","category","feeClass","joinedFrom","joinedTo","branch","tier","state","cursor","includeApplications"]),status=x.status??"ALL",category=x.category??"ALL",feeClass=x.feeClass??"ALL";
  if(typeof status!=="string"||!statuses.includes(status))throw new BadRequestException("Choose a valid membership status.");
  if(typeof category!=="string"||!categories.includes(category))throw new BadRequestException("Choose a valid membership category.");
  if(typeof feeClass!=="string"||!feeClasses.includes(feeClass))throw new BadRequestException("Choose a valid general or paid membership filter.");
@@ -39,7 +40,8 @@ function read(raw:unknown):Filter{
    at=d.at;id=uuid(d.id);
   }catch{throw new BadRequestException("Reset the membership roster filters.");}
  }
- return {q:plain(x.q??"",0,100,"member search").toLowerCase(),status,category,feeClass,joinedFrom,joinedTo,branch:x.branch?uuid(x.branch):null,tier:plain(x.tier??"",0,100,"membership tier"),state:plain(x.state??"",0,200,"state"),at,id};
+ if(x.includeApplications!==undefined&&x.includeApplications!=="1"&&x.includeApplications!=="0")throw new BadRequestException("Choose a valid member directory mode.");
+ return {includeApplications:x.includeApplications==="1",q:plain(x.q??"",0,100,"member search").toLowerCase(),status,category,feeClass,joinedFrom,joinedTo,branch:x.branch?uuid(x.branch):null,tier:plain(x.tier??"",0,100,"membership tier"),state:plain(x.state??"",0,200,"state"),at,id};
 }
 const cols=[
  'm.version,m.id AS ref,m.member_no AS "memberNumber",m.display_name AS name',
@@ -70,7 +72,7 @@ const where=[
 @Injectable()
 export class MembershipRosterService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,
-  private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade,private readonly fees:MembershipFeesService){}
+  private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade,private readonly fees:MembershipFeesService,private readonly approval:MembershipApprovalService){}
  private async run<T>(token:string,permission:string,fn:(tx:PoolClient,a:Actor)=>Promise<T>,readOnly:boolean){
   const a=await this.sessions.requireAction(token,permission),tx=await this.db.connect();
   try{await tx.query(readOnly?"BEGIN ISOLATION LEVEL REPEATABLE READ":"BEGIN");
@@ -81,12 +83,30 @@ export class MembershipRosterService{
   const scope=await this.branches.projectBranchScope(tx,a),allowed=scope.branches.map(v=>v.value);
   if(f.branch&&!scope.all&&!allowed.includes(f.branch))throw new ForbiddenException("That branch is outside your membership scope.");
   const args=[a.realmId,allowed,scope.all,f.status,f.category,f.q,f.branch,f.feeClass,f.joinedFrom,f.joinedTo,f.tier,f.state];
-  const order=" ORDER BY m.created_at DESC,m.id DESC LIMIT "+(exporting?"501":"26");
-  const extra=exporting?"":" AND ($13::timestamptz IS NULL OR (m.created_at,m.id)<($13::timestamptz,$14::uuid))";
-  const rs=await tx.query<Row>("SELECT "+cols+joins+where+extra+order,exporting?args:[...args,f.at,f.id]);
+  const canReviewApplications=!exporting&&f.includeApplications&&scope.all&&await this.approval.directoryAccessInTx(tx,a);
+  if(f.status==="PENDING"&&!canReviewApplications)throw new ForbiddenException("Protected Foundation application review authority is required.");
+  let rs;
+  if(canReviewApplications){
+   const pending=`SELECT version,ref,"memberNumber",name,email,mobile,plan,category,"joinedOn","expiresOn",status,city,district,state,branch,"createdAt","recordKind","reviewReference"
+    FROM (${this.approval.directoryPendingSource()}) p
+    WHERE ($4='ALL' OR $4='PENDING') AND ($5='ALL' OR category=$5)
+     AND ($6='' OR strpos(lower("memberNumber"),$6)>0 OR strpos(lower(name),$6)>0 OR strpos(lower(mobile),$6)>0 OR strpos(lower(coalesce(email,'')),$6)>0 OR strpos(lower("reviewReference"),$6)>0)
+     AND ($7::uuid IS NULL OR "branchRef"=$7)
+     AND ($8='ALL' OR ($8='GENERAL' AND "feeMinor"=0) OR ($8='PAID' AND "feeMinor">0))
+     AND ($9::date IS NULL OR "createdAt">=($9::date::timestamp AT TIME ZONE 'Asia/Kolkata'))
+     AND ($10::date IS NULL OR "createdAt"<(($10::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata'))
+     AND ($11='' OR plan=$11) AND ($12='' OR state=$12)`;
+   rs=await tx.query<Row>(`SELECT * FROM (SELECT ${cols},'MEMBER'::text AS "recordKind",NULL::text AS "reviewReference"${joins}${where} UNION ALL ${pending}) d
+    WHERE ($13::timestamptz IS NULL OR ("createdAt",ref)<($13::timestamptz,$14::uuid))
+    ORDER BY "createdAt" DESC,ref DESC LIMIT 26`,[...args,f.at,f.id]);
+  }else{
+   const order=" ORDER BY m.created_at DESC,m.id DESC LIMIT "+(exporting?"501":"26");
+   const extra=exporting?"":" AND ($13::timestamptz IS NULL OR (m.created_at,m.id)<($13::timestamptz,$14::uuid))";
+   rs=await tx.query<Row>("SELECT "+cols+joins+where+extra+order,exporting?args:[...args,f.at,f.id]);
+  }
   const rows=rs.rows.slice(0,exporting?501:25),last=rows.at(-1);
   const nextCursor=!exporting&&rs.rows.length>25&&last?Buffer.from(JSON.stringify({at:last.createdAt,id:last.ref})).toString("base64url"):null;
-  return {rows,nextCursor,hasMore:rs.rows.length>25&&!exporting,branchOptions:scope.branches.map(({value,label})=>({value,label}))};
+  return {rows,nextCursor,hasMore:rs.rows.length>25&&!exporting,canReviewApplications,branchOptions:scope.branches.map(({value,label})=>({value,label}))};
  }
  private async overview(tx:PoolClient,a:Actor){
   const scope=await this.branches.projectBranchScope(tx,a);
@@ -209,7 +229,9 @@ export class MembershipRosterService{
   const filter=read(raw);
   return this.run(token,"membership.members.view",async(tx,a)=>{
    const page=await this.rows(tx,a,filter,false);
-   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a),recentActivity:await this.recentActivity(tx,a),canManage:await this.canManage(tx,a)};
+   const overview=await this.overview(tx,a);
+   const pending=page.canReviewApplications?(await tx.query<{total:number}>("SELECT count(*)::integer AS total FROM ("+this.approval.directoryPendingSource()+") p",[a.realmId])).rows[0].total:undefined;
+   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:{...overview,pending},recentActivity:await this.recentActivity(tx,a),canManage:await this.canManage(tx,a),canReviewApplications:page.canReviewApplications};
   },true);
  }
  private async intakeAuthority(tx:PoolClient,a:Actor){
@@ -316,7 +338,7 @@ export class MembershipRosterService{
   },false);
  }
  async export(token:string,raw:unknown){
-  const filter=read(raw);if(filter.at)throw new BadRequestException("Export the filtered roster without a page cursor.");
+  const filter=read(raw);if(filter.status==="PENDING"||filter.includeApplications)throw new BadRequestException("Export approved members separately from protected applications.");if(filter.at)throw new BadRequestException("Export the filtered roster without a page cursor.");
   await this.sessions.requireAction(token,"membership.members.view");
   return this.run(token,"membership.members.export",async(tx,a)=>{
    await this.identity.assertCurrent(tx,a,"membership.members.view");

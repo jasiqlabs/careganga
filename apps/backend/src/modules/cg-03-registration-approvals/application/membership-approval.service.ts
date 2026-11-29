@@ -80,6 +80,29 @@ export class MembershipApprovalService{
   if(current){const app=(await tx.query<{version:number;status:string;submitted_digest:string}>("SELECT version,status,submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR SHARE",[a.realmId,c.membership_application_id])).rows[0];if(!app||app.status!=="SUBMITTED"||app.version!==s.application_version||app.submitted_digest!==s.source_digest||files.some(f=>f.revoked||f.currentVersion!==f.fileVersion||f.actualHash!==f.sha256||f.scan!=="CLEAN_VERIFIED"))throw changed();}
   return {source:s.source_snapshot.record as Record<string,unknown>,files:files.map(f=>({classification:f.classification,fileRef:f.fileRef,fileVersion:f.fileVersion,verified:!f.revoked&&f.currentVersion===f.fileVersion&&f.actualHash===f.sha256&&f.scan==="CLEAN_VERIFIED"}))};
  }
+ /** CG04 may project this source only inside its current authorized roster transaction. */
+ async directoryAccessInTx(tx:PoolClient,a:Actor){
+  try{await this.authority(tx,a);return true;}catch(e){if(e instanceof ForbiddenException)return false;throw e;}
+ }
+ directoryPendingSource(){
+  // One current submitted case per applicant, excluding existing member renewals.
+  // The original review inbox retains all renewal/history cases separately.
+  return `SELECT DISTINCT ON (app.applicant_account_ref)
+   NULL::integer AS version,c.id AS ref,app.application_ref AS "memberNumber",app.display_name AS name,
+   app.contact_email AS email,app.contact_mobile AS mobile,v.name AS plan,v.category,
+   ((c.submitted_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "joinedOn",NULL::text AS "expiresOn",
+   'PENDING'::text AS status,app.city,g.display_name AS district,st.display_name AS state,b.name AS branch,c.submitted_at AS "createdAt",
+   'APPLICATION'::text AS "recordKind",app.branch_ref AS "branchRef",app.accepted_fee_minor AS "feeMinor",c.case_number AS "reviewReference"
+   FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id
+   JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id
+   JOIN geography_area g ON g.root_realm_id=app.root_realm_id AND g.id=app.district_ref
+   JOIN geography_area st ON st.root_realm_id=app.root_realm_id AND st.id=app.state_ref
+   LEFT JOIN branch b ON b.root_realm_id=app.root_realm_id AND b.id=app.branch_ref
+   WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER')
+    AND app.status='SUBMITTED' AND app.version=c.membership_application_version AND app.submitted_digest=c.membership_review_digest
+    AND NOT EXISTS(SELECT 1 FROM member m WHERE m.root_realm_id=app.root_realm_id AND m.account_ref=app.applicant_account_ref)
+   ORDER BY app.applicant_account_ref,c.submitted_at DESC,c.id DESC`;
+ }
  async inbox(token:string,q:unknown){
   const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo"]);
   const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");

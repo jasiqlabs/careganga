@@ -29,11 +29,11 @@ type DetailTab=typeof detailTabs[number]["key"];
 const label=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 const amount=(minor:string)=>{if(!/^\d{1,15}$/.test(minor))return "Unavailable";const n=BigInt(minor);return "₹"+(n/100n).toString()+"."+String(n%100n).padStart(2,"0");};
 
-export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;canConfigure:boolean;onExpired:()=>void}){
+export function NativeMemberReview({token,canConfigure,onExpired,initialCaseRef=null}:{token:string;canConfigure:boolean;onExpired:()=>void;initialCaseRef?:string|null}){
  const [policy,setPolicy]=useState<CG04ReviewPolicy|null>(null),[page,setPage]=useState<CG04ReviewPage|null>(null),[detail,setDetail]=useState<CG04ReviewCase|null>(null);
  const [detailTab,setDetailTab]=useState<DetailTab>("OVERVIEW");
  const [searchOpen,setSearchOpen]=useState(false),[draftSearch,setDraftSearch]=useState<SearchFilter>(emptySearch),[search,setSearch]=useState<SearchFilter>(emptySearch);
- const [status,setStatus]=useState("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(null),[epoch,setEpoch]=useState(0);
+ const [status,setStatus]=useState("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(initialCaseRef),[epoch,setEpoch]=useState(0);
  const [loading,setLoading]=useState(true),[detailBusy,setDetailBusy]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [decision,setDecision]=useState<Decision>("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[retryPassword,setRetryPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
  const [docRemarks,setDocRemarks]=useState(""),[docPassword,setDocPassword]=useState("");const docPending=useRef<{path:string;body:Record<string,unknown>}|null>(null);
