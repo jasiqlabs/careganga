@@ -4,7 +4,6 @@ import {ApprovalRouteOverview} from "../registration-approvals/approval-route-ov
 type Metric = { key:string; label:string; unit:string; value:string };
 type Trend = { state:string; windowLabel:string; points:{month:string;incomeMinor:string;expenseMinor:string}[] };
 export type DashboardSource = {sourceKey:string;state:string;metrics:Metric[];trend?:Trend};
-type PublicVisibility = {login?:{visible?:boolean};memberJoin?:{visible?:boolean};volunteerJoin?:{visible?:boolean}} | null;
 const panel:CSSProperties={background:"var(--cg-surface,#fff)",border:"1px solid var(--cg-border,#e1e5ea)",borderRadius:12,padding:14,minWidth:0};
 const grid=(min:number):CSSProperties=>({display:"grid",gridTemplateColumns:`repeat(auto-fit,minmax(min(100%,${min}px),1fr))`,gap:12,minWidth:0});
 const muted:CSSProperties={fontSize:12,color:"var(--cg-muted,#64748b)",margin:"5px 0"};
@@ -62,10 +61,6 @@ export function FoundationDashboardOverview({sources}:{sources:DashboardSource[]
  return <section aria-label="Operational dashboard overview" style={{display:"grid",gap:12,minWidth:0}}>{cards.length>0&&<div style={grid(148)}>{cards.map(c=><article key={c.label} style={{...panel,display:"flex",alignItems:"center",gap:8,padding:10}}><span aria-hidden="true" style={{width:32,height:32,flexShrink:0,borderRadius:"50%",display:"grid",placeItems:"center",background:c.color,color:"white",fontSize:20}}>{c.symbol}</span><div style={{minWidth:0}}><small style={muted}>{c.label}</small><strong style={{display:"block",fontSize:17,overflowWrap:"anywhere"}}>{c.value===null?"—":c.format(c.value)}</strong><small style={muted}>{c.value===null?"Not available":"Verified source"}</small></div></article>)}</div>}
  <div style={{display:"flex",flexWrap:"wrap",gap:12,minWidth:0}}>{finance&&<FinanceChart source={finance}/>} {project&&<ProjectChart source={project}/>} {beneficiaries&&<BeneficiaryChart source={beneficiaries}/>} {donations&&<DonationsChart source={donations}/>}</div>
  </section>;
-}
-export function FoundationDashboardVisibility({navigation,canManage}:{navigation:PublicVisibility;canManage:boolean}){
- const rows=[{label:"Frontend Login Button",value:navigation?.login?.visible,desc:"Member profile and login in the website header."},{label:"Member Join & Registration",value:navigation?.memberJoin?.visible,desc:"Become a Member in the public Join menu."},{label:"Volunteer Join & Registration",value:navigation?.volunteerJoin?.visible,desc:"Become a Volunteer in the public Join menu."}];
- return <section aria-label="Frontend Website Visibility Controls" style={{...panel,marginBlock:16}}><header style={{display:"flex",alignItems:"start",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div><h2 style={{...title,marginBottom:4}}>Frontend Website Visibility Controls <span style={{fontSize:10,color:"#15803d",background:"#dcfce7",borderRadius:12,padding:"3px 7px"}}>Published status</span></h2><p style={muted}>Current published visibility. Changes require the existing Home draft, approval and publication.</p></div><a href="/" target="_blank" rel="noopener noreferrer">Preview Website ↗</a></header><div style={grid(180)}>{rows.map(r=><article key={r.label} style={{...panel,padding:12}}><h3 style={{fontSize:13,margin:"0 0 6px"}}>{r.label}</h3><p style={muted}>{r.desc}</p><strong style={{fontSize:12,color:r.value===true?"#15803d":"var(--cg-muted,#64748b)"}}>{r.value===true?"● Visible":r.value===false?"Hidden":"Status unavailable"}</strong></article>)}</div>{canManage&&<p style={{marginBottom:0}}><a href="/admin/website#website-visibility-controls">Edit visibility controls in Home draft</a></p>}</section>;
 }
 export function FoundationDashboardQuickActions({actions}:{actions:readonly string[]}){
  const has=(key:string)=>actions.includes(key);
