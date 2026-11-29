@@ -935,3 +935,5 @@ Independent developer build, fix, migration validation, full test execution, and
 
 ### 29 November — reference parity CSR/Fund entry points
 CGP-010: separate original CSR Corporate Partners and Fund Management links reuse same existing server permissions and owner workspaces; legacy combined URL preserved. Isolated actual shell fixture tested; existing CG08 business QA, destination visual and live integration NOT_RUN. See canonical register.
+
+- 29 Nov CGP-010/B03: original topbar CSR Corporate Partners restored (b2a0030604c8734e39e61977245bccf959e89f3e); body CSR Partner Network and distinct partner/funding scopes retained. Extracted actual navigation and destination predicates matched. Runtime visual/independent acceptance pending; no CSR workflow rewrite.
