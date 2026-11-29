@@ -898,3 +898,6 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 - 29 November CGP-006: 745350d87f2ef74f4323eb91d628634b75bfbb84 restores NGO Reset, clears stale transient state, and fails closed on page-detail errors; 10 source assertions, full editor/browser/integrated verification NOT_RUN. Canonical recovery tracker remains open.
 
 - 29 November CGP-006: original Admin archive and offline runtime recovered with exact SHA-256, original U30 reopened; full real editor render and exact cards/fields/publication remain open. See canonical register.
+
+
+- 29 November CGP-006 / original U30 (CG18 US-002): existing compliance editor split into original-style cards, responsive preview and sticky actions; private scanned proof preview isolated from public URLs; Donate and Important text now accepted by actual CG18 draft/strict parser, Web/Internal Android/Public Android clients wired. 15/15 hash-verified layout fixture Chromium checks and 41/41 extracted production parser/predicate checks. See canonical recovery tracker for exact commits and evidence boundary. Full editor/CSS/real API/DB/publish/native parity and hero/logo/active/order remaining; original QA remains NOT_RUN, no closure promotion.
