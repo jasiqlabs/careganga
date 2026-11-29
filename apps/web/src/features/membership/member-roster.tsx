@@ -27,15 +27,15 @@ export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:bo
  const chosen=page?.items.find(m=>m.ref===selectedRef)??null;
  const apply=(e?:FormEvent)=>{e?.preventDefault();if(draft.joinedFrom&&draft.joinedTo&&draft.joinedFrom>draft.joinedTo){setError("Start date must be on or before the end date.");return;}setError("");setHistory([]);setCursor("");setFilter({...draft,q:draft.q.trim()});};
  const reset=()=>{setDraft(initial());setFilter(initial());setHistory([]);setCursor("");};
- const presets=[{key:"ALL",label:"All"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
+ const presets=[{key:"ALL",label:"All Members"},{key:"ACTIVE",label:"Active"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
  const preset=(key:typeof presets[number]["key"])=>{
-  const next:Filter={...initial(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
+  const next:Filter={...initial(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="ACTIVE"||key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
   // The previous status must apply to expiry/cancellation, not merely the fee filter.
-  if(key==="EXPIRED"||key==="CANCELLED")next.status=key;
+  if(key==="ACTIVE"||key==="EXPIRED"||key==="CANCELLED")next.status=key;
   setDraft(next);setFilter(next);setHistory([]);setCursor("");setError("");
  };
  const currentPreset=filter.q===""&&filter.category==="ALL"&&filter.branch===""&&filter.joinedFrom===""&&filter.joinedTo===""
-  ?filter.status==="EXPIRED"||filter.status==="CANCELLED"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
+  ?filter.status==="ACTIVE"||filter.status==="EXPIRED"||filter.status==="CANCELLED"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
  async function exportCsv(){
   if(busy)return;setBusy(true);setError("");setNotice("");
   try{
@@ -46,11 +46,9 @@ export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:bo
    setTimeout(()=>URL.revokeObjectURL(url),1500);setNotice(data.rows+" member records exported for your permitted scope.");
   }catch(e){setError(e instanceof Error?e.message:"Member export could not be confirmed.");}finally{setBusy(false);}
  }
- return <section className="cg04-panel cg04-roster" aria-label="Patron roster directory">
- <div className="cg04-roster-head"><div><h2>Patron Roster Directory</h2><p className="cg04-muted">Approved members only. The current role and permitted Foundation locations determine which records appear.</p></div>
- {canExport&&<button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Export Members</button>}</div>
- {canIssueDocs&&<MemberDocumentManager memberRef={chosen?.ref} memberNumber={chosen?.memberNumber}/>}
- <nav className="cg04-roster-tabs" aria-label="Membership quick filters">{presets.map(x=><button key={x.key} type="button" disabled={busy||loading} aria-pressed={currentPreset===x.key} onClick={()=>preset(x.key)} title={x.key==="GENERAL"?"Members with no joining fee":x.key==="PAID"?"Members with an accepted joining fee":undefined}>{x.label}</button>)}</nav>
+ return <section className="cg04-roster cg04-members-roster" aria-label="Approved members directory">
+ {page&&<div className="cg04-members-kpis" aria-label="Approved membership statistics">{([["Total Members",page.overview.total,"total"],["Active Members",page.overview.active,"active"],["Expired Members",page.overview.expired,"expired"],["Cancelled Members",page.overview.cancelled,"cancelled"],["Suspended Members",page.overview.suspended,"suspended"]] as const).map(([label,count,tone])=><div key={label} className="cg04-members-kpi"><span aria-hidden="true" className={"cg04-kpi-icon cg04-kpi-"+tone}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10" cy="7" r="3"/><path d="M3 20v-3a7 7 0 0 1 14 0v3"/><path d="M18 10v6m-3-3h6"/></svg></span><div><small>{label}</small><strong>{count}</strong></div></div>)}</div>}
+ <div className="cg04-members-layout"><div className="cg04-members-main"><section className="cg04-panel cg04-members-filter"><h2>Advanced Filters</h2>
  {!!error&&<p className="cg04-error" role="alert">{error} <button type="button" onClick={()=>setEpoch(x=>x+1)}>Try again</button></p>}
  {!!notice&&<p role="status">{notice}</p>}
  <form className="cg04-roster-filter" onSubmit={apply}>
@@ -61,18 +59,15 @@ export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:bo
  <label>Joined from<input type="date" value={draft.joinedFrom} onChange={e=>setDraft(x=>({...x,joinedFrom:e.target.value}))}/></label>
  <label>Joined through<input type="date" min={draft.joinedFrom||undefined} value={draft.joinedTo} onChange={e=>setDraft(x=>({...x,joinedTo:e.target.value}))}/></label>
  <label>Foundation branch<select value={draft.branch} onChange={e=>setDraft(x=>({...x,branch:e.target.value}))}><option value="">All permitted branches</option>{page?.branchOptions.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}</select></label>
- <button type="submit" disabled={busy||loading}>Search</button><button type="button" disabled={busy||loading} onClick={reset}>Reset</button>
- </form>
+ <button type="submit" className="cg04-primary" disabled={busy||loading}>Apply Filters</button><button type="button" disabled={busy||loading} onClick={reset}>Reset</button>
+ </form></section><section className="cg04-panel cg04-members-table"><div className="cg04-roster-head"><div><h2>Members</h2><p className="cg04-muted">Approved members only. Applications awaiting approval are managed in the protected review workspace.</p></div>{canExport&&<button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Export Members</button>}</div>
+ <nav className="cg04-roster-tabs" aria-label="Membership quick filters">{presets.map(x=><button key={x.key} type="button" disabled={busy||loading} aria-pressed={currentPreset===x.key} onClick={()=>preset(x.key)}>{x.label}</button>)}</nav>
  {loading?<p role="status">Checking currently permitted membership roster…</p>:page&&<>
- <div className="cg04-roster-overview" aria-label="Current authorized membership overview">
-  {([["Approved members",page.overview.total],["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled]] as const).map(([label,count])=><div className="cg04-roster-stat" key={label}><small>{label}</small><strong>{count}</strong></div>)}
- </div>
- <p className="cg04-muted">Membership categories: {Object.entries(page.overview.byCategory).map(([category,count])=>human(category)+": "+count).join(" · ")||"No approved member records in your permitted scope."}</p>
  <p className="cg04-muted">Showing {page.items.length} authorized member records on this page.</p>
  <div className="cg04-roster-scroll" role="region" aria-label="Approved member records" tabIndex={0}>
- <table><thead><tr><th>Member</th><th>Name</th><th>Email</th><th>Mobile</th><th>Tier</th><th>Joined</th><th>Expires</th><th>Status</th><th>City / District</th><th>Branch</th><th>Card preview</th></tr></thead>
- <tbody>{page.items.map(m=><tr key={m.ref}><td>{m.memberNumber}</td><td>{m.name}</td><td>{m.email??"Not provided"}</td><td>{m.mobile}</td><td>{m.plan}</td><td>{m.joinedOn}</td><td>{m.expiresOn??"Lifetime"}</td><td><span className={"cg04-roster-state cg04-state-"+m.status.toLowerCase()}>{human(m.status)}</span></td><td>{m.city} / {m.district}</td><td>{m.branch??"Foundation"}</td><td><button type="button" aria-pressed={selectedRef===m.ref} disabled={busy} onClick={()=>setSelectedRef(v=>v===m.ref?null:m.ref)}>Preview card</button></td></tr>)}
- {!page.items.length&&<tr><td colSpan={11}>No approved members match your permitted filters.</td></tr>}</tbody></table></div>
+ <table><thead><tr><th>Member ID</th><th>Member Details</th><th>Membership Type</th><th>Location</th><th>Status</th><th>Join Date</th><th>Expiry Date</th><th>Actions</th></tr></thead>
+ <tbody>{page.items.map(m=><tr key={m.ref}><td>{m.memberNumber}</td><td><div className="cg04-members-person"><span className="cg04-members-avatar" aria-hidden="true">{m.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]?.toUpperCase()).join("")}</span><div><strong>{m.name}</strong><small>{m.mobile}</small><small>{m.email??"Not provided"}</small></div></div></td><td>{m.plan}</td><td>{m.city} / {m.district}<small className="cg04-member-branch">{m.branch??"Foundation"}</small></td><td><span className={"cg04-roster-state cg04-state-"+m.status.toLowerCase()}>{human(m.status)}</span></td><td>{m.joinedOn}</td><td>{m.expiresOn??"Lifetime"}</td><td><button type="button" aria-pressed={selectedRef===m.ref} disabled={busy} onClick={()=>setSelectedRef(v=>v===m.ref?null:m.ref)}>Preview card</button></td></tr>)}
+ {!page.items.length&&<tr><td colSpan={8}>No approved members match your permitted filters.</td></tr>}</tbody></table></div>
  {chosen&&<section className="cg04-card-preview" aria-label="Non-issued permitted membership card preview">
   <div className="cg04-card-preview-head"><h3>Member card preview</h3><button type="button" onClick={()=>setSelectedRef(null)}>Close preview</button></div>
   <p className="cg04-muted">Preview only — no issued document, signing or verification QR exists yet. Actual CG-19 documents require the approved original signatory and source verification.</p>
@@ -84,5 +79,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:bo
  <div className="cg04-buttons"><button disabled={!history.length||busy} type="button" onClick={()=>{setCursor(history.at(-1)??"");setHistory(x=>x.slice(0,-1));}}>Previous page</button>
  <button disabled={!page.nextCursor||busy} type="button" onClick={()=>{setHistory(x=>[...x,cursor]);setCursor(page.nextCursor??"");}}>Next page</button></div>
  </>}
+ {canIssueDocs&&<MemberDocumentManager memberRef={chosen?.ref} memberNumber={chosen?.memberNumber}/>}
+ </section></div><aside className="cg04-members-aside">{page&&<><section className="cg04-panel"><h3>Membership Summary</h3>{page.overview.total>0?<><div role="img" aria-label={`${page.overview.active} active, ${page.overview.expired} expired, ${page.overview.cancelled} cancelled, ${page.overview.suspended} suspended`} className="cg04-members-donut" style={{background:`conic-gradient(#16a34a 0 ${page.overview.active/page.overview.total*100}%, #f59e0b 0 ${(page.overview.active+page.overview.expired)/page.overview.total*100}%, #dc2626 0 ${(page.overview.active+page.overview.expired+page.overview.cancelled)/page.overview.total*100}%, #64748b 0 100%)`}}><div><strong>{page.overview.total}</strong><small>Approved members</small></div></div><div className="cg04-members-legend">{([["Active",page.overview.active,"#16a34a"],["Expired",page.overview.expired,"#f59e0b"],["Cancelled",page.overview.cancelled,"#dc2626"],["Suspended",page.overview.suspended,"#64748b"]] as const).map(([label,n,color])=><div key={label}><span aria-hidden="true" style={{background:color}}/>{label}<strong>{n}</strong></div>)}</div></>:<p className="cg04-muted">No approved members in your permitted scope.</p>}</section><section className="cg04-panel"><h3>Membership Categories</h3>{Object.entries(page.overview.byCategory).map(([category,n])=><div key={category} className="cg04-members-distribution"><div><span>{human(category)}</span><strong>{page.overview.total?Math.round(n/page.overview.total*100):0}%</strong></div><progress max={Math.max(page.overview.total,1)} value={n} aria-label={human(category)+" membership count"}/><small>{n} members</small></div>)}</section></>}{canExport&&<section className="cg04-panel"><h3>Quick Actions</h3><button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Download roster report</button></section>}</aside></div>
  </section>;
 }

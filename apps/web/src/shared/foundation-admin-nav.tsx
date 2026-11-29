@@ -33,6 +33,7 @@ export type FoundationAdminNavProps = {
     | "activities"
     | "tasks"
     | "inventory"
+    | "members"
     | "membership"
     | "volunteers"
     | "finance"
@@ -190,6 +191,8 @@ function getNavIcon(key: string) {
     case "projects":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18v15H3zM8 6V3h8v3M3 11h18"/></svg>;
     case "volunteers":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-3c0-6 12-6 12 0v3M15 15c4 0 7 2 7 6"/></svg>;
+    case "members":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-3c0-6 12-6 12 0v3M15 15c4 0 7 2 7 6"/></svg>;
     case "membership":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h5"/></svg>;
@@ -776,7 +779,8 @@ export function FoundationAdminNav({
     ...(allowed("projects.visits.view",false)?[{key:"fieldVisits" as const,label:"Field Visits",href:"/admin/field-visits"}]:[]),
     ...(allowed("projects.activities.view",false)?[{key:"activities" as const,label:"Activities & Events",href:"/admin/activities"}]:[]),
     ...(allowed("projects.tasks.view",false)?[{key:"tasks" as const,label:"Tasks & Assignments",href:"/admin/tasks"}]:[]),
-    ...((allowed("membership.tier.manage",false)||allowed("membership.members.view",false)||allowed("membership.applications.review",false))?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
+    ...((allowed("membership.members.view",false)||allowed("membership.documents.issue",false)||(allowed("membership.applications.review",false)&&allowed("approvals.review",false)&&allowed("documents.files.view",false)))?[{key:"members" as const,label:"Members",href:"/admin/members"}]:[]),
+    ...(allowed("membership.tier.manage",false)?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
     ...((allowed("volunteers.view",false)||allowed("volunteers.applications.review",false))?[{key:"volunteers" as const,label:"Volunteers",href:"/admin/volunteers"}]:[]),
     ...(allowed("inventory.catalog.view",false)?[{key:"inventory" as const,label:"Requests & Inventory",href:"/admin/inventory"}]:[]),
     {key:"hr" as const,label:hrAccess?"Human Resources":"My employment",href:"/admin/hr"},
@@ -874,6 +878,7 @@ export function FoundationAdminNav({
     activities: "Activities & Events",
     tasks: "Tasks & Assignments",
     inventory: "Requests & Inventory",
+    members: "Members",
     membership: "Membership",
     volunteers: "Volunteers",
     hr: "Human Resources"
@@ -1019,10 +1024,10 @@ export function FoundationAdminNav({
         <div className="sidebar-links">
           {([
             { name: "DASHBOARD", keys: ["dashboard", "account"] },
-            { name: "USER & ACCESS MANAGEMENT", keys: ["accounts", "roles", "approvals", "policy"] },
+            { name: "USER & ACCESS MANAGEMENT", keys: ["accounts", "roles", "approvals", "policy", "members"] },
             { name: "ORGANIZATION MANAGEMENT", keys: ["branches", "foundation", "hr", "cms"] },
             { name: "PAYROLL & SALARY", keys: ["payroll"] },
-            { name: "MEMBERSHIP & VOLUNTEERS", keys: ["membership", "volunteers"] },
+            { name: "MEMBERSHIP & VOLUNTEERS", keys: ["volunteers"] },
             { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "beneficiaries", "fieldVisits", "tasks", "activities", "inventory"] },
             { name: "CAMPAIGNS & FUNDRAISING", keys: ["campaigns", "csr", "referrals"] },
             { name: "HEALTHCARE", keys: [
@@ -1032,6 +1037,7 @@ export function FoundationAdminNav({
             {
               name: "FINANCE & ACCOUNTING",
               keys: [
+                "membership",
                 "finance",
                 "financeVouchers",
                 "financeReviews",

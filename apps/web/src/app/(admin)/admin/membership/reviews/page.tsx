@@ -20,7 +20,7 @@ export default async function MembershipReviewsPage(){
   const actions=(access.actions as unknown[]).filter((v):v is {key:string}=>!!v&&typeof v==="object"&&"key" in v&&typeof v.key==="string").map(v=>v.key);
   const allowed=["membership.applications.review","approvals.review","documents.files.view"].every(v=>actions.includes(v));
   if(!allowed)return <UnavailablePage title="Membership review access unavailable" description="Your current role cannot review protected member applications." linkLabel="Return to dashboard"/>;
-  return <div className="shell"><FoundationAdminNav active="membership" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}
+  return <div className="shell"><FoundationAdminNav active="members" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
     <main className="workspace"><MemberReviewPanel canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
