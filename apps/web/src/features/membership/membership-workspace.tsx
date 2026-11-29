@@ -20,7 +20,7 @@ export function MembershipOverview({overview}:{overview:CG04RosterPage["overview
  const count=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
  if(!overview||!count(overview.total)||!count(overview.expired)||overview.expired>overview.total)return <p role="status" className="cg04-muted">Member totals are not currently verified.</p>;
  const raw=overview.byPlan;
- const plans=Array.isArray(raw)&&raw.length<=20&&raw.every(p=>p&&typeof p.name==="string"&&p.name.trim()&&count(p.count))&&new Set(raw.map(p=>p.name)).size===raw.length&&raw.reduce((sum,p)=>sum+p.count,0)<=overview.total?raw:null;
+ const plans=Array.isArray(raw)&&raw.length<=20&&raw.every(p=>p&&typeof p.name==="string"&&p.name.trim()&&count(p.count))&&new Set(raw.map(p=>p.name)).size===raw.length&&(overview.byPlanTruncated===true?raw.length===20&&raw.reduce((sum,p)=>sum+p.count,0)<overview.total:raw.reduce((sum,p)=>sum+p.count,0)===overview.total)?raw:null;
  const metrics=[{name:"Total members",count:overview.total},...(plans??[]),{name:"Expired members",count:overview.expired}];
  return <><div className="cg04-metrics">{metrics.map((m,i)=><div key={i}><small>{m.name}</small><strong>{m.count}</strong></div>)}</div>{!plans?<p className="cg04-muted">Per-tier totals are not currently available.</p>:overview.byPlanTruncated?<p className="cg04-muted">Showing the 20 largest tiers by member count.</p>:null}</>;
 }
