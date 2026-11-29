@@ -187,6 +187,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   if(editorOpen&&dirty&&!window.confirm("Discard unsaved changes?"))return;
   setEditorOpen(true);setClosePrompt(false);setLoadingDetail(true);
   setSelected(null);setBusy(true);setError("");setNotice("");
+  setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   try{
    const detail=await api<Detail>("pages/"+p.pageRef);
    setSelected(detail);setKind(detail.kind);
@@ -230,6 +231,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);
   setEditorOpen(true);setClosePrompt(false);
   setPending(null);setError("");setNotice("");
+  setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   setUploadRole(k==="PARTNERS"?"FEATURE":k==="IMPACT"?"IMPACT":k==="GALLERY"?"GALLERY":
    k==="COMPLIANCE"?"DOCUMENT":k==="ARTICLE"?"ARTICLE":
    k==="CONTACT"?"CONTACT":"HERO");
@@ -255,11 +257,28 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
    [key]:[...items(draft.sections[sectionIndex].fields[key]),starter]});
  };
  const removeItem=(sectionIndex:number,key:string,itemIndex:number,role?:string)=>{
+  if(key==="documents"){
+   if(!canManage||busy||pending||mediaAttempt.current)return;
+   // Row-specific consent and descriptions must never transfer to another document.
+   setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+  }
   const current=items(draft.sections[sectionIndex].fields[key]);
   setDraft(d=>({...d,sections:d.sections.map((v,i)=>i===sectionIndex?
    {...v,fields:{...v.fields,[key]:current.filter((_,j)=>j!==itemIndex)}}:v),
    assets:role?d.assets.filter(a=>a.role!==role||a.order!==itemIndex)
     .map(a=>a.role===role&&a.order>itemIndex?{...a,order:a.order-1}:a):d.assets}));
+ };
+ const moveDocumentFirst=(sectionIndex:number,itemIndex:number)=>{
+  if(!canManage||busy||pending||mediaAttempt.current||itemIndex<=0)return;
+  setDraft(d=>{
+   const documents=items(d.sections[sectionIndex]?.fields.documents);
+   if(itemIndex>=documents.length)return d;
+   const orderAfterMove=(old:number)=>old===itemIndex?0:old<itemIndex?old+1:old;
+   return {...d,sections:d.sections.map((section,i)=>i===sectionIndex?
+    {...section,fields:{...section.fields,documents:[documents[itemIndex],...documents.slice(0,itemIndex),...documents.slice(itemIndex+1)]}}:section),
+    assets:d.assets.map(a=>a.role==="DOCUMENT"?{...a,order:orderAfterMove(a.order)}:a)};
+  });
+  setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
  };
  const moveImpact=(index:number,shift:number)=>{
   const newIndex=index+shift;
@@ -952,9 +971,13 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         const docAsset=draft.assets.find(a=>a.role==="DOCUMENT"&&a.order===j);
         const rowAlt=(docAlt[j]??str(document.title)).trim();
         const rowRights=docRights[j]===true;
-        const rowCanUpload=!busy&&rowRights&&rowAlt.length>=3;
+        const rowCanUpload=canManage&&!busy&&!pending&&rowRights&&rowAlt.length>=3;
         return <div className="cg-cms-team" key={j}>
+         <strong>Document {j+1}{j===0?" · First proof position":""}</strong>
+         {canManage&&j>0&&str(document.type)==="80G"&&<button type="button" className="cg-cms-admin-btn"
+          disabled={busy||!!pending||!!mediaAttempt.current} onClick={()=>moveDocumentFirst(index,j)}>Move 80G approval to first position</button>}
          <CustomDropdown
+          disabled={!canManage||busy||!!pending||!!mediaAttempt.current}
           label="Document kind"
           value={str(document.type)||"OTHER"}
           onChange={val=>changeItem(index,j,{type:val},"documents")}
@@ -990,13 +1013,13 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
             onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void upload(file,{role:"DOCUMENT",order:j,alt:rowAlt,rightsConfirmed:rowRights});}}/>
           </label>
          </div>:null}
-         {canManage&&<button type="button"
+         {canManage&&<button type="button" disabled={busy||!!pending||!!mediaAttempt.current}
           onClick={()=>removeItem(index,"documents",j,"DOCUMENT")}>Remove document</button>}
         </div>;
        })}
-       {canManage&&items(f.documents).length<6&&<button type="button"
+       {canManage&&items(f.documents).length<6&&<button type="button" disabled={busy||!!pending||!!mediaAttempt.current}
         onClick={()=>addItem(index,"documents",{
-         type:items(f.documents).length===0?"80G":documentFocus??"ANNUAL_REPORT",
+         type:items(f.documents).length===0&&(ngoView==="80G"||str(f.verification)==="VERIFIED"||!documentFocus)?"80G":documentFocus??"ANNUAL_REPORT",
          title:"",asOfDate:today()})}>{documentFocus?"Add "+ngoHeading+" document":"Add 80G / report document"}</button>}
       </>}
       {section.kind==="GALLERY_GRID"&&<>
