@@ -31,6 +31,11 @@ export type FoundationAdminNavProps = {
     | "hrRegistration"
     | "hrApprovals"
     | "hrDirectory"
+    | "hrIdManagement"
+    | "hrLetters"
+    | "hrIdGenerator"
+    | "hrTransfer"
+    | "hrExit"
     | "hrProfile"
     | "projects"
     | "payroll"
@@ -229,6 +234,15 @@ function getNavIcon(key: string) {
     case "hrProfile":
     case "hr":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m2-17a3 3 0 1 1 0 6m1 4a5 5 0 0 1 3 5v2"/></svg>;
+    case "hrIdManagement":
+    case "hrIdGenerator":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="11" r="2"/><path d="M5 16h6m3-6h4m-4 4h4"/></svg>;
+    case "hrLetters":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>;
+    case "hrTransfer":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 8h17l-4-4m4 12H3l4 4"/></svg>;
+    case "hrExit":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m3-9h9m-4-4 4 4-4 4"/></svg>;
     case "hrApprovals":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 4V2h8v2m-8 8 3 3 5-6"/></svg>;
     case "inventory":
@@ -938,6 +952,11 @@ export function FoundationAdminNav({
     hrRegistration: "Employee Registration",
     hrApprovals: "Pending Approvals",
     hrDirectory: "Employee Directory",
+    hrIdManagement: "Employee ID Management",
+    hrLetters: "Letters",
+    hrIdGenerator: "ID Card Generator",
+    hrTransfer: "Transfer / Promotion",
+    hrExit: "Resignation / Exit",
     hrProfile: "My employment"
   };
 

@@ -268,3 +268,6 @@ CGP-010–013: original B14 labels/order restored through existing scoped owner 
 
 ### 29 November — original HR menu first slice
 CGP-014: shared capability mapping restores eight original/own HR entries, same current role actions, actual shell fixture at five widths plus four restricted cases. Direct source views reuse CG10 owner components; original US-004-QA07 and authenticated/destination/integration/independent QA open. See canonical recovery register.
+
+### 29 November — HR documents and employment changes navigation
+CGP-014 second slice: five original B20 entries with existing capabilities; 5/5 isolated shell viewport checks and four restricted-role cases. Full authenticated destination and original US-004-QA07 acceptance remain open. See canonical recovery register.

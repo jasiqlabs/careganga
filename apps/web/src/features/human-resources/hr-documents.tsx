@@ -63,12 +63,12 @@ function ReceiptUpload({id,onVerified,disabled,assetType,onClear,staff=false}:{i
  return <div style={panel}><label>{assetType?title(assetType)+" image":"Upload signed received copy"}<input type="file" accept={assetType?"image/jpeg,image/png":"application/pdf,image/jpeg,image/png"} disabled={busy||disabled} onChange={e=>{setFile(e.target.files?.[0]??null);original.current=null;onClear?.();setMessage("");}}/></label>
  <button disabled={!file||busy||disabled} onClick={()=>void upload()}>{busy?"Checking private file…":assetType?"Upload and verify "+title(assetType):"Upload and verify received copy"}</button>{message&&<p role="alert">{message}</p>}</div>;
 }
-export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRevoke=false}:{mode:Mode;canIssue?:boolean;canApproveTemplate?:boolean;canRevoke?:boolean}){
+export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRevoke=false,family="ALL",initialWorkspace="register"}:{mode:Mode;canIssue?:boolean;canApproveTemplate?:boolean;canRevoke?:boolean;family?:"ALL"|"LETTERS"|"EMPLOYEE_ID";initialWorkspace?:"register"|"create"}){
 
  const route=mode==="own"?"me/documents":mode==="manage"?"document-requests":"document-reviews";
- const [workspace,setWorkspace]=useState<"register"|"create"|"template">("register"),[historyKind,setHistoryKind]=useState("ALL");
+ const [workspace,setWorkspace]=useState<"register"|"create"|"template">(mode==="manage"?initialWorkspace:"register"),[historyKind,setHistoryKind]=useState(family);
  const [rows,setRows]=useState<Row[]>([]),[templates,setTemplates]=useState<Template[]>([]),[people,setPeople]=useState<Subject[]>([]);
- const [kind,setKind]=useState("APPOINTMENT"),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
+ const [kind,setKind]=useState(family==="EMPLOYEE_ID"?"EMPLOYEE_ID":"APPOINTMENT"),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
  const [issueDate,setIssueDate]=useState(""),[expiry,setExpiry]=useState(""),[heading,setHeading]=useState(""),[terms,setTerms]=useState(""),[password,setPassword]=useState("");
  const [letterBody,setLetterBody]=useState<string|null>(null);
  const [signatoryName,setSignatoryName]=useState(""),[signatureRef,setSignatureRef]=useState(""),[sealRef,setSealRef]=useState("");
@@ -93,7 +93,8 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const current=templates.find(x=>x.kind===kind),chosen=templates.find(x=>x.templateId===template&&x.kind===kind&&x.assetsReady),person=people.find(x=>x.reference===subject);
  useEffect(()=>{if(mode==="manage"&&current?.assetsReady&&!chosen)setTemplate(current.templateId);},[mode,current,chosen]);
  useEffect(()=>{setLetterBody(null);},[kind,template]);
- const changeKind=(v:string)=>{setKind(v);setSubject("");setTemplate("");setPeople([]);setSearch("");setHeading("");setTerms("");setExpiry("");setSignatoryName("");setSignatureRef("");setSealRef("");};
+ const allowedKinds=kinds.filter(k=>family==="ALL"||(family==="LETTERS"?k!=="EMPLOYEE_ID":k==="EMPLOYEE_ID"));
+ const changeKind=(v:string)=>{if(!allowedKinds.includes(v))return;setKind(v);setSubject("");setTemplate("");setPeople([]);setSearch("");setHeading("");setTerms("");setExpiry("");setSignatoryName("");setSignatureRef("");setSealRef("");};
  const run=async(path?:string,body?:Record<string,unknown>,proof=false)=>{
   if(running.current)return;let cmd=pending.current;
   if(!cmd){if(!path||!body)return;if(proof&&password.length<8){setMessage("Confirm current password.");return;}cmd={path,body,proof};pending.current=cmd;}
@@ -104,12 +105,12 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    pending.current=null;setLocked(false);setPassword("");setSelected(null);await refresh();await loadTemplates();
    if(cmd.path==="document-requests"&&typeof v.reference==="string"&&v.kind===kind&&v.status==="DRAFT"&&Number.isInteger(v.revision)&&v.snapshot&&typeof v.snapshot==="object"){
     // Original server-confirmed draft: guide directly into preview/submit, with no duplicate save.
-    setSelected({...v,canSubmit:true} as Row);setWorkspace("register");setHistoryKind("ALL");setFilter("ALL");setHistorySearch("");setMessage("Draft saved. Open the private preview, then submit for review.");
+    setSelected({...v,canSubmit:true} as Row);setWorkspace("register");setHistoryKind(family);setFilter("ALL");setHistorySearch("");setMessage("Draft saved. Open the private preview, then submit for review.");
    }else setMessage("Recorded outcome: "+title(String(v.status??"Confirmed")));
   }catch(e){fail(e);setPassword("");if(!locked&&known(e)){pending.current=null;setLocked(false);}else setLocked(true);}
   finally{running.current=false;setBusy(false);}
  };
- const save=()=>{if(!person||!chosen||!issueDate||(kind==="EMPLOYEE_ID"&&!expiry)||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)){setMessage("Choose recipient, approved template and dates.");return;}
+ const save=()=>{if(!allowedKinds.includes(kind))return;if(!person||!chosen||!issueDate||(kind==="EMPLOYEE_ID"&&!expiry)||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)){setMessage("Choose recipient, approved template and dates.");return;}
   void run("document-requests",{requestKey:crypto.randomUUID(),kind,subjectReference:subject,templateId:chosen.templateId,templateVersion:chosen.version,issueDate,...(kind==="EMPLOYEE_ID"?{expiryDate:expiry}:letterBody===null?{}:{letterBody})});};
  const approveTemplate=()=>void run("document-templates/approve",{kind,title:heading,body:terms,signatoryName,signatureFileRef:signatureRef,sealFileRef:sealRef,expectedVersion:current?.version??0,requestKey:crypto.randomUUID()},true);
  const open=async(x:Row)=>{if(running.current||locked)return;if(mode!=="review"){setSelected(x);return;}if(!x.caseRef||running.current||locked)return;running.current=true;setBusy(true);setSelected(null);
@@ -123,7 +124,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
   {message&&<p role="status">{message}</p>}
   {mode==="manage"&&<div role="group" aria-label="Document workspace" style={{display:"flex",flexWrap:"wrap",gap:8}}>{([{key:"register",label:"Document register"},{key:"create",label:"Create letter / ID"},...(canApproveTemplate?[{key:"template",label:"Template approval"}]:[])] as {key:"register"|"create"|"template";label:string}[]).map(x=><button type="button" key={x.key} aria-pressed={workspace===x.key} disabled={blocked} onClick={()=>{setWorkspace(x.key);setSelected(null);setMessage("");}}>{x.label}</button>)}</div>}
   {mode==="manage"&&<fieldset hidden={workspace!=="create"} style={{...panel,display:workspace==="create"?"grid":"none"}} disabled={blocked}><legend>New document</legend><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,285px),1fr))",gap:14,alignItems:"start"}}><section style={{display:"grid",gap:10}}>
-   <Select label="Document type" value={kind} options={kinds.map(k=>({value:k,label:title(k)}))} onChange={changeKind}/>
+   <Select label="Document type" value={kind} options={allowedKinds.map(k=>({value:k,label:title(k)}))} onChange={changeKind}/>
    <label>Search eligible recipient<input style={field} value={search} maxLength={80} onChange={e=>setSearch(e.target.value)}/></label><button onClick={()=>void loadPeople(kind,search)}>Search</button>
    <Select label="Recipient" value={subject} options={[{value:"",label:"Choose recipient"},...people.map(x=>({value:x.reference,label:x.label+" · "+x.designation+" · "+x.branch}))]} onChange={setSubject}/>
    <Select label="Approved template" value={template} options={[{value:"",label:"Choose template"},...templates.filter(x=>x.kind===kind&&x.assetsReady).map(x=>({value:x.templateId,label:x.title+" · Version "+x.version}))]} onChange={setTemplate}/>
@@ -140,7 +141,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    <ReceiptUpload key={kind+"-signature"} assetType="SIGNATURE" disabled={blocked} onClear={()=>setSignatureRef("")} onVerified={ref=>setSignatureRef(ref??"")}/>
    <ReceiptUpload key={kind+"-seal"} assetType="SEAL" disabled={blocked} onClear={()=>setSealRef("")} onVerified={ref=>setSealRef(ref??"")}/>
    <label>Current password<input type="password" autoComplete="current-password" style={field} value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={heading.trim().length<10||terms.trim().length<20||signatoryName.trim().length<2||!signatureRef||!sealRef||password.length<8} onClick={approveTemplate}>Approve version</button></fieldset>}
-  <section style={{display:mode==="manage"&&workspace!=="register"?"none":"grid",gap:10}} aria-label="Document register"><div role="group" aria-label="Document family" style={{display:"flex",flexWrap:"wrap",gap:8}}>{historyKinds.map(k=><button type="button" key={k.value} disabled={blocked} aria-pressed={historyKind===k.value} onClick={()=>{setHistoryKind(k.value);setSelected(null);}}>{k.label}</button>)}</div>
+  <section style={{display:mode==="manage"&&workspace!=="register"?"none":"grid",gap:10}} aria-label="Document register"><div role="group" aria-label="Document family" style={{display:"flex",flexWrap:"wrap",gap:8}}>{historyKinds.filter(k=>family==="ALL"||k.value===family).map(k=><button type="button" key={k.value} disabled={blocked} aria-pressed={historyKind===k.value} onClick={()=>{setHistoryKind(k.value);setSelected(null);}}>{k.label}</button>)}</div>
   {mode!=="review"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:8}}>{[{label:"Documents on page",count:rows.filter(x=>inKind(x,historyKind)).length},{label:"Pending review",count:rows.filter(x=>inKind(x,historyKind)&&x.status==="SUBMITTED").length},{label:"Issued",count:rows.filter(x=>inKind(x,historyKind)&&x.document?.status==="ISSUED").length},{label:"Received copies",count:rows.filter(x=>inKind(x,historyKind)&&x.document?.receiptStatus==="RECEIVED_COPY_VERIFIED").length}].map(k=><article key={k.label} style={{...panel,padding:10}}><small>{k.label} · current page</small><strong>{k.count}</strong></article>)}</div>}
   <label>Search current document page<input style={field} maxLength={80} value={historySearch} disabled={blocked} onChange={e=>setHistorySearch(e.target.value)}/></label>
   <Select label="Filter current page" value={filter} options={["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED"].map(s=>({value:s,label:title(s)}))} onChange={setFilter} disabled={blocked}/>

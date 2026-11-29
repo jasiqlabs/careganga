@@ -265,3 +265,6 @@ HrDocumentSourceFacade subject/list/history now uses exact current CG02 delegate
 
 ### 29 November — reference HR navigation first slice
 CGP-014: original B20 HR Dashboard, Attendance Management, Leave Management, Performance, Employee Registration, Pending Approvals, Employee Directory and own employment links. Shared view gate uses verified effective permissions; existing CG10 API/DB and approval/activation contracts retained. Attendance/leave and registration/directory presentational separation; legacy combined workspace remains accessible. Exact shell candidate 5/5 widths and four restricted-role cases; actual HR page and original scenario/runtime QA NOT_RUN, remaining HR menu mappings and dashboard chart parity open. See canonical recovery register.
+
+### 29 November — original HR navigation second increment
+CGP-014: separate document family and ID generator views plus transfer/promotion and resignation/exit family views, using existing CG10 components and server role checks. Actual nav fixture checks 5/5 plus four restricted roles. No claim of destination visual or business/integration acceptance. Employee verification, role assignment and payroll setup still open. Original CG10 QA unchanged.

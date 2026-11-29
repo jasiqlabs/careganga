@@ -44,7 +44,7 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
   const has=(key:string)=>actions.includes(key);
   const referenceLinks=hrReferenceLinks(has);
   const directLink=referenceLinks.find(link=>link.view===view);
-  if(view&&!directLink)return <UnavailablePage title="HR access unavailable" description="Your current Foundation role cannot access this HR workflow." linkLabel="Return to dashboard"/>;
+  if(requested!==undefined&&!directLink)return <UnavailablePage title="HR access unavailable" description="Your current Foundation role cannot access this HR workflow." linkLabel="Return to dashboard"/>;
   const active=directLink?.key??(has("hr.employees.view")?"hr":"hrProfile");
   const title=directLink?.label??(has("hr.employees.view")?"HR Dashboard":"My employment");
   const directContent=view==="attendance"||view==="leave"?<HrAttendance key={view} view={view}
@@ -57,7 +57,15 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
     canSelectAccounts={view==="registration"&&has("accounts.select")} canSelectRoles={view==="registration"&&has("roles.select")}
     canViewPrivate={has("hr.employees.private.view")} canManagePrivate={has("hr.employees.private.manage")}/>
    :view==="approvals"?<HrEnrollmentReviews canConfigure={has("approvals.process.manage")}/>
-   :view==="performance"?<><HrMyAppraisals/>{has("hr.appraisals.manage")&&<HrAppraisalWorkspace/>}</>:null;
+   :view==="performance"?<><HrMyAppraisals/>{has("hr.appraisals.manage")&&<HrAppraisalWorkspace/>}</>
+   :view==="id-management"||view==="letters"||view==="id-generator"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>
+    {has("hr.documents.manage")&&<HrDocuments mode="manage" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"} initialWorkspace={view==="id-generator"?"create":"register"} canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>}
+    {view!=="id-generator"&&has("hr.documents.review")&&has("approvals.review")&&<HrDocuments mode="review" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"}/>}
+   </div>
+   :view==="transfer"||view==="exit"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>
+    {has("hr.changes.manage")&&<HrEmploymentChanges mode="manage" fixedFamily={view==="exit"?"EXIT":"TRANSFER"} canSelectRoles={has("roles.select")}/>}
+    {has("hr.changes.review")&&has("approvals.review")&&<HrEmploymentChanges mode="review" fixedFamily={view==="exit"?"EXIT":"TRANSFER"}/>}
+   </div>:null;
   // Every authenticated staff user can read ONLY their own employment status.
   // Protected HR application directory remains behind separate server RBAC.
   return <div className="shell">

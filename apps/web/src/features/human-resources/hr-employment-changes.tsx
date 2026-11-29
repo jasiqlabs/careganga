@@ -10,6 +10,7 @@ type Employee={employeeReference:string;name:string;current:Position;hasStaffAcc
 const labels:Record<string,string>={DRAFT:"Draft",SUBMITTED:"Awaiting review",APPROVED_PENDING_EFFECT:"Approved – application pending",APPLIED:"Applied",RETURNED:"Returned",REJECTED:"Rejected",WITHDRAWN:"Withdrawn",PENDING_OWNER:"Approved – application pending",OWNER_COMPLETED:"Applied",CONFIRMED:"Confirmed",PENDING:"Pending",NOT_VERIFIED:"Not verified",NOT_AVAILABLE:"Not available"};
 const kinds:Kind[]=["TRANSFER","PROMOTION","DEPUTATION","RESIGNATION","EXIT"];
 const exit=(k:Kind)=>k==="EXIT"||k==="RESIGNATION";
+const allowedKindForFamily=(k:Kind,family:"ALL"|"TRANSFER"|"EXIT")=>family==="ALL"||(family==="EXIT"?exit(k):!exit(k));
 const label=(v:string)=>labels[v]??v.toLowerCase().replaceAll("_"," ");
 const stages=["Initiated","Review","Approved","Completed"] as const;
 const reached=(v:string)=>({DRAFT:0,SUBMITTED:1,APPROVED_PENDING_EFFECT:2,APPLIED:3} as Record<string,number>)[v]??-1;
@@ -31,23 +32,24 @@ function Options({name,value,options,onChange,empty="Select"}:{name:string;value
 function PositionCard({name,value}:{name:string;value:Position}){
  return <div style={{border:"1px solid var(--cg-border)",borderRadius:9,padding:12}}><strong>{name}</strong><p>{value.designation} · {value.branch}</p>{value.department&&<p>Department: {value.department}</p>}{value.manager&&<p>Manager: {value.manager}</p>}{value.role&&<p>Role: {value.role}</p>}</div>;
 }
-export function HrEmploymentChanges({mode,canSelectRoles=false}:{mode:Mode;canSelectRoles?:boolean}){
+export function HrEmploymentChanges({mode,canSelectRoles=false,fixedFamily="ALL"}:{mode:Mode;canSelectRoles?:boolean;fixedFamily?:"ALL"|"TRANSFER"|"EXIT"}){
  const route=mode==="own"?"me/changes":mode==="review"?"employment-change-reviews":"employment-changes";
  const [items,setItems]=useState<Item[]>([]),[linked,setLinked]=useState<boolean|null>(null),[offset,setOffset]=useState(0),[more,setMore]=useState(false);
- const [family,setFamily]=useState("ALL"),[status,setStatus]=useState("ALL"),[loading,setLoading]=useState(true);
+ const [family,setFamily]=useState(fixedFamily),[status,setStatus]=useState("ALL"),[loading,setLoading]=useState(true);
  const [selected,setSelected]=useState<Item|null>(null),[form,setForm]=useState<Form>(()=>blank(mode)),[editing,setEditing]=useState(false);
  const [people,setPeople]=useState<Employee[]>([]),[branches,setBranches]=useState<Option[]>([]),[departments,setDepartments]=useState<Option[]>([]),[managers,setManagers]=useState<Option[]>([]),[roles,setRoles]=useState<Option[]>([]);
  const [search,setSearch]=useState(""),[roleSearch,setRoleSearch]=useState(""),[password,setPassword]=useState(""),[note,setNote]=useState(""),[clearance,setClearance]=useState("HR");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[locked,setLocked]=useState(false);
  const pending=useRef<{path:string;body:Record<string,unknown>;decision?:boolean}|null>(null),read=useRef(0),destRead=useRef(0),peopleRead=useRef(0),roleRead=useRef(0),inflight=useRef(false);
+ const allowedKinds=kinds.filter(k=>fixedFamily==="ALL"||(fixedFamily==="EXIT"?exit(k):!exit(k)));
  const update=<K extends keyof Form,>(k:K,v:Form[K])=>setForm(old=>({...old,[k]:v}));
  const refresh=useCallback(async()=>{
   const seq=++read.current;setItems([]);setMore(false);setError("");setLoading(true);
   try{const x=await api<{items:Item[];linked?:boolean;hasMore?:boolean}>(route+"?offset="+offset+(mode==="own"?"":"&family="+encodeURIComponent(family)+"&status="+encodeURIComponent(mode==="review"?reviewStatus(status):status)));
    if(!Array.isArray(x.items))throw Error("Employment history unavailable");
-   if(seq===read.current){setItems(x.items);setLinked(x.linked??null);setMore(x.hasMore===true);}
+   if(seq===read.current){setItems(x.items.filter(v=>allowedKindForFamily(v.kind,fixedFamily)));setLinked(x.linked??null);setMore(x.hasMore===true);}
   }catch(e){if(seq===read.current)setError(message(e));}finally{if(seq===read.current)setLoading(false);}
- },[route,offset,status,family,mode]);
+ },[route,offset,status,family,mode,fixedFamily]);
  useEffect(()=>{void refresh();return()=>{read.current++;};},[refresh]);
  const loadPeople=useCallback(async(q:string)=>{const seq=++peopleRead.current;try{const v=await api<{items:Employee[]}>("employment-change-options/employees?search="+encodeURIComponent(q));if(seq===peopleRead.current)setPeople(v.items);}catch(e){if(seq===peopleRead.current)setError(message(e));}},[]);
  const loadRoles=useCallback(async(q:string)=>{const seq=++roleRead.current;if(!canSelectRoles)return;try{const v=await api<{options:Option[]}>("employment-change-options/roles?search="+encodeURIComponent(q));if(seq===roleRead.current)setRoles(v.options);}catch(e){if(seq===roleRead.current)setError(message(e));}},[canSelectRoles]);
@@ -62,7 +64,7 @@ export function HrEmploymentChanges({mode,canSelectRoles=false}:{mode:Mode;canSe
  const open=async(item:Item)=>{
   if(locked||inflight.current)return;inflight.current=true;setBusy(true);setSelected(null);setEditing(false);setError("");setNotice("");setPassword("");setNote("");
   try{const ref=mode==="review"?item.caseRef:item.reference;if(!ref)throw Error("Original request unavailable");
-   const v=await api<Item>(route+"/"+encodeURIComponent(ref));if(v.reference!==item.reference)throw Error("Original request changed");setSelected(v);}
+   const v=await api<Item>(route+"/"+encodeURIComponent(ref));if(v.reference!==item.reference||!allowedKindForFamily(v.kind,fixedFamily))throw Error("Original request changed");setSelected(v);}
   catch(e){setError(message(e));}finally{inflight.current=false;setBusy(false);}
  };
  const start=()=>{if(locked||busy||inflight.current)return;setSelected(null);setForm({...blank(mode),kind:mode==="own"||family==="EXIT"?"RESIGNATION":"TRANSFER"});setEditing(true);setError("");setNotice("");};
@@ -78,6 +80,7 @@ export function HrEmploymentChanges({mode,canSelectRoles=false}:{mode:Mode;canSe
   finally{inflight.current=false;setBusy(false);}
  };
  const save=()=>{
+  if(!allowedKinds.includes(form.kind)){setError("Choose a change type for this workflow.");return;}
   if(!form.reason.trim()||!form.effectiveDate||(mode==="manage"&&!form.employeeReference)||(!exit(form.kind)&&(!form.branchRef||!form.designation.trim()))||(exit(form.kind)&&!form.lastWorkingDate)){setError("Complete the required employment details.");return;}
   const amount=form.salary.trim()?Math.round(Number(form.salary)*100):null;
   if(amount!==null&&(!Number.isSafeInteger(amount)||amount<=0)){setError("Enter a valid proposed salary.");return;}
@@ -96,7 +99,7 @@ export function HrEmploymentChanges({mode,canSelectRoles=false}:{mode:Mode;canSe
    {mode!=="review"&&(mode!=="own"||linked===true)&&<button disabled={busy||locked} onClick={start}>{mode==="own"?"Request resignation":"New change"}</button>}</div>
   {mode==="own"&&linked===false&&<p>No current employment is linked to this account.</p>}
   {error&&<p role="alert" style={{color:"#991B1B"}}>{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {mode!=="own"&&<div style={{display:"flex",flexWrap:"wrap",gap:8}}>{families.map(x=><button key={x.key} type="button" aria-pressed={family===x.key} disabled={busy||locked} onClick={()=>{setFamily(x.key);setOffset(0);setSelected(null);setEditing(false);}}>{x.title}</button>)}</div>}
+  {mode!=="own"&&<div style={{display:"flex",flexWrap:"wrap",gap:8}}>{families.filter(x=>fixedFamily==="ALL"||x.key===fixedFamily).map(x=><button key={x.key} type="button" aria-pressed={family===x.key} disabled={busy||locked} onClick={()=>{setFamily(x.key);setOffset(0);setSelected(null);setEditing(false);}}>{x.title}</button>)}</div>}
   {mode!=="own"&&<div style={{display:"flex",flexWrap:"wrap",gap:8}}>{filters.filter(x=>mode!=="review"||x.key!=="DRAFT").map(x=><button key={x.key} type="button" aria-pressed={status===x.key} disabled={busy||locked} onClick={()=>{setStatus(x.key);setOffset(0);setSelected(null);setEditing(false);}}>{x.title}</button>)}</div>}
   {loading&&<p role="status">Loading employment requests…</p>}{!loading&&!error&&!items.length&&<p>No employment changes match this view.</p>}
   <style>{`.cg-hr-change-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}@media(max-width:1000px){.cg-hr-change-grid{grid-template-columns:1fr}}`}</style><div className="cg-hr-change-grid"><section style={{...card,minWidth:0}} aria-label="Request list">
@@ -125,7 +128,7 @@ export function HrEmploymentChanges({mode,canSelectRoles=false}:{mode:Mode;canSe
   {editing&&<fieldset disabled={busy||locked} style={{...card,minWidth:0}}><legend>{selected?"Edit draft":mode==="own"?"Resignation request":"Employment change request"}</legend>
    {mode==="manage"&&<><label>Find employee<input style={field} value={search} onChange={e=>setSearch(e.target.value)} maxLength={80}/></label><button onClick={()=>void loadPeople(search)}>Search employees</button>
    <Options name="Employee" value={form.employeeReference} options={selected?[{value:form.employeeReference,label:selected.employeeName??"Selected employee"}]:people.map(e=>({value:e.employeeReference,label:e.name}))} onChange={v=>{if(!selected)chooseEmployee(v);}}/>{employee&&<PositionCard name="Current position" value={employee.current}/>}
-   {!selected&&<Options name="Change type" value={form.kind} options={kinds.map(k=>({value:k,label:label(k)}))} onChange={v=>{if(kinds.includes(v as Kind))update("kind",v as Kind);}}/>}</>}
+   {!selected&&<Options name="Change type" value={form.kind} options={allowedKinds.map(k=>({value:k,label:label(k)}))} onChange={v=>{if(allowedKinds.includes(v as Kind))update("kind",v as Kind);}}/>}</>}
    <label>Effective date<input type="date" style={field} value={form.effectiveDate} onChange={e=>update("effectiveDate",e.target.value)}/></label>
    {exit(form.kind)?<label>Last working date<input type="date" style={field} value={form.lastWorkingDate} onChange={e=>update("lastWorkingDate",e.target.value)}/></label>:<>
     <Options name="Destination branch" value={form.branchRef} options={branches} onChange={v=>setForm(f=>({...f,branchRef:v,departmentRef:"",managerRef:""}))}/>
