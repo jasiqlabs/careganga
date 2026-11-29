@@ -3,16 +3,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import {roleAreaChoices,type RoleAreaLevel,type FormMode,type Group,type Role} from "./roles-permissions-types";
 import { roleColorOptions, roleColor } from "../../../../../../packages/design-tokens/src/index";
 import {
-  IconPlusCircle,
   IconX,
-  IconSearch,
-  IconBuilding,
   IconCheck,
   IconShield,
   IconChevronDown,
   IconChevronRight,
   IconLock,
-  IconInfo,
   IconSpinner,
   getGroupIcon
 } from "./roles-permissions-icons";
@@ -219,7 +215,7 @@ export function CreateRoleDrawer({
             </div>
             <div className="cg-rp-drawer-title-wrap">
               <h2 id="role-drawer-title">
-                {editor.mode === "create" ? "Create Role" : editor.mode === "edit" ? "Edit Role" : "Copy Role"}
+                {editor.mode === "edit" ? "Edit Role" : "Create Role"}
               </h2>
               <p>{editor.mode==="edit"?"Edit role details and permissions.":"Custom roles start with no permissions unless you copy an existing role."}</p>
             </div>
@@ -244,20 +240,10 @@ export function CreateRoleDrawer({
               <label>Description<textarea maxLength={350} value={description} onChange={e=>setDescription(e.target.value)} disabled={saving} placeholder="What this role is allowed to do"/></label>
               <label>Copy Permissions From<select value={editor.mode==="copy"?editor.source?.roleRef??"":""} disabled={saving||copyLoading} onChange={e=>onSelectCopySource(e.target.value)}><option value="">Start with no permissions</option>{[...copyCandidates,...(editor.source&&!copyCandidates.some(x=>x.roleRef===editor.source?.roleRef)?[editor.source]:[])].filter(x=>x.active&&!x.protected).map(x=><option key={x.roleRef} value={x.roleRef}>{x.name}</option>)}</select></label>
               {copyError&&<p role="alert">{copyError}</p>}
-              {copyCandidates.length>=30&&<details><summary>Find another role</summary><input aria-label="Role name" value={copySearchText} onChange={e=>setCopySearchText(e.target.value)} maxLength={80}/><button type="button" disabled={saving||copyLoading} onClick={()=>onFindCopySources(copySearchText)}>Find Role</button></details>}
+              {(copyCandidates.length>=30||copySearchText)&&<details><summary>Find another role</summary><input aria-label="Role name" value={copySearchText} onChange={e=>setCopySearchText(e.target.value)} maxLength={80}/><button type="button" disabled={saving||copyLoading} onClick={()=>onFindCopySources(copySearchText)}>Find Role</button></details>}
               <label>Area Level<select value={areaLevel} disabled={saving} onChange={e=>setAreaLevel(e.target.value as RoleAreaLevel)}>{roleAreaChoices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select><small>Users given this role must be assigned to an area at this level.</small></label>
               <div><p className="cg-rp-original-label">Colour</p><div role="radiogroup" aria-label="Role colour" className="cg-rp-original-colours">{roleColorOptions.filter(x=>x.key!=="default").map(x=><button key={x.key} type="button" role="radio" aria-checked={colorKey===x.key} aria-label={x.name} title={x.name} disabled={saving} style={{backgroundColor:x.hex}} onClick={()=>setColorKey(x.key)}/>)}</div></div>
             </div>:<>
-            {/* Copied Role Active Banner */}
-            {editor.source && false && (
-              <div className="cg-rp-notice success" style={{ marginBottom: "0.25rem" }}>
-                <IconInfo size={16} />
-                <span>
-                  Permissions copied from <strong>{editor.source.name}</strong>. You can freely adjust, deselect, or add permissions below.
-                </span>
-              </div>
-            )}
-
             {/* Step 1: Basic Information */}
             <div className="cg-rp-drawer-step">
               <div className="cg-rp-step-header">
@@ -301,69 +287,6 @@ export function CreateRoleDrawer({
                 />
               </div>
             </div>
-
-            {/* Step 2: Copy Permissions (When creating or copying a role) */}
-            {false && (
-              <div className="cg-rp-drawer-step">
-                <div className="cg-rp-step-header">
-                  <span className="cg-rp-step-num">2</span>
-                  <span>Copy Permissions</span>
-                </div>
-
-                <div className="cg-rp-field-group">
-                  <label className="cg-rp-field-label">Copy Permissions From</label>
-                  <select
-                    className="cg-rp-select"
-                    value={editor.mode === "copy" ? editor.source?.roleRef ?? "" : ""}
-                    disabled={saving || copyLoading}
-                    onChange={(e) => onSelectCopySource(e.target.value)}
-                  >
-                    <option value="">Start with no permissions</option>
-                    {[
-                      ...copyCandidates,
-                      ...(editor.source && !copyCandidates.some((x) => x.roleRef === editor.source?.roleRef)
-                        ? [editor.source]
-                        : [])
-                    ]
-                      .filter((r) => r.active && !r.protected)
-                      .map((r) => (
-                        <option key={r.roleRef} value={r.roleRef}>
-                          {r.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-
-                <div className="cg-rp-field-group">
-                  <label className="cg-rp-field-label">Find a Role to Copy</label>
-                  <div style={{ display: "flex", gap: "0.5rem" }}>
-                    <div className="cg-rp-input-wrapper" style={{ flex: 1 }}>
-                      <input
-                        type="text"
-                        className="cg-rp-input with-icon-left"
-                        placeholder="Role name..."
-                        value={copySearchText}
-                        maxLength={80}
-                        onChange={(e) => setCopySearchText(e.target.value)}
-                        disabled={saving || copyLoading}
-                      />
-                      <IconSearch className="left" size={14} />
-                    </div>
-                    <button
-                      type="button"
-                      className="cg-rp-btn"
-                      style={{ height: "2.1rem" }}
-                      disabled={copyLoading || saving}
-                      onClick={() => onFindCopySources(copySearchText)}
-                    >
-                      {copyLoading && <IconSpinner size={13} />}
-                      <span>{copyLoading ? "Finding…" : "Find Role"}</span>
-                    </button>
-                  </div>
-                  {copyError && <p className="cg-rp-notice error">{copyError}</p>}
-                </div>
-              </div>
-            )}
 
             {/* Step 3: Scope */}
             <div className="cg-rp-drawer-step">

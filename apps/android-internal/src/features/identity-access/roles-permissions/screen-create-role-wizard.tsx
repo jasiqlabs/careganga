@@ -35,6 +35,8 @@ import {
   IconCategoryMembers,
   IconCategoryVolunteers
 } from "./roles-permissions-icons";
+import type {CG01RoleAreaLevel} from "@careganga/api-contracts";
+import {roleAreaChoices} from "./role-editor-command";
 import type { Role, Group, FormMode } from "./roles-permissions-types";
 
 export interface ScreenCreateRoleWizardProps {
@@ -58,6 +60,7 @@ export interface ScreenCreateRoleWizardProps {
     colorKey: string;
     actionKeys: string[];
     copySource?:Role|null;
+    areaLevel:CG01RoleAreaLevel;
   }) => void;
   onCancel: () => void;
 }
@@ -98,6 +101,7 @@ export function ScreenCreateRoleWizard({
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [colorKey, setColorKey] = useState(initialColorKey);
+  const [areaLevel,setAreaLevel]=useState<CG01RoleAreaLevel>(sourceRole?.areaLevel??"ORGANISATION");
   const [selectedActions, setSelectedActions] = useState<string[]>(initialSelectedActions);
   const [selectedCopyRole, setSelectedCopyRole] = useState<Role | null>(
     sourceRole ?? null
@@ -110,6 +114,7 @@ export function ScreenCreateRoleWizard({
       setName(initialName);
       setDescription(initialDescription);
       setColorKey(initialColorKey);
+      setAreaLevel(sourceRole?.areaLevel??"ORGANISATION");
       setSelectedActions(initialSelectedActions);
       setSelectedCopyRole(sourceRole ?? null);
       setCurrentStep(1);
@@ -200,7 +205,7 @@ export function ScreenCreateRoleWizard({
       description: description.trim(),
       colorKey,
       actionKeys: selectedActions,
-      copySource: mode==="edit"?undefined:selectedCopyRole
+      areaLevel,copySource: mode==="edit"?undefined:selectedCopyRole
     });
   };
 
@@ -355,10 +360,9 @@ export function ScreenCreateRoleWizard({
 
             {/* Scope Information Card */}
             <View style={styles.scopeCard}>
-              <Text style={styles.scopeCardTitle}>Scope: Foundation role template</Text>
-              <Text style={styles.scopeCardText}>
-                Role permissions do not grant geographic access. Authorized staff-area and branch assignments are managed separately in Foundation structure.
-              </Text>
+              <Text style={styles.scopeCardTitle}>Area Level</Text>
+              {roleAreaChoices.map(choice=><Pressable key={choice.value} accessibilityRole="radio" accessibilityState={{checked:areaLevel===choice.value,disabled:saving||uncertain||!!(mode==="edit"&&sourceRole?.assignedCount)}} disabled={saving||uncertain||!!(mode==="edit"&&sourceRole?.assignedCount)} onPress={()=>setAreaLevel(choice.value)} style={{paddingVertical:10}}><Text style={{color:areaLevel===choice.value?"#1D4ED8":"#334155",fontWeight:areaLevel===choice.value?"700":"400"}}>{areaLevel===choice.value?"●  ":"○  "}{choice.label}</Text></Pressable>)}
+              <Text style={styles.scopeCardText}>Users given this role must be assigned to an area at this level.</Text>
             </View>
 
             {/* Role Appearance Swatches */}

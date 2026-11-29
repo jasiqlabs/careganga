@@ -341,6 +341,7 @@ export function RolesScreen({
     colorKey: string;
     actionKeys: string[];
     copySource?:Role|null;
+    areaLevel:import("@careganga/api-contracts").CG01RoleAreaLevel;
   }) => {
     if (!editor || !canEdit || saving || mutating.current || data.name.trim().length < 2) return;
     const command=roleEditorCommand(editor,data);
