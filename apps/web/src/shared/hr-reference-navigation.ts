@@ -4,6 +4,19 @@ export type HrReferenceView = typeof hrReferenceViews[number];
 export function isHrReferenceView(value: unknown): value is HrReferenceView {
   return typeof value === "string" && (hrReferenceViews as readonly string[]).includes(value);
 }
+/** Original B41 cardholder categories, delegated to their existing owner workflows. */
+export function hrCardholderOptions(has:(action:string)=>boolean){
+ return [
+  ...(has("volunteers.view")&&has("volunteers.documents.issue")?[{value:"volunteer" as const,label:"Volunteer"}]:[]),
+  ...(has("membership.members.view")&&has("membership.documents.issue")?[{value:"member" as const,label:"Member"}]:[]),
+  ...(has("hr.documents.manage")?[{value:"employee" as const,label:"Staff / Employee"}]:[])
+ ];
+}
+export function hrCardholderSelection(has:(action:string)=>boolean,requested:unknown){
+ const options=hrCardholderOptions(has);
+ if(requested===undefined)return options.find(x=>x.value==="employee")?.value??options[0]?.value??null;
+ return options.find(x=>x.value===requested)?.value??null;
+}
 export function hrReferenceLinks(has: (action: string) => boolean) {
   return [
     ...(has("hr.employees.view") ? [{key:"hr" as const,view:"dashboard" as const,label:"HR Dashboard",href:"/admin/hr"}] : []),
@@ -25,7 +38,7 @@ export function hrReferenceLinks(has: (action: string) => boolean) {
       {key:"hrExperienceLetter" as const,view:"experience-letter" as const,label:"Experience Letter",href:"/admin/hr?view=experience-letter"},
       {key:"hrRelievingLetter" as const,view:"relieving-letter" as const,label:"Relieving Letter",href:"/admin/hr?view=relieving-letter"},
     ] : []),
-    ...(has("hr.documents.manage") ? [{key:"hrIdGenerator" as const,view:"id-generator" as const,label:"ID Card Generator",href:"/admin/hr?view=id-generator"}] : []),
+    ...(hrCardholderOptions(has).length>0 ? [{key:"hrIdGenerator" as const,view:"id-generator" as const,label:"ID Card Generator",href:"/admin/hr?view=id-generator"}] : []),
     ...(has("payroll.compensation.view") ? [{key:"hrPayrollSetup" as const,view:"payroll-setup" as const,label:"Salary & Payroll Setup",href:"/admin/payroll?view=setup"}] : []),
     ...((has("hr.changes.manage")||(has("hr.changes.review")&&has("approvals.review"))) ? [{key:"hrTransfer" as const,view:"transfer" as const,label:"Transfer / Promotion",href:"/admin/hr?view=transfer"},{key:"hrExit" as const,view:"exit" as const,label:"Resignation / Exit",href:"/admin/hr?view=exit"}] : []),
     {key:"hrOwnDocuments" as const,view:"my-documents" as const,label:"Employee Documents",href:"/admin/hr?view=my-documents"},
