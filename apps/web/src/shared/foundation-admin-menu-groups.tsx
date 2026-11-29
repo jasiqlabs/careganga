@@ -22,47 +22,62 @@ const submenus: Record<string, { label?: string; listLabel: string; extra: reado
 };
 
 /** Organize already-authorized links; never manufacture a route or grant. */
-export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed, active, query = "", renderItem, renderIcon }: {
+export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed, active, query = "", renderItem, renderIcon, onExpandSidebar }: {
   links: readonly T[];
   collapsed: boolean;
   active: string;
   query?: string;
   renderItem: (item: T, nested?: boolean, selectedOverride?: boolean) => ReactNode;
   renderIcon: (key: string) => ReactNode;
+  onExpandSidebar?: () => void;
 }) {
   const [overrides, setOverrides] = useState<{ active: string; values: Record<string, boolean> }>({ active, values: {} });
   const needle = query.trim().toLowerCase();
   const matches = (item: T) => !needle || item.label.toLowerCase().includes(needle);
   const visible = new Map(links.map(item => [item.key, item]));
-  const ordered = groups.map(group => ({ ...group, items: group.keys.flatMap(key => {
+  type Entry = {key:string;label:string;item?:T;children:T[];selected:boolean};
+  const ordered = groups.map(group => ({ ...group, items: group.keys.flatMap<Entry>(key => {
     const menu = submenus[key];
     const primary = visible.get(key);
     const extra = menu?.extra.flatMap(childKey => {
       const child = visible.get(childKey);
       return child ? [child] : [];
     }) ?? [];
-    const representative = primary ?? (menu?.fallback ? extra[0] : undefined);
-    if (!representative) return [];
-    const item = menu?.label ? { ...representative, label: menu.label } : representative;
-    const children = menu ? [...(primary ? [{ ...primary, label: menu.listLabel }] : []), ...extra] : [];
-    const filteredChildren = matches(item) ? children : children.filter(matches);
-    return matches(item) || filteredChildren.length ? [{ item, children: filteredChildren }] : [];
+    if (!primary && !extra.length) return [];
+    if (!menu && primary) return matches(primary) ? [{ key, label: primary.label, item: primary, children: [] as T[], selected: active === key }] : [];
+    if (!menu) return [];
+    // A permitted child remains reachable even if its sibling list is denied.
+    // The parent is a disclosure only, never a fabricated authorized route.
+    const label = menu.label ?? primary?.label ?? ({cmsNgo:"NGO Information",campaigns:"Campaigns",hrLetters:"Letters"} as Record<string,string>)[key] ?? menu.listLabel;
+    const children = [...(primary ? [{ ...primary, label: menu.listLabel }] : []), ...extra];
+    const parentMatches = !needle || label.toLowerCase().includes(needle);
+    const filteredChildren = parentMatches ? children : children.filter(matches);
+    if (!filteredChildren.length) return [];
+    return [{ key, label, item: undefined, children: filteredChildren, selected: children.some(child => child.key === active) }];
   }) })).filter(group => group.items.length > 0);
   return <>
     {ordered.map(group => <div key={group.keys[0]} className="sidebar-group">
       {group.heading !== false && (collapsed ? <div className="sidebar-collapsed-divider" aria-hidden="true" /> : <p className="sidebar-section">{group.name}</p>)}
-      {group.items.map(({item, children}) => {
-        const selected = active === item.key || children.some(child => child.key === active);
-        if (collapsed && children.length) return <Fragment key={item.key}>{renderItem(children.find(child => child.key === active) ?? children[0], false, selected)}</Fragment>;
-        if (!children.length) return <Fragment key={item.key}>{renderItem(item, false, selected)}</Fragment>;
-        const expanded = !!needle || ((overrides.active === active ? overrides.values[item.key] : undefined) ?? selected);
-        return <div key={item.key}>
+      {group.items.map(({key,label,item,children,selected}) => {
+        if (item) return <Fragment key={key}>{renderItem(item, false, selected)}</Fragment>;
+        // Compact mode must not navigate to an arbitrary sibling. Expand the
+        // actual authorized menu, or render all its children if no expansion is supplied.
+        if (collapsed && !onExpandSidebar) return <Fragment key={key}>{children.map(child => <Fragment key={child.key}>{renderItem(child,false,child.key===active)}</Fragment>)}</Fragment>;
+        const expanded = !collapsed && (!!needle || ((overrides.active === active ? overrides.values[key] : undefined) ?? selected));
+        const activate = () => {
+          if (collapsed) {
+            setOverrides(old => ({active,values:{...(old.active===active?old.values:{}),[key]:true}}));
+            onExpandSidebar?.();
+          } else if (!needle) setOverrides(old => ({active,values:{...(old.active===active?old.values:{}),[key]:!expanded}}));
+        };
+        return <div key={key}>
           <button type="button" className={`sidebar-link${selected ? " selected" : ""}`} aria-expanded={expanded}
-            style={{width:"100%",border:0,background:"transparent",cursor:needle?"default":"pointer",textAlign:"left",minHeight:0}}
-            onClick={() => {if (!needle) setOverrides(old => ({active,values:{...(old.active === active ? old.values : {}),[item.key]:!expanded}}));}}>
-            <span className="sidebar-link-icon">{renderIcon(item.key)}</span>
-            <span className="sidebar-link-text">{item.label}</span>
-            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" style={{marginLeft:"auto",flexShrink:0}}><path d={expanded?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg>
+            aria-label={label} title={collapsed?label:undefined}
+            style={{width:"100%",border:0,background:"transparent",cursor:needle&&!collapsed?"default":"pointer",textAlign:"left",minHeight:0}}
+            onClick={activate}>
+            <span className="sidebar-link-icon">{renderIcon(key)}</span>
+            {!collapsed && <><span className="sidebar-link-text">{label}</span>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" style={{marginLeft:"auto",flexShrink:0}}><path d={expanded?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg></>}
           </button>
           {expanded && <div style={{borderLeft:"1px solid rgba(187,203,230,.16)",marginLeft:13,paddingLeft:12,display:"grid",gap:2}}>
             {children.map(child => <Fragment key={child.key}>{renderItem(child,true)}</Fragment>)}
