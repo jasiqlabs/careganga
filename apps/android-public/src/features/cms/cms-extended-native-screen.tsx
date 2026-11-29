@@ -185,7 +185,9 @@ export function CmsPublicExtendedSection({section,assets,mediaUrl,onContact,
    </View>
    {!!text(f.subtitle)&&<Text style={styles.orangeHeading}>{text(f.subtitle)}</Text>}
    <Text style={styles.body}>{text(f.summary)}</Text>
+   {picture("HERO")}
    <View style={styles.panCard}>
+    {picture("ABOUT")}
     <Text style={styles.panEntity}>CareGanga Foundation</Text>
     <Text style={styles.panLabel}>{supported?"Eligible Charitable Organisation":"Foundation disclosure"}</Text>
    </View>
