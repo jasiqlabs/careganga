@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { CG03ProcessView } from "./registration-approvals-types";
+import {approvalSteps,readApprovalRoute} from "./approval-route-summary";
 import {
   IconShield,
   IconLock,
@@ -23,40 +24,17 @@ export function VersionProcessView({
   mayConfigure,
   onOpenVersionModal
 }: VersionProcessViewProps) {
-  const currentVersion = process?.version ?? 3;
-
-  // Build list of process versions for historical table matching wireframe
-  const versionHistory = [
-    {
-      version: `v${currentVersion}`,
-      versionBadgeClass: "badge-v-active",
-      description: "Protected role-change process",
-      route: process?.firstReviewer
-        ? "Different Super Admin"
-        : process?.finalReviewer ?? "Super Admin only",
-      status: "Active"
-    }
-  ];
-
-  if (currentVersion >= 2) {
-    versionHistory.push({
-      version: `v${currentVersion - 1}`,
-      versionBadgeClass: "badge-v-archive",
-      description: "Previous route revision",
-      route: "Super Admin only",
-      status: "Archived"
-    });
-  }
-
-  if (currentVersion >= 3) {
-    versionHistory.push({
-      version: "v1",
-      versionBadgeClass: "badge-v-archive",
-      description: "Initial approval route",
-      route: "Super Admin only",
-      status: "Archived"
-    });
-  }
+  const route=readApprovalRoute(process);
+  if(!route)return <p role="status">{loading?"Checking the active process…":"The active process could not be verified. Refresh before configuring it."}</p>;
+  const currentVersion=route.version;
+  const steps=approvalSteps(route);
+  const versionHistory=[{
+   version:`v${currentVersion}`,
+   versionBadgeClass:"badge-v-active",
+   description:"Protected role-change process",
+   route:steps.map(step=>step.reviewer).join(" → "),
+   status:"Active"
+  }];
 
   return (
     <div className="cg-ra-process-section">
@@ -86,27 +64,13 @@ export function VersionProcessView({
 
         {/* Visual Workflow Representation: Step 1 -> Step 2 | Security */}
         <div className="cg-ra-workflow-strip">
-          <div className="cg-ra-workflow-step-box">
-            <div className="cg-ra-step-number-badge">1</div>
-            <div className="cg-ra-step-info">
-              <strong className="cg-ra-step-title">Initial Review</strong>
-              <span className="cg-ra-step-desc">
-                {process?.firstReviewer ?? "Access Manager"}
-              </span>
+          {steps.map((step,index)=><React.Fragment key={step.label}>
+            {index>0&&<div className="cg-ra-workflow-arrow-wrap"><IconArrowRight size={20} className="cg-ra-workflow-arrow" /></div>}
+            <div className="cg-ra-workflow-step-box">
+             <div className="cg-ra-step-number-badge">{index+1}</div>
+             <div className="cg-ra-step-info"><strong className="cg-ra-step-title">{step.label}</strong><span className="cg-ra-step-desc">{step.reviewer}</span></div>
             </div>
-          </div>
-
-          <div className="cg-ra-workflow-arrow-wrap">
-            <IconArrowRight size={20} className="cg-ra-workflow-arrow" />
-          </div>
-
-          <div className="cg-ra-workflow-step-box">
-            <div className="cg-ra-step-number-badge">2</div>
-            <div className="cg-ra-step-info">
-              <strong className="cg-ra-step-title">Final Approval</strong>
-              <span className="cg-ra-step-desc">Different Super Admin</span>
-            </div>
-          </div>
+          </React.Fragment>)}
 
           <div className="cg-ra-workflow-divider" />
 
@@ -129,6 +93,7 @@ export function VersionProcessView({
           <h4 className="cg-ra-versions-title">Process Versions</h4>
         </div>
 
+        <p style={{padding:"0 1rem",fontSize:"0.8rem"}}>Only the current verified version is returned by this view. Historical versions are not inferred.</p>
         <div className="cg-ra-table-wrap">
           <table className="cg-ra-table">
             <thead>
