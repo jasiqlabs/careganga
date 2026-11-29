@@ -61,7 +61,7 @@ async function proxy(request:NextRequest,parts:string[],method:string){
           const payload:unknown=await response.json();
           if(payload&&typeof payload==="object"&&"code" in payload&&
             typeof payload.code==="string"&&
-            ["DUPLICATE_ROLE","STALE_ROLE","ROLE_RETIRED","ROLE_ASSIGNED","REPLAY_CONFLICT",
+            ["DUPLICATE_ROLE","STALE_ROLE","ROLE_RETIRED","ROLE_ASSIGNED","ROLE_AREA_ASSIGNED","REPLAY_CONFLICT",
               "DUPLICATE_ACCOUNT_OR_ASSIGNMENT","STALE_ACCOUNT","ROLE_ALREADY_ASSIGNED",
               "ROLE_ALREADY_REVOKED","ACCOUNT_ALREADY_IN_STATUS"].includes(payload.code))
             errorCode=payload.code;
