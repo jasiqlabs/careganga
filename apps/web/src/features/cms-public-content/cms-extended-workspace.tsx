@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {CmsPublicPage,type PublicCmsPage} from "./cms-public-page";
-import {CmsNgoEditorLayout} from "./ngo-editor-layout";
+import {CmsNgoEditorLayout,NgoEditorCard,NgoEditorGrid,NgoPreviewFrame,type NgoPreviewDevice} from "./ngo-editor-layout";
 import {useCmsPageList} from "./cms-admin-workspace";
 import {CustomDropdown} from "../../shared/custom-dropdown";
 import {
@@ -176,7 +176,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
  const [docAlt,setDocAlt]=useState<Record<number,string>>({});
  const [withdrawReason,setWithdrawReason]=useState("");
  const [publishWhen,setPublishWhen]=useState("");
- const [previewDevice,setPreviewDevice]=useState<"DESKTOP"|"MOBILE">("DESKTOP");
+ const [previewDevice,setPreviewDevice]=useState<NgoPreviewDevice>("DESKTOP");
  
  const open=async(p:Item)=>{
   if(busy)return;
@@ -589,6 +589,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
       <button type="button" className={`cg-cms-admin-btn${previewDevice==="DESKTOP"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("DESKTOP")}>
        <Monitor size={13}/> Desktop
       </button>
+      {ngoView&&<button type="button" aria-pressed={previewDevice==="TABLET"} className={`cg-cms-admin-btn${previewDevice==="TABLET"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("TABLET")}>Tablet (up to 768px)</button>}
       <button type="button" className={`cg-cms-admin-btn${previewDevice==="MOBILE"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("MOBILE")}>
        <Smartphone size={13}/> Mobile (390px)
       </button>
@@ -602,10 +603,10 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
        aria-pressed={previewMediaScope===mode}
        onClick={()=>setPreviewMediaScope(mode)}>{label}</button>)}
     </div>}
-    <div className={previewDevice==="MOBILE"?"cg-cms-preview-mobile":"cg-cms-preview-desktop"}>
+    <NgoPreviewFrame device={previewDevice}>
      <CmsPublicPage page={previewPage} mediaScope={
       draft.kind==="GALLERY"?previewMediaScope:undefined}/>
-    </div></div>;
+    </NgoPreviewFrame></div>;
  return <section className="cg-cms-admin-root" style={{paddingTop:"0.5rem"}} aria-label="Impact, media and healthcare editor">
   {!(ngoView&&editorOpen)&&<div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
    <div className="cg-cms-admin-visibility-header">
@@ -845,19 +846,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     </>}
     {draft.kind==="ARTICLE"&&<Field name="Article URL name (lowercase letters, digits, hyphens)"
      value={draft.slug} onChange={v=>setDraft(d=>({...d,slug:v}))}/>}
+    {ngoView&&draft.kind==="COMPLIANCE"?<NgoEditorCard title="Section Settings"><NgoEditorGrid><div><strong>Publication</strong><p>{selected?.publicationStatus==="EFFECTIVE"?"Currently published":selected?.scheduledAt?"Scheduled for publication":"Not currently published"}</p></div><div><strong>Editing status</strong><p>{selected?selected.status.replaceAll("_"," "):"New draft"}</p></div></NgoEditorGrid><p className="cg-cms-muted">Publication and withdrawal remain controlled by the existing approval workflow below.</p></NgoEditorCard>:<>
     <Field name="Page title" value={draft.title}
      onChange={v=>setDraft(d=>({...d,title:v}))}/>
     <Field name="Search title" value={draft.seoTitle}
      onChange={v=>setDraft(d=>({...d,seoTitle:v}))}/>
     <Field name="Search description" value={draft.seoDescription} large
-     onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/>
+     onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/></>}
     {draft.sections.map((section,index)=>{
      const f=section.fields,groupName=str(f.group);
      const change=(key:string,value:unknown)=>setField(index,key,value);
      return <fieldset key={section.kind+"-"+index}>
       <legend>{section.kind==="IMPACT_GROUP"?"Impact: "+groupName.replaceAll("_"," "):
        section.kind.replaceAll("_"," ")}</legend>
-      {typeof f.sourceEventRef==="string"?<p><strong>{str(f.heading)}</strong> · {str(f.category)}<br/>{str(f.body)}</p>:<Field name="Heading" value={f.heading} onChange={v=>change("heading",v)}/>}
+      {typeof f.sourceEventRef==="string"?<p><strong>{str(f.heading)}</strong> · {str(f.category)}<br/>{str(f.body)}</p>:section.kind==="COMPLIANCE_FACTS"?null:<Field name="Heading" value={f.heading} onChange={v=>change("heading",v)}/>}
       {section.kind==="HERO"&&<>
        <Field name={draft.kind==="PARTNERS"?"Corporate partnership hero subtitle":"Healthcare hero subtitle"} value={f.subtitle}
         onChange={v=>change("subtitle",v)}/>
@@ -953,39 +955,32 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         Add {groupName.toLowerCase()} item</button>}
       </>}
       {section.kind==="COMPLIANCE_FACTS"&&<>
-       <div id="cg-ngo-main"/>
-       <Field name="Client-approved status badge (shown only with valid proof)"
-        value={f.badgeText} onChange={v=>change("badgeText",v)}/>
-       <Field name="Original orange subheading" value={f.subtitle}
-        onChange={v=>change("subtitle",v)}/>
-       <Field name="Original Important note (subject to legal review)" large
-        value={f.importantNote} onChange={v=>change("importantNote",v)}/>
-       <Field name="Public summary (no unverified tax promises)" value={f.summary} large
-        onChange={v=>change("summary",v)}/>
-       <div id="cg-ngo-identifiers"/>
-       {(["issuer","pan","registrationNumber","approvalNumber","source"] as const)
-        .map(key=><Field key={key} name={key.replace(/([A-Z])/g," $1")}
-         value={f[key]} onChange={v=>change(key,v)}/>)}
-       <Field name="Source reviewed on" type="date" value={f.verifiedAsOf}
-        onChange={v=>change("verifiedAsOf",v)}/>
-       <Field name="Valid from" type="date" value={f.validFrom}
-        onChange={v=>change("validFrom",v)}/>
-       <Field name="Valid until" type="date" value={f.validUntil}
-        onChange={v=>change("validUntil",v)}/>
-       <CustomDropdown
-        label="Public verification status"
-        value={str(f.verification)||"NOT_VERIFIED"}
-        onChange={val=>change("verification",val)}
-        options={[
+       <NgoEditorCard title="Main Content" id="cg-ngo-main">
+        {ngoView&&<Field name="Page title" value={draft.title} onChange={v=>setDraft(d=>({...d,title:v}))}/>}
+        <NgoEditorGrid>
+         <Field name="Title" value={f.heading} onChange={v=>change("heading",v)}/>
+         <Field name="Badge text (shown only with valid proof)" value={f.badgeText} onChange={v=>change("badgeText",v)}/>
+        </NgoEditorGrid>
+        <Field name="Subtitle / heading (orange text)" value={f.subtitle} onChange={v=>change("subtitle",v)}/>
+        <Field name="Description" value={f.summary} large onChange={v=>change("summary",v)}/>
+        {ngoView&&<details><summary>Search appearance</summary><Field name="Search title" value={draft.seoTitle} onChange={v=>setDraft(d=>({...d,seoTitle:v}))}/><Field name="Search description" value={draft.seoDescription} large onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/></details>}
+       </NgoEditorCard>
+       <NgoEditorCard title="Organisation Information Card" id="cg-ngo-identifiers">
+        <CustomDropdown label="80G status" value={str(f.verification)||"NOT_VERIFIED"}
+         onChange={val=>change("verification",val)} options={[
          {value:"NOT_VERIFIED",label:"Not verified — no active tax benefit promised"},
-         {value:"VERIFIED",label:"Verified against actual current official proof"}
-        ]}
-       />
-       <Field name="Required disclaimer" value={f.disclaimer} large
-        onChange={v=>change("disclaimer",v)}/>
+         {value:"VERIFIED",label:"Verified against actual current official proof"}]}/>
+        <NgoEditorGrid>
+         {([["approvalNumber","Approval number"],["registrationNumber","Registration number"],["pan","PAN"],["issuer","Issuing authority"]] as const).map(([key,label])=><Field key={key} name={label} value={f[key]} onChange={v=>change(key,v)}/>)}
+         <Field name="Valid from / approval validity start" type="date" value={f.validFrom} onChange={v=>change("validFrom",v)}/>
+         <Field name="Valid until" type="date" value={f.validUntil} onChange={v=>change("validUntil",v)}/>
+         <Field name="Source reviewed on" type="date" value={f.verifiedAsOf} onChange={v=>change("verifiedAsOf",v)}/>
+         <Field name="Official verification source" value={f.source} onChange={v=>change("source",v)}/>
+        </NgoEditorGrid>
+       </NgoEditorCard>
+       <NgoEditorCard title="Documents Section" id="cg-ngo-documents">
        <p>Verified 80G claims require a current approved 80G document in the first position.
         Registration certificates and annual reports may be added as separate scanned documents.</p>
-       <div id="cg-ngo-documents"/>
        {documentFocus&&<p>Showing {ngoHeading} first; other documents remain part of this same draft.</p>}
        {items(f.documents).map((document,j)=>({document,j})).sort((a,b)=>documentFocus?Number(b.document.type===documentFocus)-Number(a.document.type===documentFocus):a.j-b.j).map(({document,j})=>{
         const docAsset=draft.assets.find(a=>a.role==="DOCUMENT"&&a.order===j);
@@ -1041,6 +1036,11 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         onClick={()=>addItem(index,"documents",{
          type:items(f.documents).length===0&&(ngoView==="80G"||str(f.verification)==="VERIFIED"||!documentFocus)?"80G":documentFocus??"ANNUAL_REPORT",
          title:"",asOfDate:today()})}>{documentFocus?"Add "+ngoHeading+" document":"Add 80G / report document"}</button>}
+       </NgoEditorCard>
+       <NgoEditorCard title="Important Section">
+        <Field name="Important note (subject to legal review)" large value={f.importantNote} onChange={v=>change("importantNote",v)}/>
+        <Field name="Required disclaimer" value={f.disclaimer} large onChange={v=>change("disclaimer",v)}/>
+       </NgoEditorCard>
       </>}
       {section.kind==="GALLERY_GRID"&&<>
        <Field name="Intro" value={f.description} large onChange={v=>change("description",v)}/>
@@ -1401,8 +1401,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      Publication cannot create a separate inbox, event, provider or patient record.</p>
    </div></CmsNgoEditorLayout>}
    {!!error&&<div className="cg-cms-admin-inline-error" role="alert"><AlertCircle size={16}/> {error}</div>}
-   <div className="cg-cms-actions">
+   <div className="cg-cms-actions" style={ngoView?{position:"sticky",bottom:0,zIndex:2,background:"#fff",borderTop:"1px solid #E2E8F0",padding:"10px 12px",boxShadow:"0 -2px 8px rgba(15,23,42,.06)",flexWrap:"wrap"}:undefined}>
     {ngoView&&canManage&&!loadingDetail&&<button type="button" className="cg-cms-admin-btn" disabled={!dirty||busy||!!pending||!!mediaAttempt.current} onClick={resetNgoEdits}>Reset unsaved changes</button>}
+    {ngoView&&!loadingDetail&&canManage&&<button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>setPreview(x=>!x)}><Eye size={14}/> {preview?"Back to editor":"Preview"}</button>}
     {!loadingDetail&&!selected&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
      onClick={()=>act("pages","POST",{content:content(draft)})}>Create draft</button>}
     {selected?.status==="DRAFT"&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
