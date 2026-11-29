@@ -315,7 +315,7 @@ export function RolesPanel() {
   }
 
   async function handleSaveRolePermissions(role: Role, newActionKeys: string[]) {
-    if (!canManage || role.protected) return;
+    if (!canManage || !role.active || role.protected || saving) return false;
     setSaving(true);
     setNotice(null);
     const payload = {
@@ -330,6 +330,7 @@ export function RolesPanel() {
       await mutate("roles/" + role.roleRef, "PATCH", payload);
       await load(appliedSearch, offset, tab, roleKind);
       setNotice({ kind: "success", text: `Permissions updated successfully for "${role.name}".` });
+      return true;
     } catch (error) {
       if (error instanceof Error && /session expired|permission/i.test(error.message)) {
         purgeProtected(error.message);
@@ -344,6 +345,7 @@ export function RolesPanel() {
           text: error instanceof Error ? error.message : "Unable to update role permissions."
         });
       }
+      return false;
     } finally {
       setSaving(false);
     }
