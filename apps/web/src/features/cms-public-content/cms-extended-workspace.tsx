@@ -175,6 +175,8 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
  const [uploadAlt,setUploadAlt]=useState(""),[rights,setRights]=useState(false);
  const [docRights,setDocRights]=useState<Record<number,boolean>>({});
  const [docAlt,setDocAlt]=useState<Record<number,string>>({});
+ const [ngoImageRights,setNgoImageRights]=useState<Partial<Record<"HERO"|"ABOUT",boolean>>>({});
+ const [ngoImageAlt,setNgoImageAlt]=useState<Partial<Record<"HERO"|"ABOUT",string>>>({});
  const [withdrawReason,setWithdrawReason]=useState("");
  const [publishWhen,setPublishWhen]=useState("");
  const [previewDevice,setPreviewDevice]=useState<NgoPreviewDevice>("DESKTOP");
@@ -190,7 +192,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   setEditorOpen(true);setClosePrompt(false);setLoadingDetail(true);
   setSelected(null);setBusy(true);setError("");setNotice("");
   editorBaseline.current=null;setPreview(false);setPublishWhen("");setWithdrawReason("");
-  setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+  setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   try{
    const detail=await api<Detail>("pages/"+p.pageRef);
    setSelected(detail);setKind(detail.kind);
@@ -242,7 +244,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);
   setEditorOpen(true);setClosePrompt(false);
   setPending(null);setError("");setNotice("");
-  setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+  setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   setUploadRole(k==="PARTNERS"?"FEATURE":k==="IMPACT"?"IMPACT":k==="GALLERY"?"GALLERY":
    k==="COMPLIANCE"?"DOCUMENT":k==="ARTICLE"?"ARTICLE":
    k==="CONTACT"?"CONTACT":"HERO");
@@ -271,7 +273,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   if(key==="documents"){
    if(!canManage||busy||pending||mediaAttempt.current)return;
    // Row-specific consent and descriptions must never transfer to another document.
-   setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+   setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   }
   const current=items(draft.sections[sectionIndex].fields[key]);
   setDraft(d=>({...d,sections:d.sections.map((v,i)=>i===sectionIndex?
@@ -289,7 +291,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     {...section,fields:{...section.fields,documents:[documents[itemIndex],...documents.slice(0,itemIndex),...documents.slice(itemIndex+1)]}}:section),
     assets:d.assets.map(a=>a.role==="DOCUMENT"?{...a,order:orderAfterMove(a.order)}:a)};
   });
-  setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+  setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
  };
  const moveImpact=(index:number,shift:number)=>{
   const newIndex=index+shift;
@@ -320,7 +322,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
       seoTitle:detail.seoTitle,seoDescription:detail.seoDescription,
       sections:detail.sections,assets:detail.assets};
      editorBaseline.current=refreshed;setDraft(refreshed);
-     setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+     setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
      setPublishWhen("");setWithdrawReason("");
     }
    }catch{
@@ -426,7 +428,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   return role==="DOCUMENT"?[...image,"application/pdf"]:image;
  };
  async function upload(file:File,target?:{role:string;order:number;alt:string;rightsConfirmed:boolean}){
-  if(!selected||selected.status!=="DRAFT"||busy||pending)return;
+  if(!canManage||!selected||selected.status!=="DRAFT"||busy||pending)return;
   const role=target?.role??uploadRole;
   const order=target?.order??uploadOrder;
   const alt=(target?.alt??uploadAlt).trim();
@@ -458,7 +460,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     setDraft(d=>({...d,assets:[...d.assets.filter(a=>
      a.role!==role||a.order!==order),placement]}));
     mediaAttempt.current=null;
-    if(target){
+    if(target&&draft.kind==="COMPLIANCE"&&(role==="HERO"||role==="ABOUT")){
+     setNgoImageRights(prev=>({...prev,[role]:false}));setNgoImageAlt(prev=>({...prev,[role]:""}));
+    }else if(target){
      setDocAlt(prev=>{const next={...prev};delete next[order];return next;});
      setDocRights(prev=>{const next={...prev};delete next[order];return next;});
     }else{
@@ -517,6 +521,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   }catch(e){setError(e instanceof Error?e.message:"Original CG19 media upload uncertain.");}
   finally{setBusy(false);}
  }
+ const ngoImageSlot=(role:"HERO"|"ABOUT",order:number)=>{
+  const label=role==="HERO"?"Hero image":"Organisation logo";
+  const asset=draft.assets.find(a=>a.role===role&&a.order===order);
+  const editable=canManage&&selected?.status==="DRAFT";
+  const alt=ngoImageAlt[role]??"";
+  const acknowledged=ngoImageRights[role]===true;
+  const ready=editable&&!busy&&!pending&&acknowledged&&alt.trim().length>=3;
+  return <div style={{display:"grid",gap:8,minWidth:0}} aria-label={label}>
+   <strong>{label}</strong>
+   {asset?<><img src={"/api/cms-image-preview/"+asset.fileRef} alt={asset.altText} style={{width:"100%",maxHeight:160,objectFit:"contain",border:"1px solid #E2E8F0",borderRadius:8}}/>
+    {editable&&<button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending||!!mediaAttempt.current} onClick={()=>{setDraft(d=>({...d,assets:d.assets.filter(a=>a!==asset)}));setNgoImageRights(prev=>({...prev,[role]:false}));setNgoImageAlt(prev=>({...prev,[role]:""}));}}>Remove {label.toLowerCase()}</button>}</>:<p className="cg-cms-muted">No image attached.</p>}
+   {editable?<><Field name={label+" description"} value={alt} onChange={v=>setNgoImageAlt(prev=>({...prev,[role]:v}))}/><label className="cg-cms-consent"><input type="checkbox" checked={acknowledged} onChange={e=>setNgoImageRights(prev=>({...prev,[role]:e.target.checked}))}/>The Foundation owns the public-use rights</label><label className={`cg-cms-upload-dropzone${ready?"":" cg-cms-upload-disabled"}`}><UploadCloud size={18}/><span>{asset?"Replace":"Upload"} {label.toLowerCase()} (JPG, PNG or WebP)</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={!ready} onChange={e=>{const file=e.target.files?.[0];e.currentTarget.value="";if(file)void upload(file,{role,order,alt,rightsConfirmed:acknowledged});}}/></label></>:<p className="cg-cms-muted">Create or open an editable draft before uploading.</p>}
+  </div>;
+ };
  const galleryItems=items(draft.sections.find(section=>section.kind==="GALLERY_GRID")?.fields.items);
  const previewPage:PublicCmsPage={schemaVersion:1,effectiveGeneration:"PRIVATE_DRAFT",
   kind:draft.kind,slug:draft.slug,title:draft.title,seoTitle:draft.seoTitle,
@@ -544,7 +562,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
  const resetNgoEdits=()=>{
   if(!ngoView||!canManage||busy||pending||mediaAttempt.current||!editorBaseline.current)return;
   if(!window.confirm("Discard unsaved edits and restore the loaded draft? The public website will not change."))return;
-  setDraft(editorBaseline.current);setDocRights({});setDocAlt({});
+  setDraft(editorBaseline.current);setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});
   setRights(false);setUploadAlt("");setUploadOrder(0);
   setPublishWhen("");setWithdrawReason("");setError("");setNotice("Unsaved edits reset. Nothing was published or saved.");
  };
@@ -963,10 +981,11 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
          <Field name="Badge text (shown only with valid proof)" value={f.badgeText} onChange={v=>change("badgeText",v)}/>
         </NgoEditorGrid>
         <Field name="Subtitle / heading (orange text)" value={f.subtitle} onChange={v=>change("subtitle",v)}/>
-        <Field name="Description" value={f.summary} large onChange={v=>change("summary",v)}/>
+        <NgoEditorGrid min={190}><Field name="Description" value={f.summary} large onChange={v=>change("summary",v)}/>{ngoImageSlot("HERO",section.order)}</NgoEditorGrid>
         {ngoView&&<details><summary>Search appearance</summary><Field name="Search title" value={draft.seoTitle} onChange={v=>setDraft(d=>({...d,seoTitle:v}))}/><Field name="Search description" value={draft.seoDescription} large onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/></details>}
        </NgoEditorCard>
        <NgoEditorCard title="Organisation Information Card" id="cg-ngo-identifiers">
+        {ngoImageSlot("ABOUT",section.order)}
         <CustomDropdown label="80G status" value={str(f.verification)||"NOT_VERIFIED"}
          onChange={val=>change("verification",val)} options={[
          {value:"NOT_VERIFIED",label:"Not verified — no active tax benefit promised"},
@@ -1341,7 +1360,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
        Create next draft revision
       </button>
      </div>}
-    {selected?.status==="DRAFT"&&draft.kind!=="POLICY"&&!draft.sections.some(s=>typeof s.fields.sourceEventRef==="string")&&
+    {selected?.status==="DRAFT"&&draft.kind!=="POLICY"&&draft.kind!=="COMPLIANCE"&&!draft.sections.some(s=>typeof s.fields.sourceEventRef==="string")&&
      <fieldset><legend>Verified original media</legend>
       <p>Only original CG-19 scanned, consented media. Attach one per matching section or item.</p>
       <CustomDropdown
