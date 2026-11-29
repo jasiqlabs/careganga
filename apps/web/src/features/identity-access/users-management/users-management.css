@@ -3388,22 +3388,26 @@
 
 /* Original U03/U04 staff account drawer; leave other drawers unchanged. */
 .cg-um-drawer.cg-um-add-drawer {
-  width: min(100%, clamp(34rem, 30.5vw, 54rem));
+  width: min(100%, clamp(27rem, 30.5vw, 54rem));
   border-left: 0;
   border-top: 3px solid #10B981;
   border-radius: 18px 0 0 18px;
 }
 .cg-um-add-drawer .cg-um-drawer-header {
   background: linear-gradient(100deg, #FFFFFF 48%, #ECFDF5);
+  padding: 1rem 1.125rem;
 }
 .cg-um-add-drawer .cg-um-drawer-banner.green {
-  margin: 1rem 1.5rem 0;
+  margin: 1rem 1.125rem 0;
+  padding: .8rem;
   border: 1px solid #D1FAE5;
   border-radius: 12px;
   background: #F0FDF7;
   color: #475569;
 }
-.cg-um-add-drawer .cg-um-drawer-body { gap: .85rem; }
+.cg-um-add-drawer .cg-um-drawer-body { gap: .75rem; padding: 1rem 1.125rem; }
+.cg-um-add-drawer .cg-um-drawer-title { font-size: .95rem; }
+.cg-um-add-drawer .cg-um-drawer-subtitle { font-size: .72rem; }
 .cg-um-add-drawer .cg-um-staff-contact-grid {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
@@ -3411,7 +3415,8 @@
 }
 .cg-um-add-drawer .cg-um-field input,
 .cg-um-add-drawer .cg-um-field select {
-  min-height: 40px;
+  height: 32px;
+  min-height: 32px;
   border-radius: 12px;
   border-color: #E2E8F0;
 }
@@ -3426,6 +3431,7 @@
 @media (max-width: 600px) {
   .cg-um-drawer.cg-um-add-drawer { width: 100%; border-radius: 0; }
   .cg-um-add-drawer .cg-um-staff-contact-grid { grid-template-columns: minmax(0,1fr); }
+  .cg-um-add-drawer .cg-um-field input, .cg-um-add-drawer .cg-um-field select { min-height: 44px; }
   .cg-um-add-drawer .cg-um-drawer-banner.green { margin: .75rem 1rem 0; }
   .cg-um-add-drawer .cg-um-drawer-title-row { flex-wrap: wrap; gap: .2rem .5rem; }
 }
