@@ -75,19 +75,20 @@ export function MisDashboardPanel({foundationLayout=false}:{foundationLayout?:bo
    }
    const response=await fetch("/api/mis/dashboard?"+query.toString(),
     {cache:"no-store",credentials:"same-origin"});
+   if(requestId!==seq.current)return;
    if(!response.ok&&(response.status===401||response.status===403)){
     setFinanceAvailable(false);setHealthAvailable(false);
     setYears([]);setBranches([]);setCenters([]);
    }
    if(!response.ok)throw new Error(await safeClientProblem(response,"Current reporting data could not be verified. Refresh to retry."));
    const v=await response.json() as Dashboard;
-   if(!v||!Array.isArray(v.sources)||typeof v.state!=="string")
+   if(!v||!Array.isArray(v.sources)||typeof v.state!=="string"||v.sources.some(s=>!s||typeof s.sourceKey!=="string"||!Array.isArray(s.metrics)||s.metrics.some(m=>!m||typeof m.key!=="string"||typeof m.label!=="string"||typeof m.unit!=="string"||typeof m.value!=="string")))
     throw new Error("Reporting data could not be verified.");
    if(requestId===seq.current)setData(v);
   }catch(e){if(requestId===seq.current)setProblem(e instanceof Error?e.message:"Dashboard unavailable.");}
   finally{if(requestId===seq.current)setBusy(false);}
  },[mode,year,branch,center,fromDay,untilDay,status]);
- useEffect(()=>{if(ready)void load();},[ready,load]);
+ useEffect(()=>{if(ready)void load();return()=>{seq.current+=1;};},[ready,load]);
  useEffect(()=>()=>{seq.current+=1;},[]);
  // Permission or center assignment can change while the browser is away.
  // Discard protected data + selectors first, then obtain fresh source grants.

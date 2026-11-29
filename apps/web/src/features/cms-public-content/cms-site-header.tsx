@@ -89,6 +89,7 @@ export function CmsSiteHeader({
 
  const member=navigation?.memberJoin?.visible===true&&navigation.memberJoin.path==="/membership"?"/membership":undefined;
  const volunteer=navigation?.volunteerJoin?.visible===true&&navigation.volunteerJoin.path==="/volunteer"?"/volunteer":undefined;
+ const loginVisible=navigation?.login?.visible===true&&navigation.login.path==="/admin/login"&&loginPath==="/admin/login";
  const routes=navigation?.publishedRoutes??[];
  const isPublished=(path:string)=>routes.some(x=>x.path===path);
 
@@ -100,7 +101,7 @@ export function CmsSiteHeader({
  const displayPhone=contact?.phone?.trim()||defaultPhone;
 
  // Single dynamic navigation array derived from CMS navigation state (All 12 items)
- const navNodes:NavNode[]=[
+ const navNodes:NavNode[]=([
   {key:"home",label:"Home",href:"/"},
   {
    key:"about",
@@ -159,8 +160,8 @@ export function CmsSiteHeader({
    key:"join",
    label:"Join Now",
    children:[
-    {text:"Become a Member",href:member},
-    {text:"Become a Volunteer",href:volunteer}
+    ...(member?[{text:"Become a Member",href:member}]:[]),
+    ...(volunteer?[{text:"Become a Volunteer",href:volunteer}]:[])
    ]
   },
   {
@@ -169,7 +170,7 @@ export function CmsSiteHeader({
    href:isPublished("/healthcare")?"/healthcare":"/health-network"
   },
   {key:"contact",label:"Contact Us",href:"/contact"}
- ];
+ ] satisfies NavNode[]).filter(node=>node.key!=="join"||Boolean(member||volunteer));
 
  const toggleAccordion=(key:string)=>setOpenAccordions(prev=>({...prev,[key]:!prev[key]}));
 
@@ -271,7 +272,7 @@ export function CmsSiteHeader({
 
      {/* Right Action Pills + Mobile Hamburger */}
      <div className="cg-nav-actions">
-      <Link className="cg-site-login-btn" href={loginPath} aria-current={pathname===loginPath?"page":undefined}>LOGIN</Link>
+      {loginVisible&&<Link className="cg-site-login-btn" href={loginPath} aria-current={pathname===loginPath?"page":undefined}>LOGIN</Link>}
       <Link className="cg-site-donate-btn" href={donatePath} aria-label="Donate Now">♥ DONATE NOW</Link>
       <button ref={toggle} className="cg-site-menu-toggle" type="button"
        aria-label={expanded?"Close website navigation":"Open website navigation"}
@@ -288,7 +289,7 @@ export function CmsSiteHeader({
 
   {/* Mobile / Tablet Slide-Out Drawer (<1280px) */}
   <div className={"cg-drawer-overlay"+(expanded?" is-open":"")} onClick={()=>setExpanded(false)} aria-hidden={!expanded}/>
-  <aside id="cg-mobile-drawer" className={"cg-mobile-drawer"+(expanded?" is-open":"")} aria-label="Mobile navigation" aria-hidden={!expanded}>
+  <aside id="cg-mobile-drawer" className={"cg-mobile-drawer"+(expanded?" is-open":"")} aria-label="Mobile navigation" aria-hidden={!expanded} inert={!expanded}>
    <div className="cg-drawer-header">
     <Link href="/" className="cg-drawer-brand" onClick={()=>setExpanded(false)}>
      <img src={logoSrc} alt="CareGanga logo" width={40} height={40}/>
@@ -319,9 +320,9 @@ export function CmsSiteHeader({
      }
      return <span key={node.key} className="cg-drawer-link cg-drawer-unavail">{node.label} <small>(Not available yet)</small></span>;
     })}
-    <div className="cg-drawer-actions">
+    {loginVisible&&<div className="cg-drawer-actions">
      <Link href={loginPath} className="cg-drawer-login" onClick={()=>setExpanded(false)}>LOGIN</Link>
-    </div>
+    </div>}
 
     {/* Contact info inside drawer for mobile/tablet */}
     <div className="cg-drawer-contact">

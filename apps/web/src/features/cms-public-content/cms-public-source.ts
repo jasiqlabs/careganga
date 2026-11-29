@@ -102,9 +102,15 @@ export async function publishedCmsNavigation():Promise<PublicCmsNavigation|null>
   if(!res.ok)return null;
   const data:unknown=await res.json();
   if(!data||typeof data!=="object"||Array.isArray(data))return null;
-  const nav=data as Record<string,unknown>,login=nav.login;
-  if(nav.schemaVersion!==1||!login||typeof login!=="object"||
-   !("visible" in login)||typeof login.visible!=="boolean"||
+  const nav=data as Record<string,unknown>;
+  const validAction=(value:unknown,path:string)=>{
+   if(!value||typeof value!=="object"||Array.isArray(value))return false;
+   const item=value as Record<string,unknown>;
+   return typeof item.visible==="boolean"&&typeof item.label==="string"&&
+    item.path===(item.visible?path:null);
+  };
+  if(nav.schemaVersion!==1||!validAction(nav.login,"/admin/login")||
+   !validAction(nav.memberJoin,"/membership")||!validAction(nav.volunteerJoin,"/volunteer")||
    (nav.publishedRoutes!==undefined&&(!Array.isArray(nav.publishedRoutes)||
     !nav.publishedRoutes.every(v=>!!v&&typeof v==="object"&&!Array.isArray(v)&&
      typeof v.path==="string"&&typeof v.slug==="string"&&typeof v.kind==="string"))))return null;

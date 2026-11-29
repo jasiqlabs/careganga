@@ -139,13 +139,13 @@ async function publishedNavigation():Promise<{login:boolean;paths:string[];membe
   const result:unknown=await r.json();
   if(!result||typeof result!=="object"||!("schemaVersion" in result)||
     result.schemaVersion!==1)return {login:false,paths:[],member:false,volunteer:false};
-  const data=result as {login?:{visible?:boolean};memberJoin?:{visible?:boolean;path?:string};volunteerJoin?:{visible?:boolean;path?:string};publishedRoutes?:{path:string}[]};
+  const data=result as {login?:{visible?:boolean;path?:string};memberJoin?:{visible?:boolean;path?:string};volunteerJoin?:{visible?:boolean;path?:string};publishedRoutes?:{path:string}[]};
   const valid=new Set(["/about","/our-impact","/ngo-information","/gallery","/contact","/healthcare","/our-work","/upcoming-projects","/collaboration","/campaigns",
    ...legalPages.map(([slug])=>"/policies/"+slug)]);
   const paths=Array.isArray(data.publishedRoutes)?data.publishedRoutes
-   .map(p=>p.path).filter(p=>typeof p==="string"&&
+   .map(p=>p?.path).filter(p=>typeof p==="string"&&
     (valid.has(p)||/^\/blog\/[a-z0-9-]{1,70}$/.test(p))).slice(0,100):[];
-  return {login:data.login?.visible===true,
+  return {login:data.login?.visible===true&&data.login.path==="/admin/login",
    member:data.memberJoin?.visible===true&&data.memberJoin?.path==="/membership",
    volunteer:data.volunteerJoin?.visible===true&&data.volunteerJoin?.path==="/volunteer",paths};
  }catch{return {login:false,paths:[],member:false,volunteer:false};}
