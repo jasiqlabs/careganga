@@ -9,5 +9,6 @@ export class MembershipApprovalController{
  @Get(":ref") @Header("Cache-Control","private, no-store") detail(@Headers("authorization")token:string,@Param("ref")ref:string){return this.reviews.detail(token,ref);}
  @Get(":ref/files/:file/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
  async proof(@Headers("authorization")token:string,@Param("ref")ref:string,@Param("file")file:string){const f=await this.reviews.proof(token,ref,file);return new StreamableFile(f.bytes,{type:f.mime,disposition:'attachment; filename="CareGanga-membership-proof"'});}
+ @Post(":ref/files/:file/decide") @Header("Cache-Control","private, no-store") decideDocument(@Headers("authorization")token:string,@Param("ref")ref:string,@Param("file")file:string,@Body()body:unknown){return this.reviews.decideDocument(token,ref,file,body);}
  @Post(":ref/decide") @Header("Cache-Control","private, no-store") decide(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.reviews.decide(token,ref,body);}
 }

@@ -37,11 +37,16 @@ export function MemberReviewPanel({canConfigure=false,initialCaseRef,initialStat
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const [action,setAction]=useState<"APPROVE"|"RETURN"|"REJECT">("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[retryPassword,setRetryPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
  const pending=useRef<Pending|null>(null),seq=useRef(0);
+ const [proofUrl,setProofUrl]=useState<string|null>(null),[proofLabel,setProofLabel]=useState(""),[docRemarks,setDocRemarks]=useState(""),[docPassword,setDocPassword]=useState("");const proofRef=useRef<string|null>(null),proofSeq=useRef(0),docPending=useRef<{path:string;body:Record<string,unknown>}|null>(null);
+ const closeProof=()=>{proofSeq.current++;if(proofRef.current)URL.revokeObjectURL(proofRef.current);proofRef.current=null;setProofUrl(null);setProofLabel("");};
+ useEffect(()=>{closeProof();setDocRemarks("");setDocPassword("");return()=>{proofSeq.current++;if(proofRef.current)URL.revokeObjectURL(proofRef.current);proofRef.current=null;};},[selected,detailTab,epoch]);
+ async function previewProof(file:string){if(!detail||busy)return;closeProof();const generation=++proofSeq.current;setBusy(true);setError("");try{const response=await fetch(base+"/"+detail.caseRef+"/files/"+file+"/download",{cache:"no-store",signal:AbortSignal.timeout(13000)});if(!response.ok)throw Error("Protected proof unavailable.");const mime=(response.headers.get("content-type")??"").split(";")[0];const blob=await response.blob();if(!["image/jpeg","image/png","image/webp","application/pdf"].includes(mime)||blob.size<1||blob.size>10485760)throw Error("Protected proof unavailable.");if(generation!==proofSeq.current||document.visibilityState!=="visible")return;if(mime==="application/pdf"){setProofLabel("PDF verified for download. Use Download protected proof to open it.");return;}const url=URL.createObjectURL(blob);proofRef.current=url;setProofUrl(url);}catch(e){if(generation===proofSeq.current)setError(e instanceof Error?e.message:"Protected proof unavailable.");}finally{setBusy(false);}}
+ async function decideProof(file?:{fileRef:string;fileVersion:number},decision?:"VERIFY"|"REJECT"){if(!detail||busy||docPassword.length<8)return;if(!docPending.current){if(!file||!decision||decision==="REJECT"&&docRemarks.trim().length<3)return;docPending.current={path:"/"+detail.caseRef+"/files/"+file.fileRef+"/decide",body:{requestKey:crypto.randomUUID(),expectedRevision:detail.revision,fileVersion:file.fileVersion,decision,remarks:docRemarks.trim()}};}setBusy(true);setError("");try{const cmd=docPending.current!;const result=await req<{confirmed:boolean}>(cmd.path,{...cmd.body,currentPassword:docPassword});if(!result.confirmed)throw Error("Document decision not confirmed.");docPending.current=null;setDocRemarks("");setNote("Document decision recorded.");refresh();}catch(e){if(e&&typeof e==="object"&&"status" in e&&[400,403,409].includes(Number(e.status)))docPending.current=null;setError(e instanceof Error?e.message:"Decision uncertain. Retry the original request.");}finally{setDocPassword("");setBusy(false);}}
  useEffect(()=>{
   const onVisibility=()=>{
    if(document.visibilityState==="hidden"){
     seq.current++;setPage(null);setDetail(null);setLoading(true);
-    setPassword("");setRetryPassword("");setConfigPassword("");
+    setPassword("");setRetryPassword("");setConfigPassword("");setDocPassword("");setDocRemarks("");closeProof();
    }else setEpoch(x=>x+1);
   };
   document.addEventListener("visibilitychange",onVisibility);
@@ -154,10 +159,11 @@ export function MemberReviewPanel({canConfigure=false,initialCaseRef,initialStat
   <div><strong>Accepted fee</strong><p>{detail.source.currency} {money(detail.source.feeMinor)}</p><p>The original accepted amount never changes with new tier prices.</p></div>
  </div>}
  {detailTab==="DOCUMENTS"&&<><h3>Protected original evidence</h3>
-  {detail.files.length===0?<p>No verified evidence is attached to this review.</p>:
+  {detail.canDecide&&<div className="cg04-panel"><p>Review the original evidence before recording a decision. A security scan is not a human verification.</p><label>Document remarks (required for rejection)<textarea maxLength={500} value={docRemarks} onChange={e=>setDocRemarks(e.target.value)}/></label><label>Current Foundation password<input type="password" value={docPassword} autoComplete="current-password" onChange={e=>setDocPassword(e.target.value)}/></label>{docPending.current&&<button disabled={busy||docPassword.length<8} onClick={()=>void decideProof()}>Retry original document decision</button>}</div>}
+ {detail.files.length===0?<p>No verified evidence is attached to this review.</p>:
    <div className="cg04-buttons">{detail.files.map(file=><div key={file.fileRef} className="cg04-panel"><p>{readable(file.classification)} · {file.verified?"Verified":"No longer current"}</p>
-    {file.verified&&<a href={base+"/"+detail.caseRef+"/files/"+file.fileRef+"/download"}>Download protected proof</a>}
-   </div>)}</div>}
+    <p>Human review: {file.humanDecision?readable(file.humanDecision):"Not reviewed"}{file.remarks?" — "+file.remarks:""}</p>{file.verified&&["SUBMITTED","PENDING_OWNER"].includes(detail.status)&&<><button disabled={busy} onClick={()=>void previewProof(file.fileRef)}>Preview</button> <a href={base+"/"+detail.caseRef+"/files/"+file.fileRef+"/download"}>Download protected proof</a></>}{detail.canDecide&&file.verified&&!file.humanDecision&&<div className="cg04-buttons"><button disabled={busy||!!docPending.current||docPassword.length<8} onClick={()=>void decideProof(file,"VERIFY")}>Verify</button><button disabled={busy||!!docPending.current||docPassword.length<8||docRemarks.trim().length<3} onClick={()=>void decideProof(file,"REJECT")}>Reject</button></div>}
+   </div>)}</div>}{proofUrl&&<div className="cg04-panel"><button type="button" onClick={closeProof}>Close preview</button><img src={proofUrl} alt="Protected document preview" style={{maxWidth:"100%",maxHeight:500,objectFit:"contain"}}/></div>}{proofLabel&&<p>{proofLabel}</p>}
  </>}
  {detailTab==="GENERATED"&&<><h3>Original issued membership documents</h3>
  {detail.documentPack?<><p>Current issue: <strong>{readable(detail.documentPack.status)}</strong> · revision {detail.documentPack.issueRevision}{detail.documentPack.issuedAt?" · "+new Date(detail.documentPack.issuedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):""}</p>
@@ -174,10 +180,10 @@ export function MemberReviewPanel({canConfigure=false,initialCaseRef,initialStat
   </div><p className="cg04-muted">Only the existing CG-09 verified finance source can confirm payment or refund. Donation records belong to Finance and are not inferred from membership fees.</p>
  </>}
  {detailTab==="WORKFLOW"&&<><h3>Current protected review</h3><p>Status: {readable(detail.status)}. Approval alone does not issue membership or confirm payment.</p>
- {detail.canDecide&&<form className="cg04-review-decision" onSubmit={submit}><h3>Independent protected decision</h3><label>Decision<select value={action} onChange={e=>setAction(e.target.value as typeof action)}><option value="APPROVE">Approve (pending owner completion)</option><option value="RETURN">Return for correction</option><option value="REJECT">Reject</option></select></label>
+ {detail.canDecide&&<form className="cg04-review-decision" onSubmit={submit}><h3>Independent protected decision</h3><label>Decision<select value={action} onChange={e=>setAction(e.target.value as typeof action)}><option value="APPROVE" disabled={detail.documentReviewComplete===false}>Approve (pending owner completion)</option><option value="RETURN">Return for correction</option><option value="REJECT">Reject</option></select></label>
  <label>Reason / reviewer remarks<textarea value={remarks} onChange={e=>setRemarks(e.target.value)} maxLength={500} required={action!=="APPROVE"}/></label>
  <label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8}/></label>
- <button type="submit" className="cg04-primary" disabled={busy||!!pending.current}>Confirm protected decision</button></form>}
+ <button type="submit" className="cg04-primary" disabled={busy||!!pending.current||action==="APPROVE"&&detail.documentReviewComplete===false}>Confirm protected decision</button></form>}
  {!detail.canDecide&&<p className="cg04-muted">No decision action is available to your role or in the current case status.</p>}
  </>}
  {detailTab==="ACTIVITY"&&<><h3>Original review history</h3><ol>

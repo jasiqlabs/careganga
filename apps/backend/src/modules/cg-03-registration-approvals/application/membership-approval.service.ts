@@ -178,8 +178,10 @@ export class MembershipApprovalService{
    [a.realmId,generated.packRef])).rows:[];
   const documentPack=generated?{status:generated.state,issueRevision:generated.issueRevision,
    issuedAt:generated.issuedAt?.toISOString()??null,files:generatedFiles}:null;
+  const checks=await this.documentChecks(tx,a.realmId,c);
   return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,source:summary,fee:currentFee,documentPack,
-   files:frozen.files,timeline,canDecide:c.proposer_id!==a.accountId&&c.status==="SUBMITTED"};
+   documentReviewRequired:checks.required,documentReviewComplete:!checks.rejected&&(!checks.required||frozen.files.every(f=>checks.decisions.some(d=>d.fileRef===f.fileRef&&d.fileVersion===f.fileVersion&&d.decision==="VERIFY"))),
+   files:frozen.files.map(f=>{const d=checks.decisions.find(x=>x.fileRef===f.fileRef&&x.fileVersion===f.fileVersion);return {...f,humanDecision:d?.decision??null,remarks:d?.remarks??""};}),timeline,canDecide:c.proposer_id!==a.accountId&&c.status==="SUBMITTED"};
  });}
  /** Original CG03 finalized decision source for CG04's short owner transaction.
   * The applicant is not a reviewer: no reviewer grant is issued or inferred. */
@@ -196,6 +198,31 @@ export class MembershipApprovalService{
   if(!updated.rowCount)throw changed();await this.event(tx,a,caseRef,"OWNER_COMPLETED");
  }
  async proof(token:string,ref:string,file:string){const a=await this.reviewer(token);await this.run(a,async tx=>{await this.authority(tx,a);const v=await this.case(tx,a,uuid(ref));if(v.proposer_id===a.accountId||!["SUBMITTED","PENDING_OWNER"].includes(v.status))throw unavailable();await this.exact(tx,a,v,true);});return this.evidence.reviewDownload(token,ref,file);}
+ private async documentChecks(tx:PoolClient,realm:string,c:Case){
+  const required=!!(await tx.query("SELECT 1 FROM membership_document_review_policy WHERE root_realm_id=$1 AND case_id=$2",[realm,c.id])).rowCount;
+  const decisions=(await tx.query<{fileRef:string;fileVersion:number;decision:"VERIFY"|"REJECT";remarks:string}>('SELECT file_id AS "fileRef",file_version AS "fileVersion",decision,remarks FROM membership_document_review_decision WHERE root_realm_id=$1 AND case_id=$2',[realm,c.id])).rows;
+  return {required,decisions,rejected:decisions.some(d=>d.decision==="REJECT")};
+ }
+ async decideDocument(token:string,ref:string,fileRef:string,raw:unknown){
+  const a=await this.reviewer(token),id=uuid(ref),file=uuid(fileRef),x=object(raw,["requestKey","expectedRevision","fileVersion","decision","remarks","currentPassword"]);
+  const key=uuid(x.requestKey),expected=int(x.expectedRevision,1,2147483646,"review revision"),version=int(x.fileVersion,1,2147483646,"document revision"),decision=pick(x.decision,["VERIFY","REJECT"] as const,"document decision"),remarks=plain(x.remarks??"",decision==="REJECT"?3:0,500,"document remarks");
+  if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password.");
+  const password=x.currentPassword;
+  await this.sessions.limitFoundationRootProof(a);
+  return this.run(a,async tx=>{
+   await this.authority(tx,a);const c=await this.case(tx,a,id,true);
+   if(c.proposer_id===a.accountId)throw new ForbiddenException("Another Foundation reviewer must check the document.");
+   await this.sessions.requireFreshFoundationRootProof(tx,a,password);
+   const old=(await tx.query<{case_id:string;file_id:string;file_version:number;decision:string;remarks:string}>("SELECT case_id,file_id,file_version,decision,remarks FROM membership_document_review_decision WHERE root_realm_id=$1 AND actor_ref=$2 AND request_key=$3",[a.realmId,a.accountId,key])).rows[0];
+   if(old){if(old.case_id!==id||old.file_id!==file||old.file_version!==version||old.decision!==decision||old.remarks!==remarks)throw changed();return {confirmed:true,replayed:true};}
+   if(c.status!=="SUBMITTED"||c.revision!==expected)throw changed();
+   const frozen=await this.exact(tx,a,c,true);
+   if(!frozen.files.some(f=>f.fileRef===file&&f.fileVersion===version&&f.verified))throw changed();
+   if((await tx.query("SELECT 1 FROM membership_document_review_decision WHERE root_realm_id=$1 AND case_id=$2 AND file_id=$3",[a.realmId,id,file])).rowCount)throw new ConflictException("This document already has a recorded decision. Return the application for correction if needed.");
+   await tx.query("INSERT INTO membership_document_review_decision(root_realm_id,case_id,snapshot_id,file_id,file_version,actor_ref,request_key,decision,remarks) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",[a.realmId,id,c.membership_review_ref,file,version,a.accountId,key,decision,remarks]);
+   return {confirmed:true,replayed:false};
+  });
+ }
  async decide(token:string,ref:string,raw:unknown){
   const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["requestKey","expectedRevision","action","remarks","currentPassword"]),key=uuid(x.requestKey),expected=int(x.expectedRevision,1,2147483646,"review revision"),action=pick(x.action,["APPROVE","RETURN","REJECT"] as const,"decision"),remarks=plain(x.remarks??"",action==="APPROVE"?0:3,500,"review remarks");
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password to confirm the decision.");const password=x.currentPassword,digest=hash([action,expected,remarks]);await this.sessions.limitFoundationRootProof(a);
@@ -204,7 +231,9 @@ export class MembershipApprovalService{
    const old=(await tx.query<{actor_id:string;request_digest:string;accepted_case_revision:number}>("SELECT actor_id,request_digest,accepted_case_revision FROM cg03_case_decision WHERE realm_id=$1 AND case_id=$2 AND request_key=$3",[a.realmId,id,key])).rows[0];
    if(old){if(old.actor_id!==a.accountId||old.request_digest!==digest)throw changed();return {reference:c.case_number,status:c.status,revision:c.revision,replayed:true};}
    if(c.status!=="SUBMITTED"||c.revision!==expected||!(await tx.query("SELECT 1 FROM cg03_process p JOIN cg03_process_step s ON s.process_id=p.id WHERE p.realm_id=$1 AND p.id=$2 AND p.process_kind='MEMBER_APPLICATION' AND s.ordinal=1 AND s.capability_key='approvals.review' AND s.protected_root_required FOR SHARE OF p,s",[a.realmId,c.process_id])).rowCount)throw changed();
-   await this.exact(tx,a,c,true);await this.sessions.requireFreshFoundationRootProof(tx,a,password);
+   const frozen=await this.exact(tx,a,c,true);
+   if(action==="APPROVE"){const checks=await this.documentChecks(tx,a.realmId,c);if(checks.rejected||checks.required&&frozen.files.some(f=>!checks.decisions.some(d=>d.fileRef===f.fileRef&&d.fileVersion===f.fileVersion&&d.decision==="VERIFY")))throw new ConflictException("Verify all submitted documents before final approval. Return rejected documents for correction.");}
+   await this.sessions.requireFreshFoundationRootProof(tx,a,password);
    const next=action==="APPROVE"?"PENDING_OWNER":action==="RETURN"?"RETURNED":"REJECTED";
    await tx.query("UPDATE cg03_case SET status=$3,revision=revision+1,updated_at=now() WHERE realm_id=$1 AND id=$2 AND revision=$4",[a.realmId,c.id,next,expected]);
    await tx.query("INSERT INTO cg03_case_decision(realm_id,case_id,actor_id,action,step_ordinal,expected_case_revision,accepted_case_revision,request_key,request_digest,safe_remarks,fresh_password_verified_at) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,now())",[a.realmId,c.id,a.accountId,action,c.revision,c.revision+1,key,digest,remarks]);

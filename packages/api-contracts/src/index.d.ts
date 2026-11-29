@@ -264,7 +264,7 @@ export type CG04ApplicantOptions={contact:{name:string;mobile:string;email:strin
 export type CG04ApplicationResult={record:CG04Application;replayed:boolean};
 
 export type CG04MembershipReviewSubmit={reference:string;status:string;replayed:boolean};
-export type CG04MembershipEvidenceClass="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT";
+export type CG04MembershipEvidenceClass="MEMBER_IDENTITY_PROOF"|"MEMBER_IDENTITY_PROOF_BACK"|"MEMBER_PORTRAIT";
 export type CG04MembershipEvidenceFile={fileRef:string;classification:CG04MembershipEvidenceClass;mime:string;sizeBytes:number;fileVersion:number;applicationVersion:number;createdAt:string};
 export type CG04MembershipEvidenceList={files:CG04MembershipEvidenceFile[];pending:{uploadRef:string;classification:CG04MembershipEvidenceClass;status:string;expiresAt:string}[]};
 export type CG04MembershipEvidenceStatus={uploadRef:string;status:string;cleanVerified:boolean;fileRef?:string|null;fileVersion?:number|null;uploadUrl?:string;uploadHeaders?:Record<string,string>;expiresAt?:string};
@@ -304,7 +304,8 @@ export type CG04ReviewItem={caseRef:string;reference:string;name:string;status:s
 export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
 export type CG04ReviewCase={caseRef:string;reference:string;status:string;revision:number;canDecide:boolean;
  source:{dateOfBirth?:string|null;gender?:string|null;bloodGroup?:string|null;blockMunicipality?:string|null;applicationNumber:string;name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
- files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
+ documentReviewRequired?:boolean;documentReviewComplete?:boolean;
+ files:{fileRef:string;fileVersion:number;classification:string;verified:boolean;humanDecision?:"VERIFY"|"REJECT"|null;remarks?:string}[];
  documentPack:{status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";issueRevision:number;issuedAt:string|null;files:{kind:"CARD"|"CERTIFICATE"|"WELCOME";status:"PENDING"|"ISSUED"}[]}|null;
  timeline:{action:string;occurredAt:string;reviewer:string}[]};
 export type CG04VolunteerAvailability="FULL_TIME"|"PART_TIME"|"WEEKENDS"|"FLEXIBLE";

@@ -9,6 +9,7 @@ function path(parts:string[],method:"GET"|"POST"):string|null{
  if(parts.length===1&&parts[0]==="policy")return "/api/v1/membership/reviews/policy";
  if(parts.length===1&&id.test(parts[0])&&method==="GET")return "/api/v1/membership/reviews/"+parts[0];
  if(parts.length===2&&id.test(parts[0])&&parts[1]==="decide"&&method==="POST")return "/api/v1/membership/reviews/"+parts[0]+"/decide";
+ if(parts.length===4&&id.test(parts[0])&&parts[1]==="files"&&id.test(parts[2])&&parts[3]==="decide"&&method==="POST")return "/api/v1/membership/reviews/"+parts[0]+"/files/"+parts[2]+"/decide";
  if(parts.length===4&&id.test(parts[0])&&parts[1]==="files"&&id.test(parts[2])&&parts[3]==="download"&&method==="GET")
   return "/api/v1/membership/reviews/"+parts[0]+"/files/"+parts[2]+"/download";
  return null;
@@ -35,7 +36,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
    const status=[400,401,403,404,409,429].includes(r.status)?r.status:503;
    return reply({message:status===401?"Sign in again.":status===403?"Your current protected approval permission is unavailable.":status===404?"This membership application is no longer available.":status===409?"The case or proof changed. Refresh before reviewing.":status===429?"Too many requests. Try again later.":status===400?(method==="POST"?"Check the approval inputs and your current password.":"Check the review filters, status or submitted dates."):"The review outcome could not be confirmed. Refresh before retrying."},status);
   }
-  if(parts.length===4&&parts[1]==="files"){
+  if(parts.length===4&&parts[1]==="files"&&parts[3]==="download"){
    const mime=(r.headers.get("Content-Type")??"").split(";")[0].trim();
    if(!["application/pdf","image/jpeg","image/png","image/webp"].includes(mime))return reply({message:"Protected document type unavailable."},503);
    const bytes=await r.arrayBuffer();if(bytes.byteLength<1||bytes.byteLength>10485760)return reply({message:"Protected document unavailable."},503);

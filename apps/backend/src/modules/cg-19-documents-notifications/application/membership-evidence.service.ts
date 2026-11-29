@@ -45,7 +45,7 @@ export class MembershipEvidenceService{
  }
  async initiate(token:string,raw:unknown){
   const x=object(raw,["applicationRef","applicationVersion","requestKey","classification","mime","sizeBytes","sha256"]);
-  const app=uuid(x.applicationRef),version=int(x.applicationVersion,1,2147483647,"application revision"),key=uuid(x.requestKey),classification=pick(x.classification,["MEMBER_IDENTITY_PROOF","MEMBER_PORTRAIT"] as const,"document type"),mime=pick(x.mime,["application/pdf","image/jpeg","image/png","image/webp"] as const,"file format"),size=int(x.sizeBytes,1,10485760,"file size");
+  const app=uuid(x.applicationRef),version=int(x.applicationVersion,1,2147483647,"application revision"),key=uuid(x.requestKey),classification=pick(x.classification,["MEMBER_IDENTITY_PROOF","MEMBER_IDENTITY_PROOF_BACK","MEMBER_PORTRAIT"] as const,"document type"),mime=pick(x.mime,["application/pdf","image/jpeg","image/png","image/webp"] as const,"file format"),size=int(x.sizeBytes,1,10485760,"file size");
   if(classification==="MEMBER_PORTRAIT"&&mime==="application/pdf"||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw new BadRequestException("Choose a supported document or photo.");
   const sha=x.sha256,digest=hash([app,version,classification,mime,size,sha]);
   const row=await this.run(token,async(tx,a)=>{
@@ -96,7 +96,7 @@ export class MembershipEvidenceService{
   const app=uuid(appRef);return this.run(token,async(tx,a)=>{
    const current=await this.own(tx,a,app,null);
    const files=(await tx.query("SELECT id AS \"fileRef\",classification,mime,size_bytes::int AS \"sizeBytes\",revision AS \"fileVersion\",application_version AS \"applicationVersion\",created_at AS \"createdAt\" FROM cg19_membership_private_file WHERE realm_id=$1 AND application_id=$2 AND revoked_at IS NULL ORDER BY classification",[a.realmId,app])).rows;
-   const pending=(await tx.query("SELECT id AS \"uploadRef\",classification,status,reserved_until AS \"expiresAt\" FROM cg19_membership_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() ORDER BY created_at LIMIT 2",[a.realmId,app,current.version])).rows;
+   const pending=(await tx.query("SELECT id AS \"uploadRef\",classification,status,reserved_until AS \"expiresAt\" FROM cg19_membership_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() ORDER BY created_at LIMIT 3",[a.realmId,app,current.version])).rows;
    return {files,pending};
   });
  }

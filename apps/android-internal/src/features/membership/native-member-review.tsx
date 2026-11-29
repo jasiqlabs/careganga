@@ -36,6 +36,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
  const [status,setStatus]=useState("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(null),[epoch,setEpoch]=useState(0);
  const [loading,setLoading]=useState(true),[detailBusy,setDetailBusy]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [decision,setDecision]=useState<Decision>("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[retryPassword,setRetryPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
+ const [docRemarks,setDocRemarks]=useState(""),[docPassword,setDocPassword]=useState("");const docPending=useRef<{path:string;body:Record<string,unknown>}|null>(null);
  const pending=useRef<Command|null>(null),seq=useRef(0),detailSeq=useRef(0),foreground=useRef(true),running=useRef(false);
  async function request<T>(path:string,body?:Record<string,unknown>):Promise<T>{
   const r=await identityRequest("/api/v1/membership/reviews"+path,{headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},cache:"no-store",...(body?{method:"POST",body:JSON.stringify(body)}:{})});
@@ -45,7 +46,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
  }
  useEffect(()=>{const sub=AppState.addEventListener("change",state=>{
   foreground.current=state==="active";
-  if(state!=="active"){seq.current++;detailSeq.current++;setPolicy(null);setPage(null);setDetail(null);setPassword("");setRetryPassword("");setConfigPassword("");}
+  if(state!=="active"){seq.current++;detailSeq.current++;setPolicy(null);setPage(null);setDetail(null);setPassword("");setRetryPassword("");setConfigPassword("");setDocPassword("");setDocRemarks("");}
   else setEpoch(x=>x+1);
  });return()=>sub.remove();},[]);
  useEffect(()=>{
@@ -63,6 +64,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
   return()=>{detailSeq.current++;};
  },[token,selected,epoch]);
  const refresh=()=>setEpoch(x=>x+1);
+ async function decideProof(file?:{fileRef:string;fileVersion:number},decision?:"VERIFY"|"REJECT"){if(!detail||busy||docPassword.length<8)return;if(!docPending.current){if(!file||!decision||decision==="REJECT"&&docRemarks.trim().length<3)return;docPending.current={path:"/"+detail.caseRef+"/files/"+file.fileRef+"/decide",body:{requestKey:Crypto.randomUUID(),expectedRevision:detail.revision,fileVersion:file.fileVersion,decision,remarks:docRemarks.trim()}};}setBusy(true);setError("");try{const cmd=docPending.current!;const result=await request<{confirmed:boolean}>(cmd.path,{...cmd.body,currentPassword:docPassword});if(!result.confirmed)throw Error("Document decision not confirmed.");docPending.current=null;setDocRemarks("");if(foreground.current){setNotice("Document decision recorded.");refresh();}}catch(e){if(e&&typeof e==="object"&&"status" in e&&[400,403,409].includes(Number(e.status)))docPending.current=null;if(foreground.current)setError(e instanceof Error?e.message:"Decision uncertain. Retry the original request.");}finally{setDocPassword("");setBusy(false);}}
  const applySearch=()=>{
   if(draftSearch.submittedFrom&&draftSearch.submittedTo&&draftSearch.submittedFrom>draftSearch.submittedTo){setError("Start date must be on or before the end date.");return;}
   setError("");setSearch({...draftSearch,q:draftSearch.q.trim()});setOffset(0);setSelected(null);setDetail(null);setPassword("");
@@ -196,10 +198,11 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
    </View>}
    {detailTab==="DOCUMENTS"&&<View style={styles.item}>
     <Text style={styles.title}>Protected original documents</Text>
+    {detail.canDecide&&<View style={styles.item}><Text>Human verification requires a current password.</Text><TextInput accessibilityLabel="Document remarks" style={styles.input} maxLength={500} value={docRemarks} onChangeText={setDocRemarks}/><TextInput accessibilityLabel="Document decision password" secureTextEntry style={styles.input} value={docPassword} onChangeText={setDocPassword}/>{docPending.current&&chip("Retry original document decision",()=>void decideProof(),false,busy||docPassword.length<8)}</View>}
     {detail.files.length===0&&<Text style={styles.muted}>No verified evidence is attached to this review.</Text>}
     {detail.files.map(f=><View key={f.fileRef} style={styles.item}>
      <Text>{label(f.classification)} · {f.verified?"Verified":"Changed or unavailable"}</Text>
-     {f.verified&&chip("Open protected proof",()=>void shareProof(f.fileRef),false,busy)}
+     <Text>Human review: {f.humanDecision?label(f.humanDecision):"Not reviewed"}{f.remarks?" — "+f.remarks:""}</Text>{f.verified&&["SUBMITTED","PENDING_OWNER"].includes(detail.status)&&chip("Open protected proof",()=>void shareProof(f.fileRef),false,busy)}{detail.canDecide&&f.verified&&!f.humanDecision&&<View style={styles.buttons}>{chip("Verify",()=>void decideProof(f,"VERIFY"),false,busy||!!docPending.current||docPassword.length<8)}{chip("Reject",()=>void decideProof(f,"REJECT"),false,busy||!!docPending.current||docPassword.length<8||docRemarks.trim().length<3)}</View>}
     </View>)}
    </View>}
    {detailTab==="GENERATED"&&<View style={styles.item}>

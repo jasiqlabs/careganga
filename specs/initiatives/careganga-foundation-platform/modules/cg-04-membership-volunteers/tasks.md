@@ -138,17 +138,17 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-14 | Profile fields and editing | PARTIAL: additive applicant DOB/gender/optional blood group/locality, own Web/native draft entry and protected review projection; approved current-term profile shown only to protected Foundation managers; staff editing remains open |
 | CG-MEM-15 | Membership/referrals/QR | OPEN |
 | CG-MEM-16 | Account/password management | OPEN |
-| CG-MEM-17 | Uploaded proof previews/decisions | OPEN |
+| CG-MEM-17 | Uploaded proof previews/decisions | SOURCE_AUTHORED: optional back-side identity upload, protected original preview/download and independent per-file Verify/Reject; new cases require all verified; runtime gate open |
 | CG-MEM-18 | Generated documents/reissue | OPEN |
 | CG-MEM-19 | Receipt and finance details | OPEN |
-| CG-MEM-20 | Staged approval | OPEN |
+| CG-MEM-20 | Staged approval | PARTIAL: new-case human document review before original final approval; remaining reference approval stages open |
 | CG-MEM-21 | Communication/resend | OPEN |
 | CG-MEM-22 | Notes/activity | PARTIAL: committed lifecycle/activation/renewal timeline and append-only protected staff notes on Web; native readback, native note write remains open |
 | CG-MEM-23 | Tier dashboard/statistics | PARTIAL: reference three-column cards, real scoped member counts by stable tier ref, existing plan metrics retained; runtime visual comparison open |
 | CG-MEM-24 | Tier create/edit UX | SOURCE_AUTHORED: dedicated create/edit routes, existing versioned write and retry, live preview and drag ordering with accessible buttons; independent/runtime visual gate open |
 | CG-MEM-25 | Public landing/card alignment | PARTIAL: CTA, actual benefit preview and correct lifetime label; original hero asset and native visual alignment open |
 | CG-MEM-26 | Registration personal/PIN | PARTIAL: real profile data and reference basic/address sections on Web/Public Android; PIN auto-fill and account email policy still open |
-| CG-MEM-27 | Registration documents/review | PARTIAL: four-step Web/Public Android wizard, actual saved draft, existing secure evidence and explicit review/submit; Aadhaar-specific slots and exact remaining reference screens open |
+| CG-MEM-27 | Registration documents/review | PARTIAL: four-step Web/Public Android wizard, actual saved draft, existing secure evidence and explicit review/submit; identity document front/back and optional photo slots wired; exact later reference screens remain open |
 | CG-MEM-28 | Payment/verified Razorpay | PARTIAL: real payment-status step and existing verified activation retained; online Razorpay checkout and receipt integration open |
 | CG-MEM-29 | Public/internal Android parity | PARTIAL: state/tier filter and monthly/category metrics in existing native roster; remaining work open |
 | CG-MEM-30 | Source/security/DB/runtime/visual regression | OPEN |
@@ -587,3 +587,5 @@ Original US002-QA05/11/20 and US003-QA05/10: native membership and volunteer now
 - 29-Nov lifecycle slice: migration 3223 replaces member immutability guard only for versioned status changes backed by original immutable event and protected actor; existing identity, term, original approval and fee unchanged. Root password reauthentication and idempotent all-or-none bounded bulk, single via one row. Cancel is terminal, resume restores suspended status only (expiry remains computed). Web/Internal Android consumers; no auto-refund or account mutation. Tests authored; DB, compile, browser and Android runtime NOT_RUN.
 
 - 29-Nov member-detail history and notes: versioned lifecycle and original term history, protected current application profile (not the public roster), append-only actor-bound notes via migration 3224. Server-derived canManage requires current review/view + Foundation-wide scope + protected role and gates UI status mutations. No historical approval changes. Web notes write, Internal Android profile/history/note readback; native write and runtime gates open.
+
+- 29-Nov protected document slice: migration 3225 adds optional identity back-side classification and immutable CG03 per-frozen-file human decisions, exact current case revision, distinct root reviewer + password, and DB final-approval check for all newly submitted membership cases. Existing cases retain original rules unless a human rejection exists; no scanner or fee verification bypass. Web image preview uses protected fetch + revocable blob; PDF download and Android existing private preview retained. Original US002 document, approval, privacy and CG19 receiving trace; source authored, compile/DB/browser/device NOT_RUN. No forced Aadhaar-only identity. No stage completion claimed beyond genuine document review.

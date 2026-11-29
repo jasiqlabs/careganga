@@ -5,7 +5,7 @@ import {File,Paths,UploadType} from "expo-file-system";
 import {fetch as expoFetch} from "expo/fetch";
 import type {CG04MembershipEvidenceList,CG04MembershipEvidenceStatus} from "@careganga/api-contracts";
 import {memberEndpoint,memberInvoke} from "./member-native-api";
-type Kind="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT";
+type Kind="MEMBER_IDENTITY_PROOF"|"MEMBER_IDENTITY_PROOF_BACK"|"MEMBER_PORTRAIT";
 export function NativeMemberProof({token,applicationRef,version,editable,onChange,onContinue}:{token:string;applicationRef:string;version:number;editable:boolean;onChange:()=>void;onContinue?:()=>void}){
  const [busy,setBusy]=useState(false),[list,setList]=useState<CG04MembershipEvidenceList|null>(null),[message,setMessage]=useState("");
  const previews=useRef<File[]>([]);
@@ -48,8 +48,8 @@ export function NativeMemberProof({token,applicationRef,version,editable,onChang
  const ready=!!list&&list.files.some(f=>f.classification==="MEMBER_IDENTITY_PROOF"&&f.applicationVersion<=version)&&!list.pending.length;
  return <View style={s.card}><Text style={s.heading}>Private verified documents</Text><Text>Identity proof must be scanned and verified before submission. These files are not public.</Text>
  {!!message&&<Text accessibilityRole="alert">{message}</Text>}
- {editable&&<><View style={s.row}>{button("Select identity proof",()=>upload("MEMBER_IDENTITY_PROOF"))}{button("Optional photo",()=>upload("MEMBER_PORTRAIT"))}</View></>}
- {list?.files.map(f=><View key={f.fileRef} style={s.row}><Text>{f.classification==="MEMBER_IDENTITY_PROOF"?"Verified identity proof":"Verified photo"}</Text>{button("Open privately",()=>preview(f.fileRef,f.mime))}{editable&&button("Revoke",()=>revoke(f.fileRef,f.fileVersion))}</View>)}
+ {editable&&<><View style={s.row}>{button("Select identity proof / front",()=>upload("MEMBER_IDENTITY_PROOF"))}{button("Optional identity proof back",()=>upload("MEMBER_IDENTITY_PROOF_BACK"))}{button("Optional photo",()=>upload("MEMBER_PORTRAIT"))}</View></>}
+ {list?.files.map(f=><View key={f.fileRef} style={s.row}><Text>{f.classification==="MEMBER_IDENTITY_PROOF"?"Verified identity proof / front":f.classification==="MEMBER_IDENTITY_PROOF_BACK"?"Verified identity proof back":"Verified photo"}</Text>{button("Open privately",()=>preview(f.fileRef,f.mime))}{editable&&button("Revoke",()=>revoke(f.fileRef,f.fileVersion))}</View>)}
  {!!list?.pending.length&&<Text>Document verification is pending. Refresh before submission.</Text>}
  {button("Refresh documents",()=>void act(refresh))}
  {onContinue&&<Pressable accessibilityRole="button" disabled={busy||!ready} onPress={onContinue} style={[s.button,(busy||!ready)&&{opacity:.45}]}><Text style={s.text}>Continue to Review</Text></Pressable>}
