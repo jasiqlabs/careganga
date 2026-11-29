@@ -18,7 +18,7 @@ const inKind=(row:Row,k:string)=>k==="ALL"||(k==="LETTERS"?row.kind!=="EMPLOYEE_
 const kinds=["APPOINTMENT","OFFER","JOINING","EXPERIENCE","RELIEVING","MEMO","EMPLOYEE_ID"];
 const title=(s:string)=>({EMPLOYEE_ID:"Employee ID card",SENT_TO_PROVIDER:"Accepted by provider, delivery pending",IN_APP:"Available in app",RECEIVED_COPY_VERIFIED:"Received copy scan-verified",UNKNOWN_PROVIDER:"Provider outcome uncertain"} as Record<string,string>)[s]??s.toLowerCase().replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 const known=(e:unknown)=>!!e&&typeof e==="object"&&"status" in e&&typeof e.status==="number"&&e.status>=400&&e.status<500;
-type Command={path:string;body:Record<string,unknown>;proof:boolean;afterDraft?:"submit"};
+type Command={path:string;body:Record<string,unknown>;proof:boolean;afterDraft?:"submit"|"preview"};
 
 const panel={border:"1px solid var(--cg-border)",borderRadius:14,padding:16,background:"#fff",display:"grid",gap:10} as const;
 const field={width:"100%",border:"1px solid var(--cg-border)",borderRadius:8,padding:10,boxSizing:"border-box"} as const;
@@ -77,6 +77,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const [kind,setKind]=useState<string>(fixedKind??(family==="EMPLOYEE_ID"?"EMPLOYEE_ID":"APPOINTMENT")),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
  const [issueDate,setIssueDate]=useState(""),[expiry,setExpiry]=useState(""),[heading,setHeading]=useState(""),[terms,setTerms]=useState(""),[password,setPassword]=useState("");
  const [letterBody,setLetterBody]=useState<string|null>(null);
+ const [pdfPreviewRef,setPdfPreviewRef]=useState<string|null>(null);
  const [letterDetails,setLetterDetails]=useState<HrLetterDetails>(emptyHrLetterDetails),[attachTerms,setAttachTerms]=useState(false);
  const [signatoryName,setSignatoryName]=useState(""),[signatureRef,setSignatureRef]=useState(""),[sealRef,setSealRef]=useState("");
  const [selected,setSelected]=useState<Row|null>(null),[offset,setOffset]=useState(0),[more,setMore]=useState(false),[filter,setFilter]=useState("ALL"),[historySearch,setHistorySearch]=useState("");
@@ -121,13 +122,14 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const matchesDocument=(row:Row)=>inKind(row,historyKind)&&(!fixedKind||row.kind===fixedKind);
  const changeKind=(v:string)=>{if(!allowedKinds.includes(v))return;setKind(v);setSubject("");setTemplate("");setPeople([]);setSearch("");setHeading("");setTerms("");setExpiry("");setSignatoryName("");setSignatureRef("");setSealRef("");};
  const readDetail=async(ref:string)=>{if(!hrBusinessDocumentNo(ref))throw Error("Choose the original document.");const v=await request<Row>("document-requests/"+encodeURIComponent(ref));if(!validHrDocumentDetail(v,ref))throw Error("Document details could not be verified.");return v;};
- const run=async(path?:string,body?:Record<string,unknown>,proof=false,afterDraft?:"submit")=>{
+ const run=async(path?:string,body?:Record<string,unknown>,proof=false,afterDraft?:"submit"|"preview")=>{
   if(running.current)return;let cmd=pending.current;
   if(!cmd){if(!path||!body)return;if(proof&&password.length<8){setMessage("Confirm current password.");return;}cmd={path,body,proof,afterDraft};pending.current=cmd;}
   if(cmd.proof&&password.length<8){setMessage("Confirm current password.");return;}
   running.current=true;setBusy(true);setMessage("");
   try{const v=await request<Record<string,unknown>>(cmd.path,{...cmd.body,...(cmd.proof?{currentPassword:password}:{})});
    if(!v.reference&&!v.status&&!v.documentRef&&!v.confirmed)throw Error("Original outcome unconfirmed");
+   if(cmd.path==="document-requests"&&(!hrBusinessDocumentNo(v.reference)||v.kind!==cmd.body.kind||v.status!=="DRAFT"||!Number.isSafeInteger(v.revision)||Number(v.revision)<1||!v.snapshot||typeof v.snapshot!=="object"))throw Error("Original draft outcome unconfirmed");
    const previous=selected?.reference;
    pending.current=null;setLocked(false);setPassword("");setSelected(null);await refresh();await loadTemplates();
    if(cmd.path==="document-requests"&&typeof v.reference==="string"&&v.kind===kind&&v.status==="DRAFT"&&Number.isInteger(v.revision)&&v.snapshot&&typeof v.snapshot==="object"){
@@ -142,12 +144,12 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
     }
    }else setMessage("Recorded outcome: "+title(String(v.status??"Confirmed")));
    const detailRef=mode==="manage"?(cmd.path==="document-requests"&&typeof v.reference==="string"?v.reference:previous):undefined;
-   if(detailRef){try{setSelected(await readDetail(detailRef));}catch{setMessage("The command was recorded. Document details could not be refreshed; reopen the register to verify.");}}
+   if(detailRef){try{const detail=await readDetail(detailRef);setSelected(detail);if(cmd.afterDraft==="preview"&&detail.status==="DRAFT")setPdfPreviewRef(detail.reference);}catch{setMessage("The command was recorded. Document details could not be refreshed; reopen the register to verify.");}}
   }catch(e){fail(e);setPassword("");if(!locked&&known(e)){pending.current=null;setLocked(false);}else setLocked(true);}
   finally{running.current=false;setBusy(false);}
  };
- const save=(submit=false)=>{if(!allowedKinds.includes(kind))return;if(!validDraft||!person||!chosen){setMessage("Choose an eligible recipient, approved template, valid dates and letter information.");return;}
-  void run("document-requests",{requestKey:crypto.randomUUID(),kind,subjectReference:subject,templateId:chosen.templateId,templateVersion:chosen.version,issueDate,...(kind==="EMPLOYEE_ID"?{expiryDate:expiry}:{...(letterBody===null?{}:{letterBody}),letterDetails:draftDetails})},false,submit?"submit":undefined);};
+ const save=(submit=false,previewPdf=false)=>{if(!allowedKinds.includes(kind))return;if(!validDraft||!person||!chosen){setMessage("Choose an eligible recipient, approved template, valid dates and letter information.");return;}
+  void run("document-requests",{requestKey:crypto.randomUUID(),kind,subjectReference:subject,templateId:chosen.templateId,templateVersion:chosen.version,issueDate,...(kind==="EMPLOYEE_ID"?{expiryDate:expiry}:{...(letterBody===null?{}:{letterBody}),letterDetails:draftDetails})},false,submit?"submit":previewPdf?"preview":undefined);};
  const leaveCreate=()=>{if((subject||issueDate||letterBody!==null||Object.values(letterDetails).some(Boolean))&&!window.confirm("Discard the unsaved letter changes?"))return false;setSubject("");setSearch("");setIssueDate("");setExpiry("");setLetterBody(null);setLetterDetails({...emptyHrLetterDetails});setAttachTerms(false);setWorkspace("register");return true;};
  const approveTemplate=()=>void run("document-templates/approve",{kind,title:heading,body:terms,signatoryName,signatureFileRef:signatureRef,sealFileRef:sealRef,expectedVersion:current?.version??0,requestKey:crypto.randomUUID()},true);
  const open=async(x:Row)=>{if(running.current||locked)return;if(mode==="own"){setSelected(x);return;}if(mode==="review"&&!x.caseRef)return;running.current=true;setBusy(true);setSelected(null);setPassword("");
@@ -251,7 +253,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
      <small>Verified signatory assets are pinned to the approved template. Reusable signature and seal images are withheld from draft previews.</small>
      {letterDetails.validUntil&&(!letterDetails.effectiveFrom||letterDetails.validUntil<letterDetails.effectiveFrom)&&<p role="alert">Valid until must be on or after the effective date.</p>}
     </section>
-    <section id="cg-hr-letter-live-preview" tabIndex={-1} className="cg-hr-letter-preview-card" aria-label="Letterhead preview A4"><header><h3><span aria-hidden="true">◉</span> Letterhead Preview (A4)</h3><small>Live draft layout</small></header>
+    <section id="cg-hr-letter-live-preview" tabIndex={-1} className="cg-hr-letter-preview-card" aria-label="Letterhead preview A4"><header><h3><span aria-hidden="true">◉</span> Letterhead Preview (A4)</h3><button type="button" disabled={blocked||!validDraft} onClick={()=>save(false,true)}>Save Draft &amp; Open PDF</button></header>
      <article className="cg-hr-letter-preview"><div className="cg-hr-letterhead">CareGanga Foundation</div><h4>{chosen?.title||"Letter preview"}</h4><p>Ref. No.: — · Date: {issueDate||"—"}</p><p>To: <strong>{person?.label||"Choose recipient"}</strong></p>
       <dl>{[["Designation",person?.designation],["Department",person?.department],["Branch",person?.branch],...hrLetterFacts(draftDetails)].filter(([,value])=>!!value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {chosen?<LetterBodyPreview value={letterBody??chosen.body}/>:<p>Select an approved template to see the letter body.</p>}{attachTerms&&draftDetails.terms&&<><h4>Terms &amp; Conditions</h4><LetterBodyPreview value={draftDetails.terms}/></>}
@@ -304,6 +306,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
   {mode==="manage"&&selected?<HrDocumentDetailDrawer row={selected} label={title} blocked={blocked} canIssue={canIssue} onClose={()=>{setSelected(null);setPreviewOpen(false);setPassword("");}} onView={()=>{setDetailPanel("view");if(!selected.document?.canDownload)setPreviewOpen(true);if(detailPanel==="view")focusDetail("cg-hr-view-letter");}} onUpload={()=>{setDetailPanel("upload");if(detailPanel==="upload")focusDetail("cg-hr-upload-copy");}} onDispatch={()=>{setDetailPanel("dispatch");if(detailPanel==="dispatch")focusDetail("cg-hr-dispatch-actions");}} onHistory={()=>focusDetail("cg-hr-approval-history")}>{detailActions}</HrDocumentDetailDrawer>:detailActions}
   </div>
   </section>
+  {pdfPreviewRef&&<section role="dialog" aria-modal="false" aria-label="Private draft PDF" style={{...panel,position:"fixed",inset:"4vh max(12px,8vw)",zIndex:1000,overflow:"auto",boxShadow:"0 12px 60px #0005"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><strong>Draft PDF — not valid for official use</strong><a href={"/api/hr/document-requests/"+encodeURIComponent(pdfPreviewRef)+"/preview"} target="_blank" rel="noopener noreferrer">Open PDF to print / download</a><button type="button" onClick={()=>setPdfPreviewRef(null)}>Close</button></div><iframe title="Exact private draft PDF" src={"/api/hr/document-requests/"+encodeURIComponent(pdfPreviewRef)+"/preview"} referrerPolicy="no-referrer" style={{width:"100%",height:"72vh",border:0}}/></section>}
   {locked&&<div role="alert"><p>Original outcome uncertain. Retry the same command.</p>{pending.current?.proof&&<input aria-label="Current password" type="password" style={field} value={password} onChange={e=>setPassword(e.target.value)}/>}<button disabled={busy||!!pending.current?.proof&&password.length<8} onClick={()=>void run()}>Retry original command</button></div>}
  </section>;
 }
