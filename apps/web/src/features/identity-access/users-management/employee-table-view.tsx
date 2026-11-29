@@ -20,7 +20,6 @@ import {
 } from "./users-management-icons";
 import {
   formatEmployeeId,
-  formatDisplayDate,
   accountStatusLabel,
   getInitials,
   getAvatarColor
@@ -336,7 +335,7 @@ export function EmployeeTableView({
                     {/* 5. Role */}
                     <td className="col-role">
                       <span className="cg-um-role-chip" title={row.roleName || "Unassigned"}>
-                        {row.roleName || "Volunteer"}
+                        {row.roleName || "Unassigned"}
                       </span>
                     </td>
 
@@ -348,7 +347,7 @@ export function EmployeeTableView({
                     {/* 7. Joining Date */}
                     <td className="col-joined">
                       <span className="cg-um-date-text">
-                        {formatDisplayDate(row.assignedAt)}
+                        {"—"}
                       </span>
                     </td>
 

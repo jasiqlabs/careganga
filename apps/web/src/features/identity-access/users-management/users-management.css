@@ -3382,3 +3382,6 @@
     font-size: 0.6rem;
   }
 }
+/* Original U02: six primary and six secondary fields per desktop row. */
+@media(min-width:1280px){.cg-um-filter-grid,.cg-um-filter-grid.secondary{grid-template-columns:repeat(6,minmax(0,1fr));gap:1rem}.cg-um-search-title h2{color:#1744e8}.cg-um-search-actions{border-top:0;padding-top:0}.cg-um-workspace{gap:1rem}}
+.cg-um-owner-filter-note{font-size:.72rem;line-height:1.4;color:#64748b;margin:0}
