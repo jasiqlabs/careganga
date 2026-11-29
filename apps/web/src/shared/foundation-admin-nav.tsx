@@ -28,6 +28,8 @@ export type FoundationAdminNavProps = {
     | "payroll"
     | "beneficiaries"
     | "campaigns"
+    | "campaignCreate"
+    | "donations"
     | "csr"
     | "referrals"
     | "fieldVisits"
@@ -187,6 +189,8 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 12l3 3 5-6"/></svg>;
     case "referrals":
     case "csr":
+    case "campaignCreate":
+    case "donations":
     case "campaigns":
     case "payroll":
     case "beneficiaries":
@@ -771,13 +775,15 @@ export function FoundationAdminNav({
     ...(foundationAccess ? [{ key: "foundation" as const, label: "Departments / Committees", href: "/admin/foundation" }] : []),
     ...(branchAccess ? [{ key: "branches" as const, label: "Branches / Locations", href: "/admin/foundation/branches" }] : []),
     ...((allowed("campaigns.view",false)||allowed("campaigns.review",false)&&allowed("approvals.review",false))?[{key:"campaigns" as const,label:"Campaigns",href:"/admin/campaigns"}]:[]),
+    ...(allowed("campaigns.view",false)&&allowed("campaigns.manage",false)?[{key:"campaignCreate" as const,label:"Create Campaign",href:"/admin/campaigns?view=create"}]:[]),
+    ...(allowed("finance.reports.view",false)||allowed("finance.journals.post",false)?[{key:"donations" as const,label:"Donations",href:"/admin/donations"}]:[]),
     ...((allowed("csr.partners.view",false)||(allowed("csr.partners.review",false)&&allowed("approvals.review",false)))?[{key:"csr" as const,label:"CSR & Partnerships",href:"/admin/csr"}]:[]),
     ...((allowed("referrals.programmes.view",false)||allowed("rewards.catalog.view",false))?[{key:"referrals" as const,label:"Referral Programme & Rewards",href:"/admin/referrals"}]:[]),
     ...(allowed("projects.view",false)?[{key:"projects" as const,label:"Projects",href:"/admin/projects"}]:[]),
     {key:"payroll" as const,label:allowed("payroll.compensation.view",false)?"Payroll & Salary":"My Pay",href:"/admin/payroll"},
     ...(allowed("beneficiaries.view",false)?[{key:"beneficiaries" as const,label:"Beneficiaries",href:"/admin/beneficiaries"}]:[]),
     ...(allowed("projects.visits.view",false)?[{key:"fieldVisits" as const,label:"Field Visits",href:"/admin/field-visits"}]:[]),
-    ...(allowed("projects.activities.view",false)?[{key:"activities" as const,label:"Activities & Events",href:"/admin/activities"}]:[]),
+    ...(allowed("projects.activities.view",false)?[{key:"activities" as const,label:"Activities",href:"/admin/activities"}]:[]),
     ...(allowed("projects.tasks.view",false)?[{key:"tasks" as const,label:"Tasks & Assignments",href:"/admin/tasks"}]:[]),
     ...(allowed("membership.tier.manage",false)?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
     ...((allowed("membership.members.view",false)||allowed("membership.documents.issue",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
@@ -824,7 +830,7 @@ export function FoundationAdminNav({
     ...(documentAccess ? [{ key: "documents" as const, label: "Private Case Documents", href: "/admin/documents" }] : []),
     ...(communicationAccess ? [{ key: "communications" as const, label: "Notices & Notifications", href: "/admin/communications" }] : []),
     ...(supportAccess ? [{ key: "support" as const, label: "Contact Messages & Help", href: "/admin/support" }] : [])
-  ].filter(item => item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  ];
 
   const titles: Record<FoundationAdminNavProps["active"], string> = {
     dashboard: "Dashboard",
@@ -869,13 +875,15 @@ export function FoundationAdminNav({
     financeVouchers: "Finance Voucher Drafts",
     financeReviews: "Finance Voucher Reviews",
     campaigns: "Campaigns",
+    campaignCreate: "Create Campaign",
+    donations: "Donations",
     csr: "CSR & Partnerships",
     referrals: "Referrals & Rewards",
     projects: "Projects",
     payroll: "Payroll & Salary",
     beneficiaries: "Beneficiaries",
     fieldVisits: "Field Visits",
-    activities: "Activities & Events",
+    activities: "Activities",
     tasks: "Tasks & Assignments",
     inventory: "Requests & Inventory",
     membership: "Membership Program",
@@ -1022,7 +1030,7 @@ export function FoundationAdminNav({
 
         {/* Navigation Links Preserving Groups & Permissions */}
         <div className="sidebar-links">
-          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} renderItem={item => (
+          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={active} query={query} renderIcon={getNavIcon} renderItem={item => (
                   <Link
                     key={item.key}
                     href={item.href}

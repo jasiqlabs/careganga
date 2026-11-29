@@ -7,7 +7,8 @@ import {CampaignDraftsWorkspace} from "../../../../features/campaigns/campaign-d
 import {CampaignReviewWorkspace} from "../../../../features/campaigns/campaign-review-workspace";
 export const dynamic="force-dynamic";
 export const metadata={title:"Campaigns | CareGanga Foundation",robots:{index:false,follow:false}};
-export default async function CampaignsPage(){
+export default async function CampaignsPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const createRequested=(await searchParams).view==="create";
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -22,15 +23,17 @@ export default async function CampaignsPage(){
   if(typeof actor?.displayName!=="string"||typeof actor?.roleName!=="string"||!Array.isArray(grant?.actions))throw Error();
   const actions=(grant.actions as unknown[]).filter((v):v is {key:string}=>!!v&&typeof v==="object"&&"key" in v&&typeof v.key==="string").map(v=>v.key);
   const canReview=actions.includes("approvals.review")&&actions.includes("campaigns.review");
+  const canCreate=actions.includes("campaigns.view")&&actions.includes("campaigns.manage");
+  if(createRequested&&!canCreate)return <UnavailablePage title="Create campaign unavailable" description="Your current role cannot create campaigns." linkLabel="Return to dashboard"/>;
   if(!actions.includes("campaigns.view")&&!canReview)return <UnavailablePage title="Campaigns unavailable" description="Your current role cannot access Foundation campaigns." linkLabel="Return to dashboard"/>;
-  return <div className="shell"><FoundationAdminNav active="campaigns" initialActions={actions}
+  return <div className="shell"><FoundationAdminNav active={createRequested?"campaignCreate":"campaigns"} initialActions={actions}
    displayName={actor.displayName} roleName={actor.roleName} canViewRoles={actions.includes("roles.view")}
    canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace" style={{display:"grid",gap:22}}>
     {(actions.includes("finance.reports.view")||actions.includes("finance.journals.post"))&&
      <p><Link href="/admin/donations">Donation records and cash verification</Link></p>}
-   {actions.includes("campaigns.view")&&<CampaignDraftsWorkspace canManage={actions.includes("campaigns.manage")}/>}
+   {actions.includes("campaigns.view")&&<CampaignDraftsWorkspace key={createRequested?"create":"list"} initialCreate={createRequested} canManage={actions.includes("campaigns.manage")}/>}
    {canReview&&<CampaignReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
    </main></div>;
  }catch(e){

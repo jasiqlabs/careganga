@@ -30,7 +30,7 @@ export default async function DonationsPage(){
   const canRecord=actions.includes("finance.journals.post");
   if(!canView&&!canRecord)return <UnavailablePage title="Donations unavailable"
    description="Your Foundation role cannot access protected donations." linkLabel="Return to dashboard"/>;
-  return <div className="shell"><FoundationAdminNav active="campaigns" initialActions={actions}
+  return <div className="shell"><FoundationAdminNav active="donations" initialActions={actions}
    displayName={actor.displayName} roleName={actor.roleName}
    canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")}
    canViewBranches={actions.includes("foundation.branches.view")}

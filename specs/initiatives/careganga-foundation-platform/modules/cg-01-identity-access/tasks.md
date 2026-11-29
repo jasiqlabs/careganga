@@ -253,3 +253,6 @@ See [canonical cross-owner recovery register](../../CLIENT_REFERENCE_PARITY_RECO
 
 ### 29 November — parity recovery shared menu component
 CGP-001: client U02/A01/B09/B20 grouping restored incrementally; existing permission-filtered links reorganized by actual FoundationAdminMenuGroups. Isolated fixture component browser 4/4 at 320/390/768/1280, source link-key coverage reviewed; full original US-004-QA07 responsive authenticated shell visual and permissions trace NOT_RUN, independent pending. See canonical recovery register. No QA status promotion.
+
+### 29 November — client parity recovery: expandable navigation
+CGP-001, 007–009: source and isolated actual menu component browser checks 4/4 widths with fixture adapters. Existing route capability predicates retained; no direct create access without view/manage. Original US-004-QA07 remains open for full authenticated render and integration; independent pending. See canonical recovery register.

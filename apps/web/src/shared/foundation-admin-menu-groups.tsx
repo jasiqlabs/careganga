@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 type MenuLink = { key: string; label: string; href: string };
 const groups: readonly { name: string; heading?: boolean; keys: readonly string[] }[] = [
@@ -6,30 +6,62 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
   { name: "USER & ACCESS MANAGEMENT", keys: ["accounts", "roles", "approvals", "members", "volunteers"] },
   { name: "ORGANIZATION MANAGEMENT", keys: ["branches", "foundation"] },
   { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "fieldVisits", "beneficiaries", "tasks", "activities"] },
-  { name: "CAMPAIGNS & FUNDRAISING", keys: ["campaigns", "csr", "membership", "referrals"] },
+  { name: "DONATIONS & FINANCE", keys: ["campaigns", "donations", "financeVouchers", "financeReviews", "finance", "financeReports", "financeInvoices", "financeInvoiceReviews", "financeClaims", "financeClaimReviews", "financeBudgets", "financeBudgetReviews", "csr", "membership", "referrals", "mis"] },
   { name: "HEALTHCARE", keys: ["healthNetwork", "healthCenter", "healthDoctors", "healthDiagnostics", "healthLabPricing", "healthLabOrders", "healthLabEquipment", "healthAssistancePolicies", "healthLiabilities", "healthSettlements", "healthSchedules", "healthPatientIntake", "healthVisitQueue", "healthClinicianActivity", "healthPatientAdmin"] },
   { name: "", heading: false, keys: ["inventory"] },
   { name: "HUMAN RESOURCE", keys: ["hr"] },
   { name: "PAYROLL & SALARY", keys: ["payroll"] },
-  { name: "FINANCE & ACCOUNTING", keys: ["finance", "financeVouchers", "financeReviews", "financeClaims", "financeClaimReviews", "financeInvoices", "financeInvoiceReviews", "financeBudgets", "financeBudgetReviews", "financeReports", "mis"] },
   { name: "PLATFORM & COMMUNICATIONS", keys: ["cms", "documents", "communications", "support", "account", "policy", "settings", "audit", "recovery"] },
 ];
+const submenus: Record<string, { listLabel: string; extra: readonly string[] }> = {
+  campaigns: { listLabel: "All Campaigns", extra: ["campaignCreate"] },
+  donations: { listLabel: "All Donations", extra: [] },
+};
 
 /** Organize already-authorized links; never manufacture a route or grant. */
-export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed, renderItem }: {
+export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed, active, query = "", renderItem, renderIcon }: {
   links: readonly T[];
   collapsed: boolean;
-  renderItem: (item: T) => ReactNode;
+  active: string;
+  query?: string;
+  renderItem: (item: T, nested?: boolean) => ReactNode;
+  renderIcon: (key: string) => ReactNode;
 }) {
+  const [overrides, setOverrides] = useState<{ active: string; values: Record<string, boolean> }>({ active, values: {} });
+  const needle = query.trim().toLowerCase();
+  const matches = (item: T) => !needle || item.label.toLowerCase().includes(needle);
   const visible = new Map(links.map(item => [item.key, item]));
   const ordered = groups.map(group => ({ ...group, items: group.keys.flatMap(key => {
     const item = visible.get(key);
-    return item ? [item] : [];
+    if (!item) return [];
+    const menu = submenus[key];
+    const children = menu ? [{ ...item, label: menu.listLabel }, ...menu.extra.flatMap(childKey => {
+      const child = visible.get(childKey);
+      return child ? [child] : [];
+    })] : [];
+    const filteredChildren = matches(item) ? children : children.filter(matches);
+    return matches(item) || filteredChildren.length ? [{ item, children: filteredChildren }] : [];
   }) })).filter(group => group.items.length > 0);
   return <>
     {ordered.map(group => <div key={group.keys[0]} className="sidebar-group">
       {group.heading !== false && (collapsed ? <div className="sidebar-collapsed-divider" aria-hidden="true" /> : <p className="sidebar-section">{group.name}</p>)}
-      {group.items.map(item => <Fragment key={item.key}>{renderItem(item)}</Fragment>)}
+      {group.items.map(({item, children}) => {
+        if (!children.length || collapsed) return <Fragment key={item.key}>{renderItem(item)}</Fragment>;
+        const selected = active === item.key || children.some(child => child.key === active);
+        const expanded = !!needle || ((overrides.active === active ? overrides.values[item.key] : undefined) ?? selected);
+        return <div key={item.key}>
+          <button type="button" className={`sidebar-link${selected ? " selected" : ""}`} aria-expanded={expanded}
+            style={{width:"100%",border:0,background:"transparent",cursor:needle?"default":"pointer",textAlign:"left",minHeight:0}}
+            onClick={() => {if (!needle) setOverrides(old => ({active,values:{...(old.active === active ? old.values : {}),[item.key]:!expanded}}));}}>
+            <span className="sidebar-link-icon">{renderIcon(item.key)}</span>
+            <span className="sidebar-link-text">{item.label}</span>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" style={{marginLeft:"auto",flexShrink:0}}><path d={expanded?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg>
+          </button>
+          {expanded && <div style={{borderLeft:"1px solid rgba(187,203,230,.16)",marginLeft:13,paddingLeft:12,display:"grid",gap:2}}>
+            {children.map(child => <Fragment key={child.key}>{renderItem(child,true)}</Fragment>)}
+          </div>}
+        </div>;
+      })}
     </div>)}
     {ordered.length === 0 && <p className="sidebar-empty">No matching permitted menu item.</p>}
   </>;
