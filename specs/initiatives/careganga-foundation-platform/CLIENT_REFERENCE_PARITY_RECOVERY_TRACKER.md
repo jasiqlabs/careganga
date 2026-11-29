@@ -19,10 +19,10 @@ For each item: open exact original and inspect current source; establish current
 
 | ID | Priority | Area | Finding / verification need | Acceptance | Status |
 |---|---|---|---|---|---|
-| CGP-001 | P0 | Sidebar hierarchy | Nested expandable navigation vs flat groups | Restore parent/child hierarchy, order and permission filtering | OPEN |
+| CGP-001 | P0 | Sidebar hierarchy | Nested expandable navigation vs flat groups | Restore parent/child hierarchy, order and permission filtering | IN_PROGRESS |
 | CGP-002 | P0 | Members | Membership moved/renamed | Restore Members location and original labels | OPEN |
 | CGP-003 | P0 | Volunteers | Separate group instead of original location | Restore original hierarchy | OPEN |
-| CGP-004 | P0 | Departments / Committees | Foundation Structure label | Match original label and route | OPEN |
+| CGP-004 | P0 | Departments / Committees | Foundation Structure label | Match original label and route | SOURCE_CANDIDATE_VISUAL_NOT_RUN |
 | CGP-005 | P0 | Our Impact Page | No dedicated sidebar entry | Route to existing authorized CMS owner | OPEN |
 | CGP-006 | P0 | NGO Information | No dedicated sidebar entry | Route to existing authorized CMS owner | OPEN |
 | CGP-007 | P1 | Activities | Activities & Events | Restore exact original label | OPEN |
@@ -240,3 +240,5 @@ Source descriptions copied from existing audit, not fresh per-screen replacement
 
 ## Execution progress
 - 2026-11-29: branch from exact main, reference archives recovered and hash checked, source audit imported; 32 items / 167 reference rows / 9 client requirements. First work item CGP-001 IN_PROGRESS (inventory and baseline comparison); no code modifications or visual PASS. Next: resolve Harness adoption/checkout or offline runtime recovery, inspect full resolution menu captures, map each original parent/child to existing authorized route, then implement and inspect. No merge authorized.
+
+- 2026-11-29 first source candidate: reopened exact full-resolution original U01 (2878×1674), U02 (2878×1665), A01 (2400×1440); original sidebar order begins Dashboard; User & Access Management: Users Management, Roles & Permissions, Registration & Approval, Members, Volunteers; Organization Management: Branches / Locations, Departments / Committees, Our Impact Page, NGO Information; Project & Field Operations: Projects, Field Visits, Beneficiaries, Tasks & Assignments, Activities. Original selected state is blue, with chevrons and individual outlined icons. Candidate changes only existing Roles & Permissions capitalization, Departments / Committees label, and explicit group-order iteration (previous code filtered the global list and ignored group order); project group order adjusted to match reference for existing entries. Existing hrefs, capability filter, active states and access revalidation unchanged. Source review: group keys now look up only permitted links; no permission granted and no route introduced. CGP-001/004/017 remain IN_PROGRESS, not closed; hierarchy, Members/Volunteers, CMS child routes, other groups/icons remain open. CG01 original US-004-QA07 and CG02 US-002-QA10 visual regression open; no API/DB changes. Independent review, local TypeScript/build and actual rendered comparison NOT_RUN; source candidate only. Harness current main is 31 commits ahead of product pin with changes to review/resolver/offline gate/standards; no silent pin update. Next: recover offline runtime, verify actual rendering and continue parent/child contract with exact references.

@@ -764,8 +764,8 @@ export function FoundationAdminNav({
     { key: "dashboard" as const, label: "Dashboard", href: "/admin/dashboard" },
     { key: "account" as const, label: "My account", href: "/admin" },
     ...(accountsAccess ? [{ key: "accounts" as const, label: "Users Management", href: "/admin/accounts" }] : []),
-    ...(rolesAccess ? [{ key: "roles" as const, label: "Roles & permissions", href: "/admin/roles" }] : []),
-    ...(foundationAccess ? [{ key: "foundation" as const, label: "Foundation Structure", href: "/admin/foundation" }] : []),
+    ...(rolesAccess ? [{ key: "roles" as const, label: "Roles & Permissions", href: "/admin/roles" }] : []),
+    ...(foundationAccess ? [{ key: "foundation" as const, label: "Departments / Committees", href: "/admin/foundation" }] : []),
     ...(branchAccess ? [{ key: "branches" as const, label: "Branches / Locations", href: "/admin/foundation/branches" }] : []),
     ...((allowed("campaigns.view",false)||allowed("campaigns.review",false)&&allowed("approvals.review",false))?[{key:"campaigns" as const,label:"Campaigns",href:"/admin/campaigns"}]:[]),
     ...((allowed("csr.partners.view",false)||(allowed("csr.partners.review",false)&&allowed("approvals.review",false)))?[{key:"csr" as const,label:"CSR & Partnerships",href:"/admin/csr"}]:[]),
@@ -1023,7 +1023,7 @@ export function FoundationAdminNav({
             { name: "ORGANIZATION MANAGEMENT", keys: ["branches", "foundation", "hr", "cms"] },
             { name: "PAYROLL & SALARY", keys: ["payroll"] },
             { name: "MEMBERSHIP & VOLUNTEERS", keys: ["membership", "volunteers"] },
-            { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "beneficiaries", "fieldVisits", "tasks", "activities", "inventory"] },
+            { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "fieldVisits", "beneficiaries", "tasks", "activities", "inventory"] },
             { name: "CAMPAIGNS & FUNDRAISING", keys: ["campaigns", "csr", "referrals"] },
             { name: "HEALTHCARE", keys: [
               "healthNetwork", "healthCenter", "healthDoctors", "healthDiagnostics", "healthLabPricing", "healthLabOrders", "healthLabEquipment", "healthAssistancePolicies", "healthLiabilities", "healthSettlements", "healthSchedules", "healthPatientIntake",
@@ -1050,7 +1050,8 @@ export function FoundationAdminNav({
               keys: ["documents", "communications", "support", "settings", "audit", "recovery"]
             }
           ] as const).map(group => {
-            const permitted = links.filter(item => (group.keys as readonly string[]).includes(item.key));
+            // Preserve the client-reference group order while filtering through the existing permitted links.
+            const permitted = group.keys.flatMap(key => links.filter(item => item.key === key));
             return permitted.length ? (
               <div key={group.name} className="sidebar-group">
                 {!isCollapsed ? (

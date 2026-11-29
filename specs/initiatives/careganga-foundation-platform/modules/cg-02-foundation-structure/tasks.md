@@ -330,3 +330,6 @@ Applied strict CG-19 UI/UX standards to all four CG-02 mobile screens:
   - **CAS Audit Trail & History Modal Verified**: Version 1 (`Department Create`) and Version 2 (`Department Update`) verified in real-time history modal with dark blur backdrop.
   - **Officeholder Assignment Verified**: Assigned `Admin User` as `Chairperson` (`active`), with verified `End assignment` and `History` actions. Quick role suggestion chips (`Chairperson`, `Secretary`, `Coordinator`, `Head`, `Member`) and auto-select verified.
   - **Overall US-001 Manual Web Verification**: **100% COMPLETE & VERIFIED** across all 3 tabs (Profile, Geography, Departments & Committees).
+
+### 29 November — client reference parity recovery (feature only)
+See [canonical cross-owner recovery register](../../CLIENT_REFERENCE_PARITY_RECOVERY_TRACKER.md), CGP-001/004. Exact original U01/U02 reopened from SHA-verified archive. Shared FoundationAdminNav now respects declared group order and restores original Roles & Permissions / Departments / Committees labels; existing authorization, hrefs, revalidation and backend/DB contracts retained. Source-only candidate review;  US-002-QA10 original QA and existing historical results preserved. Actual responsive render, permission regression and independent review NOT_RUN. No release or merge implied.
