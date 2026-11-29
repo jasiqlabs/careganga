@@ -35,7 +35,7 @@ function PositionCard({name,value}:{name:string;value:Position}){
 export function HrEmploymentChanges({mode,canSelectRoles=false,fixedFamily="ALL"}:{mode:Mode;canSelectRoles?:boolean;fixedFamily?:"ALL"|"TRANSFER"|"EXIT"}){
  const route=mode==="own"?"me/changes":mode==="review"?"employment-change-reviews":"employment-changes";
  const [items,setItems]=useState<Item[]>([]),[linked,setLinked]=useState<boolean|null>(null),[offset,setOffset]=useState(0),[more,setMore]=useState(false);
- const [family,setFamily]=useState(fixedFamily),[status,setStatus]=useState("ALL"),[loading,setLoading]=useState(true);
+ const [family,setFamily]=useState<string>(fixedFamily),[status,setStatus]=useState("ALL"),[loading,setLoading]=useState(true);
  const [selected,setSelected]=useState<Item|null>(null),[form,setForm]=useState<Form>(()=>blank(mode)),[editing,setEditing]=useState(false);
  const [people,setPeople]=useState<Employee[]>([]),[branches,setBranches]=useState<Option[]>([]),[departments,setDepartments]=useState<Option[]>([]),[managers,setManagers]=useState<Option[]>([]),[roles,setRoles]=useState<Option[]>([]);
  const [search,setSearch]=useState(""),[roleSearch,setRoleSearch]=useState(""),[password,setPassword]=useState(""),[note,setNote]=useState(""),[clearance,setClearance]=useState("HR");

@@ -66,7 +66,7 @@ function ReceiptUpload({id,onVerified,disabled,assetType,onClear,staff=false}:{i
 export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRevoke=false,family="ALL",initialWorkspace="register"}:{mode:Mode;canIssue?:boolean;canApproveTemplate?:boolean;canRevoke?:boolean;family?:"ALL"|"LETTERS"|"EMPLOYEE_ID";initialWorkspace?:"register"|"create"}){
 
  const route=mode==="own"?"me/documents":mode==="manage"?"document-requests":"document-reviews";
- const [workspace,setWorkspace]=useState<"register"|"create"|"template">(mode==="manage"?initialWorkspace:"register"),[historyKind,setHistoryKind]=useState(family);
+ const [workspace,setWorkspace]=useState<"register"|"create"|"template">(mode==="manage"?initialWorkspace:"register"),[historyKind,setHistoryKind]=useState<string>(family);
  const [rows,setRows]=useState<Row[]>([]),[templates,setTemplates]=useState<Template[]>([]),[people,setPeople]=useState<Subject[]>([]);
  const [kind,setKind]=useState(family==="EMPLOYEE_ID"?"EMPLOYEE_ID":"APPOINTMENT"),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
  const [issueDate,setIssueDate]=useState(""),[expiry,setExpiry]=useState(""),[heading,setHeading]=useState(""),[terms,setTerms]=useState(""),[password,setPassword]=useState("");
