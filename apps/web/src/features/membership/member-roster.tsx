@@ -76,10 +76,10 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canLifecycle=fa
  {!page.items.length&&<tr><td colSpan={canLifecycle&&page.canManage?9:8}>No membership records match your permitted filters.</td></tr>}</tbody></table></div>
  {chosen&&<section className="cg04-card-preview" aria-label="Non-issued permitted membership card preview">
   <div className="cg04-card-preview-head"><h3>Member card preview</h3><button type="button" onClick={()=>setSelectedRef(null)}>Close preview</button></div>
-  <p className="cg04-muted">Preview only — no issued document, signing or verification QR exists yet. Actual CG-19 documents require the approved original signatory and source verification.</p>
+  <p className="cg04-muted">Preview only — this image is not an issued document and contains no signature or verification QR. Actual CG-19 documents require the approved original signatory and source verification.</p>
   <div className="cg04-card-preview-grid">
    <div className="cg04-card-face"><small>CAREGANGA FOUNDATION · MEMBER</small><strong>{chosen.name}</strong><p>Membership number: {chosen.memberNumber}</p><p>Plan: {chosen.plan} · {human(chosen.category)}</p><p>Current record: {human(chosen.status)}</p><p>Valid until: {chosen.expiresOn??"Lifetime"}</p></div>
-   <div className="cg04-card-face cg04-card-face-back"><small>FOUNDATION MEMBERSHIP</small><strong>Eligibility information</strong><p>Branch: {chosen.branch??"Foundation"}</p><p>Joined: {chosen.joinedOn}</p><p>Current status: {human(chosen.status)}</p><p>No verification QR has been issued. This preview is not proof of active membership.</p></div>
+   <div className="cg04-card-face cg04-card-face-back"><small>FOUNDATION MEMBERSHIP</small><strong>Eligibility information</strong><p>Branch: {chosen.branch??"Foundation"}</p><p>Joined: {chosen.joinedOn}</p><p>Current status: {human(chosen.status)}</p><p>This preview contains no verification QR and is not proof of active membership.</p></div>
   </div>
  </section>}
  <div className="cg04-buttons"><button disabled={!history.length||busy} type="button" onClick={()=>{setCursor(history.at(-1)??"");setHistory(x=>x.slice(0,-1));}}>Previous page</button>

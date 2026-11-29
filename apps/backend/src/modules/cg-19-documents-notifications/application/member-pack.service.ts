@@ -163,7 +163,7 @@ export class MemberPackService{
     throw new NotFoundException("Member unavailable.");
    const current=await this.currentEligibility(tx,a.realmId,id);
    const p=(await tx.query<Pack>(
-    "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 AND ($3::uuid IS NULL OR term_id=$3) ORDER BY issue_revision DESC,created_at DESC,id DESC LIMIT 1",
+    "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 AND ($3::uuid IS NULL OR term_id=$3) ORDER BY created_at DESC,issue_revision DESC,id DESC LIMIT 1",
     [a.realmId,id,current?.termId??null])).rows[0];
    return {pack:p?await this.visibleStatus(tx,p,current):null,canIssue:current!==null&&(!p||p.state==="REVOKED")};
   });
