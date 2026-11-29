@@ -35,7 +35,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
   const n=++seq.current;setPage(null);setLoading(true);setError("");
   const params=new URLSearchParams({...filter,cursor});
   void request<CG04RosterPage>("/api/v1/membership/members?"+params.toString()).then(result=>{
-   if(n===seq.current&&foreground.current)setPage(result);
+   if(n===seq.current&&foreground.current){setPage(result);setSelectedRef(ref=>result.items.some(m=>m.ref===ref)?ref:null);}
   }).catch(e=>{if(n===seq.current&&foreground.current)setError(e instanceof Error?e.message:"Membership records unavailable.");})
   .finally(()=>{if(n===seq.current&&foreground.current)setLoading(false);});
   return()=>{seq.current++;};
@@ -107,6 +107,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
     </View>
     <Text style={styles.muted}>Membership types: {Object.entries(page.overview.byTier??page.overview.byCategory).map(([type,count])=>(page.overview.byTier?type:human(type))+": "+count).join(" · ")||"No approved member records in your permitted scope."}</Text>
    </View>
+   <View style={styles.card}><Text style={styles.title}>Recent activities</Text><Text style={styles.muted}>Confirmed activations and renewals in your permitted member scope.</Text>{page.recentActivity?.length?page.recentActivity.map((event,i)=><View key={event.memberNumber+":"+event.occurredAt+":"+i}><Text>{event.kind==="ACTIVATE"?"Member activated":"Membership renewed"} · {event.name}</Text><Text style={styles.muted}>{event.memberNumber} · {new Date(event.occurredAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</Text></View>):<Text style={styles.muted}>No confirmed recent membership activities available.</Text>}</View>
    <Text style={styles.muted}>Showing {page.items.length} approved member records on this page.</Text>
    {!page.items.length&&<Text style={styles.muted}>No approved members match these filters.</Text>}
    {page.items.map(m=><View key={m.ref} style={styles.card}>

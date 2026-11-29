@@ -129,7 +129,7 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-05 | Six KPIs and growth | PARTIAL: approved totals/active/expired/cancelled/suspended plus current/prior calendar month; pending application count and unified growth presentation open |
 | CG-MEM-06 | Filters and status tabs | PARTIAL: scoped state/tier filters plus pending review tab and pending status on Web/Internal Android; single merged filter contract open |
 | CG-MEM-07 | Member table and pagination | PARTIAL: reference column grouping and existing cursor pagination; profile initials only |
-| CG-MEM-08 | Charts and activity | PARTIAL: authorized approved-status donut and exact current tier-name distribution; activity open |
+| CG-MEM-08 | Charts and activity | PARTIAL: authorized approved-status donut, exact current tier-name distribution and latest five immutable activation/renewal effects in scoped Web/Internal Android; runtime comparison open |
 | CG-MEM-09 | Add member | OPEN |
 | CG-MEM-10 | Import | OPEN |
 | CG-MEM-11 | Individual/bulk lifecycle | OPEN |
@@ -143,7 +143,7 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-19 | Receipt and finance details | OPEN |
 | CG-MEM-20 | Staged approval | OPEN |
 | CG-MEM-21 | Communication/resend | OPEN |
-| CG-MEM-22 | Notes/activity | OPEN |
+| CG-MEM-22 | Notes/activity | PARTIAL: read-only committed member activation/renewal activity and existing protected case timeline; staff notes open |
 | CG-MEM-23 | Tier dashboard/statistics | PARTIAL: reference three-column cards, real scoped member counts by stable tier ref, existing plan metrics retained; runtime visual comparison open |
 | CG-MEM-24 | Tier create/edit UX | SOURCE_AUTHORED: dedicated create/edit routes, existing versioned write and retry, live preview and drag ordering with accessible buttons; independent/runtime visual gate open |
 | CG-MEM-25 | Public landing/card alignment | PARTIAL: CTA, actual benefit preview and correct lifetime label; original hero asset and native visual alignment open |
@@ -579,3 +579,5 @@ Original US002-QA05/11/20 and US003-QA05/10: native membership and volunteer now
 
 ### 2026-11-25 — Second-pass membership catalogue and verification
 - Exact route, PublicMembershipPlans, tier-display and PublicMemberVerification source restored, baseline hashes 3ea18d0f47db837e7706f21723a13935e072f5ac, bc7817eb5b665274e9e7df74cca0addc705120a3, 2bb41c69d034c2eed7fe7f6df643f3ba46e6903f, 5023f90e6f038d4b0a76ff3b0b521b0b76679131 verified. Actual async route and React components executed with shared chrome/header/footer/newsletter, extracted CMS functions, selected production CSS, Next adapters, synthetic plan/verification data and external network denied. 92/126 baseline; 126/126 corrected; final contrast assertion expanded to 132/132 at 320/390/768/1280/1440/1920. Negative/invalid duration, duplicate plans and repeated cursor rejected, whitespace-pasted membership code normalized without relaxing exact 28-character token guard, donation action placed in normal flow only on this route. Actual backend source confirmed duration range 1–3650 and lifetime count 1. Verified price paise, details, apply link, filter, empty/unavailable, membership verification synthetic result, no overflow or JS errors. Inspected 390/1440 full-page and mobile verification renders; corrected hero CTA foreground from white to dark on gold after inspection, automated color assertion passed all widths. Exact tested source commits 26a9d46be5a2ca61f9b42a502ef9e20dc7dd0a2d, 97373563656d7a4f898716f59ff9e049a151065d, 275baaa7ffac4bf25f6ca12a820d028435a6281e; selected CSS additions commit 9411c5196e83c4e3b3165b977af0bfe8f8f4155d. Evidence /mnt/data/cg-recheck/membership-page/{before,after}-{width}.png, {before,after}-verify-{width}.png, {before,after}-results.json, test.py, build.cjs. Dedicated original reference and actual assets not available in this checkpoint; actual membership issuance, plan validity, native device, full Next/backend and independent acceptance remain OPEN. No real membership record or payment, merge/deployment or canonical closure.
+
+- 29-Nov reference alignment checkpoint: roster recent activity is sourced only from immutable CG04 membership_application_effect (ACTIVATE/RENEW), limited to five entries and current permitted root/branch member scope; same Web/Internal Android view, no synthetic events, no change to aggregate-only tier stats endpoint. Native roster selection cleared when absent from refreshed page. Source readback only; build, DB, browser, Android, independent QA NOT_RUN.

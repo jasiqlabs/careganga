@@ -161,11 +161,21 @@ export class MembershipRosterService{
    return detail;
   },true);
  }
+ private async recentActivity(tx:PoolClient,a:Actor){
+  const scope=await this.branches.projectBranchScope(tx,a);
+  const result=await tx.query<{memberNumber:string;name:string;kind:"ACTIVATE"|"RENEW";occurredAt:Date}>(`
+   SELECT m.member_no AS "memberNumber",m.display_name AS name,e.effect_kind AS kind,e.applied_at AS "occurredAt"
+   FROM membership_application_effect e
+   JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id
+   WHERE m.root_realm_id=$1 AND ($2::boolean OR m.branch_ref=ANY($3::uuid[]))
+   ORDER BY e.applied_at DESC,e.application_id DESC LIMIT 5`,[a.realmId,scope.all,scope.branches.map(x=>x.value)]);
+  return result.rows.map(row=>({...row,occurredAt:row.occurredAt.toISOString()}));
+ }
  async list(token:string,raw:unknown){
   const filter=read(raw);
   return this.run(token,"membership.members.view",async(tx,a)=>{
    const page=await this.rows(tx,a,filter,false);
-   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a)};
+   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a),recentActivity:await this.recentActivity(tx,a)};
   },true);
  }
  async export(token:string,raw:unknown){
