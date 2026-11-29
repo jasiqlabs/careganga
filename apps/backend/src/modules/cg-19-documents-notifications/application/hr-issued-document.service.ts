@@ -32,7 +32,7 @@ export function parseHrRegisterQuery(raw:Record<string,unknown>,offset:number):H
  if(raw.register===undefined)return null;
  if(raw.register!=="1")throw new BadRequestException("Check the document register");
  const option=(key:string,values:string[],fallback:string)=>{const v=raw[key]??fallback;if(typeof v!=="string"||!values.includes(v))throw new BadRequestException("Check the document filters");return v;};
- const short=(key:string,max:number)=>{const v=raw[key]??"";if(typeof v!=="string"||v.length>max||/[\\x00-\\x1f]/.test(v))throw new BadRequestException("Check the document filters");return v.trim();};
+ const short=(key:string,max:number)=>{const v=raw[key]??"";if(typeof v!=="string"||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw new BadRequestException("Check the document filters");return v.trim();};
  const from=raw.from?leaveDate(raw.from):null,to=raw.to?leaveDate(raw.to):null;
  if(from&&to&&from>to)throw new BadRequestException("Check the document date range");
  return {offset,limit:Number(option("limit",["10","25","50"],"10")),family:option("family",["ALL","LETTERS","EMPLOYEE_ID"],"ALL"),kind:option("kind",["ALL",...kinds],"ALL"),department:short("department",180),from,to,status:option("status",["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","DISPATCHED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED","AWAITING_ACKNOWLEDGEMENT","FAILED","VERIFYING"],"ALL"),search:short("search",80)};
