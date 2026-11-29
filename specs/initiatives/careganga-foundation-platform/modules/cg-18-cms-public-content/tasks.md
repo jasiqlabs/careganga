@@ -892,3 +892,5 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 - 29 November CGP-006: restored six U30 NGO menu entries and focused original compliance/gallery owner views. Actual shared navigation 5/5 responsive + 3/3 permission cases; exact editor layout and original authenticated publication QA remain open. See canonical register.
 
 - 29 November CGP-006 U30: dedicated inline NGO editor with actual original private preview reused alongside form. New layout component strict tsc and isolated 5/5 Chromium cases passed; exact actual editor screen/owner API/DB/CG19 and publication acceptance NOT_RUN. See canonical tracker.
+
+- 29 November CGP-006: compliance editor proof ordering and per-row upload consent reset fixed in fee8d7eac937ec0cd470722943a8c0fd0221a120; 15 synthetic placement checks passed; full editor, publication integration and original QA remain NOT_RUN. See canonical recovery register.
