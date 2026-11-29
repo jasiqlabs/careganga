@@ -10,7 +10,9 @@ export const dynamic="force-dynamic";
 /** Same original CareGanga Admin navigation and CG01 effective capabilities;
  * no independent CMS login or an alternative role configuration page.
  */
-export default async function WebsiteCmsAdmin(){
+export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const requested=(await searchParams).view;
+ const sectionKind=requested==="impact"?"IMPACT":requested==="ngo"?"COMPLIANCE":undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const api=process.env.BACKEND_URL;
@@ -34,7 +36,7 @@ export default async function WebsiteCmsAdmin(){
    return <AccessDeniedView reason="Your Foundation role cannot view or edit website content." />;
   const navigation=await publishedCmsNavigation();
   return <div className="shell">
-   <FoundationAdminNav initialActions={Array.from(actions)} active="cms" displayName={actor.displayName}
+   <FoundationAdminNav initialActions={Array.from(actions)} active={sectionKind==="IMPACT"?"cmsImpact":sectionKind==="COMPLIANCE"?"cmsNgo":"cms"} displayName={actor.displayName}
     roleName={actor.roleName} canViewRoles={actions.has("roles.view")}
     canViewAccounts={actions.has("accounts.view")} canViewCms
     canViewSettings={actions.has("platform.settings.view")}
@@ -45,12 +47,12 @@ export default async function WebsiteCmsAdmin(){
     canViewFoundation={actions.has("foundation.profile.view")}
     canViewFinance={actions.has("finance.accounts.view")}
     canViewVouchers={actions.has("finance.vouchers.view")}/>
-   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider><CmsAdminWorkspace
+   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{!sectionKind&&<CmsAdminWorkspace
     canManage={actions.has("cms.content.manage")}
     canPublish={actions.has("cms.content.publish")}
-    canReview={actions.has("approvals.review")} navigation={navigation}/>
+    canReview={actions.has("approvals.review")} navigation={navigation}/>}
     <div id="editorial-pages">
-     <CmsExtendedWorkspace canManage={actions.has("cms.content.manage")}
+     <CmsExtendedWorkspace key={sectionKind??"ALL"} sectionKind={sectionKind} canManage={actions.has("cms.content.manage")}
       canPublish={actions.has("cms.content.publish")}
       canViewNoticeSources={actions.has("cms.content.manage")&&
        actions.has("communications.notices.manage")}/>

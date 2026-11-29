@@ -139,11 +139,11 @@ function NumberField({name,value,onChange,max}:{name:string;value:unknown;
 /** Reuses the ONE CG18 revision/CG03 independent approval/CG19 scanned media.
  * These are separate editorial forms for US-002–US-004, NOT a second CMS.
  */
-export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}:{
- canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean}){
- const [kind,setKind]=useState<Kind>("IMPACT");
+export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,sectionKind}:{
+ canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean;sectionKind?:"IMPACT"|"COMPLIANCE"}){
+ const [kind,setKind]=useState<Kind>(sectionKind??"IMPACT");
  const {pages:allPages,error:listError,available:listAvailable,refresh}=useCmsPageList();
- const pages=allPages.filter(p=>kinds.includes(p.kind as Kind));
+ const pages=allPages.filter(p=>kinds.includes(p.kind as Kind)&&(!sectionKind||p.kind===sectionKind));
  const [listSearch,setListSearch]=useState("");
  const [listKind,setListKind]=useState<Kind|"ALL">("ALL");
  const [listStatus,setListStatus]=useState("ALL");
@@ -153,7 +153,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
  const [loadingDetail,setLoadingDetail]=useState(false);
  const [closePrompt,setClosePrompt]=useState(false);
  const [selected,setSelected]=useState<Detail|null>(null);
- const [draft,setDraft]=useState<Draft>(initial("IMPACT"));
+ const [draft,setDraft]=useState<Draft>(initial(sectionKind??"IMPACT"));
  const [busy,setBusy]=useState(false),[preview,setPreview]=useState(false);
  const [previewMediaScope,setPreviewMediaScope]=useState<"PHOTO"|"VIDEO"|"PUBLICATION">("PHOTO");
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -216,7 +216,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   finally{setBusy(false);setLoadingDetail(false);}
  };
  const begin=(k:Kind)=>{
-  if(busy||!canManage)return;
+  if(busy||!canManage||(sectionKind&&sectionKind!==k))return;
   if(pending||mediaAttempt.current){
    setError("Resolve the original uncertain CMS request before a new page.");
    return;
@@ -543,7 +543,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   <div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
    <div className="cg-cms-admin-visibility-header">
     <div>
-     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>Impact, media &amp; healthcare content</h2>
+     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":"Impact, media & healthcare content"}</h2>
      <p style={{fontSize:"0.8125rem",color:"#64748B",margin:"0.25rem 0 0 0"}}>
       Editable original content. One private draft, independent review and public publication.
      </p>
@@ -552,7 +552,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
      <button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>void refresh().catch(e=>setError(e.message))}>
       <RefreshCw size={14}/> Refresh pages
      </button>
-     {canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>begin(kind)}>
+     {canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>begin(sectionKind??kind)}>
       <Plus size={14}/> New editorial page
      </button>}
     </div>
@@ -619,7 +619,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
      onChange={v=>setListKind(v as Kind|"ALL")}
      options={[
       {value:"ALL",label:"All editorial content"},
-      ...kinds.map(k=>({value:k,label:k==="COMPLIANCE"?"80G / Reports":k}))
+      ...kinds.filter(k=>!sectionKind||k===sectionKind).map(k=>({value:k,label:k==="COMPLIANCE"?"80G / Reports":k}))
      ]}
     />
     <CustomDropdown
@@ -776,10 +776,10 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     <CustomDropdown
      id="cg-ext-draft-kind"
      label="Content type"
-     disabled={!!selected||!canManage}
+     disabled={!!selected||!canManage||!!sectionKind}
      value={draft.kind}
      onChange={v=>begin(v as Kind)}
-     options={kinds.map(k=>({value:k,label:k==="COMPLIANCE"?"80G / registration":k.replaceAll("_"," ")}))}
+     options={kinds.filter(k=>!sectionKind||k===sectionKind).map(k=>({value:k,label:k==="COMPLIANCE"?"80G / registration":k.replaceAll("_"," ")}))}
     />
     {draft.kind==="POLICY"&&<>
      <p>Only Foundation-approved original legal wording may be published.

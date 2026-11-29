@@ -51,6 +51,8 @@ export type FoundationAdminNavProps = {
     | "financeReports"
     | "mis"
     | "cms"
+    | "cmsImpact"
+    | "cmsNgo"
     | "healthNetwork"
     | "healthCenter"
     | "healthDoctors"
@@ -213,6 +215,10 @@ function getNavIcon(key: string) {
           <path d="M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01" />
         </svg>
       );
+    case "cmsImpact":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16v-4m4 4V8m4 8v-6"/></svg>;
+    case "cmsNgo":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>;
     case "cms":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -793,7 +799,11 @@ export function FoundationAdminNav({
     ...((allowed("volunteers.view",false)||allowed("volunteers.applications.review",false))?[{key:"volunteers" as const,label:"Volunteers",href:"/admin/volunteers"}]:[]),
     ...(allowed("inventory.catalog.view",false)?[{key:"inventory" as const,label:"Requests & Inventory",href:"/admin/inventory"}]:[]),
     {key:"hr" as const,label:hrAccess?"Human Resources":"My employment",href:"/admin/hr"},
-    ...(cmsAccess ? [{ key: "cms" as const, label: "Website CMS", href: "/admin/website" }] : []),
+    ...(cmsAccess ? [
+      { key: "cms" as const, label: "Website CMS", href: "/admin/website" },
+      { key: "cmsImpact" as const, label: "Our Impact Page", href: "/admin/website?view=impact" },
+      { key: "cmsNgo" as const, label: "NGO Information", href: "/admin/website?view=ngo" },
+    ] : []),
     ...(healthNetworkAccess || healthReviewerAccess || healthPublisherAccess
       ? [{ key: "healthNetwork" as const,
            label: healthNetworkAccess ? "Healthcare Providers"
@@ -851,6 +861,8 @@ export function FoundationAdminNav({
     foundation: "Departments / Committees",
     branches: "Branches / Locations",
     cms: "Website CMS",
+    cmsImpact: "Our Impact Page",
+    cmsNgo: "NGO Information",
     healthNetwork: "Healthcare Providers",
     healthCenter: "My Healthcare Center",
     healthDoctors: "Doctor Registrations",

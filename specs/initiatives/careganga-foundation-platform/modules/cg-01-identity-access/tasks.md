@@ -259,3 +259,6 @@ CGP-001, 007–009: source and isolated actual menu component browser checks 4/4
 
 ### 29 November — reference shell rendered with actual source
 CGP-001: exact source/component/dependency recovery succeeded; U02 actual shared shell comparison led to navy palette, wordmark, readable long labels, role badge without hardcoded administrator assumption, distinct icons and compact active-parent correction. Offline Chromium 5/5 viewport cases (320/390/768/1280/1440), no JS errors or overflow, actual source with isolated Next/API fixture adapters and extracted production CSS. Original US-004-QA07 remains open: full authenticated route and permission/integration trace, exact reference nesting and independent review NOT_RUN. Canonical register records evidence and remaining gaps; no status promotion.
+
+### 29 November — original organization menu entries
+CGP-005/006: Our Impact Page and NGO Information appear only under existing CMS view permission; actual shell navigation/headings checked at five widths with local fixture routing and permissions. Existing US-004-QA07 authenticated route/role/visual and independent gate remains open; see canonical recovery register.
