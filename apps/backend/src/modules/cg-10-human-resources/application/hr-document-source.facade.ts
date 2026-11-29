@@ -23,6 +23,7 @@ export function parseHrDocumentDraft(raw:unknown){
  return {kind,subjectReference:reference,templateId:leaveId(x.templateId),templateVersion:Number(x.templateVersion),issueDate,expiryDate,requestKey:leaveId(x.requestKey),...(typeof letterBody==="string"?{letterBody}:{})};
 }
 type Input=ReturnType<typeof parseHrDocumentDraft>;
+export type HrRegisterQuery={offset:number;limit:number;family:string;kind:string;department:string;from:string|null;to:string|null;status:string;search:string};
 type Subject={employee_id:string|null;application_id:string|null;application_revision_id:string|null;application_revision_no:number|null;application_source_digest:string|null;assignment_id:string|null;assignment_version:number|null;employee_version:number|null;exit_change_id:string|null;branch_ref:string;recipient:string;designation:string;branch:string;department:string|null;hire_date:string;last_working_date:string|null;account_ref:string|null;today:string};
 type Template={id:string;version:number;title:string;body:string;content_sha256:string};
 export type HrDocumentRow={id:string;root_realm_id:string;reference:string;kind:HrDocumentKind;employee_id:string|null;application_id:string|null;source_branch_ref:string;created_by:string;status:string;revision:number;case_ref:string|null;source_digest:string;request_digest:string;template_id:string;template_version:number;source_snapshot:Record<string,unknown>;decision_ref:string|null;issue_date:string;expiry_date:string|null};
@@ -149,12 +150,12 @@ export class HrDocumentSourceFacade{
   const q=await this.history(tx,actor,own,0,ref);
   if(q.length!==1)throw new NotFoundException("Employee document unavailable");return q[0];
  }
- async history(tx:PoolClient,actor:VerifiedFoundationActor,own:boolean,offset:number,reference:string|null=null){
+ private async historyScope(tx:PoolClient,actor:VerifiedFoundationActor,own:boolean,offset:number,reference:string|null){
   if(own)await this.identity.assertPatientSessionCurrent(tx,actor);
   else await this.identity.assertCurrent(tx,actor,"hr.documents.manage");
   const permitted=own?[]:await this.branches.currentStaffBranchRefs(
    tx,actor.realmId,actor.accountId);
-  const q=await tx.query<HrDocumentRow>(`SELECT h.* FROM hr_document_request h JOIN branch b ON b.id=h.source_branch_ref AND b.root_realm_id=h.root_realm_id
+  const selection=`SELECT h.* FROM hr_document_request h JOIN branch b ON b.id=h.source_branch_ref AND b.root_realm_id=h.root_realm_id
    LEFT JOIN hr_employee e ON e.id=h.employee_id AND e.root_realm_id=h.root_realm_id
    WHERE h.root_realm_id=$1 AND ($3::text IS NULL OR h.reference=$3)
     AND (${own?`e.account_ref=$2 AND e.status IN('ACTIVE','PROBATION') AND h.status='APPROVED' AND EXISTS(SELECT 1 FROM hr_employment_assignment current_assignment JOIN branch current_branch ON current_branch.id=current_assignment.branch_ref AND current_branch.root_realm_id=current_assignment.root_realm_id AND current_branch.status='ACTIVE' WHERE current_assignment.root_realm_id=e.root_realm_id AND current_assignment.employee_id=e.id AND current_assignment.valid_from<=CURRENT_DATE AND current_assignment.valid_to IS NULL) AND EXISTS(
@@ -162,9 +163,51 @@ export class HrDocumentSourceFacade{
      (h.employee_id IS NULL AND EXISTS(SELECT 1 FROM hr_employee_application ap WHERE ap.root_realm_id=h.root_realm_id AND ap.id=h.application_id AND ap.proposed_branch_ref=h.source_branch_ref)) OR EXISTS(SELECT 1 FROM hr_employment_assignment a WHERE a.root_realm_id=h.root_realm_id AND a.employee_id=h.employee_id
       AND a.branch_ref=h.source_branch_ref AND a.valid_from<=CURRENT_DATE AND (a.valid_to IS NULL OR (e.status='EXITED' AND a.id=h.assignment_id)))
      OR EXISTS(SELECT 1 FROM account_role ar JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id AND r.active AND r.is_protected WHERE ar.realm_id=$1 AND ar.account_id=$2 AND ar.revoked_at IS NULL))
-     AND (h.status<>'DRAFT' OR h.created_by=$2)`})
-   ORDER BY h.created_at DESC,h.id DESC LIMIT 26 OFFSET $4`,[actor.realmId,actor.accountId,reference,offset,...(own?[]:[permitted])]);
-  return q.rows;
+     AND (h.status<>'DRAFT' OR h.created_by=$2)`})`;
+  return {selection,params:[actor.realmId,actor.accountId,reference,offset,...(own?[]:[permitted])]};
+ }
+ async history(tx:PoolClient,actor:VerifiedFoundationActor,own:boolean,offset:number,reference:string|null=null){
+  const {selection,params}=await this.historyScope(tx,actor,own,offset,reference);
+  return (await tx.query<HrDocumentRow>(selection+" ORDER BY h.created_at DESC,h.id DESC LIMIT 26 OFFSET $4",params)).rows;
+ }
+ /** Management register: reuse the exact root, current assignment, branch and own-draft scope.
+  * The summary contains aggregate counts and department labels only, never raw rows outside the page.
+  */
+ async register(tx:PoolClient,actor:VerifiedFoundationActor,options:HrRegisterQuery){
+  const {selection,params}=await this.historyScope(tx,actor,false,options.offset,null);
+  const base=`WITH scoped AS (${selection}), projected AS (
+   SELECT h.*,d.state AS document_state,
+    CASE WHEN d.id IS NULL THEN NULL
+     WHEN EXISTS(SELECT 1 FROM cg19_upload_intent i JOIN cg19_stored_file f ON f.realm_id=i.realm_id AND f.upload_intent_id=i.id AND f.revoked_at IS NULL AND f.scan_status='CLEAN_VERIFIED'
+      WHERE i.realm_id=h.root_realm_id AND i.hr_receipt_document_ref=d.id AND i.classification='HR_RECEIVED_COPY' AND i.status='VALIDATED') THEN 'RECEIVED_COPY_VERIFIED'
+     WHEN EXISTS(SELECT 1 FROM cg19_document_event ev WHERE ev.realm_id=h.root_realm_id AND ev.document_id=d.id AND ev.event_key='ACKNOWLEDGED') THEN 'ACKNOWLEDGED'
+     ELSE 'AWAITING_ACKNOWLEDGEMENT' END AS receipt_state,
+    EXISTS(SELECT 1 FROM cg19_notification n WHERE n.realm_id=h.root_realm_id AND n.hr_document_ref=d.id AND n.source_kind='CG10_DOCUMENT_READY' AND n.state IN('IN_APP','SENT_TO_PROVIDER','DELIVERED')) AS dispatched
+   FROM scoped h LEFT JOIN LATERAL (
+    SELECT id,state FROM cg19_generated_document d WHERE d.realm_id=h.root_realm_id AND d.case_id=h.case_ref ORDER BY d.issue_revision DESC LIMIT 1
+   ) d ON true
+  ), family AS (
+   SELECT * FROM projected WHERE ($6::text='ALL' OR ($6='LETTERS' AND kind<>'EMPLOYEE_ID') OR kind=$6)
+    AND ($7::text='ALL' OR kind=$7)
+  ), filtered AS (
+   SELECT * FROM family WHERE ($8::text='' OR source_snapshot->>'department'=$8)
+    AND ($9::date IS NULL OR issue_date >= $9) AND ($10::date IS NULL OR issue_date <= $10)
+    AND ($11::text='ALL' OR ($11='DISPATCHED' AND document_state='ISSUED' AND dispatched) OR status=$11 OR document_state=$11 OR receipt_state=$11)
+    AND ($12::text='' OR position(lower($12) in lower(concat_ws(' ',reference,replace(kind,'_',' '),source_snapshot->>'recipient',source_snapshot->>'department',source_snapshot->>'branch'))) > 0)
+  )`;
+  const args=[...params,options.family,options.kind,options.department,options.from,options.to,options.status,options.search,options.limit];
+  const summary=await tx.query<{total:number;pending:number;issued:number;awaiting:number;received:number;this_month:number;filtered:number;departments:string[]}>(base+` SELECT
+   count(*)::int AS total,
+   count(*) FILTER(WHERE status='SUBMITTED')::int AS pending,
+   count(*) FILTER(WHERE document_state='ISSUED')::int AS issued,
+   count(*) FILTER(WHERE document_state='ISSUED' AND receipt_state='AWAITING_ACKNOWLEDGEMENT')::int AS awaiting,
+   count(*) FILTER(WHERE receipt_state='RECEIVED_COPY_VERIFIED')::int AS received,
+   count(*) FILTER(WHERE document_state='ISSUED' AND to_char(issue_date,'YYYY-MM')=to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM'))::int AS this_month,
+   (SELECT count(*)::int FROM filtered) AS filtered,
+   COALESCE(array_agg(DISTINCT source_snapshot->>'department' ORDER BY source_snapshot->>'department') FILTER(WHERE nullif(source_snapshot->>'department','') IS NOT NULL),ARRAY[]::text[]) AS departments
+   FROM family WHERE $4::int>=0 AND $13::int>0`,args);
+  const page=await tx.query<HrDocumentRow>(base+" SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT ($13::int + 1) OFFSET $4",args);
+  return {rows:page.rows,summary:summary.rows[0]};
  }
  async verifyCurrent(tx:PoolClient,actor:VerifiedFoundationActor,row:HrDocumentRow){
   const snapshot=row.source_snapshot;
