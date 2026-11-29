@@ -294,6 +294,7 @@ export type CG04MembershipActivationResult={member:CG04Member;replayed:boolean};
 export type CG04RosterRow={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:CG04TierCategory;joinedOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED";city:string;district:string;state?:string;branch:string|null};
 export type CG04RosterPage={items:CG04RosterRow[];nextCursor:string|null;hasMore:boolean;branchOptions:{value:string;label:string}[];overview:{total:number;active:number;expired:number;cancelled:number;suspended:number;byCategory:Record<string,number>;byTier?:Record<string,number>;newThisMonth?:number;previousMonth?:number;stateOptions?:string[]}};
 export type CG04RosterExport={csv:string;rows:number};
+export type CG04MemberDetail=CG04RosterRow&{applicationNumber:string;currentApplicationNumber:string;validFrom:string;feeMinor:string;currency:string};
 
 /** Protected CG03 membership review. Caller must currently hold all reviewer rights. */
 export type CG04ReviewPolicy={configured:boolean;version:number;replayed?:boolean};

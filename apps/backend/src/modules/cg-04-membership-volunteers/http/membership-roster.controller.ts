@@ -1,4 +1,4 @@
-import {Controller,Get,Header,Headers,Query} from "@nestjs/common";
+import {Controller,Get,Header,Headers,Param,Query} from "@nestjs/common";
 import {MembershipRosterService} from "../application/membership-roster.service";
 @Controller("api/v1/membership/members")
 export class MembershipRosterController{
@@ -7,4 +7,6 @@ export class MembershipRosterController{
  list(@Headers("authorization")token:string,@Query()query:Record<string,unknown>){return this.members.list(token,query);}
  @Get("export") @Header("Cache-Control","private, no-store")
  export(@Headers("authorization")token:string,@Query()query:Record<string,unknown>){return this.members.export(token,query);}
+ @Get(":ref") @Header("Cache-Control","private, no-store")
+ detail(@Headers("authorization")token:string,@Param("ref")ref:string){return this.members.detail(token,ref);}
 }

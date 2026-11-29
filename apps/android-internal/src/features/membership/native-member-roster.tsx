@@ -3,7 +3,7 @@ import {ActivityIndicator,AppState,Pressable,ScrollView,StyleSheet,Text,TextInpu
 import {File,Paths} from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import * as Sharing from "expo-sharing";
-import type {CG04RosterPage,CG04RosterExport} from "@careganga/api-contracts";
+import type {CG04RosterPage,CG04RosterExport,CG04MemberDetail} from "@careganga/api-contracts";
 import {identityRequest} from "../identity-access/http-client";
 import {NativeMemberDocuments} from "./native-member-documents";
 import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
@@ -18,6 +18,8 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
  const [draft,setDraft]=useState<Filter>(empty),[filter,setFilter]=useState<Filter>(empty),[cursor,setCursor]=useState(""),[history,setHistory]=useState<string[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0),exporting=useRef(false),foreground=useRef(true);
+ const [detail,setDetail]=useState<CG04MemberDetail|null>(null),[detailError,setDetailError]=useState("");
+ useEffect(()=>{let current=true;setDetail(null);setDetailError("");if(selectedRef&&foreground.current)void request<CG04MemberDetail>("/api/v1/membership/members/"+encodeURIComponent(selectedRef)).then(value=>{if(current&&foreground.current&&value.ref===selectedRef)setDetail(value);}).catch(e=>{if(current&&foreground.current)setDetailError(e instanceof Error?e.message:"Member details unavailable.");});return()=>{current=false;};},[token,selectedRef,epoch]);
  async function request<T>(url:string):Promise<T>{
   const response=await identityRequest(url,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   if(response.status===401){onExpired();throw Error("Sign in again.");}
@@ -115,6 +117,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
     <Text>Contact: {m.mobile}{m.email?" · "+m.email:""}</Text>
     {chip(selectedRef===m.ref?"Hide member details":canIssueDocs?"Card preview / official documents":"Preview card",()=>setSelectedRef(current=>current===m.ref?null:m.ref),selectedRef===m.ref,disabled)}
     {selectedRef===m.ref&&<View style={styles.preview} accessibilityLabel="Non-issued member card preview">
+     {!!detailError&&<Text accessibilityRole="alert" style={styles.error}>{detailError}</Text>}{detail&&<View style={styles.card}><Text style={styles.title}>Membership details</Text><Text>Application: {detail.applicationNumber}</Text><Text>Current application: {detail.currentApplicationNumber}</Text><Text>Valid from: {detail.validFrom}</Text><Text>Accepted fee: ₹{(BigInt(detail.feeMinor)/100n).toString()}.{(BigInt(detail.feeMinor)%100n).toString().padStart(2,"0")}</Text></View>}
      <Text style={styles.title}>Member card preview — not issued</Text>
      <Text style={styles.muted}>Actual signed card, certificate and QR are only available after verified CG19 issuance. This preview is not proof of membership.</Text>
      <View style={styles.cardFace}><Text style={styles.faceTag}>CAREGANGA FOUNDATION · MEMBER</Text><Text style={styles.faceName}>{m.name}</Text><Text style={styles.faceText}>Membership number: {m.memberNumber}</Text><Text style={styles.faceText}>Plan: {m.plan} · {human(m.category)}</Text><Text style={styles.faceText}>Status: {human(m.status)}</Text><Text style={styles.faceText}>Valid until: {m.expiresOn??"Lifetime"}</Text></View>

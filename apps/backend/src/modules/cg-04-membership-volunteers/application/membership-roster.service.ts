@@ -1,4 +1,4 @@
-import {BadRequestException,ForbiddenException,Inject,Injectable} from "@nestjs/common";
+import {BadRequestException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -144,6 +144,20 @@ export class MembershipRosterService{
     result[key as "active"|"expired"|"cancelled"|"suspended"]+=row.total;result.total+=row.total;
    }
    return {...result,sourceAsOf:(await tx.query<{at:Date}>("SELECT transaction_timestamp() AS at")).rows[0].at.toISOString()};
+  },true);
+ }
+ async detail(token:string,rawRef:string){
+  const ref=uuid(rawRef);
+  return this.run(token,"membership.members.view",async(tx,a)=>{
+   const scope=await this.branches.projectBranchScope(tx,a);
+   const row=(await tx.query<Row&{applicationNumber:string;currentApplicationNumber:string;validFrom:string;feeMinor:string;currency:string}>(
+    "SELECT "+cols+',a.application_ref AS "applicationNumber",term_app.application_ref AS "currentApplicationNumber",t.starts_on::text AS "validFrom",t.fee_minor::text AS "feeMinor",t.currency'+joins+
+    " JOIN membership_application term_app ON term_app.root_realm_id=t.root_realm_id AND term_app.id=t.original_application_id"+
+    " WHERE m.root_realm_id=$1 AND ($2::boolean OR m.branch_ref=ANY($3::uuid[])) AND m.id=$4",
+    [a.realmId,scope.all,scope.branches.map(x=>x.value),ref])).rows[0];
+   if(!row)throw new NotFoundException("Member record unavailable.");
+   const {createdAt,...detail}=row;
+   return detail;
   },true);
  }
  async list(token:string,raw:unknown){

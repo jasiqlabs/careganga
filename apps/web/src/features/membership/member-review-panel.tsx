@@ -29,10 +29,10 @@ const detailTabs=[
 type DetailTab=typeof detailTabs[number]["key"];
 const money=(minor:string)=>{if(!/^\d{1,15}$/.test(minor))return "Unavailable";const v=BigInt(minor);return (v/100n).toString()+"."+String(v%100n).padStart(2,"0");};
 const readable=(s:string)=>s.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
+export function MemberReviewPanel({canConfigure=false,initialCaseRef}:{canConfigure?:boolean;initialCaseRef?:string}){
  const [policy,setPolicy]=useState<CG04ReviewPolicy|null>(null),[page,setPage]=useState<CG04ReviewPage|null>(null),[detail,setDetail]=useState<CG04ReviewCase|null>(null);
  const [detailTab,setDetailTab]=useState<DetailTab>("OVERVIEW");
- const [status,setStatus]=useState<string>("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(null),[epoch,setEpoch]=useState(0);
+ const [status,setStatus]=useState<string>("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(initialCaseRef??null),[epoch,setEpoch]=useState(0);
  const [draftSearch,setDraftSearch]=useState<SearchFilter>(emptySearch),[search,setSearch]=useState<SearchFilter>(emptySearch);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const [action,setAction]=useState<"APPROVE"|"RETURN"|"REJECT">("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[retryPassword,setRetryPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
@@ -48,13 +48,14 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   return()=>document.removeEventListener("visibilitychange",onVisibility);
  },[]);
  useEffect(()=>{
+  if(initialCaseRef){setLoading(false);return;}
   const n=++seq.current;setLoading(true);setError("");
   void Promise.all([req<CG04ReviewPolicy>("/policy"),req<CG04ReviewPage>("?"+new URLSearchParams({status,offset:String(offset),...search}))])
    .then(([p,list])=>{if(n===seq.current&&document.visibilityState==="visible"){setPolicy(p);setPage(list);if(!list.items.some(x=>x.caseRef===selected))setSelected(null);}})
    .catch(e=>{if(n===seq.current){setPage(null);setError(e.message);if(e.status===401)window.location.assign("/admin/login");}})
    .finally(()=>{if(n===seq.current)setLoading(false);});
   return()=>{seq.current++;};
- },[status,offset,search,epoch]);
+ },[status,offset,search,epoch,initialCaseRef]);
  useEffect(()=>{
   if(!selected){setDetail(null);return;}let active=true;setDetail(null);
   void req<CG04ReviewCase>("/"+selected).then(v=>{if(active&&document.visibilityState==="visible")setDetail(v);})
@@ -86,12 +87,13 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   const cmd:Pending={url:"/"+detail.caseRef+"/decide",body:{requestKey:crypto.randomUUID(),expectedRevision:detail.revision,action,remarks:remarks.trim()}};
   void send(cmd,password);
  };
- return <section className="cg04-admin cg04-review"><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>Membership Applications</h1><p className="cg04-muted">Review only the original verified applicant and protected case evidence. Approval alone does not activate a member.</p></div></header>
+ return <section className="cg04-admin cg04-review"><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>{initialCaseRef?"Membership Application Details":"Membership Applications"}</h1><p className="cg04-muted">Review only the original verified applicant and protected case evidence. Approval alone does not activate a member.</p></div></header>
  {!!error&&<p role="alert" className="cg04-error">{error}</p>}{!!note&&<p role="status" className="cg04-panel">{note}</p>}
+ {initialCaseRef&&<p><a href="/admin/membership/reviews">← Back to applications</a></p>}{initialCaseRef&&!detail&&!error&&<p role="status">Checking protected application details…</p>}
  {policy&&!policy.configured&&<section className="cg04-panel"><h2>Membership review not configured</h2><p>Applications remain saved but cannot enter review until the protected Foundation approval workflow is configured.</p>
  {canConfigure&&<form onSubmit={e=>void configure(e)}><label>Confirm your current Foundation password<input type="password" required minLength={8} value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label><button className="cg04-primary" disabled={busy}>Configure original CG-03 approval</button></form>}
  {!canConfigure&&<p>Ask an authorized Foundation administrator to configure the review process.</p>}</section>}
- <section className="cg04-panel"><h2>Review applications</h2>
+ {!initialCaseRef&&<section className="cg04-panel"><h2>Review applications</h2>
  <form className="cg04-review-filters" onSubmit={applySearch}>
   <label>Application status<select value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);setSelected(null);setDetail(null);setPassword("");}}>
    {statuses.map(v=><option key={v} value={v}>{v==="ALL"?"All application statuses":readable(v)}</option>)}
@@ -120,12 +122,12 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   ] as const).map(([name,value])=><div className="cg04-review-stat" key={name}><small>{name}</small><strong>{value}</strong></div>)}
  </div>}
  {loading?<p role="status">Checking current protected registration cases…</p>:page?<><div className="cg04-roster-scroll" role="region" aria-label="Membership review applications" tabIndex={0}><table><thead><tr><th>Application</th><th>Applicant</th><th>Tier</th><th>Fee status</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead><tbody>
- {page.items.map(c=><tr key={c.caseRef}><td>{c.reference}</td><td>{c.name}</td><td>{c.plan} · {readable(c.category)}</td><td>{readable(c.paymentStatus)}</td><td>{readable(c.status)}</td><td>{new Date(c.submittedAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td><td><button type="button" onClick={()=>{setDetail(null);setSelected(c.caseRef);setDetailTab("OVERVIEW");setPassword("");setRemarks("");setAction("APPROVE");}} aria-pressed={selected===c.caseRef}>View application</button></td></tr>)}
+ {page.items.map(c=><tr key={c.caseRef}><td>{c.reference}</td><td>{c.name}</td><td>{c.plan} · {readable(c.category)}</td><td>{readable(c.paymentStatus)}</td><td>{readable(c.status)}</td><td>{new Date(c.submittedAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td><td><button type="button" onClick={()=>{setDetail(null);setSelected(c.caseRef);setDetailTab("OVERVIEW");setPassword("");setRemarks("");setAction("APPROVE");}} aria-pressed={selected===c.caseRef}>View application</button> <a href={"/admin/membership/reviews/"+encodeURIComponent(c.caseRef)}>Open details</a></td></tr>)}
  {!page.items.length&&<tr><td colSpan={7}>No membership applications match your permitted filters.</td></tr>}</tbody></table></div>
  <div className="cg04-buttons"><button type="button" disabled={busy||offset===0} onClick={()=>{setOffset(Math.max(0,offset-25));setSelected(null);}}>Previous</button><button type="button" disabled={busy||!page.hasMore} onClick={()=>{setOffset(x=>x+25);setSelected(null);}}>Next</button></div></>:<p>No review data available.</p>}
- </section>
+ </section>}
  {selected&&detail&&detail.caseRef===selected&&<section className="cg04-panel cg04-review-detail" aria-label="Protected membership application details">
- <header><h2>Review {detail.reference}</h2><p>Status: <strong>{readable(detail.status)}</strong> · {detail.source.applicationNumber}</p></header>
+ <header className="cg04-member-detail-hero"><div className="cg04-panel cg04-member-identity"><span className="cg04-members-avatar" aria-hidden="true">{detail.source.name.trim().split(/\s+/).slice(0,2).map(p=>p[0]?.toUpperCase()).join("")}</span><div><h2>{detail.source.name}</h2><p>Application ID: <strong>{detail.source.applicationNumber}</strong></p><p>{detail.source.mobile} · {detail.source.email??"Email not provided"}</p><p>{detail.source.district??""}, {detail.source.state??""}</p></div></div><div className="cg04-panel cg04-member-status-panel"><h3>Current Status</h3><strong>{readable(detail.status)}</strong><p>{detail.source.plan}</p></div></header>
  <nav className="cg04-review-tabs" role="tablist" aria-label="Applicant details">
   {detailTabs.map(t=><button key={t.key} type="button" role="tab"
    aria-selected={detailTab===t.key} disabled={"pending" in t&&t.pending}
@@ -134,7 +136,7 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
  </nav>
  <div role="tabpanel" className="cg04-review-tab-panel">
  {detailTab==="OVERVIEW"&&<div className="cg04-review-details">
-  <div><strong>Applicant</strong><p>{detail.source.name}</p><p>{detail.source.applicationNumber}</p></div>
+  <div><strong>Personal Information</strong><p>{detail.source.name}</p><p>{detail.source.mobile}</p><p>{detail.source.email??"No email provided"}</p><p>{detail.source.address}</p></div>
   <div><strong>Membership</strong><p>{detail.source.plan}</p><p>{readable(detail.source.category)} · {detail.source.branch??"Foundation"}</p></div>
   <div><strong>Original approval</strong><p>{readable(detail.status)}</p><p>Documents verified: {detail.files.filter(f=>f.verified).length} of {detail.files.length}</p></div>
   <div><strong>Verified payment state</strong><p>{readable(detail.fee.paymentStatus)}</p><p>Accepted joining fee: {detail.source.currency} {money(detail.source.feeMinor)}</p></div>
