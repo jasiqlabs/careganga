@@ -11,7 +11,7 @@ import {
   SearchIcon,
   ShieldCheckIcon
 } from "./users-management-icons";
-import type { RoleOption, Notice } from "./users-management-types";
+import {requiredAreaLabel,type RoleOption,type Notice} from "./users-management-types";
 
 interface AddStaffDrawerProps {
   isOpen: boolean;
@@ -187,6 +187,7 @@ export function AddStaffDrawer({
                   </option>
                 ))}
               </select>
+              {requiredAreaLabel(roles.find(r=>r.value===roleRef))&&<p className="cg-um-field-hint" role="status">Assign the required {requiredAreaLabel(roles.find(r=>r.value===roleRef))} area in Branches / Locations → Staff Access before this account can sign in.</p>}
             </div>
 
             {/* Work Email */}
