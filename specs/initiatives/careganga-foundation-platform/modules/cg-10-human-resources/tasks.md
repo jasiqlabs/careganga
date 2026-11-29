@@ -274,3 +274,5 @@ CGP-014: separate document family and ID generator views plus transfer/promotion
 - 29 November CGP-014 third slice: Employee Verification source view, role assignment and payroll setup entry points restored; 5/5 responsive isolated actual shell and four restricted-role cases. B34/B43 actual page layouts and B43 lower/letter children remain open; no original QA promotion.
 
 - 29 November CGP-014 fourth slice: exact B43 Letters and own lower links through existing owner, fixed letter type and create workflow source candidate; B39 actual form/letterhead and original HR QA not yet rendered or accepted. Five viewport shell cases and restricted navigation passed; see canonical tracker.
+
+- 29 November CGP-022: actual B20 department/status donuts, joining trend line and attendance ring implemented as presentation components consuming existing protected summary. Isolated strict tsc and 5/5 responsive + 2/2 empty/invalid actual component cases passed. Historical totals/FY/leave/exits scope not invented. Full destination composition, API/DB/device and original CG10 QA remain open. See canonical register.
