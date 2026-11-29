@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { FoundationAdminNav } from "../../../../shared/foundation-admin-nav";
 import { AuthWelcomeListener } from "../../../../shared/auth-notification";
 import { AccessVerificationView } from "../../../../shared/access-verification-view";
+import { verifiedActionKeys } from "../../../../shared/verified-action-keys";
 import { MisDashboardPanel } from "../../../../features/mis-reporting/mis-dashboard-panel";
 import {FoundationDashboardQuickActions} from "../../../../features/mis-reporting/foundation-dashboard-overview";
 import {CmsAdminWorkspace,CmsPageListProvider} from "../../../../features/cms-public-content/cms-admin-workspace";
@@ -56,12 +57,10 @@ export default async function AdminDashboardPage() {
         });
         if (permissions.status === 401) invalidSession = true;
         if (permissions.ok) {
-          const effective = (await permissions.json()) as { actions?: { key?: string }[] };
-          const keys = Array.isArray(effective.actions)
-            ? effective.actions.flatMap(x => typeof x?.key === "string" ? [x.key] : [])
-            : [];
-          if (!Array.isArray(effective.actions) || !effective.actions.every(x => typeof x?.key === "string")) throw Error("Current permissions cannot be verified");
-          verifiedActions = keys;
+          const effective=verifiedActionKeys(await permissions.json());
+          if(!effective)throw Error("Current permissions cannot be verified");
+          const keys=Array.from(effective);
+          verifiedActions=keys;
           canViewRoles = keys.includes("roles.view");
           canViewFinance = keys.includes("finance.accounts.view");
           canViewVouchers = keys.includes("finance.vouchers.view");
@@ -135,7 +134,8 @@ export default async function AdminDashboardPage() {
         canViewBranches={canViewBranches}
       />
       <main className="workspace">
-        {verifiedActions?.includes("mis.dashboard.view")&&<MisDashboardPanel foundationLayout/>}
+        {!verifiedActions.includes("mis.dashboard.view")&&<section aria-label="Your workspace"><h1>Welcome, {current.displayName}</h1><p>Open the workspace available to your current role: {current.roleName}.</p></section>}
+        {verifiedActions.includes("mis.dashboard.view")&&<MisDashboardPanel foundationLayout/>}
         <FoundationDashboardQuickActions actions={verifiedActions??[]}/>
         {verifiedActions?.includes("cms.content.view")&&<Suspense fallback={<p role="status">Checking published website visibility…</p>}><DashboardWebsiteVisibility canManage={verifiedActions.includes("cms.content.manage")}/></Suspense>}
         <details style={{marginTop:16}}><summary>Current access and session details</summary><p>Role: {current.roleName} · Scope: {current.scope} · Session verified</p></details>

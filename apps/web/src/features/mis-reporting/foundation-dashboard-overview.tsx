@@ -81,6 +81,10 @@ export function FoundationDashboardQuickActions({actions}:{actions:readonly stri
   {label:"Roles & Permissions",href:"/admin/roles",symbol:"⚿",visible:has("roles.view")},
   {label:"Users Management",href:"/admin/accounts",symbol:"♙",visible:has("accounts.view")||(has("accounts.create")&&has("roles.assign"))},
   {label:"Audit Logs",href:"/admin/audit",symbol:"▤",visible:has("platform.audit.view")},
+  {label:"My Healthcare Center",href:"/center",symbol:"✚",visible:has("health.centers.draft.edit")},
+  {label:"My Consultations",href:"/admin/health-network/my-clinical-activity",symbol:"✚",visible:has("health.visits.clinical.manage")},
+  {label:"My Lab Pricing",href:"/admin/health-network/lab-pricing",symbol:"▤",visible:has("diagnostics.pricing.view")},
+  {label:"Healthcare Providers",href:"/admin/health-network",symbol:"✚",visible:has("health.providers.view")},
   {label:"My Account",href:"/admin",symbol:"○",visible:true}
  ].filter(x=>x.visible);
  return <section aria-label="Dashboard actions" style={{display:"flex",flexWrap:"wrap",gap:12,alignItems:"stretch",marginBlock:16}}>{canApprovals&&<article style={{...panel,flex:"3 1 360px"}}><h2 style={title}>Approval Workflow &amp; Hierarchy Flow</h2><ApprovalRouteOverview/><p style={muted}>Authority and pending requests depend on your current scope.</p><a href="/admin/approvals">Open Registration &amp; Approval</a></article>}<article style={{...panel,flex:"1 1 280px"}}><h2 style={title}>Quick Actions</h2><div style={{...grid(76),gap:6}}>{links.map((x,i)=><a key={x.href} href={x.href} style={{display:"grid",placeItems:"center",alignContent:"center",gap:4,padding:7,minHeight:64,border:"1px solid var(--cg-border,#e1e5ea)",borderRadius:8,textDecoration:"none",textAlign:"center",fontSize:12,minWidth:0,overflowWrap:"anywhere",color:"var(--cg-text,#172033)"}}><span aria-hidden="true" style={{fontSize:19,color:["#2563eb","#059669","#7c3aed","#c27803"][i%4]}}>{x.symbol}</span>{x.label}</a>)}</div></article></section>;

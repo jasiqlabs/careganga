@@ -540,7 +540,8 @@ export function FoundationAdminNav({
     read: boolean;
   }>>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [isNotificationsLoading, setIsNotificationsLoading] = useState<boolean>(true);
+  const [isNotificationsLoading, setIsNotificationsLoading] = useState<boolean>(false);
+  const [notificationError,setNotificationError]=useState(false);
   const [notificationDropdownOpen, setNotificationDropdownOpen] = useState(false);
   const [notificationTab, setNotificationTab] = useState<"ALL" | "UNREAD">("ALL");
   const notificationDropdownRef = useRef<HTMLDivElement>(null);
@@ -548,58 +549,6 @@ export function FoundationAdminNav({
 
   // Framer motion reduced motion accessibility setting
   const shouldReduceMotion = useReducedMotion();
-
-  // Dynamic unread notifications from existing communications inbox API
-  useEffect(() => {
-    let active = true;
-    async function loadNotifications() {
-      try {
-        const response = await fetch("/api/communications/inbox?limit=30", {
-          cache: "no-store",
-          credentials: "same-origin"
-        });
-        if (!active) return;
-        if (response.ok) {
-          const data = (await response.json()) as {
-            items?: Array<{
-              notificationRef: string;
-              title: string;
-              body: string;
-              channel?: string;
-              status?: string;
-              receivedAt?: string;
-              read: boolean;
-            }>;
-          };
-          if (Array.isArray(data?.items)) {
-            setNotificationItems(data.items);
-            const unread = data.items.filter(item => !item.read).length;
-            setUnreadCount(unread);
-          } else {
-            setNotificationItems([]);
-            setUnreadCount(0);
-          }
-        } else {
-          setNotificationItems([]);
-          setUnreadCount(0);
-        }
-      } catch {
-        if (active) {
-          setNotificationItems([]);
-          setUnreadCount(0);
-        }
-      } finally {
-        if (active) {
-          setIsNotificationsLoading(false);
-        }
-      }
-    }
-
-    void loadNotifications();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Restore sidebar preferences on mount
   useEffect(() => {
@@ -808,6 +757,22 @@ export function FoundationAdminNav({
   }, [initialActionSignature]);
 
   const allowed = (key: string, initial: boolean) => (currentActions ? currentActions.has(key) : initial);
+  const canReadInbox=currentActions?.has("communications.notifications.view")===true;
+  useEffect(()=>{
+    setNotificationItems([]);setUnreadCount(0);setNotificationError(false);
+    if(!canReadInbox){setNotificationDropdownOpen(false);setIsNotificationsLoading(false);return;}
+    let active=true;const controller=new AbortController();
+    setIsNotificationsLoading(true);
+    void fetch("/api/communications/inbox?limit=30",{cache:"no-store",credentials:"same-origin",signal:controller.signal})
+      .then(async response=>{
+        if(!response.ok)throw Error("Inbox unavailable");
+        const data=await response.json();
+        if(!Array.isArray(data?.items)||!data.items.every((item:unknown)=>item&&typeof item==="object"&&"notificationRef" in item&&typeof item.notificationRef==="string"&&"title" in item&&typeof item.title==="string"&&"body" in item&&typeof item.body==="string"&&"read" in item&&typeof item.read==="boolean"))throw Error("Invalid inbox");
+        if(active){setNotificationItems(data.items);setUnreadCount(data.items.filter((item:{read:boolean})=>!item.read).length);}
+      }).catch(()=>{if(active){setNotificationItems([]);setUnreadCount(0);setNotificationError(true);}})
+      .finally(()=>{if(active)setIsNotificationsLoading(false);});
+    return()=>{active=false;controller.abort();};
+  },[canReadInbox,notificationDropdownOpen]);
 
   const foundationAccess = currentActions
     ? ["foundation.profile.view", "foundation.geography.view", "foundation.departments.view"].some(key =>
@@ -1377,7 +1342,7 @@ export function FoundationAdminNav({
           </Link>
 
           {/* Notifications Bell & Dropdown with Dynamic Data */}
-          <div className="topbar-notifications-container">
+          {canReadInbox&&<div className="topbar-notifications-container">
             <button
               ref={notificationTriggerRef}
               type="button"
@@ -1388,7 +1353,7 @@ export function FoundationAdminNav({
               }}
               aria-haspopup="true"
               aria-expanded={notificationDropdownOpen}
-              aria-label={`View notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+              aria-label={`View recent notifications${unreadCount > 0 ? ` (${unreadCount} unread in recent messages)` : ""}`}
               title="Notifications"
             >
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1429,7 +1394,7 @@ export function FoundationAdminNav({
                       className={`notification-tab-btn ${notificationTab === "ALL" ? "is-active" : ""}`}
                       onClick={() => setNotificationTab("ALL")}
                     >
-                      All ({notificationItems.length})
+                      Recent ({notificationError||isNotificationsLoading?"—":notificationItems.length})
                     </button>
                     <button
                       type="button"
@@ -1438,7 +1403,7 @@ export function FoundationAdminNav({
                       className={`notification-tab-btn ${notificationTab === "UNREAD" ? "is-active" : ""}`}
                       onClick={() => setNotificationTab("UNREAD")}
                     >
-                      Unread ({unreadCount})
+                      Unread ({notificationError||isNotificationsLoading?"—":unreadCount})
                     </button>
                   </div>
 
@@ -1457,6 +1422,7 @@ export function FoundationAdminNav({
                         );
                       }
 
+                      if(notificationError)return <div className="notification-empty-state" role="status">Notifications could not be loaded. Reopen this panel to retry.</div>;
                       if (displayedItems.length === 0) {
                         return (
                           <div className="notification-empty-state">
@@ -1525,7 +1491,7 @@ export function FoundationAdminNav({
                 </motion.div>
               )}
             </AnimatePresence>
-          </div>
+          </div>}
 
           {/* View Site */}
           <Link className="topbar-text-action-link" href="/" title="Open public CareGanga website">
@@ -1581,7 +1547,7 @@ export function FoundationAdminNav({
                   ref={profileDropdownRef}
                   className="topbar-profile-dropdown-menu"
                   role="menu"
-                  aria-label="Administrator profile menu"
+                  aria-label="Account profile menu"
                   initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
@@ -1589,7 +1555,7 @@ export function FoundationAdminNav({
                 >
                   <div className="dropdown-identity-header">
                     <strong className="dropdown-identity-name">{displayName || "Staff Member"}</strong>
-                    <span className="dropdown-identity-email">admin@careganga.org</span>
+                    <span className="dropdown-identity-email">Signed-in account</span>
                     <span className="dropdown-role-tag">{roleName || "Staff Member"}</span>
                   </div>
 

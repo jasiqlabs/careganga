@@ -3,6 +3,7 @@ import {redirect} from "next/navigation";
 import {AccessDeniedView} from "../../../../../shared/access-denied-view";
 import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {HealthcareAdminShell} from "../../../../../shared/healthcare-admin-shell";
+import {verifiedActionKeys} from "../../../../../shared/verified-action-keys";
 import {MyClinicianActivity} from "../../../../../features/appointments/my-clinician-activity";
 export const dynamic="force-dynamic";
 /** Original CG01 role + CG14 clinician identity are required; this page
@@ -31,8 +32,8 @@ export default async function MyClinicalActivityPage(){
    !rights||typeof rights!=="object"||
    !("actions" in rights)||!Array.isArray(rights.actions))
    throw Error("Current clinical role is invalid");
-  const allowed=new Set<string>(rights.actions.flatMap((x:unknown)=>
-   x&&typeof x==="object"&&"key" in x&&typeof x.key==="string"?[x.key]:[]));
+  const allowed=verifiedActionKeys(rights);
+  if(!allowed)throw Error("Current clinical access is invalid");
   if(!allowed.has("health.visits.clinical.manage"))
    return <AccessDeniedView reason="This account is not authorized for clinician activity."
     accountHref="/admin"/>;
