@@ -1006,7 +1006,7 @@ export function FoundationAdminNav({
     campaigns: "Campaigns",
     campaignCreate: "Create Campaign",
     donations: "Donations",
-    csr: "CSR Partner Network",
+    csr: "CSR Corporate Partners",
     csrFunds: "Fund Management",
     referrals: "Referral Programme",
     rewards: "Rewards Store",
