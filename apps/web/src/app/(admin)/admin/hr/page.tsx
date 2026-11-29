@@ -44,10 +44,15 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
   const has=(key:string)=>actions.includes(key);
   const referenceLinks=hrReferenceLinks(has);
   const directLink=referenceLinks.find(link=>link.view===view);
+  if(view==="leave"&&!directLink)redirect("/admin/hr?view=my-leave");
   if(requested!==undefined&&!directLink)return <UnavailablePage title="HR access unavailable" description="Your current Foundation role cannot access this HR workflow." linkLabel="Return to dashboard"/>;
   const active=directLink?.key??(has("hr.employees.view")?"hr":"hrProfile");
   const title=directLink?.label??(has("hr.employees.view")?"HR Dashboard":"My employment");
-  const directContent=view==="attendance"||view==="leave"?<HrAttendance key={view} view={view}
+  const letterKind=view==="appointment-letter"?"APPOINTMENT":view==="offer-letter"?"OFFER":view==="joining-letter"?"JOINING":view==="experience-letter"?"EXPERIENCE":view==="relieving-letter"?"RELIEVING":undefined;
+  const directContent=view==="my-documents"?<HrDocuments key={view} mode="own"/>
+   :view==="my-leave"?<HrAttendance key={view} view="leave"/>
+   :view==="allowance"?<HrMyProfile key={view} canViewAllowances={has("finance.claims.view")} canRequestAllowances={has("finance.claims.create")} canUploadAllowanceBill={has("documents.files.manage")&&has("documents.files.view")}/>
+   :view==="attendance"||view==="leave"?<HrAttendance key={view} view={view}
     canViewStaff={view==="attendance"&&has("hr.attendance.view")} canCorrect={view==="attendance"&&has("hr.attendance.correct")}
     canReviewCorrection={view==="attendance"&&has("hr.attendance.review")&&has("approvals.review")}
     canReviewLeave={view==="leave"&&has("hr.leave.view")} canManageLeave={view==="leave"&&has("hr.leave.policies.manage")}
@@ -59,6 +64,7 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
    :view==="verification"?<HrEnrollmentWorkspace key="verification" verificationOnly canViewApps={has("hr.applications.view")} canManage={has("hr.applications.manage")} canViewEmployees={false} canSelectAccounts={false} canSelectRoles={false} canViewPrivate={has("hr.employees.private.view")} canManagePrivate={false}/>
    :view==="approvals"?<HrEnrollmentReviews canConfigure={has("approvals.process.manage")}/>
    :view==="performance"?<><HrMyAppraisals/>{has("hr.appraisals.manage")&&<HrAppraisalWorkspace/>}</>
+   :view==="create-letter"||letterKind?<HrDocuments key={view} mode="manage" family="LETTERS" fixedKind={letterKind} initialWorkspace="create" canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>
    :view==="id-management"||view==="letters"||view==="id-generator"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>
     {has("hr.documents.manage")&&<HrDocuments mode="manage" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"} initialWorkspace={view==="id-generator"?"create":"register"} canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>}
     {view!=="id-generator"&&has("hr.documents.review")&&has("approvals.review")&&<HrDocuments mode="review" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"}/>}

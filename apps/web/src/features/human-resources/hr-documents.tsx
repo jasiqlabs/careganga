@@ -63,12 +63,12 @@ function ReceiptUpload({id,onVerified,disabled,assetType,onClear,staff=false}:{i
  return <div style={panel}><label>{assetType?title(assetType)+" image":"Upload signed received copy"}<input type="file" accept={assetType?"image/jpeg,image/png":"application/pdf,image/jpeg,image/png"} disabled={busy||disabled} onChange={e=>{setFile(e.target.files?.[0]??null);original.current=null;onClear?.();setMessage("");}}/></label>
  <button disabled={!file||busy||disabled} onClick={()=>void upload()}>{busy?"Checking private file…":assetType?"Upload and verify "+title(assetType):"Upload and verify received copy"}</button>{message&&<p role="alert">{message}</p>}</div>;
 }
-export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRevoke=false,family="ALL",initialWorkspace="register"}:{mode:Mode;canIssue?:boolean;canApproveTemplate?:boolean;canRevoke?:boolean;family?:"ALL"|"LETTERS"|"EMPLOYEE_ID";initialWorkspace?:"register"|"create"}){
+export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRevoke=false,family="ALL",initialWorkspace="register",fixedKind}:{mode:Mode;canIssue?:boolean;canApproveTemplate?:boolean;canRevoke?:boolean;family?:"ALL"|"LETTERS"|"EMPLOYEE_ID";initialWorkspace?:"register"|"create";fixedKind?:"APPOINTMENT"|"OFFER"|"JOINING"|"EXPERIENCE"|"RELIEVING"}){
 
  const route=mode==="own"?"me/documents":mode==="manage"?"document-requests":"document-reviews";
  const [workspace,setWorkspace]=useState<"register"|"create"|"template">(mode==="manage"?initialWorkspace:"register"),[historyKind,setHistoryKind]=useState<string>(family);
  const [rows,setRows]=useState<Row[]>([]),[templates,setTemplates]=useState<Template[]>([]),[people,setPeople]=useState<Subject[]>([]);
- const [kind,setKind]=useState(family==="EMPLOYEE_ID"?"EMPLOYEE_ID":"APPOINTMENT"),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
+ const [kind,setKind]=useState<string>(fixedKind??(family==="EMPLOYEE_ID"?"EMPLOYEE_ID":"APPOINTMENT")),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
  const [issueDate,setIssueDate]=useState(""),[expiry,setExpiry]=useState(""),[heading,setHeading]=useState(""),[terms,setTerms]=useState(""),[password,setPassword]=useState("");
  const [letterBody,setLetterBody]=useState<string|null>(null);
  const [signatoryName,setSignatoryName]=useState(""),[signatureRef,setSignatureRef]=useState(""),[sealRef,setSealRef]=useState("");
@@ -93,7 +93,8 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const current=templates.find(x=>x.kind===kind),chosen=templates.find(x=>x.templateId===template&&x.kind===kind&&x.assetsReady),person=people.find(x=>x.reference===subject);
  useEffect(()=>{if(mode==="manage"&&current?.assetsReady&&!chosen)setTemplate(current.templateId);},[mode,current,chosen]);
  useEffect(()=>{setLetterBody(null);},[kind,template]);
- const allowedKinds=kinds.filter(k=>family==="ALL"||(family==="LETTERS"?k!=="EMPLOYEE_ID":k==="EMPLOYEE_ID"));
+ const allowedKinds=kinds.filter(k=>(!fixedKind||k===fixedKind)&&(family==="ALL"||(family==="LETTERS"?k!=="EMPLOYEE_ID":k==="EMPLOYEE_ID")));
+ const matchesDocument=(row:Row)=>inKind(row,historyKind)&&(!fixedKind||row.kind===fixedKind);
  const changeKind=(v:string)=>{if(!allowedKinds.includes(v))return;setKind(v);setSubject("");setTemplate("");setPeople([]);setSearch("");setHeading("");setTerms("");setExpiry("");setSignatoryName("");setSignatureRef("");setSealRef("");};
  const run=async(path?:string,body?:Record<string,unknown>,proof=false)=>{
   if(running.current)return;let cmd=pending.current;
@@ -115,7 +116,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const approveTemplate=()=>void run("document-templates/approve",{kind,title:heading,body:terms,signatoryName,signatureFileRef:signatureRef,sealFileRef:sealRef,expectedVersion:current?.version??0,requestKey:crypto.randomUUID()},true);
  const open=async(x:Row)=>{if(running.current||locked)return;if(mode!=="review"){setSelected(x);return;}if(!x.caseRef||running.current||locked)return;running.current=true;setBusy(true);setSelected(null);
   try{setSelected(await request<Row>(route+"/"+x.caseRef));}catch(e){fail(e);}finally{running.current=false;setBusy(false);}};
- const blocked=busy||locked,visible=rows.filter(x=>inKind(x,historyKind)&&(filter==="ALL"||(x.document?.status??x.status)===filter||x.document?.receiptStatus===filter)&&[x.reference,title(x.kind),x.snapshot?.recipient??x.recipient??"",x.snapshot?.branch??""].join(" ").toLowerCase().includes(historySearch.trim().toLowerCase()));
+ const blocked=busy||locked,visible=rows.filter(x=>matchesDocument(x)&&(filter==="ALL"||(x.document?.status??x.status)===filter||x.document?.receiptStatus===filter)&&[x.reference,title(x.kind),x.snapshot?.recipient??x.recipient??"",x.snapshot?.branch??""].join(" ").toLowerCase().includes(historySearch.trim().toLowerCase()));
  const act=(path:string,proof=false,body:Record<string,unknown>={})=>void run(path,body,proof);
  const key=()=>crypto.randomUUID();
  
@@ -142,7 +143,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    <ReceiptUpload key={kind+"-seal"} assetType="SEAL" disabled={blocked} onClear={()=>setSealRef("")} onVerified={ref=>setSealRef(ref??"")}/>
    <label>Current password<input type="password" autoComplete="current-password" style={field} value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={heading.trim().length<10||terms.trim().length<20||signatoryName.trim().length<2||!signatureRef||!sealRef||password.length<8} onClick={approveTemplate}>Approve version</button></fieldset>}
   <section style={{display:mode==="manage"&&workspace!=="register"?"none":"grid",gap:10}} aria-label="Document register"><div role="group" aria-label="Document family" style={{display:"flex",flexWrap:"wrap",gap:8}}>{historyKinds.filter(k=>family==="ALL"||k.value===family).map(k=><button type="button" key={k.value} disabled={blocked} aria-pressed={historyKind===k.value} onClick={()=>{setHistoryKind(k.value);setSelected(null);}}>{k.label}</button>)}</div>
-  {mode!=="review"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:8}}>{[{label:"Documents on page",count:rows.filter(x=>inKind(x,historyKind)).length},{label:"Pending review",count:rows.filter(x=>inKind(x,historyKind)&&x.status==="SUBMITTED").length},{label:"Issued",count:rows.filter(x=>inKind(x,historyKind)&&x.document?.status==="ISSUED").length},{label:"Received copies",count:rows.filter(x=>inKind(x,historyKind)&&x.document?.receiptStatus==="RECEIVED_COPY_VERIFIED").length}].map(k=><article key={k.label} style={{...panel,padding:10}}><small>{k.label} · current page</small><strong>{k.count}</strong></article>)}</div>}
+  {mode!=="review"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:8}}>{[{label:"Documents on page",count:rows.filter(x=>matchesDocument(x)).length},{label:"Pending review",count:rows.filter(x=>matchesDocument(x)&&x.status==="SUBMITTED").length},{label:"Issued",count:rows.filter(x=>matchesDocument(x)&&x.document?.status==="ISSUED").length},{label:"Received copies",count:rows.filter(x=>matchesDocument(x)&&x.document?.receiptStatus==="RECEIVED_COPY_VERIFIED").length}].map(k=><article key={k.label} style={{...panel,padding:10}}><small>{k.label} · current page</small><strong>{k.count}</strong></article>)}</div>}
   <label>Search current document page<input style={field} maxLength={80} value={historySearch} disabled={blocked} onChange={e=>setHistorySearch(e.target.value)}/></label>
   <Select label="Filter current page" value={filter} options={["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED"].map(s=>({value:s,label:title(s)}))} onChange={setFilter} disabled={blocked}/>
   {loading?<p>Loading documents…</p>:!visible.length&&<p>No documents in this view.</p>}

@@ -273,3 +273,5 @@ CGP-014: shared capability mapping restores eight original/own HR entries, same 
 CGP-014 second slice: five original B20 entries with existing capabilities; 5/5 isolated shell viewport checks and four restricted-role cases. Full authenticated destination and original US-004-QA07 acceptance remain open. See canonical recovery register.
 
 - 29 November CGP-014: protected HR Role Assignment entry reuses CG01 identity owner with accounts.view + roles.assign server guard. Isolated shell checks passed, original B34 exact screen and original QA/integration open.
+
+- 29 November CGP-014/015: actual shared nav with original Letters and voucher hierarchy and lower HR entries; 5/5 responsive isolated shell and five restricted-role tests; full authenticated destination, independent and original US-004-QA07 acceptance remain open. See canonical tracker.

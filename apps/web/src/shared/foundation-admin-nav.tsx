@@ -39,6 +39,15 @@ export type FoundationAdminNavProps = {
     | "hrVerification"
     | "hrRoleAssignment"
     | "hrPayrollSetup"
+    | "hrCreateLetter"
+    | "hrAppointmentLetter"
+    | "hrOfferLetter"
+    | "hrJoiningLetter"
+    | "hrExperienceLetter"
+    | "hrRelievingLetter"
+    | "hrOwnDocuments"
+    | "hrOwnLeave"
+    | "hrAllowance"
     | "hrProfile"
     | "projects"
     | "payroll"
@@ -227,6 +236,7 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-3c0-6 12-6 12 0v3M15 15c4 0 7 2 7 6"/></svg>;
     case "membership":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h5"/></svg>;
+    case "hrOwnLeave":
     case "hrAttendance":
     case "hrLeave":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h3m3 0h3"/></svg>;
@@ -240,6 +250,13 @@ function getNavIcon(key: string) {
     case "hrIdManagement":
     case "hrIdGenerator":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="11" r="2"/><path d="M5 16h6m3-6h4m-4 4h4"/></svg>;
+    case "hrCreateLetter":
+    case "hrAppointmentLetter":
+    case "hrOfferLetter":
+    case "hrJoiningLetter":
+    case "hrExperienceLetter":
+    case "hrRelievingLetter":
+    case "hrOwnDocuments":
     case "hrLetters":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>;
     case "hrTransfer":
@@ -250,6 +267,7 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 8-8 10-4-2-8-6-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg>;
     case "hrRoleAssignment":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M5 16c0-4 6-4 6 0m3-6h4m-4 4h4"/></svg>;
+    case "hrAllowance":
     case "hrPayrollSetup":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M8 6V3h8v3M3 12h18m-11 0v3h4v-3"/></svg>;
     case "hrApprovals":
@@ -935,8 +953,8 @@ export function FoundationAdminNav({
     financeInvoiceReviews: "Invoice Reviews",
     financeClaims: "Expense Claims",
     financeClaimReviews: "Expense Claim Reviews",
-    financeVouchers: "Finance Voucher Drafts",
-    financeReviews: "Finance Voucher Reviews",
+    financeVouchers: "Voucher Entry & Approval",
+    financeReviews: "Voucher Entry & Approval",
     campaigns: "Campaigns",
     campaignCreate: "Create Campaign",
     donations: "Donations",
@@ -969,6 +987,15 @@ export function FoundationAdminNav({
     hrVerification: "Employee Verification",
     hrRoleAssignment: "Role Assignment",
     hrPayrollSetup: "Salary & Payroll Setup",
+    hrCreateLetter: "Create Letter",
+    hrAppointmentLetter: "Appointment Letter",
+    hrOfferLetter: "Offer Letter",
+    hrJoiningLetter: "Joining Letter",
+    hrExperienceLetter: "Experience Letter",
+    hrRelievingLetter: "Relieving Letter",
+    hrOwnDocuments: "Employee Documents",
+    hrOwnLeave: "My Leave",
+    hrAllowance: "Request Allowance",
     hrProfile: "My employment"
   };
 

@@ -272,3 +272,5 @@ CGP-014: separate document family and ID generator views plus transfer/promotion
 - CGP-014 source-review fix: preserve string-valued state typing for existing document and employment-change family controls. Full destination/build acceptance pending.
 
 - 29 November CGP-014 third slice: Employee Verification source view, role assignment and payroll setup entry points restored; 5/5 responsive isolated actual shell and four restricted-role cases. B34/B43 actual page layouts and B43 lower/letter children remain open; no original QA promotion.
+
+- 29 November CGP-014 fourth slice: exact B43 Letters and own lower links through existing owner, fixed letter type and create workflow source candidate; B39 actual form/letterhead and original HR QA not yet rendered or accepted. Five viewport shell cases and restricted navigation passed; see canonical tracker.

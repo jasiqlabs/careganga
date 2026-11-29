@@ -6,16 +6,18 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
   { name: "USER & ACCESS MANAGEMENT", keys: ["accounts", "roles", "approvals", "members", "volunteers"] },
   { name: "ORGANIZATION MANAGEMENT", keys: ["branches", "foundation", "cmsImpact", "cmsNgo"] },
   { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "fieldVisits", "beneficiaries", "tasks", "activities"] },
-  { name: "DONATIONS & FINANCE", keys: ["campaigns", "donations", "financeVouchers", "financeReviews", "finance", "financeReports", "financeInvoices", "financeInvoiceReviews", "financeClaims", "financeClaimReviews", "financeBudgets", "financeBudgetReviews", "csr", "csrFunds", "membership", "referrals", "rewards", "mis"] },
+  { name: "DONATIONS & FINANCE", keys: ["campaigns", "donations", "financeVouchers", "finance", "financeReports", "financeInvoices", "financeInvoiceReviews", "financeClaims", "financeClaimReviews", "financeBudgets", "financeBudgetReviews", "csr", "csrFunds", "membership", "referrals", "rewards", "mis"] },
   { name: "HEALTHCARE", keys: ["healthNetwork", "healthCenter", "healthDoctors", "healthDiagnostics", "healthLabPricing", "healthLabOrders", "healthLabEquipment", "healthAssistancePolicies", "healthLiabilities", "healthSettlements", "healthSchedules", "healthPatientIntake", "healthVisitQueue", "healthClinicianActivity", "healthPatientAdmin"] },
   { name: "", heading: false, keys: ["inventory"] },
-  { name: "HUMAN RESOURCE", keys: ["hr", "hrAttendance", "hrLeave", "hrPerformance", "hrRegistration", "hrApprovals", "hrVerification", "hrDirectory", "hrIdManagement", "hrRoleAssignment", "hrLetters", "hrIdGenerator", "hrPayrollSetup", "hrTransfer", "hrExit", "hrProfile"] },
+  { name: "HUMAN RESOURCE", keys: ["hr", "hrAttendance", "hrLeave", "hrPerformance", "hrRegistration", "hrApprovals", "hrVerification", "hrDirectory", "hrIdManagement", "hrRoleAssignment", "hrLetters", "hrIdGenerator", "hrPayrollSetup", "hrTransfer", "hrExit", "hrOwnDocuments", "hrOwnLeave", "hrAllowance", "hrProfile"] },
   { name: "PAYROLL & SALARY", keys: ["payroll"] },
   { name: "PLATFORM & COMMUNICATIONS", keys: ["cms", "documents", "communications", "support", "account", "policy", "settings", "audit", "recovery"] },
 ];
-const submenus: Record<string, { listLabel: string; extra: readonly string[] }> = {
+const submenus: Record<string, { label?: string; listLabel: string; extra: readonly string[]; fallback?: boolean }> = {
   campaigns: { listLabel: "All Campaigns", extra: ["campaignCreate"] },
   donations: { listLabel: "All Donations", extra: [] },
+  financeVouchers: { label: "Voucher Entry & Approval", listLabel: "Voucher Drafts", extra: ["financeReviews"], fallback: true },
+  hrLetters: { listLabel: "Letter & Memo Management", extra: ["hrCreateLetter", "hrAppointmentLetter", "hrOfferLetter", "hrJoiningLetter", "hrExperienceLetter", "hrRelievingLetter"] },
 };
 
 /** Organize already-authorized links; never manufacture a route or grant. */
@@ -32,13 +34,16 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
   const matches = (item: T) => !needle || item.label.toLowerCase().includes(needle);
   const visible = new Map(links.map(item => [item.key, item]));
   const ordered = groups.map(group => ({ ...group, items: group.keys.flatMap(key => {
-    const item = visible.get(key);
-    if (!item) return [];
     const menu = submenus[key];
-    const children = menu ? [{ ...item, label: menu.listLabel }, ...menu.extra.flatMap(childKey => {
+    const primary = visible.get(key);
+    const extra = menu?.extra.flatMap(childKey => {
       const child = visible.get(childKey);
       return child ? [child] : [];
-    })] : [];
+    }) ?? [];
+    const representative = primary ?? (menu?.fallback ? extra[0] : undefined);
+    if (!representative) return [];
+    const item = menu?.label ? { ...representative, label: menu.label } : representative;
+    const children = menu ? [...(primary ? [{ ...primary, label: menu.listLabel }] : []), ...extra] : [];
     const filteredChildren = matches(item) ? children : children.filter(matches);
     return matches(item) || filteredChildren.length ? [{ item, children: filteredChildren }] : [];
   }) })).filter(group => group.items.length > 0);
@@ -47,7 +52,8 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
       {group.heading !== false && (collapsed ? <div className="sidebar-collapsed-divider" aria-hidden="true" /> : <p className="sidebar-section">{group.name}</p>)}
       {group.items.map(({item, children}) => {
         const selected = active === item.key || children.some(child => child.key === active);
-        if (!children.length || collapsed) return <Fragment key={item.key}>{renderItem(item, false, selected)}</Fragment>;
+        if (collapsed && children.length) return <Fragment key={item.key}>{renderItem(children.find(child => child.key === active) ?? children[0], false, selected)}</Fragment>;
+        if (!children.length) return <Fragment key={item.key}>{renderItem(item, false, selected)}</Fragment>;
         const expanded = !!needle || ((overrides.active === active ? overrides.values[item.key] : undefined) ?? selected);
         return <div key={item.key}>
           <button type="button" className={`sidebar-link${selected ? " selected" : ""}`} aria-expanded={expanded}
