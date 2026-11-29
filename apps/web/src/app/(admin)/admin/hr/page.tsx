@@ -2,10 +2,12 @@ import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import Link from "next/link";
 import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
-import {hrReferenceLinks,isHrReferenceView} from "../../../../shared/hr-reference-navigation";
+import {hrReferenceLinks,isHrReferenceView,hrCardholderOptions,hrCardholderSelection} from "../../../../shared/hr-reference-navigation";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 import {HrEnrollmentWorkspace} from "../../../../features/human-resources/hr-enrollment-workspace";
 import {HrAttendance} from "../../../../features/human-resources/hr-attendance";
+import {MemberRoster} from "../../../../features/membership/member-roster";
+import {VolunteerStaffWorkspace} from "../../../../features/volunteers/volunteer-staff-workspace";
 import {HrDocuments} from "../../../../features/human-resources/hr-documents";
 import {HrEmploymentChanges} from "../../../../features/human-resources/hr-employment-changes";
 import {HrAppraisalWorkspace,HrMyAppraisals} from "../../../../features/human-resources/hr-appraisals";
@@ -15,8 +17,9 @@ import {HrEnrollmentReviews} from "../../../../features/human-resources/hr-enrol
 export const dynamic="force-dynamic";
 
 /** Original CareGanga private HR home — no public employee master. */
-export default async function FoundationHrPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
- const requested=(await searchParams).view;
+export default async function FoundationHrPage({searchParams}:{searchParams:Promise<{view?:string|string[];cardholder?:string|string[]}>}){
+ const params=await searchParams;
+ const requested=params.view;
  const view=isHrReferenceView(requested)?requested:undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
@@ -44,6 +47,8 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
   const has=(key:string)=>actions.includes(key);
   const referenceLinks=hrReferenceLinks(has);
   const directLink=referenceLinks.find(link=>link.view===view);
+  const cardholder=view==="id-generator"?hrCardholderSelection(has,params.cardholder):null;
+  if(view==="id-generator"&&!cardholder)return <UnavailablePage title="ID card access unavailable" description="Your current role cannot access the selected cardholder workflow." linkLabel="Return to dashboard"/>;
   if(view==="leave"&&!directLink)redirect("/admin/hr?view=my-leave");
   if(requested!==undefined&&!directLink)return <UnavailablePage title="HR access unavailable" description="Your current Foundation role cannot access this HR workflow." linkLabel="Return to dashboard"/>;
   const active=directLink?.key??(has("hr.employees.view")?"hr":"hrProfile");
@@ -65,9 +70,19 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
    :view==="approvals"?<HrEnrollmentReviews canConfigure={has("approvals.process.manage")}/>
    :view==="performance"?<><HrMyAppraisals/>{has("hr.appraisals.manage")&&<HrAppraisalWorkspace/>}</>
    :view==="create-letter"||letterKind?<HrDocuments key={view} mode="manage" family="LETTERS" fixedKind={letterKind} initialWorkspace="create" canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>
-   :view==="id-management"||view==="letters"||view==="id-generator"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>
-    {has("hr.documents.manage")&&<HrDocuments mode="manage" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"} initialWorkspace={view==="id-generator"?"create":"register"} canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>}
-    {view!=="id-generator"&&has("hr.documents.review")&&has("approvals.review")&&<HrDocuments mode="review" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"}/>}
+   :view==="id-generator"?<div key={view+cardholder} style={{display:"grid",gap:14,minWidth:0}}>
+    <section style={{padding:14,background:"#fff",border:"1px solid #e1e5eb",borderRadius:13}} aria-label="Select cardholder">
+     <h2 style={{fontSize:15,margin:"0 0 10px"}}>1. Select Cardholder</h2>
+     <nav aria-label="Cardholder categories" style={{display:"flex",flexWrap:"wrap",gap:8}}>{hrCardholderOptions(has).map(option=><Link key={option.value} href={"/admin/hr?view=id-generator&cardholder="+option.value} aria-current={cardholder===option.value?"page":undefined} style={{flex:"1 1 130px",padding:10,textAlign:"center",borderRadius:8,background:cardholder===option.value?"#edf3ff":"#f8fafc",color:cardholder===option.value?"#244a9f":"#475569",fontWeight:cardholder===option.value?700:500}}>{option.label}</Link>)}</nav>
+     <p style={{fontSize:12,color:"#64748b",marginBottom:0}}>Choose an approved record. Each category uses its existing protected document workflow.</p>
+    </section>
+    {cardholder==="employee"&&has("hr.documents.manage")&&<HrDocuments mode="manage" family="EMPLOYEE_ID" initialWorkspace="create" canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>}
+    {cardholder==="member"&&has("membership.members.view")&&has("membership.documents.issue")&&<MemberRoster canExport={false} canIssueDocs/>}
+    {cardholder==="volunteer"&&has("volunteers.view")&&has("volunteers.documents.issue")&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={false} canConfigure={false} canIssueCards canReimburse={false} canImport={false}/>}
+   </div>
+   :view==="id-management"||view==="letters"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>
+    {has("hr.documents.manage")&&<HrDocuments mode="manage" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"} initialWorkspace="register" canIssue={has("documents.letters.issue")} canApproveTemplate={has("hr.documents.review")} canRevoke={has("documents.letters.revoke")}/>}
+    {has("hr.documents.review")&&has("approvals.review")&&<HrDocuments mode="review" family={view==="letters"?"LETTERS":"EMPLOYEE_ID"}/>}
    </div>
    :view==="transfer"||view==="exit"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>
     {has("hr.changes.manage")&&<HrEmploymentChanges mode="manage" fixedFamily={view==="exit"?"EXIT":"TRANSFER"} canSelectRoles={has("roles.select")}/>}
