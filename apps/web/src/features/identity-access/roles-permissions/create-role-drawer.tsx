@@ -1,6 +1,6 @@
 import React, { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import type { FormMode, Group, Role } from "./roles-permissions-types";
+import {roleAreaChoices,type RoleAreaLevel,type FormMode,type Group,type Role} from "./roles-permissions-types";
 import { roleColorOptions, roleColor } from "../../../../../../packages/design-tokens/src/index";
 import {
   IconPlusCircle,
@@ -20,6 +20,8 @@ import {
 type Props = {
   editor: { mode: FormMode; source?: Role };
   groups: Group[];
+  areaLevel:RoleAreaLevel;
+  setAreaLevel:(value:RoleAreaLevel)=>void;
   copyCandidates: Role[];
   copyLoading: boolean;
   copyError: string;
@@ -41,6 +43,7 @@ type Props = {
 export function CreateRoleDrawer({
   editor,
   groups,
+  areaLevel,setAreaLevel,
   copyCandidates,
   copyLoading,
   copyError,
@@ -202,7 +205,7 @@ export function CreateRoleDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="role-drawer-title"
-        className="cg-rp-drawer"
+        className={"cg-rp-drawer"+(editor.mode!=="edit"?" cg-rp-original-create":"")}
         initial={{ x: "100%" }}
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
@@ -212,13 +215,13 @@ export function CreateRoleDrawer({
         <header className="cg-rp-drawer-header">
           <div className="cg-rp-drawer-header-left">
             <div className="cg-rp-drawer-icon-wrap" aria-hidden="true">
-              <IconPlusCircle size={20} />
+              <IconShield size={20} />
             </div>
             <div className="cg-rp-drawer-title-wrap">
               <h2 id="role-drawer-title">
                 {editor.mode === "create" ? "Create Role" : editor.mode === "edit" ? "Edit Role" : "Copy Role"}
               </h2>
-              <p>Define a new role, set its scope and assign permissions.</p>
+              <p>{editor.mode==="edit"?"Edit role details and permissions.":"Custom roles start with no permissions unless you copy an existing role."}</p>
             </div>
           </div>
 
@@ -236,8 +239,17 @@ export function CreateRoleDrawer({
         {/* Form Container with Independent Scrollable Body and Fixed Footer */}
         <form className="cg-rp-drawer-form" onSubmit={onSave}>
           <div className="cg-rp-drawer-body">
+            {editor.mode!=="edit"?<div className="cg-rp-original-fields">
+              <label>Role Name<input required minLength={2} maxLength={80} value={name} onChange={e=>setName(e.target.value)} disabled={saving} placeholder="e.g. Finance Manager"/></label>
+              <label>Description<textarea maxLength={350} value={description} onChange={e=>setDescription(e.target.value)} disabled={saving} placeholder="What this role is allowed to do"/></label>
+              <label>Copy Permissions From<select value={editor.mode==="copy"?editor.source?.roleRef??"":""} disabled={saving||copyLoading} onChange={e=>onSelectCopySource(e.target.value)}><option value="">Start with no permissions</option>{[...copyCandidates,...(editor.source&&!copyCandidates.some(x=>x.roleRef===editor.source?.roleRef)?[editor.source]:[])].filter(x=>x.active&&!x.protected).map(x=><option key={x.roleRef} value={x.roleRef}>{x.name}</option>)}</select></label>
+              {copyError&&<p role="alert">{copyError}</p>}
+              {copyCandidates.length>=30&&<details><summary>Find another role</summary><input aria-label="Role name" value={copySearchText} onChange={e=>setCopySearchText(e.target.value)} maxLength={80}/><button type="button" disabled={saving||copyLoading} onClick={()=>onFindCopySources(copySearchText)}>Find Role</button></details>}
+              <label>Area Level<select value={areaLevel} disabled={saving} onChange={e=>setAreaLevel(e.target.value as RoleAreaLevel)}>{roleAreaChoices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select><small>Users given this role must be assigned to an area at this level.</small></label>
+              <div><p className="cg-rp-original-label">Colour</p><div role="radiogroup" aria-label="Role colour" className="cg-rp-original-colours">{roleColorOptions.filter(x=>x.key!=="default").map(x=><button key={x.key} type="button" role="radio" aria-checked={colorKey===x.key} aria-label={x.name} title={x.name} disabled={saving} style={{backgroundColor:x.hex}} onClick={()=>setColorKey(x.key)}/>)}</div></div>
+            </div>:<>
             {/* Copied Role Active Banner */}
-            {editor.mode === "copy" && editor.source && (
+            {editor.source && false && (
               <div className="cg-rp-notice success" style={{ marginBottom: "0.25rem" }}>
                 <IconInfo size={16} />
                 <span>
@@ -291,7 +303,7 @@ export function CreateRoleDrawer({
             </div>
 
             {/* Step 2: Copy Permissions (When creating or copying a role) */}
-            {editor.mode !== "edit" && (
+            {false && (
               <div className="cg-rp-drawer-step">
                 <div className="cg-rp-step-header">
                   <span className="cg-rp-step-num">2</span>
@@ -364,11 +376,8 @@ export function CreateRoleDrawer({
                 <label className="cg-rp-field-label">
                   Applies To <span style={{ color: "#DC2626" }}>*</span>
                 </label>
-                <div className="cg-rp-scope-display">
-                  <IconBuilding size={15} />
-                  <span>Foundation role template</span>
-                </div>
-                <small>Role permissions do not grant geographic access. Staff area and branch access are assigned separately in Foundation structure.</small>
+                <select aria-label="Area Level" className="cg-rp-select" value={areaLevel} disabled={saving||!!editor.source?.assignedCount} onChange={e=>setAreaLevel(e.target.value as RoleAreaLevel)}>{roleAreaChoices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select>
+                <small>Users given this role must be assigned to an area at this level. Reassign current users before changing the level.</small>
               </div>
             </div>
 
@@ -594,6 +603,7 @@ export function CreateRoleDrawer({
                 </div>
               </div>
             </div>
+            </>}
           </div>
 
           {/* Fixed Sticky Drawer Footer — ALWAYS VISIBLE at the bottom */}
@@ -612,7 +622,7 @@ export function CreateRoleDrawer({
               disabled={saving || !name.trim()}
             >
               {saving && <IconSpinner size={14} />}
-              <span>{saving ? "Saving…" : "Save Role"}</span>
+              <span>{saving ? "Saving…" : editor.mode==="edit"?"Save Role":"Create Role"}</span>
             </button>
           </footer>
         </form>

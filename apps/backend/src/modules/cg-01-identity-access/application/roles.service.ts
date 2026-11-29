@@ -8,10 +8,12 @@ import type { VerifiedFoundationActor } from "../public-api";
 
 type Row = {
   id:string;realm_id:string;name:string;normalized_name:string;description:string;
-  color_key:string|null;is_protected:boolean;active:boolean;revision:number;
+  color_key:string|null;area_level:AreaLevel;is_protected:boolean;active:boolean;revision:number;
 };
 type ListRow = Row & {assigned_count:string;grant_keys:string[]|null};
-type Change = {name:string;description?:string;colorKey?:string|null;actionKeys:unknown;requestKey:string;expectedRevision?:number};
+type AreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
+const areaLevels=new Set<string>(["ORGANISATION","STATE","DISTRICT","SUBDIVISION","BLOCK"]);
+type Change = {name:string;description?:string;colorKey?:string|null;areaLevel?:AreaLevel;actionKeys:unknown;requestKey:string;expectedRevision?:number};
 type Outcome = {roleRef:string;revision:number;message:string};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Keep wire keys stable: values and visible labels live in packages/design-tokens.
@@ -28,7 +30,7 @@ function normalName(value:unknown):{name:string;normalized:string}{
   if(name.length<2||name.length>80)throw new BadRequestException();
   return {name,normalized:name.toLowerCase()};
 }
-function parseChange(input:Change):{name:string;normalized:string;description:string;colorKey:string|null;keys:string[];requestKey:string}{
+function parseChange(input:Change):{name:string;normalized:string;description:string;colorKey:string|null;keys:string[];requestKey:string;areaLevel?:AreaLevel}{
   if(!input||typeof input!=="object")throw new BadRequestException();
   const {name,normalized}=normalName(input.name);
   if(input.description!==undefined&&typeof input.description!=="string")throw new BadRequestException();
@@ -48,7 +50,8 @@ function parseChange(input:Change):{name:string;normalized:string;description:st
     keys=assignableKeys(input.actionKeys.filter((key:unknown)=>key!=="roles.manage"));
     if(hasSensitive)keys=[...keys,"roles.manage"].sort();
   }catch{throw new BadRequestException("Invalid permission selection");}
-  return {name,normalized,description,colorKey,keys,requestKey:input.requestKey};
+  if(input.areaLevel!==undefined&&(typeof input.areaLevel!=="string"||!areaLevels.has(input.areaLevel)))throw new BadRequestException("Choose a valid area level");
+  return {name,normalized,description,colorKey,keys,requestKey:input.requestKey,...(input.areaLevel!==undefined?{areaLevel:input.areaLevel}:{})};
 }
 function revision(value:unknown):number{
   if(!Number.isInteger(value)||Number(value)<1||Number(value)>2147483647)throw new BadRequestException();
@@ -56,7 +59,7 @@ function revision(value:unknown):number{
 }
 function toView(row:ListRow){
   return {
-    roleRef:row.id,name:row.name,description:row.description,colorKey:row.color_key,
+    roleRef:row.id,name:row.name,description:row.description,colorKey:row.color_key,areaLevel:row.area_level,
     protected:row.is_protected,active:row.active,revision:Number(row.revision),
     assignedCount:Number(row.assigned_count),actionKeys:(row.grant_keys??[])
       .filter(k=>capabilitiesInUse().some(cap=>cap.key===k)).sort()
@@ -174,8 +177,8 @@ export class RolesService {
       }
     }
     if(typeof search!=="string"||search.length>80)throw new BadRequestException();
-    const rows=await this.db.query<{id:string;name:string}>(`
-      SELECT r.id,r.name FROM role r WHERE r.realm_id=$1 AND r.active=true AND r.is_protected=false
+    const rows=await this.db.query<{id:string;name:string;area_level:AreaLevel}>(`
+      SELECT r.id,r.name,r.area_level FROM role r WHERE r.realm_id=$1 AND r.active=true AND r.is_protected=false
       AND NOT EXISTS(
         SELECT 1 FROM role_grant g WHERE g.role_id=r.id
           AND g.capability_key IN ('roles.manage','identity.security-policy.manage')
@@ -183,7 +186,7 @@ export class RolesService {
       AND ($2='' OR r.normalized_name LIKE $2)
       ORDER BY r.normalized_name,r.id LIMIT 30`,
       [actor.realmId,search?("%"+search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):""]);
-    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation"}))};
+    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation",areaLevel:r.area_level}))};
   }
 
   /** CG10 may freeze only an original active, non-protected role proposal;
@@ -325,9 +328,9 @@ export class RolesService {
     return this.perform(bearer,"CREATE",x.requestKey,x,async(client,actor,root)=>{
       if(!root&&x.keys.includes("roles.manage"))throw new ForbiddenException();
       const result=await client.query<{id:string;revision:number}>(`
-        INSERT INTO role(realm_id,name,normalized_name,description,color_key)
-        VALUES($1,$2,$3,$4,$5) RETURNING id,revision`,
-        [actor.realmId,x.name,x.normalized,x.description,x.colorKey]);
+        INSERT INTO role(realm_id,name,normalized_name,description,color_key,area_level)
+        VALUES($1,$2,$3,$4,$5,$6) RETURNING id,revision`,
+        [actor.realmId,x.name,x.normalized,x.description,x.colorKey,x.areaLevel??"ORGANISATION"]);
       await this.replaceGrants(client,result.rows[0].id,x.keys);
       return {roleRef:result.rows[0].id,revision:result.rows[0].revision,name:x.name};
     },correlationRef);
@@ -350,9 +353,9 @@ export class RolesService {
       // Protected managers may include roles.manage; non-root editors are denied.
       const safeKeys=x.keys;
       const result=await client.query<{id:string;revision:number}>(`
-        INSERT INTO role(realm_id,name,normalized_name,description,color_key)
-        VALUES($1,$2,$3,$4,$5) RETURNING id,revision`,
-        [actor.realmId,x.name,x.normalized,x.description,x.colorKey]);
+        INSERT INTO role(realm_id,name,normalized_name,description,color_key,area_level)
+        VALUES($1,$2,$3,$4,$5,$6) RETURNING id,revision`,
+        [actor.realmId,x.name,x.normalized,x.description,x.colorKey,x.areaLevel??source.rows[0].area_level]);
       await this.replaceGrants(client,result.rows[0].id,safeKeys);
       return {roleRef:result.rows[0].id,revision:result.rows[0].revision,name:x.name};
     },correlationRef);
@@ -371,10 +374,15 @@ export class RolesService {
         if(sensitive.rowCount)throw new ForbiddenException("Protected role definitions require Foundation root");
       }
       if(found.rows[0].revision!==expected)throw new ConflictException({code:"STALE_ROLE"});
+      const area=x.areaLevel??found.rows[0].area_level;
+      if(area!==found.rows[0].area_level){
+        const assigned=await client.query("SELECT 1 FROM account_role WHERE role_id=$1 AND revoked_at IS NULL LIMIT 1",[roleRef]);
+        if(assigned.rowCount)throw new ConflictException({code:"ROLE_AREA_ASSIGNED",message:"Reassign current users before changing this role area level."});
+      }
       const saved=await client.query<{revision:number}>(`
-        UPDATE role SET name=$3,normalized_name=$4,description=$5,color_key=$6,revision=revision+1
+        UPDATE role SET name=$3,normalized_name=$4,description=$5,color_key=$6,area_level=$7,revision=revision+1
         WHERE id=$1 AND realm_id=$2 RETURNING revision`,
-        [roleRef,actor.realmId,x.name,x.normalized,x.description,x.colorKey]);
+        [roleRef,actor.realmId,x.name,x.normalized,x.description,x.colorKey,area]);
       await this.replaceGrants(client,roleRef,x.keys);
       await this.revokeAssignedSessions(client,roleRef,actor.realmId);
       return {roleRef,revision:saved.rows[0].revision,name:x.name};

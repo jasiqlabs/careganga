@@ -8,12 +8,13 @@ export interface CG01SafeError { status:"error"; message:string; requestId:strin
 export interface CG01Capability {
   key:string;businessLabel:string;group:string;assignable:boolean;sensitive:boolean;
 }
+export type CG01RoleAreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
 export interface CG01RoleSummary {
-  roleRef:string;name:string;description:string;colorKey:string|null;
+  roleRef:string;name:string;description:string;colorKey:string|null;areaLevel?:CG01RoleAreaLevel;
   protected:boolean;active:boolean;revision:number;assignedCount:number;actionKeys:string[];
 }
 export interface CG01RoleChange {
-  name:string;description:string;colorKey:string|null;actionKeys:string[];
+  name:string;description:string;colorKey:string|null;actionKeys:string[];areaLevel?:CG01RoleAreaLevel;
   requestKey:string;expectedRevision?:number;
 }
 export interface CG01RoleChangeOutcome {roleRef:string;revision:number;message:string}
@@ -32,7 +33,7 @@ export interface CG01AccountList {
   accounts:CG01AccountView[];total:number;offset:number;limit:number;
   summary:{total:number;active:number;suspended:number;deactivated:number;assigned:number};
 }
-export interface CG01AccountOption {value:string;label:string;context:"Foundation"}
+export interface CG01AccountOption {value:string;label:string;context:"Foundation";areaLevel?:CG01RoleAreaLevel}
 export interface CG01AccountChangeOutcome {accountRef:string;revision:number;status:string;message:string}
 export interface CG01AccountCreate {
   displayName:string;mobile:string;email?:string;password:string;

@@ -5,7 +5,7 @@ import { RolesService } from "../application/roles.service";
 import { SessionService } from "../application/session.service";
 
 type RoleBody={
-  name:string;description?:string;colorKey?:string|null;actionKeys:unknown;
+  name:string;description?:string;colorKey?:string|null;areaLevel?:"ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";actionKeys:unknown;
   requestKey:string;expectedRevision?:number;
 };
 @Controller("api/access")

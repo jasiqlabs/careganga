@@ -1779,3 +1779,23 @@
     animation: none;
   }
 }
+
+/* U08 original 103012/103020/103025 create-role panel: compact single form, no wizard. */
+.cg-rp-drawer.cg-rp-original-create{width:min(100vw,440px)!important;max-width:100vw!important;background:#fff!important}
+.cg-rp-original-create .cg-rp-drawer-header{padding:20px!important;background:#f8f8f8!important;border-bottom:1px solid #f4f4f4!important;gap:10px}
+.cg-rp-original-create .cg-rp-drawer-title-wrap h2{font-size:14px!important;color:#171717!important;font-weight:700!important}
+.cg-rp-original-create .cg-rp-drawer-title-wrap p{font-size:11px!important;line-height:1.4;color:#77716b!important}
+.cg-rp-original-create .cg-rp-drawer-body{padding:20px!important;background:#fff!important}
+.cg-rp-original-fields{display:grid;gap:16px;min-width:0;font-size:11px;color:#35312e}
+.cg-rp-original-fields label{display:grid;gap:6px;font-weight:600;min-width:0}
+.cg-rp-original-fields input,.cg-rp-original-fields select,.cg-rp-original-fields textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid #e7e5e4;border-radius:7px;background:#fff;padding:8px 10px;font:inherit;font-weight:400;color:#262626;min-height:32px}
+.cg-rp-original-fields textarea{min-height:60px;resize:vertical}
+.cg-rp-original-fields input::placeholder,.cg-rp-original-fields textarea::placeholder{color:#9c9690}
+.cg-rp-original-fields small{color:#807970;font-size:10px;font-weight:400;line-height:1.4}
+.cg-rp-original-fields :focus-visible{outline:2px solid #78a7ff;outline-offset:1px}
+.cg-rp-original-label{font-weight:600;margin:0 0 7px}
+.cg-rp-original-colours{display:flex;gap:8px;flex-wrap:wrap}
+.cg-rp-original-colours button{width:24px;height:24px;padding:0;border:0;border-radius:50%;cursor:pointer}
+.cg-rp-original-colours button[aria-checked=true]{outline:2px solid #17212e;outline-offset:2px}
+.cg-rp-original-create .cg-rp-drawer-footer{background:#f8f8f8!important;padding:14px 20px!important;border-top:1px solid #f4f4f4!important}
+.cg-rp-original-create .cg-rp-drawer-footer .cg-rp-btn{font-size:11px!important;min-height:29px!important;height:auto!important}

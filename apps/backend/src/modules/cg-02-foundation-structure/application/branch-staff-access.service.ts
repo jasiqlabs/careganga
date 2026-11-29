@@ -104,6 +104,9 @@ export class BranchStaffAccessService{
   const reason=x.reason.trim(),digest=fingerprint([account,kind,branch,area,reason]);
   return this.protectedWrite(bearer,x.currentPassword,async(tx,a)=>{
    const target=await this.identity.eligibleDelegatedStaff(tx,a,account);
+   const role=await tx.query<{area_level:string}>(`SELECT r.area_level FROM account_role ar JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id WHERE ar.account_id=$1 AND ar.realm_id=$2 AND ar.revoked_at IS NULL AND r.active FOR SHARE OF ar,r`,[account,a.realmId]);
+   if(!role.rows[0])throw new ForbiddenException("Staff role is unavailable");
+   const level=role.rows[0].area_level;
    const existing=await tx.query<Grant>(
     "SELECT * FROM cg02_staff_scope_assignment WHERE root_realm_id=$1 AND granted_by=$2 "+
     "AND request_key=$3 FOR SHARE",[a.realmId,a.accountId,key]);
@@ -112,13 +115,14 @@ export class BranchStaffAccessService{
     return {assignmentRef:existing.rows[0].id,status:existing.rows[0].ended_at?"ENDED":"ACTIVE",
      message:"Original staff assignment verified. Refresh the current branch access."};
    }
+   if(level!=="ORGANISATION"&&kind!=="AREA")throw new BadRequestException("This staff role requires a geographic area assignment at its configured level.");
    if(branch){
     const permitted=await tx.query("SELECT 1 FROM branch WHERE root_realm_id=$1 AND id=$2 "+
      "AND status='ACTIVE' FOR SHARE",[a.realmId,branch]);
     if(!permitted.rowCount)throw new BadRequestException("Choose an active Foundation branch");
    }else if(area){
     const permitted=await tx.query("SELECT 1 FROM geography_area WHERE root_realm_id=$1 "+
-     "AND id=$2 AND status='ACTIVE' FOR SHARE",[a.realmId,area]);
+     "AND id=$2 AND status='ACTIVE' AND ($3='ORGANISATION' OR level=$3) FOR SHARE",[a.realmId,area,level]);
     if(!permitted.rowCount)throw new BadRequestException("Choose a current geographic area");
    }
    const inserted=await tx.query<{id:string}>(`

@@ -3,11 +3,14 @@
  * Strictly preserves all existing data schemas, RBAC entities and state models.
  */
 
+export type RoleAreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
+export const roleAreaChoices:readonly {value:RoleAreaLevel;label:string}[]=[{value:"ORGANISATION",label:"Organisation-wide (no area)"},{value:"STATE",label:"State"},{value:"DISTRICT",label:"District"},{value:"SUBDIVISION",label:"Sub-Division"},{value:"BLOCK",label:"Block"}];
 export type Role = {
   roleRef: string;
   name: string;
   description: string;
   colorKey: string | null;
+  areaLevel?:RoleAreaLevel;
   protected: boolean;
   active: boolean;
   revision: number;

@@ -11,6 +11,7 @@ import type {
   FormMode,
   RoleStatus,
   RoleKind,
+  RoleAreaLevel,
   Notice
 } from "./roles-permissions/roles-permissions-types";
 import { roleColorOptions } from "../../../../../packages/design-tokens/src/index";
@@ -76,6 +77,7 @@ export function RolesPanel() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [colorKey, setColorKey] = useState("blue");
+  const [areaLevel,setAreaLevel]=useState<RoleAreaLevel>("ORGANISATION");
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<AuditEvent[] | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
@@ -226,6 +228,7 @@ export function RolesPanel() {
     if (!actions.includes("roles.manage")) return;
     if (source?.protected) return;
     setEditor({ mode, source });
+    setAreaLevel(source?.areaLevel??"ORGANISATION");
     if (mode !== "edit") {
       setCopySearch("");
       void findCopySources("");
@@ -266,6 +269,7 @@ export function RolesPanel() {
           STALE_ROLE: "This role changed elsewhere. Refresh before saving.",
           ROLE_RETIRED: "This role was already retired.",
           ROLE_ASSIGNED: "Reassign assigned accounts before retiring this role.",
+          ROLE_AREA_ASSIGNED:"Reassign current users before changing this role area level.",
           REPLAY_CONFLICT: "This request reference was already used. Refresh before retrying."
         };
         throw new Error(
@@ -290,6 +294,7 @@ export function RolesPanel() {
       name: name.trim(),
       description: description.trim(),
       colorKey,
+      areaLevel,
       actionKeys: selected,
       requestKey: requestKey.current,
       ...(editor.mode !== "create" && source ? { expectedRevision: source.revision } : {})
@@ -578,6 +583,7 @@ export function RolesPanel() {
         {editor && (
           <CreateRoleDrawer
             editor={editor}
+            areaLevel={areaLevel} setAreaLevel={setAreaLevel}
             groups={groups}
             copyCandidates={copyCandidates}
             copyLoading={copyLoading}
