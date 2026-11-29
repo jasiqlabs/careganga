@@ -3437,3 +3437,5 @@
 }
 
 .cg-um-directory-tabs{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+
+.cg-um-hr-reference .cg-um-filter-grid{margin:1rem 0;align-items:start}.cg-um-hr-reference .cg-um-filter-grid label{min-width:0}.cg-um-hr-reference .cg-um-filter-grid input,.cg-um-hr-reference .cg-um-filter-grid select{min-height:40px;padding:.45rem .55rem!important;font-size:.85rem!important;border-radius:7px!important}.cg-um-hr-reference .cg-um-stats-grid{margin-top:1rem}.cg-um-hr-reference .cg-um-table td{overflow-wrap:anywhere}

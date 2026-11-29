@@ -21,78 +21,80 @@ interface EmployeeStatsCardsProps {
     newThisMonth?:number;
   };
   loading?: boolean;
+  employment?:boolean;
+  employmentSummary?:{total:number;statuses:Record<string,number>;newJoinersThisMonth:number};
 }
 
-export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCardsProps) {
-  if (loading && !summary) {
+export function EmployeeStatsCards({ summary, loading = false,employment=false,employmentSummary }: EmployeeStatsCardsProps) {
+  if (loading && !(employment?employmentSummary:summary)) {
     return <EmployeeStatsCardsSkeleton />;
   }
 
   const cards = [
     {
       id: "total",
-      label: "Total Accounts",
-      value: directoryMetric(summary?.total),
+      label: employment?"Total Employees":"Total Accounts",
+      value: directoryMetric(employment?employmentSummary?.total:summary?.total),
       icon: UsersIcon,
       bg: "#EFF6FF",
       iconColor: "#2563EB",
-      trend: "Account directory",
+      trend: employment?"Permitted employees":"Account directory",
       trendColor: "#64748B"
     },
     {
       id: "active",
-      label: "Active Accounts",
-      value: directoryMetric(summary?.active),
+      label: employment?"Active Employees":"Active Accounts",
+      value: directoryMetric(employment?employmentSummary?.statuses.ACTIVE:summary?.active),
       icon: UserCheckIcon,
       bg: "#ECFDF5",
       iconColor: "#059669",
-      trend: "Account directory",
+      trend: employment?"Permitted employees":"Account directory",
       trendColor: "#64748B"
     },
     {
       id: "probation",
       label: "On Probation",
-      value: null,
+      value: employment?directoryMetric(employmentSummary?.statuses.PROBATION):null,
       icon: ClipboardListIcon,
       bg: "#FFFBEB",
       iconColor: "#D97706",
-      trend: "Employment data required",
+      trend: employment?"Permitted employees":"Employment data required",
       trendColor: "#64748B"
     },
     {
       id: "suspended",
-      label: "Suspended Accounts",
-      value: directoryMetric(summary?.suspended),
+      label: employment?"On Hold":"Suspended Accounts",
+      value: directoryMetric(employment?employmentSummary?.statuses.ON_HOLD:summary?.suspended),
       icon: HourglassIcon,
       bg: "#F5F3FF",
       iconColor: "#7C3AED",
-      trend: "Account status",
+      trend: employment?"Employment status":"Account status",
       trendColor: "#64748B"
     },
     {
       id: "inactive",
-      label: "Deactivated Accounts",
-      value: directoryMetric(summary?.deactivated),
+      label: employment?"Resigned / Inactive":"Deactivated Accounts",
+      value: directoryMetric(employment?employmentSummary?.statuses.EXITED:summary?.deactivated),
       icon: UserXIcon,
       bg: "#FFF1F2",
       iconColor: "#E11D48",
-      trend: "Account status",
+      trend: employment?"Employment status":"Account status",
       trendColor: "#64748B"
     },
     {
       id: "new-month",
-      label: "New Accounts This Month",
-      value: directoryMetric(summary?.newThisMonth),
+      label: employment?"New Joiners This Month":"New Accounts This Month",
+      value: directoryMetric(employment?employmentSummary?.newJoinersThisMonth:summary?.newThisMonth),
       icon: TrendingUpIcon,
       bg: "#ECFEFF",
       iconColor: "#0891B2",
-      trend: "Accounts created this month",
+      trend: employment?"Current new joiners":"Accounts created this month",
       trendColor: "#64748B"
     }
   ];
 
   return (
-    <section className="cg-um-stats-grid" aria-label="Staff account statistics">
+    <section className="cg-um-stats-grid" aria-label={employment?"Employee statistics":"Staff account statistics"}>
       {cards.map(card => {
         const IconComponent = card.icon;
         return (

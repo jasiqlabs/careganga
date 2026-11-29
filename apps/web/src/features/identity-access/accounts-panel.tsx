@@ -101,7 +101,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
-  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">("accounts");
+  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">(initialAccountRef?"accounts":"employees");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [density, setDensity] = useState<Density>("comfortable");
 
@@ -567,7 +567,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
       )}
 
       {!createOnly&&!roleAssignment&&ownerDirectories.length>1&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{ownerDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
-      {!createOnly&&activeDirectory==="employees"&&<HrEnrollmentWorkspace canViewApps={false} canManage={false} canViewEmployees canSelectAccounts={false} canSelectRoles={actions.includes("roles.select")} canViewPrivate={false} canManagePrivate={false}/>}
+      {!createOnly&&activeDirectory==="employees"&&<HrEnrollmentWorkspace canViewApps={false} canManage={false} canViewEmployees canSelectAccounts={false} canSelectRoles={actions.includes("roles.select")} canViewPrivate={false} canManagePrivate={false} referenceLayout onAddStaff={canCreate?openCreate:undefined}/>}
       {!createOnly&&activeDirectory==="members"&&<div className="cg04-admin"><MemberRoster canExport={actions.includes("membership.members.export")} canIssueDocs={actions.includes("membership.documents.issue")}/></div>}
       {!createOnly&&activeDirectory==="volunteers"&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={actions.includes("volunteers.export")} canConfigure={false} canIssueCards={actions.includes("volunteers.documents.issue")} canReimburse={false} canImport={false}/>}
       {!createOnly && activeDirectory==="accounts" && (
