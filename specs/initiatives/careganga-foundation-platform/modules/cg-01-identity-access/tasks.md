@@ -277,3 +277,5 @@ CGP-014 second slice: five original B20 entries with existing capabilities; 5/5 
 - 29 November CGP-014/015: actual shared nav with original Letters and voucher hierarchy and lower HR entries; 5/5 responsive isolated shell and five restricted-role tests; full authenticated destination, independent and original US-004-QA07 acceptance remain open. See canonical tracker.
 
 - 29 November CGP-016: original C20 six CMS sidebar siblings restored with existing cms.content.view predicate; actual shared nav local in-memory Chromium 5/5 widths and 3/3 permission fixtures. Original US-004-QA07 full authenticated destination/review remains open. See canonical register.
+
+- 29 November CGP-018/019: duplicate dashboard heading removed; retained access/session details, permission-filtered actions. Actual isolated presentation + shell 5/5 responsive and 4/4 restricted/data cases. Authenticated route and original QA acceptance remain open.

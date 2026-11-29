@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {MisFinanceTrend,MisAppointmentDistribution,type MonthlyTrend} from "./mis-source-charts";
 import {safeClientProblem} from "./mis-safe-error";
+import {FoundationDashboardOverview} from "./foundation-dashboard-overview";
 
 type Metric={key:string;label:string;unit:string;value:string};
 type Source={sourceKey:string;sourceLabel:string;state:string;readAt?:string;sourceAsOf?:string;cutoffKind?:string;
@@ -19,7 +20,7 @@ const money=(minor:string)=>{
    "."+(abs%100n).toString().padStart(2,"0");
  }catch{return "Unavailable";}
 };
-export function MisDashboardPanel(){
+export function MisDashboardPanel({foundationLayout=false}:{foundationLayout?:boolean}={}){
  const [data,setData]=useState<Dashboard|null>(null);
  const [busy,setBusy]=useState(true);
  const [problem,setProblem]=useState("");
@@ -106,7 +107,7 @@ export function MisDashboardPanel(){
   return()=>{document.removeEventListener("visibilitychange",whenVisible);
    window.removeEventListener("focus",whenVisible);};
  },[]);
- return <section aria-labelledby="mis-dashboard-heading" style={{marginBottom:"2rem"}}>
+ const content=<>
   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"1rem",flexWrap:"wrap"}}>
    <div><h2 id="mis-dashboard-heading" style={{fontSize:"1.1rem",color:"var(--cg-text)"}}>Foundation MIS — Verified Sources</h2>
     <p style={{color:"var(--cg-muted)",fontSize:".85rem"}}>Read-only figures from current permitted business records.</p></div>
@@ -197,5 +198,8 @@ export function MisDashboardPanel(){
    </div>)}
    {data.sources.length===0&&<p role="status">No reporting source is permitted for your current role.</p>}
   </>}
+ </>;
+ return <section aria-label="Foundation reporting" style={{marginBottom:"2rem"}}>
+  {foundationLayout?<>{mode==="OVERVIEW"&&data&&<FoundationDashboardOverview sources={data.sources}/>}{busy&&<p role="status">Checking permitted dashboard data…</p>}{!busy&&problem&&<p role="alert">{problem}</p>}{!busy&&data?.sources.length===0&&<p role="status">No reporting source is permitted for your current role.</p>}<details style={{marginTop:12}}><summary>Detailed reporting and filters</summary>{content}</details></>:content}
  </section>;
 }

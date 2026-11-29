@@ -687,7 +687,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   </div>
 
   {/* Frontend Website Visibility Controls Card (Screenshot 2) */}
-  <div className="cg-cms-admin-visibility-card">
+  <div id="website-visibility-controls" className="cg-cms-admin-visibility-card">
     <div className="cg-cms-admin-visibility-header">
       <div className="cg-cms-admin-visibility-title-row">
         <div className="cg-cms-admin-visibility-globe">
