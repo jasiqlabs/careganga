@@ -122,7 +122,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=fa
     <Text>Contact: {m.mobile}{m.email?" · "+m.email:""}</Text>
     {chip(selectedRef===m.ref?"Hide member details":canIssueDocs?"Card preview / official documents":"Preview card",()=>setSelectedRef(current=>current===m.ref?null:m.ref),selectedRef===m.ref,disabled)}
     {selectedRef===m.ref&&<View style={styles.preview} accessibilityLabel="Non-issued member card preview">
-     {!!detailError&&<Text accessibilityRole="alert" style={styles.error}>{detailError}</Text>}{detail&&<View style={styles.card}><Text style={styles.title}>Membership details</Text><Text>Application: {detail.applicationNumber}</Text><Text>Current application: {detail.currentApplicationNumber}</Text><Text>Valid from: {detail.validFrom}</Text><Text>Accepted fee: ₹{(BigInt(detail.feeMinor)/100n).toString()}.{(BigInt(detail.feeMinor)%100n).toString().padStart(2,"0")}</Text>{detail.profile&&<><Text>Date of birth: {detail.profile.dateOfBirth??"Not provided"}</Text><Text>Gender: {detail.profile.gender??"Not provided"}</Text><Text>Blood group: {detail.profile.bloodGroup??"Not provided"}</Text><Text>Address: {detail.profile.address}, {detail.profile.pinCode}</Text></>}{detail.terms?.map(t=><Text key={t.applicationNumber}>{t.plan} · {t.startsOn} to {t.expiresOn??"Lifetime"}</Text>)}{detail.activity?.map((e,i)=><Text key={i}>{human(e.kind)} · {new Date(e.occurredAt).toLocaleString("en-IN")}</Text>)}{detail.canManage&&detail.notes?.map(n=><Text key={n.ref}>{n.note} · {n.author}</Text>)}</View>}
+     {!!detailError&&<Text accessibilityRole="alert" style={styles.error}>{detailError}</Text>}{detail&&<View style={styles.card}><Text style={styles.title}>Membership details</Text><Text>Application: {detail.applicationNumber}</Text><Text>Current application: {detail.currentApplicationNumber}</Text><Text>Valid from: {detail.validFrom}</Text><Text>Accepted fee: ₹{(BigInt(detail.feeMinor)/100n).toString()}.{(BigInt(detail.feeMinor)%100n).toString().padStart(2,"0")}</Text>{detail.profile&&<><Text>Date of birth: {detail.profile.dateOfBirth??"Not provided"}</Text><Text>Gender: {detail.profile.gender??"Not provided"}</Text><Text>Blood group: {detail.profile.bloodGroup??"Not provided"}</Text><Text>Address: {detail.profile.address}, {detail.profile.pinCode}</Text></>}{detail.terms?.map(t=><Text key={t.applicationNumber}>{t.plan} · {t.startsOn} to {t.expiresOn??"Lifetime"}</Text>)}{detail.activity?.map((e,i)=><Text key={i}>{human(e.kind)} · {new Date(e.occurredAt).toLocaleString("en-IN")}</Text>)}{detail.payment&&<><Text>Payment status: {human(detail.payment.paymentStatus)}</Text><Text>Verified amount: ₹{(BigInt(detail.payment.verifiedMinor)/100n).toString()}.{(BigInt(detail.payment.verifiedMinor)%100n).toString().padStart(2,"0")}</Text></>}{detail.referrals&&<><Text>Committed member referrals: {detail.referrals.members}</Text><Text>Committed volunteer referrals: {detail.referrals.volunteers}</Text><Text>Held for review: {detail.referrals.held}</Text></>}{detail.canManage&&detail.notes?.map(n=><Text key={n.ref}>{n.note} · {n.author}</Text>)}{detail.canManage&&<NativeStaffNote key={detail.ref} token={token} memberRef={detail.ref} onExpired={onExpired} onSaved={()=>setEpoch(x=>x+1)}/>}</View>}
      <Text style={styles.title}>Member card preview — not issued</Text>
      <Text style={styles.muted}>Actual signed card, certificate and QR are only available after verified CG19 issuance. This preview is not proof of membership.</Text>
      <View style={styles.cardFace}><Text style={styles.faceTag}>CAREGANGA FOUNDATION · MEMBER</Text><Text style={styles.faceName}>{m.name}</Text><Text style={styles.faceText}>Membership number: {m.memberNumber}</Text><Text style={styles.faceText}>Plan: {m.plan} · {human(m.category)}</Text><Text style={styles.faceText}>Status: {human(m.status)}</Text><Text style={styles.faceText}>Valid until: {m.expiresOn??"Lifetime"}</Text></View>
@@ -133,6 +133,24 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=fa
     {chip("Next page",()=>{setHistory(x=>[...x,cursor]);setCursor(page.nextCursor??"");},false,disabled||!page.nextCursor)}</View>
   </>}
  </ScrollView>;
+}
+function NativeStaffNote({token,memberRef,onExpired,onSaved}:{token:string;memberRef:string;onExpired:()=>void;onSaved:()=>void}){
+ const [note,setNote]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const pending=useRef<{memberRef:string;requestKey:string;note:string}|null>(null),running=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ async function save(){
+  if(running.current||(!pending.current&&note.trim().length<3))return;
+  running.current=true;setBusy(true);setError("");
+  const command=pending.current??{memberRef,requestKey:Crypto.randomUUID(),note:note.trim()};pending.current=command;
+  try{const res=await identityRequest("/api/v1/membership/members/notes",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(command),cache:"no-store"});
+   if(res.status===401){onExpired();throw Error("Sign in again.");}
+   if(!res.ok){if([400,403,404,409].includes(res.status))pending.current=null;throw Error("Note was not confirmed. Check current member authority.");}
+   const result=await res.json();if(!result.confirmed)throw Error("Note outcome uncertain. Retry the original note.");
+   pending.current=null;if(mounted.current){setNote("");onSaved();}
+  }catch(e){if(mounted.current)setError(e instanceof Error?e.message:"Note outcome uncertain.");}
+  finally{running.current=false;if(mounted.current)setBusy(false);}
+ }
+ return <View style={styles.card}><Text style={styles.title}>Internal notes</Text><Text style={styles.muted}>Administrative notes only. Do not include passwords or sensitive medical or payment details.</Text>{!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}<TextInput accessibilityLabel="New staff note" multiline maxLength={500} value={note} onChangeText={setNote} editable={!busy&&!pending.current} style={styles.input}/><Pressable accessibilityRole="button" disabled={busy||(!pending.current&&note.trim().length<3)} onPress={()=>void save()} style={styles.chip}><Text style={styles.chipText}>{pending.current?"Retry original note":"Save note"}</Text></Pressable></View>;
 }
 const styles=StyleSheet.create({
  page:{padding:16,paddingBottom:110,gap:12,backgroundColor:theme.adminCanvas},

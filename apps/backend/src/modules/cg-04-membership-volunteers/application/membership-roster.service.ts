@@ -6,6 +6,8 @@ import {SessionService} from "../../cg-01-identity-access/application/session.se
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
+import {MembershipFeesService} from "../../cg-09-finance-accounting/application/membership-fees.service";
+import {memberReferralSummary} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {object,plain,uuid} from "../domain/tier-input";
 import {parseMemberLifecycle,nextMemberStatus} from "../domain/member-lifecycle-input";
 import {parseMemberStaffIntake} from "../domain/member-staff-intake-input";
@@ -68,7 +70,7 @@ const where=[
 @Injectable()
 export class MembershipRosterService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,
-  private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade){}
+  private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade,private readonly fees:MembershipFeesService){}
  private async run<T>(token:string,permission:string,fn:(tx:PoolClient,a:Actor)=>Promise<T>,readOnly:boolean){
   const a=await this.sessions.requireAction(token,permission),tx=await this.db.connect();
   try{await tx.query(readOnly?"BEGIN ISOLATION LEVEL REPEATABLE READ":"BEGIN");
@@ -160,13 +162,13 @@ export class MembershipRosterService{
   const ref=uuid(rawRef);
   return this.run(token,"membership.members.view",async(tx,a)=>{
    const scope=await this.branches.projectBranchScope(tx,a);
-   const row=(await tx.query<Row&{applicationNumber:string;currentApplicationNumber:string;validFrom:string;feeMinor:string;currency:string}>(
-    "SELECT "+cols+',a.application_ref AS "applicationNumber",term_app.application_ref AS "currentApplicationNumber",t.starts_on::text AS "validFrom",t.fee_minor::text AS "feeMinor",t.currency'+joins+
+   const row=(await tx.query<Row&{applicationNumber:string;currentApplicationNumber:string;currentApplicationRef:string;validFrom:string;feeMinor:string;currency:string}>(
+    "SELECT "+cols+',a.application_ref AS "applicationNumber",term_app.application_ref AS "currentApplicationNumber",term_app.id AS "currentApplicationRef",t.starts_on::text AS "validFrom",t.fee_minor::text AS "feeMinor",t.currency'+joins+
     " JOIN membership_application term_app ON term_app.root_realm_id=t.root_realm_id AND term_app.id=t.original_application_id"+
     " WHERE m.root_realm_id=$1 AND ($2::boolean OR m.branch_ref=ANY($3::uuid[])) AND m.id=$4",
     [a.realmId,scope.all,scope.branches.map(x=>x.value),ref])).rows[0];
    if(!row)throw new NotFoundException("Member record unavailable.");
-   const {createdAt,...detail}=row;
+   const {createdAt,currentApplicationRef,...detail}=row;
    const canManage=await this.canManage(tx,a);
    const [terms,activity]=await Promise.all([
     tx.query(`SELECT v.name AS plan,v.category,t.fee_minor::text AS "feeMinor",t.currency,t.starts_on::text AS "startsOn",t.expires_on::text AS "expiresOn",app.application_ref AS "applicationNumber",t.created_at AS "recordedAt"
@@ -188,7 +190,9 @@ export class MembershipRosterService{
     notes=(await tx.query<{ref:string;note:string;author:string;createdAt:string}>(`SELECT n.id AS ref,n.note,acc.display_name AS author,n.created_at AS "createdAt" FROM member_staff_note n JOIN account acc ON acc.realm_id=n.root_realm_id AND acc.id=n.actor_ref
      WHERE n.root_realm_id=$1 AND n.member_id=$2 ORDER BY n.created_at DESC,n.id DESC LIMIT 25`,[a.realmId,ref])).rows;
    }
-   return {...detail,canManage,profile,notes,terms:terms.rows.slice(0,25),termsHasMore:terms.rows.length>25,activity:activity.rows};
+   const payment=canManage?await this.fees.statusInTx(tx,a.realmId,currentApplicationRef):null;
+   const referrals=canManage?await memberReferralSummary(tx,a.realmId,ref):null;
+   return {...detail,canManage,profile,notes,payment,referrals,terms:terms.rows.slice(0,25),termsHasMore:terms.rows.length>25,activity:activity.rows};
   },true);
  }
  private async recentActivity(tx:PoolClient,a:Actor){

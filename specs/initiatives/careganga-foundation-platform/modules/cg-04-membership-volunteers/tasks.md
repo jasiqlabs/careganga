@@ -136,14 +136,14 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-12 | Export and reports | PARTIAL: existing audited filtered CSV reused |
 | CG-MEM-13 | Member detail route/header | PARTIAL: scoped approved-member detail API, dedicated Web member and protected application routes, reference header/status and existing native detail action; unified record routing and further fields open |
 | CG-MEM-14 | Profile fields and editing | PARTIAL: additive applicant DOB/gender/optional blood group/locality, own Web/native draft entry and protected review projection; approved current-term profile shown only to protected Foundation managers; staff editing remains open |
-| CG-MEM-15 | Membership/referrals/QR | OPEN |
+| CG-MEM-15 | Membership/referrals/QR | PARTIAL: original CG13 committed referral counts and current issued verification code on protected detail/document tools; visual QR and further reference alignment open |
 | CG-MEM-16 | Account/password management | OPEN |
 | CG-MEM-17 | Uploaded proof previews/decisions | SOURCE_AUTHORED: optional back-side identity upload, protected original preview/download and independent per-file Verify/Reject; new cases require all verified; runtime gate open |
-| CG-MEM-18 | Generated documents/reissue | OPEN |
-| CG-MEM-19 | Receipt and finance details | OPEN |
+| CG-MEM-18 | Generated documents/reissue | SOURCE_AUTHORED: current term/source-digest eligibility, real official verification code, revoke/reissue and retry on Web/Internal Android; runtime gate open |
+| CG-MEM-19 | Receipt and finance details | PARTIAL: original CG09 current-term fee, verified amount, refund status on protected Web/Internal Android detail; receipt and donation detail remain open |
 | CG-MEM-20 | Staged approval | PARTIAL: new-case human document review before original final approval; remaining reference approval stages open |
 | CG-MEM-21 | Communication/resend | OPEN |
-| CG-MEM-22 | Notes/activity | PARTIAL: committed lifecycle/activation/renewal timeline and append-only protected staff notes on Web; native readback, native note write remains open |
+| CG-MEM-22 | Notes/activity | PARTIAL: committed lifecycle/activation/renewal timeline and append-only protected staff notes on Web; native readback and native note write implemented; runtime gate open |
 | CG-MEM-23 | Tier dashboard/statistics | PARTIAL: reference three-column cards, real scoped member counts by stable tier ref, existing plan metrics retained; runtime visual comparison open |
 | CG-MEM-24 | Tier create/edit UX | SOURCE_AUTHORED: dedicated create/edit routes, existing versioned write and retry, live preview and drag ordering with accessible buttons; independent/runtime visual gate open |
 | CG-MEM-25 | Public landing/card alignment | PARTIAL: CTA, actual benefit preview and correct lifetime label; original hero asset and native visual alignment open |
@@ -591,3 +591,5 @@ Original US002-QA05/11/20 and US003-QA05/10: native membership and volunteer now
 - 29-Nov protected document slice: migration 3225 adds optional identity back-side classification and immutable CG03 per-frozen-file human decisions, exact current case revision, distinct root reviewer + password, and DB final-approval check for all newly submitted membership cases. Existing cases retain original rules unless a human rejection exists; no scanner or fee verification bypass. Web image preview uses protected fetch + revocable blob; PDF download and Android existing private preview retained. Original US002 document, approval, privacy and CG19 receiving trace; source authored, compile/DB/browser/device NOT_RUN. No forced Aadhaar-only identity. No stage completion claimed beyond genuine document review.
 
 - CG-MEM-18 / CG19 official issue status: current eligible term selection, source-digest freshness, protected verification code, bounded reconciliation retry including expired claims, explicit revoke/reissue on Web and Internal Android. Historical packs remain immutable; download and issue availability reflect original eligibility. Source implemented; runtime/DB verification pending.
+
+- Protected membership detail: original CG09 current-term payment status, original CG13 committed application attribution counts (not conversions or points), native append-only note command; no unrelated applicant identity or financial credentials exposed. Source authored, execution pending.

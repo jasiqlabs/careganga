@@ -84,3 +84,14 @@ export async function recordCommittedReferralAttribution(
    row.awardPoints,state]);
  return result.rows.length?"RECORDED":"PREVIOUS";
 }
+
+/** Original committed attribution counts, not clicks, rewards or invented successful referrals.
+ * Caller independently verifies current Foundation-wide protected member authority. */
+export async function memberReferralSummary(tx:PoolClient,realm:string,member:string){
+ const row=(await tx.query<{members:number;volunteers:number;held:number}>(`SELECT
+ count(DISTINCT applicant_account_ref) FILTER (WHERE applicant_kind='MEMBER' AND state<>'HELD_FRAUD_REVIEW')::int AS members,
+ count(DISTINCT applicant_account_ref) FILTER (WHERE applicant_kind='VOLUNTEER' AND state<>'HELD_FRAUD_REVIEW')::int AS volunteers,
+ count(DISTINCT applicant_account_ref) FILTER (WHERE state='HELD_FRAUD_REVIEW')::int AS held
+ FROM referral_attribution WHERE root_realm_id=$1 AND referrer_kind='MEMBER' AND referrer_relationship_ref=$2`,[realm,member])).rows[0];
+ return {members:row.members,volunteers:row.volunteers,held:row.held};
+}
