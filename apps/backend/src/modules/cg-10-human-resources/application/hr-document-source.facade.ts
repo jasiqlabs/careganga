@@ -12,7 +12,7 @@ const sha=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("he
  * Canonical field order is required when reconstructing a digest from JSONB. */
 export function parseHrLetterDetails(raw:unknown,kind:HrDocumentKind){
  if(raw===undefined)return undefined;
- if(kind==="EMPLOYEE_ID"||!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["subject","area","district","state","address","effectiveFrom","validUntil","terms"].includes(k)))throw new BadRequestException("Check the letter information");
+ if(kind==="EMPLOYEE_ID"||!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["subject","area","district","state","address","effectiveFrom","validUntil","terms","remarks"].includes(k)))throw new BadRequestException("Check the letter information");
  const x=raw as Record<string,unknown>;
  const plain=(key:string,max:number,required=false,multiline=false)=>{
   const v=x[key]??"";
@@ -22,7 +22,7 @@ export function parseHrLetterDetails(raw:unknown,kind:HrDocumentKind){
  const effectiveFrom=x.effectiveFrom===undefined||x.effectiveFrom===null||x.effectiveFrom===""?null:leaveDate(x.effectiveFrom);
  const validUntil=x.validUntil===undefined||x.validUntil===null||x.validUntil===""?null:leaveDate(x.validUntil);
  if(validUntil&&(!effectiveFrom||validUntil<effectiveFrom))throw new BadRequestException("Choose valid letter effective and end dates");
- return {subject:plain("subject",160,true),area:plain("area",100),district:plain("district",100),state:plain("state",100),address:plain("address",300,false,true),effectiveFrom,validUntil,terms:plain("terms",1200,false,true)};
+ return {subject:plain("subject",160,true),area:plain("area",100),district:plain("district",100),state:plain("state",100),address:plain("address",300,false,true),effectiveFrom,validUntil,terms:plain("terms",1200,false,true),...(x.remarks!==undefined?{remarks:plain("remarks",600,false,true)}:{})};
 }
 export function parseHrDocumentDraft(raw:unknown){
  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["kind","subjectReference","templateId","templateVersion","issueDate","expiryDate","requestKey","letterBody","letterDetails"].includes(k)))
@@ -87,7 +87,7 @@ export class HrDocumentSourceFacade{
   if(typeof kindInput!=="string"||!KINDS.some(k=>k===kindInput)||typeof searchInput!=="string"||searchInput.length>80)throw new BadRequestException("Choose a supported document kind and employee search");
   const kind=kindInput as HrDocumentKind,search=searchInput.trim().toLowerCase();
   const permitted=await this.branches.currentStaffBranchRefs(tx,actor.realmId,actor.accountId);
-  const q=kind==="OFFER"?await tx.query<{reference:string;label:string;designation:string;branch:string;department:string|null;hireDate:string}>(`
+  const q=kind==="OFFER"?await tx.query<{reference:string;label:string;designation:string;branch:string;department:string|null;hireDate:string;lastWorkingDate?:string|null}>(`
    SELECT a.application_no AS reference,a.legal_name AS label,a.designation,b.name AS branch,d.name AS department,to_char(a.hire_date,'YYYY-MM-DD') AS "hireDate"
    FROM hr_employee_application a JOIN hr_application_revision v ON v.root_realm_id=a.root_realm_id AND v.application_id=a.id AND v.revision_no=a.revision_no AND v.source_digest=a.submitted_digest
    JOIN cg03_case c ON c.realm_id=a.root_realm_id AND c.id=a.cg03_case_ref AND c.hr_application_id=a.id AND c.hr_revision_id=v.id
@@ -97,8 +97,8 @@ export class HrDocumentSourceFacade{
    AND NOT EXISTS(SELECT 1 FROM hr_employee e WHERE e.root_realm_id=a.root_realm_id AND e.application_id=a.id) AND ${scope(4)}
    AND ($3='' OR strpos(lower(a.legal_name),$3)>0 OR strpos(lower(a.application_no),$3)>0)
    ORDER BY a.legal_name,a.id LIMIT 51`,[actor.realmId,actor.accountId,search,permitted]):
-   await tx.query<{reference:string;label:string;designation:string;branch:string;department:string|null;hireDate:string}>(`
-   SELECT e.employee_code AS reference,app.legal_name AS label,a.designation,b.name AS branch,d.name AS department,to_char(app.hire_date,'YYYY-MM-DD') AS "hireDate"
+   await tx.query<{reference:string;label:string;designation:string;branch:string;department:string|null;hireDate:string;lastWorkingDate?:string|null}>(`
+   SELECT e.employee_code AS reference,app.legal_name AS label,a.designation,b.name AS branch,d.name AS department,to_char(app.hire_date,'YYYY-MM-DD') AS "hireDate", CASE WHEN $4='RELIEVING' THEN (SELECT to_char(h.last_working_date,'YYYY-MM-DD') FROM hr_employment_change h WHERE h.root_realm_id=e.root_realm_id AND h.employee_id=e.id AND h.prior_assignment_id=a.id AND h.kind IN('RESIGNATION','EXIT') AND h.status='APPLIED' AND h.decision_ref IS NOT NULL AND h.effective_date=a.valid_to ORDER BY h.id LIMIT 1) ELSE NULL END AS "lastWorkingDate"
    FROM hr_employee e JOIN hr_employee_application app ON app.id=e.application_id AND app.root_realm_id=e.root_realm_id
    JOIN hr_employment_assignment a ON a.employee_id=e.id AND a.root_realm_id=e.root_realm_id
    JOIN branch b ON b.id=a.branch_ref AND b.root_realm_id=e.root_realm_id
