@@ -75,6 +75,7 @@ export type FoundationAdminNavProps = {
     | "financeInvoiceReviews"
     | "financeBudgets"
     | "financeBudgetReviews"
+    | "financeDashboard"
     | "financeReports"
     | "mis"
     | "cms"
@@ -322,6 +323,7 @@ function getNavIcon(key: string) {
       );
     case "finance":
     case "mis":
+    case "financeDashboard":
     case "financeReports":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -932,7 +934,7 @@ export function FoundationAdminNav({
     ...(claimsAccess ? [{ key: "financeClaims" as const, label: "Expense Claims", href: "/admin/finance/claims" }] : []),
     ...(invoiceAccess ? [{ key: "financeInvoices" as const, label: "Invoices & Receipts", href: "/admin/finance/invoices" }] : []),
     ...(budgetAccess ? [{ key: "financeBudgets" as const, label: "Budgets", href: "/admin/finance/budgets" }] : []),
-    ...(reportAccess ? [{ key: "financeReports" as const, label: "Ledger & Reports", href: "/admin/finance/reports" }] : []),
+    ...(reportAccess ? [{ key: "financeDashboard" as const, label: "Finance Dashboard", href: "/admin/finance/reports" }, { key: "financeReports" as const, label: "Ledger", href: "/admin/finance/reports?view=general-ledger" }] : []),
     ...(misAccess ? [{ key: "mis" as const, label: "Reports & MIS", href: "/admin/mis" }] : []),
     ...(budgetReviewAccess ? [{ key: "financeBudgetReviews" as const, label: "Budget Reviews", href: "/admin/finance/budget-reviews" }] : []),
     ...(invoiceReviewAccess ? [{ key: "financeInvoiceReviews" as const, label: "Invoice Reviews", href: "/admin/finance/invoice-reviews" }] : []),
