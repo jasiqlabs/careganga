@@ -888,3 +888,5 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 - 29 November CGP-016: C20–C38 dedicated CMS entry points use existing editor tabs and authorized sources; existing project teaser source selection restored against existing eligibility and maximum 12 reference validation. Shared shell actual component 5/5 responsive and 3/3 permission cases. Exact C25/C27/C34 content layout and full destination/API/DB/build/independent QA NOT_RUN. Original CG18 QA remains open. See canonical register.
 
 - 29 November CGP-020: original dashboard published visibility panel using current public source with CMS view guard and manage-only existing Home draft editor anchor; no direct mutation or approval bypass. Isolated presentation/permission checks passed; live publication and exact editor parity pending.
+
+- 29 November CGP-006: restored six U30 NGO menu entries and focused original compliance/gallery owner views. Actual shared navigation 5/5 responsive + 3/3 permission cases; exact editor layout and original authenticated publication QA remain open. See canonical register.

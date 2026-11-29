@@ -12,8 +12,9 @@ export const dynamic="force-dynamic";
  */
 export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
  const requested=(await searchParams).view;
- const sectionKind=requested==="impact"?"IMPACT":requested==="ngo"?"COMPLIANCE":requested==="gallery"||requested==="media"?"GALLERY":requested==="blog"?"ARTICLE":undefined;
- const active=requested==="impact"?"cmsImpact":requested==="ngo"?"cmsNgo":requested==="hero"?"cmsHero":requested==="team"?"cmsTeam":requested==="upcoming-projects"?"cmsProjects":requested==="gallery"?"cmsGallery":requested==="media"?"cmsMedia":requested==="blog"?"cmsBlog":"cms";
+ const ngoView=requested==="ngo"?"80G":requested==="pan"?"PAN":requested==="registration-certificates"?"REGISTRATION":requested==="annual-reports"?"ANNUAL_REPORT":requested==="financial-reports"?"FINANCIAL":requested==="transparency"?"TRANSPARENCY":undefined;
+ const sectionKind=ngoView==="FINANCIAL"?"GALLERY":ngoView?"COMPLIANCE":requested==="impact"?"IMPACT":requested==="ngo"?"COMPLIANCE":requested==="gallery"||requested==="media"?"GALLERY":requested==="blog"?"ARTICLE":undefined;
+ const active=requested==="pan"?"cmsPan":requested==="registration-certificates"?"cmsRegistration":requested==="annual-reports"?"cmsAnnual":requested==="financial-reports"?"cmsFinancial":requested==="transparency"?"cmsTransparency":requested==="impact"?"cmsImpact":requested==="ngo"?"cmsNgo":requested==="hero"?"cmsHero":requested==="team"?"cmsTeam":requested==="upcoming-projects"?"cmsProjects":requested==="gallery"?"cmsGallery":requested==="media"?"cmsMedia":requested==="blog"?"cmsBlog":"cms";
  const initialTab=requested==="hero"?"BANNERS":requested==="media"?"MEDIA":requested==="blog"?"BLOG":requested==="team"||requested==="upcoming-projects"?"PAGES":"OVERVIEW";
  const editorEntry=requested==="team"?"TEAM":requested==="upcoming-projects"?"PROJECTS":undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
@@ -50,12 +51,12 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
     canViewFoundation={actions.has("foundation.profile.view")}
     canViewFinance={actions.has("finance.accounts.view")}
     canViewVouchers={actions.has("finance.vouchers.view")}/>
-   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{requested!=="impact"&&requested!=="ngo"&&requested!=="gallery"&&<CmsAdminWorkspace key={active} initialTab={initialTab} editorEntry={editorEntry}
+   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{!ngoView&&requested!=="impact"&&requested!=="gallery"&&<CmsAdminWorkspace key={active} initialTab={initialTab} editorEntry={editorEntry}
     canManage={actions.has("cms.content.manage")}
     canPublish={actions.has("cms.content.publish")}
     canReview={actions.has("approvals.review")} navigation={navigation}/>}
     <div id="editorial-pages">
-     <CmsExtendedWorkspace key={sectionKind??"ALL"} sectionKind={sectionKind} canManage={actions.has("cms.content.manage")}
+     <CmsExtendedWorkspace key={ngoView??sectionKind??"ALL"} sectionKind={sectionKind} ngoView={ngoView} canManage={actions.has("cms.content.manage")}
       canPublish={actions.has("cms.content.publish")}
       canViewNoticeSources={actions.has("cms.content.manage")&&
        actions.has("communications.notices.manage")}/>

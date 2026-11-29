@@ -80,6 +80,11 @@ export type FoundationAdminNavProps = {
     | "cms"
     | "cmsImpact"
     | "cmsNgo"
+    | "cmsPan"
+    | "cmsRegistration"
+    | "cmsAnnual"
+    | "cmsFinancial"
+    | "cmsTransparency"
     | "cmsHero"
     | "cmsTeam"
     | "cmsProjects"
@@ -290,6 +295,11 @@ function getNavIcon(key: string) {
       );
     case "cmsImpact":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16v-4m4 4V8m4 8v-6"/></svg>;
+    case "cmsPan":
+    case "cmsRegistration":
+    case "cmsAnnual":
+    case "cmsFinancial":
+    case "cmsTransparency":
     case "cmsNgo":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>;
     case "cmsHero":
@@ -885,6 +895,11 @@ export function FoundationAdminNav({
       { key: "cms" as const, label: "Website CMS", href: "/admin/website" },
       { key: "cmsImpact" as const, label: "Our Impact Page", href: "/admin/website?view=impact" },
       { key: "cmsNgo" as const, label: "NGO Information", href: "/admin/website?view=ngo" },
+      { key: "cmsPan" as const, label: "PAN Details", href: "/admin/website?view=pan" },
+      { key: "cmsRegistration" as const, label: "Registration Certificates", href: "/admin/website?view=registration-certificates" },
+      { key: "cmsAnnual" as const, label: "Annual Reports", href: "/admin/website?view=annual-reports" },
+      { key: "cmsFinancial" as const, label: "Financial Reports", href: "/admin/website?view=financial-reports" },
+      { key: "cmsTransparency" as const, label: "Transparency & Compliance", href: "/admin/website?view=transparency" },
       { key: "cmsHero" as const, label: "Hero Banners", href: "/admin/website?view=hero" },
       { key: "cmsTeam" as const, label: "Team Members", href: "/admin/website?view=team" },
       { key: "cmsProjects" as const, label: "Upcoming Projects", href: "/admin/website?view=upcoming-projects" },
@@ -950,7 +965,12 @@ export function FoundationAdminNav({
     branches: "Branches / Locations",
     cms: "Website CMS",
     cmsImpact: "Our Impact Page",
-    cmsNgo: "NGO Information",
+    cmsNgo: "80G Tax Benefit",
+    cmsPan: "PAN Details",
+    cmsRegistration: "Registration Certificates",
+    cmsAnnual: "Annual Reports",
+    cmsFinancial: "Financial Reports",
+    cmsTransparency: "Transparency & Compliance",
     cmsHero: "Hero Banners",
     cmsTeam: "Team Members",
     cmsProjects: "Upcoming Projects",

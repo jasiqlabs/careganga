@@ -139,15 +139,18 @@ function NumberField({name,value,onChange,max}:{name:string;value:unknown;
 /** Reuses the ONE CG18 revision/CG03 independent approval/CG19 scanned media.
  * These are separate editorial forms for US-002–US-004, NOT a second CMS.
  */
-export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,sectionKind}:{
- canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean;sectionKind?:"IMPACT"|"COMPLIANCE"|"GALLERY"|"ARTICLE"}){
+export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,sectionKind,ngoView}:{
+ canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean;sectionKind?:"IMPACT"|"COMPLIANCE"|"GALLERY"|"ARTICLE";ngoView?:"80G"|"PAN"|"REGISTRATION"|"ANNUAL_REPORT"|"FINANCIAL"|"TRANSPARENCY"}){
+ const ngoHeading=ngoView?{"80G":"80G Tax Benefit",PAN:"PAN Details",REGISTRATION:"Registration Certificates",ANNUAL_REPORT:"Annual Reports",FINANCIAL:"Financial Reports",TRANSPARENCY:"Transparency & Compliance"}[ngoView]:undefined;
+ const documentFocus=ngoView==="REGISTRATION"?"REGISTRATION":ngoView==="ANNUAL_REPORT"?"ANNUAL_REPORT":undefined;
+ const galleryFocus=ngoView==="FINANCIAL"?"Financial Reports":"ALL";
  const [kind,setKind]=useState<Kind>(sectionKind??"IMPACT");
  const {pages:allPages,error:listError,available:listAvailable,refresh}=useCmsPageList();
  const pages=allPages.filter(p=>kinds.includes(p.kind as Kind)&&(!sectionKind||p.kind===sectionKind));
  const [listSearch,setListSearch]=useState("");
  const [listKind,setListKind]=useState<Kind|"ALL">("ALL");
  const [listStatus,setListStatus]=useState("ALL");
- const [galleryCategory,setGalleryCategory]=useState("ALL");
+ const [galleryCategory,setGalleryCategory]=useState(galleryFocus);
  const [galleryVisibility,setGalleryVisibility]=useState("ALL");
  const [editorOpen,setEditorOpen]=useState(false);
  const [loadingDetail,setLoadingDetail]=useState(false);
@@ -186,7 +189,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   try{
    const detail=await api<Detail>("pages/"+p.pageRef);
    setSelected(detail);setKind(detail.kind);
-   setPreviewMediaScope("PHOTO");setGalleryCategory("ALL");setGalleryVisibility("ALL");
+   setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);setGalleryVisibility("ALL");
    setUploadRole(detail.kind==="PARTNERS"?"FEATURE":detail.kind==="IMPACT"?"IMPACT":detail.kind==="GALLERY"?"GALLERY":
     detail.kind==="COMPLIANCE"?"DOCUMENT":detail.kind==="ARTICLE"?"ARTICLE":
     detail.kind==="CONTACT"?"CONTACT":"HERO");
@@ -223,7 +226,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   }
   if(editorOpen&&dirty&&!window.confirm("Discard unsaved changes?"))return;
   setKind(k);setSelected(null);setDraft(initial(k));setPreview(false);
-  setPreviewMediaScope("PHOTO");
+  setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);
   setEditorOpen(true);setClosePrompt(false);
   setPending(null);setError("");setNotice("");
   setUploadRole(k==="PARTNERS"?"FEATURE":k==="IMPACT"?"IMPACT":k==="GALLERY"?"GALLERY":
@@ -543,7 +546,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   <div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
    <div className="cg-cms-admin-visibility-header">
     <div>
-     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":sectionKind==="GALLERY"?"Website Gallery":sectionKind==="ARTICLE"?"Blog Management":"Impact, media & healthcare content"}</h2>
+     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{ngoHeading??(sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":sectionKind==="GALLERY"?"Website Gallery":sectionKind==="ARTICLE"?"Blog Management":"Impact, media & healthcare content")}</h2>
      <p style={{fontSize:"0.8125rem",color:"#64748B",margin:"0.25rem 0 0 0"}}>
       Editable original content. One private draft, independent review and public publication.
      </p>
@@ -755,6 +758,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      <CmsPublicPage page={previewPage} mediaScope={
       draft.kind==="GALLERY"?previewMediaScope:undefined}/>
     </div></div>:<div className="cg-cms-form">
+    {ngoHeading&&<section aria-label="Selected NGO editor" className="cg-cms-notice"><strong>{ngoHeading}</strong><p>Editing the existing approved content owner. All required fields, documents and independent publication review remain available.</p>{draft.kind==="COMPLIANCE"&&<button type="button" className="cg-cms-admin-btn" onClick={()=>document.getElementById(ngoView==="PAN"?"cg-ngo-identifiers":documentFocus?"cg-ngo-documents":"cg-ngo-main")?.scrollIntoView({block:"start"})}>Go to {ngoHeading} fields</button>}</section>}
     {draft.kind==="IMPACT"&&<section className="cg-cms-impact-facts"
      aria-label="Original U23 Page Facts, from current unsaved editorial draft">
       <h4>Page Facts</h4>
@@ -908,6 +912,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         Add {groupName.toLowerCase()} item</button>}
       </>}
       {section.kind==="COMPLIANCE_FACTS"&&<>
+       <div id="cg-ngo-main"/>
        <Field name="Client-approved status badge (shown only with valid proof)"
         value={f.badgeText} onChange={v=>change("badgeText",v)}/>
        <Field name="Original orange subheading" value={f.subtitle}
@@ -916,6 +921,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         value={f.importantNote} onChange={v=>change("importantNote",v)}/>
        <Field name="Public summary (no unverified tax promises)" value={f.summary} large
         onChange={v=>change("summary",v)}/>
+       <div id="cg-ngo-identifiers"/>
        {(["issuer","pan","registrationNumber","approvalNumber","source"] as const)
         .map(key=><Field key={key} name={key.replace(/([A-Z])/g," $1")}
          value={f[key]} onChange={v=>change(key,v)}/>)}
@@ -938,7 +944,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         onChange={v=>change("disclaimer",v)}/>
        <p>Verified 80G claims require a current approved 80G document in the first position.
         Registration certificates and annual reports may be added as separate scanned documents.</p>
-       {items(f.documents).map((document,j)=>{
+       <div id="cg-ngo-documents"/>
+       {documentFocus&&<p>Showing {ngoHeading} first; other documents remain part of this same draft.</p>}
+       {items(f.documents).map((document,j)=>({document,j})).sort((a,b)=>documentFocus?Number(b.document.type===documentFocus)-Number(a.document.type===documentFocus):a.j-b.j).map(({document,j})=>{
         const docAsset=draft.assets.find(a=>a.role==="DOCUMENT"&&a.order===j);
         const rowAlt=(docAlt[j]??str(document.title)).trim();
         const rowRights=docRights[j]===true;
@@ -986,8 +994,8 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
        })}
        {canManage&&items(f.documents).length<6&&<button type="button"
         onClick={()=>addItem(index,"documents",{
-         type:items(f.documents).length===0?"80G":"ANNUAL_REPORT",
-         title:"",asOfDate:today()})}>Add 80G / report document</button>}
+         type:items(f.documents).length===0?"80G":documentFocus??"ANNUAL_REPORT",
+         title:"",asOfDate:today()})}>{documentFocus?"Add "+ngoHeading+" document":"Add 80G / report document"}</button>}
       </>}
       {section.kind==="GALLERY_GRID"&&<>
        <Field name="Intro" value={f.description} large onChange={v=>change("description",v)}/>
@@ -1080,8 +1088,8 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
          onClick={()=>removeItem(index,"items",j,"GALLERY")}>Remove item</button>}
        </div>;})}
        {canManage&&items(f.items).length<12&&<button type="button"
-        onClick={()=>addItem(index,"items",{title:"",caption:"",category:"",
-         source:"",asOfDate:today(),mediaType:"PHOTO",visible:true})}>Add gallery item</button>}
+        onClick={()=>addItem(index,"items",{title:"",caption:"",category:ngoView==="FINANCIAL"?"Financial Reports":"",
+         source:"",asOfDate:today(),mediaType:ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO",visible:true})}>{ngoView==="FINANCIAL"?"Add financial report":"Add gallery item"}</button>}
       </>}
       {section.kind==="ARTICLE_BODY"&&<>
        {canManage&&<details className="cg-cms-card" open={typeof f.sourceEventRef==="string"}><summary>Approved Foundation event</summary><p>Select a current reviewed event to publish as an article. The original event stays the operational record. CMS approval is still required.</p><button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending} onClick={()=>{setEventSourceError("");void api<{sources:EventSource[]}>("event-sources").then(v=>setEventSources(v.sources)).catch(()=>{setEventSources([]);setEventSourceError("Approved event sources unavailable.");});}}>Refresh approved events</button>{eventSourceError&&<div className="cg-cms-admin-inline-error" role="alert"><AlertCircle size={16}/> {eventSourceError}</div>}<CustomDropdown label="Approved event" disabled={busy||!!pending||!!mediaAttempt.current} value={str(f.sourceEventRef)} onChange={val=>{const chosen=eventSources.find(x=>x.sourceRef===val);if(!chosen)return;setDraft(d=>({...d,slug:selected?d.slug:chosen.slug.slice(0,70),title:chosen.title,seoTitle:(chosen.title+" | CareGanga Foundation").slice(0,180),seoDescription:chosen.summary.slice(0,300),assets:[],sections:d.sections.map((s,i)=>i===index?{...s,fields:{heading:chosen.title,category:chosen.category,excerpt:chosen.summary.slice(0,400).trim(),body:chosen.summary,authorLabel:"CareGanga Foundation",source:"Approved Foundation event",asOfDate:today(),tags:[],sourceEventRef:chosen.sourceRef}}:s)}));}} options={[{value:"",label:"Choose approved event"},...(typeof f.sourceEventRef==="string"&&!eventSources.some(x=>x.sourceRef===f.sourceEventRef)?[{value:str(f.sourceEventRef),label:"Current selection — refresh to verify"}]:[]),...eventSources.map(v=>({value:v.sourceRef,label:`${v.title} · ${v.category} · ${new Date(v.scheduledStart).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}`}))]}/>{typeof f.sourceEventRef==="string"&&<p>Event title, category, summary and consented image are locked to the reviewed source. To update, select its latest eligible revision. Withdrawal or cancellation hides the article.</p>}</details>}
