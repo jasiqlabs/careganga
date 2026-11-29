@@ -26,7 +26,7 @@ export function RolesStatisticsCards({ summary }: Props) {
     {
       title: "Current Permission Actions",
       value: summary?.implementedActions ?? "—",
-      desc: "Assignable permission actions",
+      desc: "Implemented permission actions",
       icon: <IconKey size={20} />,
       colorClass: "emerald"
     },
