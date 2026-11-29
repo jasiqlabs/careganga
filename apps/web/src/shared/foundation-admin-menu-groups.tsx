@@ -6,7 +6,7 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
   { name: "USER & ACCESS MANAGEMENT", keys: ["accounts", "roles", "approvals", "members", "volunteers"] },
   { name: "ORGANIZATION MANAGEMENT", keys: ["branches", "foundation", "cmsImpact", "cmsNgo"] },
   { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "fieldVisits", "beneficiaries", "tasks", "activities"] },
-  { name: "DONATIONS & FINANCE", keys: ["campaigns", "donations", "financeVouchers", "finance", "financeReports", "financeInvoices", "financeInvoiceReviews", "financeClaims", "financeClaimReviews", "financeBudgets", "financeBudgetReviews", "csr", "csrFunds", "membership", "referrals", "rewards", "mis"] },
+  { name: "DONATIONS & FINANCE", keys: ["campaigns", "donations", "financeVouchers", "financeDashboard", "finance", "financeReports", "financeInvoices", "financeInvoiceReviews", "financeClaims", "financeClaimReviews", "financeBudgets", "financeBudgetReviews", "csr", "csrFunds", "membership", "referrals", "rewards", "mis"] },
   { name: "HEALTHCARE", keys: ["healthNetwork", "healthCenter", "healthDoctors", "healthDiagnostics", "healthLabPricing", "healthLabOrders", "healthLabEquipment", "healthAssistancePolicies", "healthLiabilities", "healthSettlements", "healthSchedules", "healthPatientIntake", "healthVisitQueue", "healthClinicianActivity", "healthPatientAdmin"] },
   { name: "", heading: false, keys: ["inventory"] },
   { name: "HUMAN RESOURCE", keys: ["hr", "hrAttendance", "hrLeave", "hrPerformance", "hrRegistration", "hrApprovals", "hrVerification", "hrDirectory", "hrIdManagement", "hrRoleAssignment", "hrLetters", "hrIdGenerator", "hrPayrollSetup", "hrTransfer", "hrExit", "hrOwnDocuments", "hrOwnLeave", "hrAllowance", "hrProfile"] },
