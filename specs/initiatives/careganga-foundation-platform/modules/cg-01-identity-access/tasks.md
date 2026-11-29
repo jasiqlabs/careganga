@@ -250,3 +250,6 @@ The existing protected bootstrap logic is now shared with backend startup after 
 
 ### 29 November — client reference parity recovery (feature only)
 See [canonical cross-owner recovery register](../../CLIENT_REFERENCE_PARITY_RECOVERY_TRACKER.md), CGP-001/004. Exact original U01/U02 reopened from SHA-verified archive. Shared FoundationAdminNav now respects declared group order and restores original Roles & Permissions / Departments / Committees labels; existing authorization, hrefs, revalidation and backend/DB contracts retained. Source-only candidate review;  US-004-QA07 original QA and existing historical results preserved. Actual responsive render, permission regression and independent review NOT_RUN. No release or merge implied.
+
+### 29 November — parity recovery shared menu component
+CGP-001: client U02/A01/B09/B20 grouping restored incrementally; existing permission-filtered links reorganized by actual FoundationAdminMenuGroups. Isolated fixture component browser 4/4 at 320/390/768/1280, source link-key coverage reviewed; full original US-004-QA07 responsive authenticated shell visual and permissions trace NOT_RUN, independent pending. See canonical recovery register. No QA status promotion.

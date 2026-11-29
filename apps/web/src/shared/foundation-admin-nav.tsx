@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FoundationAdminMenuGroups } from "./foundation-admin-menu-groups";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useCallback, useTransition } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -34,6 +35,7 @@ export type FoundationAdminNavProps = {
     | "tasks"
     | "inventory"
     | "membership"
+    | "members"
     | "volunteers"
     | "finance"
     | "financeVouchers"
@@ -139,6 +141,7 @@ function getNavIcon(key: string) {
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 21V7l9-4 9 4v14M3 13h18M9 10v7m6-7v7M7 21h10"/>
       </svg>;
+    case "members":
     case "accounts":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -776,7 +779,8 @@ export function FoundationAdminNav({
     ...(allowed("projects.visits.view",false)?[{key:"fieldVisits" as const,label:"Field Visits",href:"/admin/field-visits"}]:[]),
     ...(allowed("projects.activities.view",false)?[{key:"activities" as const,label:"Activities & Events",href:"/admin/activities"}]:[]),
     ...(allowed("projects.tasks.view",false)?[{key:"tasks" as const,label:"Tasks & Assignments",href:"/admin/tasks"}]:[]),
-    ...((allowed("membership.tier.manage",false)||allowed("membership.members.view",false)||allowed("membership.applications.review",false))?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
+    ...(allowed("membership.tier.manage",false)?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
+    ...((allowed("membership.members.view",false)||allowed("membership.documents.issue",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
     ...((allowed("volunteers.view",false)||allowed("volunteers.applications.review",false))?[{key:"volunteers" as const,label:"Volunteers",href:"/admin/volunteers"}]:[]),
     ...(allowed("inventory.catalog.view",false)?[{key:"inventory" as const,label:"Requests & Inventory",href:"/admin/inventory"}]:[]),
     {key:"hr" as const,label:hrAccess?"Human Resources":"My employment",href:"/admin/hr"},
@@ -874,7 +878,8 @@ export function FoundationAdminNav({
     activities: "Activities & Events",
     tasks: "Tasks & Assignments",
     inventory: "Requests & Inventory",
-    membership: "Membership",
+    membership: "Membership Program",
+    members: "Members",
     volunteers: "Volunteers",
     hr: "Human Resources"
   };
@@ -1017,49 +1022,7 @@ export function FoundationAdminNav({
 
         {/* Navigation Links Preserving Groups & Permissions */}
         <div className="sidebar-links">
-          {([
-            { name: "DASHBOARD", keys: ["dashboard", "account"] },
-            { name: "USER & ACCESS MANAGEMENT", keys: ["accounts", "roles", "approvals", "policy"] },
-            { name: "ORGANIZATION MANAGEMENT", keys: ["branches", "foundation", "hr", "cms"] },
-            { name: "PAYROLL & SALARY", keys: ["payroll"] },
-            { name: "MEMBERSHIP & VOLUNTEERS", keys: ["membership", "volunteers"] },
-            { name: "PROJECT & FIELD OPERATIONS", keys: ["projects", "fieldVisits", "beneficiaries", "tasks", "activities", "inventory"] },
-            { name: "CAMPAIGNS & FUNDRAISING", keys: ["campaigns", "csr", "referrals"] },
-            { name: "HEALTHCARE", keys: [
-              "healthNetwork", "healthCenter", "healthDoctors", "healthDiagnostics", "healthLabPricing", "healthLabOrders", "healthLabEquipment", "healthAssistancePolicies", "healthLiabilities", "healthSettlements", "healthSchedules", "healthPatientIntake",
-              "healthVisitQueue", "healthPatientAdmin"
-            ] },
-            {
-              name: "FINANCE & ACCOUNTING",
-              keys: [
-                "finance",
-                "financeVouchers",
-                "financeReviews",
-                "financeClaims",
-                "financeClaimReviews",
-                "financeInvoices",
-                "financeInvoiceReviews",
-                "financeBudgets",
-                "financeBudgetReviews",
-                "financeReports",
-                "mis"
-              ]
-            },
-            {
-              name: "PLATFORM & COMMUNICATIONS",
-              keys: ["documents", "communications", "support", "settings", "audit", "recovery"]
-            }
-          ] as const).map(group => {
-            // Preserve the client-reference group order while filtering through the existing permitted links.
-            const permitted = group.keys.flatMap(key => links.filter(item => item.key === key));
-            return permitted.length ? (
-              <div key={group.name} className="sidebar-group">
-                {!isCollapsed ? (
-                  <p className="sidebar-section">{group.name}</p>
-                ) : (
-                  <div className="sidebar-collapsed-divider" aria-hidden="true" />
-                )}
-                {permitted.map(item => (
+          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} renderItem={item => (
                   <Link
                     key={item.key}
                     href={item.href}
@@ -1092,13 +1055,7 @@ export function FoundationAdminNav({
                       ) : null
                     )}
                   </Link>
-                ))}
-              </div>
-            ) : null;
-          })}
-          {links.length === 0 && (
-            <p className="sidebar-empty">No matching permitted menu item.</p>
-          )}
+          )} />
         </div>
 
         {/* BOTTOM SUPER ADMIN SECTION — MANDATORY PRESERVED AS-IS */}
