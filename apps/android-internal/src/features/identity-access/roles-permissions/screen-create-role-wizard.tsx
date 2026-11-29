@@ -172,6 +172,7 @@ export function ScreenCreateRoleWizard({
   };
 
   const handleStepBack = () => {
+    if(saving||uncertain)return;
     if (currentStep === 3) setCurrentStep(2);
     else if (currentStep === 2) setCurrentStep(1);
     else onCancel();
@@ -249,7 +250,7 @@ export function ScreenCreateRoleWizard({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Step ${step}: ${step === 1 ? "Basic Info & Scope" : step === 2 ? "Permission Assignment" : "Review & Save"}`}
-                  disabled={step > currentStep}
+                  disabled={saving||uncertain||step > currentStep}
                   onPress={() => setCurrentStep(step)}
                   style={[
                     styles.stepCircle,
@@ -397,7 +398,7 @@ export function ScreenCreateRoleWizard({
                   {name || "New Role Name"}
                 </Text>
                 <Text style={styles.previewRoleMeta}>
-                  Custom Role · Foundation Scope · {selectedActions.length} actions selected
+                  Custom Role · Role Template · {selectedActions.length} actions selected
                 </Text>
               </View>
             </View>
@@ -679,7 +680,7 @@ export function ScreenCreateRoleWizard({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Role name is required. Tap to return to Step 1"
-                onPress={() => setCurrentStep(1)}
+                onPress={() => {if(!saving&&!uncertain)setCurrentStep(1);}}
                 style={styles.missingNameBanner}
               >
                 <IconShieldAlert size={18} color="#DC2626" />
@@ -702,7 +703,7 @@ export function ScreenCreateRoleWizard({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Missing role name. Tap to enter in Step 1"
-                    onPress={() => setCurrentStep(1)}
+                    onPress={() => {if(!saving&&!uncertain)setCurrentStep(1);}}
                     style={styles.missingNameBtn}
                   >
                     <Text style={styles.missingNameText}>Name required (tap to set)</Text>
@@ -807,7 +808,7 @@ export function ScreenCreateRoleWizard({
                 ) : (
                   <>
                     <IconCheck size={16} color="#FFFFFF" />
-                    <Text style={styles.saveRoleBtnText}>Save Role</Text>
+                    <Text style={styles.saveRoleBtnText}>{uncertain?"Retry Original Save":"Save Role"}</Text>
                   </>
                 )}
               </Pressable>
