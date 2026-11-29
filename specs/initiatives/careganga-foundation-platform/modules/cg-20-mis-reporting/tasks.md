@@ -382,3 +382,5 @@ CG20 MisReportRunService and ScheduleWorker now capture exact originally authori
 - 29 November CGP-019: actual U01 dashboard presentation uses existing scoped CG20 summary data only, no new source or fabricated metrics. Detailed MIS sources and filters retained. Isolated strict tsc and Chromium 5/5 widths plus 4/4 data/permission cases; original missing totals, full authenticated route/API/DB and original CG20 QA remain open.
 
 - 29 November CGP-019 second increment: seven-card dashboard data contract uses existing owner-scoped aggregate sources and CG07 aggregate-only campaign projection. Ten local pure projection assertions and actual presentation 5/5 responsive plus 6/6 restricted/data cases passed. Full Nest DI, API/DB integration and original QA remain open; see canonical tracker.
+
+- 29 November CGP-019/020: dashboard donation donut, expense/income ratio, compact protected shortcuts and published status badge actual isolated component checks passed 5/5 widths + 7/7 restricted/data cases; live CG07 query integration, original category and approval hierarchy, exact U01 and original QA remain open.

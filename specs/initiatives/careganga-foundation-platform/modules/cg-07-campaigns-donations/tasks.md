@@ -642,3 +642,5 @@ Campaign approvals/publishing, donation intake, partial/full refunds and A16 bra
 
 ### 29 November — parity recovery Campaigns/Donations navigation
 CGP-008/009: A12/B09 expandable navigation and permission-gated direct entry into existing campaign wizard; standalone Donations entry matches existing finance.reports.view OR finance.journals.post route gate. Existing campaign save/approval, donation posting/verification/receipt owners unchanged. Original US-001-QA01/02/06 and donation QA remain open for actual destination rendering, direct API and integrated testing. Isolated exact menu component browser checks 4/4; no staff Add Donation & Payment Link shortcut fabricated, gap remains open. Independent review pending. See canonical recovery register.
+
+- 29 November CGP-019: existing verified donation summary now projects mutually exclusive general/campaign-linked net amounts under the same original reconciliation and scope; no new grant. SQL/DB and original category mapping remain unverified. See canonical tracker.

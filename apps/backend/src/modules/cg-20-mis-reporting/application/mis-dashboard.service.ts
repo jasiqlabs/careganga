@@ -249,7 +249,8 @@ export class MisDashboardService{
      cutoffKind:"OWNER_STATEMENT_SNAPSHOT",metrics:x.total?[
       {key:"received",label:"Verified posted donations",unit:"COUNT" as const,value:String(x.received)},
       {key:"pending",label:"Pending donations",unit:"COUNT" as const,value:String(x.pending)},
-      {key:"net",label:"Verified net donations",unit:"INR_MINOR" as const,value:x.netReceivedMinor}]:[],
+      {key:"net",label:"Verified net donations",unit:"INR_MINOR" as const,value:x.netReceivedMinor},
+      ...(x.donationBreakdown?[{key:"generalNet",label:"General net donations",unit:"INR_MINOR" as const,value:x.donationBreakdown.generalNetMinor},{key:"campaignNet",label:"Campaign-linked net donations",unit:"INR_MINOR" as const,value:x.donationBreakdown.campaignNetMinor}]:[])]:[],
      explanation:"Current permitted donation scope, independent of financial-year filters."};
    }).catch((error:unknown)=>{
     if(error instanceof UnauthorizedException||error instanceof BadRequestException)throw error;
