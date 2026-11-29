@@ -34,3 +34,5 @@
 .cg-hr-detail-existing-actions [id]{scroll-margin-top:15px}
 .cg-hr-detail-drawer button:focus-visible,.cg-hr-detail-card button:focus-visible{outline:2px solid #1b57f3;outline-offset:2px}
 @media(max-width:1199px){.cg-hr-detail-grid[data-detail=true]>.cg-hr-detail-drawer{grid-row:1}}
+.cg-hr-detail-status:not([data-state="ISSUED"]){background:#f1f5f9;color:#475569}
+.cg-hr-detail-status[data-state="REJECTED"],.cg-hr-detail-status[data-state="REVOKED"],.cg-hr-detail-status[data-state="FAILED"]{background:#fff0f0;color:#b42318}
