@@ -219,11 +219,12 @@ export function CmsImpactGroup({section,assets,navigation}:{
    <Link className="cg-site-action" href={text(f.ctaPath)}>{text(f.ctaLabel)}</Link>}
  </section>;
 }
-export function CmsCompliance({section,assets}:{
- section:PublicCmsSection;assets:Asset[]}){
+export function CmsCompliance({section,assets,privateDraft=false}:{
+ section:PublicCmsSection;assets:Asset[];privateDraft?:boolean}){
  const f=section.fields;
- const safeDocument=(a:Asset)=>a.role==="DOCUMENT"&&/^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(a.src);
- const supported=f.verification==="VERIFIED",proof=assets.find(safeDocument);
+ const safeDocument=(a:Asset)=>a.role==="DOCUMENT"&&(privateDraft? /^\/api\/cms-file-preview\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i : /^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i).test(a.src);
+ const proof=assets.find(safeDocument),supported=!privateDraft&&f.verification==="VERIFIED"&&!!proof;
+ const draftVerification=privateDraft&&f.verification==="VERIFIED";
  const documents=Array.isArray(f.documents)?f.documents.slice(0,6).flatMap((raw,i)=>{
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return [];
   const record=raw as Record<string,unknown>;
@@ -235,6 +236,7 @@ export function CmsCompliance({section,assets}:{
   <nav className="cg-site-ngo-child-breadcrumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true"> › </span><span>NGO Information</span><span aria-hidden="true"> › </span><span>Legal &amp; Registration</span><span aria-hidden="true"> › </span><span aria-current="page">80G Tax Benefit</span></nav>
   <div className="cg-site-ngo-heading-row">
    <h1>{text(f.heading)||"80G TAX BENEFIT"}</h1>
+   {draftVerification&&<span className="cg-site-ngo-status-pending">Draft verification — approval pending</span>}
    {supported&&<span className="cg-site-ngo-verified-pill"><CheckCircle2 size={14} aria-hidden="true"/> {text(f.badgeText)||"VERIFIED / ACTIVE"}</span>}
   </div>
   {text(f.subtitle)&&<h2 className="cg-site-legal-subtitle cg-site-ngo-orange-sub">{text(f.subtitle)}</h2>}
@@ -250,7 +252,7 @@ export function CmsCompliance({section,assets}:{
      <dl className="cg-site-ngo-kv-list cg-site-ngo-kv-card">
       <div>
        <dt><ShieldCheck size={15} aria-hidden="true"/> 80G Status</dt>
-       <dd><span className={supported?"cg-site-ngo-status-active":"cg-site-ngo-status-pending"}>{supported?"● Active":"Not verified"}</span></dd>
+       <dd><span className={supported?"cg-site-ngo-status-active":"cg-site-ngo-status-pending"}>{supported?"● Active":draftVerification?"Draft verification pending":"Not verified"}</span></dd>
       </div>
       {([
        ["Approval / Registration No.",f.approvalNumber||f.registrationNumber,Award],
@@ -330,7 +332,7 @@ export function CmsCompliance({section,assets}:{
        meta={`${text(record.type).replaceAll("_"," ")} · ${text(record.asOfDate)}`}
        src={document.src}
        verifiedBy={text(f.source)||undefined}
-       active={supported}
+       active={supported} privateDraft={privateDraft}
        buttonLabel="VIEW DOCUMENT"
       />
      </div>:null)}
@@ -344,11 +346,11 @@ export function CmsCompliance({section,assets}:{
        title="80G Approval / Supporting Document"
        src={proof.src}
        verifiedBy={text(f.source)||undefined}
-       active={supported}
+       active={supported} privateDraft={privateDraft}
        buttonLabel="VIEW DOCUMENT"
       />
      </div>
-    </div>:<p className="cg-site-ngo-empty-note">No published 80G supporting documents attached yet.</p>}
+    </div>:<p className="cg-site-ngo-empty-note">{privateDraft?"No 80G supporting documents attached to this draft yet.":"No published 80G supporting documents attached yet."}</p>}
    </article>
    <article className="cg-site-ngo-info-card">
     <div className="cg-site-ngo-info-head">
