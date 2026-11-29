@@ -5,10 +5,12 @@ import {hrRegisterTabs,hrRegisterCards,hrRegisterMonth,hrRegisterMatches,hrRegis
 import {HrDocumentRegisterView} from "./hr-document-register-view";
 import {validHrDocumentDetail,hrDetailDate,hrHistoryLabel,type HrDocumentDetailFields,type HrDocumentDispatchEntry} from "../../../../../packages/design-tokens/src/hr-document-detail";
 import {HrDocumentDetailCards,HrDocumentDetailDrawer} from "./hr-document-detail-view";
+import {emptyHrLetterDetails,hrLetterDetailsValid,hrFinancialYear,hrLetterFacts,type HrLetterDetails,type HrLetterDetailsSnapshot} from "../../../../../packages/design-tokens/src/hr-letter-details";
+import "./hr-letter-create.css";
 type Mode="own"|"manage"|"review";
 type Template={templateId:string;kind:string;version:number;title:string;body:string;assetsReady:boolean;signatoryName?:string|null};
-type Subject={reference:string;label:string;designation:string;branch:string};
-type Snapshot={recipient:string;designation:string;branch:string;department?:string|null;hireDate:string;issueDate:string;expiryDate?:string|null;lastWorkingDate?:string|null;templateVersion:number;letterBody?:string};
+type Subject={reference:string;label:string;designation:string;branch:string;department?:string|null;hireDate?:string};
+type Snapshot={recipient:string;designation:string;branch:string;department?:string|null;hireDate:string;issueDate:string;expiryDate?:string|null;lastWorkingDate?:string|null;templateVersion:number;letterBody?:string;letterDetails?:HrLetterDetailsSnapshot};
 type DocumentStatus={documentRef:string;status:string;issueRevision:number;canDownload:boolean;canRetry:boolean;receiptStatus:string;canDownloadReceipt?:boolean;dispatch:HrDocumentDispatchEntry[];issuedAt?:string|null};
 type Row=HrDocumentDetailFields&{reference:string;caseRef?:string;kind:string;status:string;revision:number;recipient?:string;snapshot?:Snapshot;document?:DocumentStatus|null;canSubmit?:boolean;canReview?:boolean};
 const historyKinds=[{value:"ALL",label:"All documents"},{value:"LETTERS",label:"Letters & memos"},{value:"EMPLOYEE_ID",label:"Employee ID cards"}];
@@ -16,7 +18,7 @@ const inKind=(row:Row,k:string)=>k==="ALL"||(k==="LETTERS"?row.kind!=="EMPLOYEE_
 const kinds=["APPOINTMENT","OFFER","JOINING","EXPERIENCE","RELIEVING","MEMO","EMPLOYEE_ID"];
 const title=(s:string)=>({EMPLOYEE_ID:"Employee ID card",SENT_TO_PROVIDER:"Accepted by provider, delivery pending",IN_APP:"Available in app",RECEIVED_COPY_VERIFIED:"Received copy scan-verified",UNKNOWN_PROVIDER:"Provider outcome uncertain"} as Record<string,string>)[s]??s.toLowerCase().replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 const known=(e:unknown)=>!!e&&typeof e==="object"&&"status" in e&&typeof e.status==="number"&&e.status>=400&&e.status<500;
-type Command={path:string;body:Record<string,unknown>;proof:boolean};
+type Command={path:string;body:Record<string,unknown>;proof:boolean;afterDraft?:"submit"};
 
 const panel={border:"1px solid var(--cg-border)",borderRadius:14,padding:16,background:"#fff",display:"grid",gap:10} as const;
 const field={width:"100%",border:"1px solid var(--cg-border)",borderRadius:8,padding:10,boxSizing:"border-box"} as const;
@@ -75,6 +77,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const [kind,setKind]=useState<string>(fixedKind??(family==="EMPLOYEE_ID"?"EMPLOYEE_ID":"APPOINTMENT")),[search,setSearch]=useState(""),[subject,setSubject]=useState(""),[template,setTemplate]=useState("");
  const [issueDate,setIssueDate]=useState(""),[expiry,setExpiry]=useState(""),[heading,setHeading]=useState(""),[terms,setTerms]=useState(""),[password,setPassword]=useState("");
  const [letterBody,setLetterBody]=useState<string|null>(null);
+ const [letterDetails,setLetterDetails]=useState<HrLetterDetails>(emptyHrLetterDetails),[attachTerms,setAttachTerms]=useState(false);
  const [signatoryName,setSignatoryName]=useState(""),[signatureRef,setSignatureRef]=useState(""),[sealRef,setSealRef]=useState("");
  const [selected,setSelected]=useState<Row|null>(null),[offset,setOffset]=useState(0),[more,setMore]=useState(false),[filter,setFilter]=useState("ALL"),[historySearch,setHistorySearch]=useState("");
  const [previewOpen,setPreviewOpen]=useState(false);
@@ -110,13 +113,17 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  const current=templates.find(x=>x.kind===kind),chosen=templates.find(x=>x.templateId===template&&x.kind===kind&&x.assetsReady),person=people.find(x=>x.reference===subject);
  useEffect(()=>{if(mode==="manage"&&current?.assetsReady&&!chosen)setTemplate(current.templateId);},[mode,current,chosen]);
  useEffect(()=>{setLetterBody(null);},[kind,template]);
+ useEffect(()=>{setLetterDetails({...emptyHrLetterDetails});setAttachTerms(false);setLetterBody(null);},[kind,subject]);
+ const draftDetails:HrLetterDetails={...letterDetails,subject:letterDetails.subject.trim()||chosen?.title||"",terms:attachTerms?letterDetails.terms:""};
+ const validDraft=!!person&&!!chosen&&hrDateValid(issueDate)&&(kind==="EMPLOYEE_ID"?hrDateValid(expiry)&&expiry>issueDate:hrLetterDetailsValid(draftDetails)&&(!attachTerms||!!draftDetails.terms.trim())&&(letterBody===null||letterBody.trim().length>=20));
+ const editLetterDetail=(key:keyof HrLetterDetails,value:string)=>setLetterDetails(old=>({...old,[key]:value}));
  const allowedKinds=kinds.filter(k=>(!fixedKind||k===fixedKind)&&(family==="ALL"||(family==="LETTERS"?k!=="EMPLOYEE_ID":k==="EMPLOYEE_ID")));
  const matchesDocument=(row:Row)=>inKind(row,historyKind)&&(!fixedKind||row.kind===fixedKind);
  const changeKind=(v:string)=>{if(!allowedKinds.includes(v))return;setKind(v);setSubject("");setTemplate("");setPeople([]);setSearch("");setHeading("");setTerms("");setExpiry("");setSignatoryName("");setSignatureRef("");setSealRef("");};
  const readDetail=async(ref:string)=>{if(!hrBusinessDocumentNo(ref))throw Error("Choose the original document.");const v=await request<Row>("document-requests/"+encodeURIComponent(ref));if(!validHrDocumentDetail(v,ref))throw Error("Document details could not be verified.");return v;};
- const run=async(path?:string,body?:Record<string,unknown>,proof=false)=>{
+ const run=async(path?:string,body?:Record<string,unknown>,proof=false,afterDraft?:"submit")=>{
   if(running.current)return;let cmd=pending.current;
-  if(!cmd){if(!path||!body)return;if(proof&&password.length<8){setMessage("Confirm current password.");return;}cmd={path,body,proof};pending.current=cmd;}
+  if(!cmd){if(!path||!body)return;if(proof&&password.length<8){setMessage("Confirm current password.");return;}cmd={path,body,proof,afterDraft};pending.current=cmd;}
   if(cmd.proof&&password.length<8){setMessage("Confirm current password.");return;}
   running.current=true;setBusy(true);setMessage("");
   try{const v=await request<Record<string,unknown>>(cmd.path,{...cmd.body,...(cmd.proof?{currentPassword:password}:{})});
@@ -126,14 +133,22 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    if(cmd.path==="document-requests"&&typeof v.reference==="string"&&v.kind===kind&&v.status==="DRAFT"&&Number.isInteger(v.revision)&&v.snapshot&&typeof v.snapshot==="object"){
     // Original server-confirmed draft: guide directly into preview/submit, with no duplicate save.
     setSelected({...v,canSubmit:true} as Row);setWorkspace("register");setHistoryKind(family);setFilter("ALL");setRegisterType("ALL");setDepartment("ALL");setDateFrom("");setDateTo("");setHistorySearch("");setApplied(hrRegisterDefaults);setOffset(0);setMessage("Draft saved. Open the private preview, then submit for review.");
+    if(cmd.afterDraft==="submit"){
+     const submission:Command={path:"document-requests/"+v.reference+"/submit",body:{requestKey:crypto.randomUUID(),expectedRevision:Number(v.revision)},proof:false};
+     pending.current=submission;
+     const submitted=await request<Record<string,unknown>>(submission.path,submission.body);
+     if(typeof submitted.status!=="string"||!["SUBMITTED","APPROVED","RETURNED","REJECTED"].includes(submitted.status))throw Error("The original submission outcome could not be confirmed.");
+     pending.current=null;setLocked(false);setSelected(null);await refresh();setMessage("Recorded outcome: "+title(submitted.status));
+    }
    }else setMessage("Recorded outcome: "+title(String(v.status??"Confirmed")));
    const detailRef=mode==="manage"?(cmd.path==="document-requests"&&typeof v.reference==="string"?v.reference:previous):undefined;
    if(detailRef){try{setSelected(await readDetail(detailRef));}catch{setMessage("The command was recorded. Document details could not be refreshed; reopen the register to verify.");}}
   }catch(e){fail(e);setPassword("");if(!locked&&known(e)){pending.current=null;setLocked(false);}else setLocked(true);}
   finally{running.current=false;setBusy(false);}
  };
- const save=()=>{if(!allowedKinds.includes(kind))return;if(!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<=issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)){setMessage("Choose recipient, approved template and dates.");return;}
-  void run("document-requests",{requestKey:crypto.randomUUID(),kind,subjectReference:subject,templateId:chosen.templateId,templateVersion:chosen.version,issueDate,...(kind==="EMPLOYEE_ID"?{expiryDate:expiry}:letterBody===null?{}:{letterBody})});};
+ const save=(submit=false)=>{if(!allowedKinds.includes(kind))return;if(!validDraft||!person||!chosen){setMessage("Choose an eligible recipient, approved template, valid dates and letter information.");return;}
+  void run("document-requests",{requestKey:crypto.randomUUID(),kind,subjectReference:subject,templateId:chosen.templateId,templateVersion:chosen.version,issueDate,...(kind==="EMPLOYEE_ID"?{expiryDate:expiry}:{...(letterBody===null?{}:{letterBody}),letterDetails:draftDetails})},false,submit?"submit":undefined);};
+ const leaveCreate=()=>{if((subject||issueDate||letterBody!==null||Object.values(letterDetails).some(Boolean))&&!window.confirm("Discard the unsaved letter changes?"))return false;setSubject("");setSearch("");setIssueDate("");setExpiry("");setLetterBody(null);setLetterDetails({...emptyHrLetterDetails});setAttachTerms(false);setWorkspace("register");return true;};
  const approveTemplate=()=>void run("document-templates/approve",{kind,title:heading,body:terms,signatoryName,signatureFileRef:signatureRef,sealFileRef:sealRef,expectedVersion:current?.version??0,requestKey:crypto.randomUUID()},true);
  const open=async(x:Row)=>{if(running.current||locked)return;if(mode==="own"){setSelected(x);return;}if(mode==="review"&&!x.caseRef)return;running.current=true;setBusy(true);setSelected(null);setPassword("");
   try{setSelected(mode==="manage"?await readDetail(x.reference):await request<Row>(route+"/"+x.caseRef));}catch(e){fail(e);}finally{running.current=false;setBusy(false);}};
@@ -176,6 +191,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  
  const focusDetail=(id:string)=>{const node=document.getElementById(id);if(node){node.scrollIntoView({block:"nearest"});node.focus({preventScroll:true});}};
  const detailActions=selected&&<article style={mode==="manage"?{display:"grid",gap:8,minWidth:0}:panel}>{mode!=="manage"&&<><h3>{title(selected.kind)}</h3><p>{title(selected.status)}</p></>}
+   {mode!=="manage"&&selected.snapshot?.letterDetails&&<article style={panel}><strong>Frozen letter information</strong>{hrLetterFacts(selected.snapshot.letterDetails).map(([label,value])=><p key={label}>{label}: {value}</p>)}{selected.snapshot.letterDetails.terms&&<><strong>Terms &amp; Conditions</strong><LetterBodyPreview value={selected.snapshot.letterDetails.terms}/></>}</article>}
    {mode!=="manage"&&selected.snapshot?.letterBody!==undefined&&<article style={panel}><strong>Exact requested letter body — frozen for review</strong><LetterBodyPreview value={selected.snapshot.letterBody}/></article>}
    {mode!=="manage"&&selected.snapshot&&<><p>{selected.snapshot.recipient} · {selected.snapshot.designation} · {selected.snapshot.branch}</p><p>Joining: {selected.snapshot.hireDate} · Issue: {selected.snapshot.issueDate}</p>{selected.snapshot.expiryDate&&<p>Expiry: {selected.snapshot.expiryDate}</p>}{selected.snapshot.lastWorkingDate&&<p>Last working date: {selected.snapshot.lastWorkingDate}</p>}</>}
    {mode==="manage"&&!blocked&&["DRAFT","SUBMITTED","APPROVED"].includes(selected.status)&&!selected.document?.canDownload&&<div id="cg-hr-view-letter" tabIndex={-1} hidden={mode==="manage"&&detailPanel!=="view"}><button type="button" aria-expanded={previewOpen} onClick={()=>setPreviewOpen(v=>!v)}>{previewOpen?"Close preview":selected.kind==="EMPLOYEE_ID"?"Preview front and back":"Preview actual A4 draft"}</button><a target="_blank" rel="noopener noreferrer" href={"/api/hr/document-requests/"+encodeURIComponent(selected.reference)+"/preview"}>Open private watermarked draft PDF</a>{previewOpen&&<iframe title="Private watermarked document preview" src={"/api/hr/document-requests/"+encodeURIComponent(selected.reference)+"/preview"} style={{width:"100%",height:selected.kind==="EMPLOYEE_ID"?390:650,border:"1px solid var(--cg-border)"}} referrerPolicy="no-referrer"/>}</div>}
@@ -196,7 +212,7 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
   <button disabled={blocked||loading} onClick={()=>{setSelected(null);void refresh();}}>Refresh</button>
   {message&&<p role="status">{message}</p>}
   {mode==="manage"&&<div role="group" aria-label="Document workspace" style={{display:"flex",flexWrap:"wrap",gap:8}}>{([{key:"register",label:"Document register"},{key:"create",label:"Create letter / ID"},...(canApproveTemplate?[{key:"template",label:"Template approval"}]:[])] as {key:"register"|"create"|"template";label:string}[]).map(x=><button type="button" key={x.key} aria-pressed={workspace===x.key} disabled={blocked} onClick={()=>{setWorkspace(x.key);setSelected(null);setMessage("");}}>{x.label}</button>)}</div>}
-  {mode==="manage"&&<fieldset hidden={workspace!=="create"} style={{...panel,display:workspace==="create"?"grid":"none"}} disabled={blocked}><legend>New document</legend><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,285px),1fr))",gap:14,alignItems:"start"}}><section style={{display:"grid",gap:10}}>
+  {mode==="manage"&&<fieldset hidden={workspace!=="create"} style={{...panel,display:workspace==="create"?"grid":"none"}} disabled={blocked}><legend>{kind==="EMPLOYEE_ID"?"New document":"Create Letter"}</legend>{kind==="EMPLOYEE_ID"?<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,285px),1fr))",gap:14,alignItems:"start"}}><section style={{display:"grid",gap:10}}>
    <Select label="Document type" value={kind} options={allowedKinds.map(k=>({value:k,label:title(k)}))} onChange={changeKind}/>
    <label>Search eligible recipient<input style={field} value={search} maxLength={80} onChange={e=>setSearch(e.target.value)}/></label><button onClick={()=>void loadPeople(kind,search)}>Search</button>
    <Select label="Recipient" value={subject} options={[{value:"",label:"Choose recipient"},...people.map(x=>({value:x.reference,label:x.label+" · "+x.designation+" · "+x.branch}))]} onChange={setSubject}/>
@@ -204,9 +220,48 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    {!current?.assetsReady&&<p>No issue-ready template for this document. {canApproveTemplate?"Approve the template and verified signature/seal below first.":"Ask an authorized template approver to complete it."}</p>}
    <label>Issue date<input style={field} type="date" value={issueDate} onChange={e=>setIssueDate(e.target.value)}/></label>{kind==="EMPLOYEE_ID"&&<><label>Expiry date<input style={field} type="date" min={issueDate||undefined} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label>{expiry&&issueDate&&expiry<=issueDate&&<p role="alert">Expiry date must be after issue date.</p>}</>}
    {chosen&&kind!=="EMPLOYEE_ID"&&<><LetterEditor value={letterBody??chosen.body} onChange={setLetterBody} disabled={blocked}/><button type="button" disabled={blocked} onClick={()=>setLetterBody(null)}>Restore approved template text</button><small>Customized terms are frozen with the request and independently approved before issue.</small></>}
-   <button disabled={!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<=issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)} onClick={save}>Save draft</button></section><section aria-label="Draft layout preview">
+   <button disabled={!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<=issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)} onClick={()=>save()}>Save draft</button></section><section aria-label="Draft layout preview">
    {person&&chosen&&<article style={{...panel,maxWidth:595,aspectRatio:kind==="EMPLOYEE_ID"?undefined:"210 / 297",padding:"clamp(12px,3vw,28px)",alignContent:"start"}}><strong>CareGanga Foundation · Draft preview</strong><h3>{chosen.title}</h3><p>{person.label} · {person.designation} · {person.branch}</p><p>{issueDate||"No date selected"}</p>{kind==="EMPLOYEE_ID"?<p>Mandatory name, photo, code and validity. Optional fields: {hrCardVisibleFields(chosen.body).map(k=>cardLabels[k]).join(", ")||"None"}</p>:<LetterBodyPreview value={letterBody??chosen.body}/>}{kind==="EMPLOYEE_ID"&&<p>Expiry {expiry}; back verification code available only after issue.</p>}<small>Preview only, not an issued PDF.</small></article>}
-   {(!person||!chosen)&&<p>Select an eligible recipient and approved template to preview.</p>}</section></div>
+   {(!person||!chosen)&&<p>Select an eligible recipient and approved template to preview.</p>}</section></div>:<div className="cg-hr-letter-create">
+   <div className="cg-hr-letter-create-grid">
+    <section className="cg-hr-letter-create-card" aria-label="Letter information">
+     <h3><span aria-hidden="true">▤</span> Letter Information</h3>
+     <div className="cg-hr-letter-info-grid">
+      <Select label="Letter type" value={kind} options={allowedKinds.map(k=>({value:k,label:title(k)}))} onChange={changeKind}/>
+      <label>Department<input readOnly value={person?.department??""} placeholder="Select recipient"/></label>
+      <label>Financial year<input readOnly value={hrFinancialYear(issueDate)}/></label>
+      <label>Issue date *<input type="date" value={issueDate} onChange={e=>setIssueDate(e.target.value)}/></label>
+      <div className="cg-hr-letter-full" style={{display:"grid",gap:6}}><label>Search eligible recipient<input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Search name or employee number"/></label><button type="button" onClick={()=>void loadPeople(kind,search)}>Search</button><Select label="Recipient *" value={subject} options={[{value:"",label:"Choose recipient"},...people.map(x=>({value:x.reference,label:x.label+" · "+x.designation+" · "+x.branch}))]} onChange={setSubject}/></div>
+      <label>Recipient name<input readOnly value={person?.label??""}/></label><label>Designation<input readOnly value={person?.designation??""}/></label><label>Branch<input readOnly value={person?.branch??""}/></label>
+      <label>Block / area<input maxLength={100} value={letterDetails.area} onChange={e=>editLetterDetail("area",e.target.value)}/></label>
+      <label>District<input maxLength={100} value={letterDetails.district} onChange={e=>editLetterDetail("district",e.target.value)}/></label>
+      <label>State<input maxLength={100} value={letterDetails.state} onChange={e=>editLetterDetail("state",e.target.value)}/></label>
+      <label className="cg-hr-letter-full">Correspondence address<textarea rows={2} maxLength={300} value={letterDetails.address} onChange={e=>editLetterDetail("address",e.target.value)}/></label>
+      <label>Effective from<input type="date" value={letterDetails.effectiveFrom} onChange={e=>editLetterDetail("effectiveFrom",e.target.value)}/></label><label>Valid until<input type="date" min={letterDetails.effectiveFrom||undefined} value={letterDetails.validUntil} onChange={e=>editLetterDetail("validUntil",e.target.value)}/></label><label>Subject *<input maxLength={160} value={letterDetails.subject} placeholder={chosen?.title??"Letter subject"} onChange={e=>editLetterDetail("subject",e.target.value)}/></label>
+      <div className="cg-hr-letter-full"><Select label="Approved template *" value={template} options={[{value:"",label:"Choose template"},...templates.filter(x=>x.kind===kind&&x.assetsReady).map(x=>({value:x.templateId,label:x.title+" · Version "+x.version}))]} onChange={setTemplate}/></div>
+     </div>
+     {(!current?.assetsReady)&&<p role="status">No issue-ready template. {canApproveTemplate?"Approve the template and verified signature/seal first.":"Ask an authorized template approver to complete it."}</p>}
+     <div className="cg-hr-letter-memo"><div><strong>Memo Number</strong><span className="cg-hr-letter-draft-tag">Draft</span></div><b>—</b><small>The business reference is allocated by the server when the draft is saved. Issuance requires separate approval.</small></div>
+     <h3><span aria-hidden="true">▤</span> Letter Body</h3>
+     {chosen?<><LetterEditor value={letterBody??chosen.body} onChange={setLetterBody} disabled={blocked}/><button type="button" onClick={()=>setLetterBody(null)}>Restore approved template text</button></>:<p>Choose an approved template to edit its letter body.</p>}
+     <div className="cg-hr-letter-terms"><label><input type="checkbox" checked={attachTerms} onChange={e=>setAttachTerms(e.target.checked)}/> Attach Terms &amp; Conditions</label>{attachTerms&&<textarea aria-label="Terms and conditions" rows={4} maxLength={1200} value={letterDetails.terms} onChange={e=>editLetterDetail("terms",e.target.value)}/>}</div>
+     <h3><span aria-hidden="true">✎</span> Signature &amp; Seal</h3>
+     <div className="cg-hr-letter-assets"><article><strong>Signature</strong><small>{chosen?.assetsReady?chosen.signatoryName||"Approved signatory":"No approved signature selected"}</small></article><article><strong>Seal / Stamp</strong><small>{chosen?.assetsReady?"Approved template seal":"No approved seal selected"}</small></article></div>
+     {canApproveTemplate&&<button type="button" onClick={()=>setWorkspace("template")}>Manage approved signature and seal</button>}
+     <small>Verified signatory assets are pinned to the approved template. Reusable signature and seal images are withheld from draft previews.</small>
+     {letterDetails.validUntil&&(!letterDetails.effectiveFrom||letterDetails.validUntil<letterDetails.effectiveFrom)&&<p role="alert">Valid until must be on or after the effective date.</p>}
+    </section>
+    <section id="cg-hr-letter-live-preview" tabIndex={-1} className="cg-hr-letter-preview-card" aria-label="Letterhead preview A4"><header><h3><span aria-hidden="true">◉</span> Letterhead Preview (A4)</h3><small>Live draft layout</small></header>
+     <article className="cg-hr-letter-preview"><div className="cg-hr-letterhead">CareGanga Foundation</div><h4>{chosen?.title||"Letter preview"}</h4><p>Ref. No.: — · Date: {issueDate||"—"}</p><p>To: <strong>{person?.label||"Choose recipient"}</strong></p>
+      <dl>{[["Designation",person?.designation],["Department",person?.department],["Branch",person?.branch],...hrLetterFacts(draftDetails)].filter(([,value])=>!!value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {chosen?<LetterBodyPreview value={letterBody??chosen.body}/>:<p>Select an approved template to see the letter body.</p>}{attachTerms&&draftDetails.terms&&<><h4>Terms &amp; Conditions</h4><LetterBodyPreview value={draftDetails.terms}/></>}
+      <div className="cg-hr-letter-signature-note">Authorized signatory: {chosen?.signatoryName||"Not selected"}<p>Signature and seal withheld until protected issuance.</p></div><p className="cg-hr-letter-watermark">DRAFT — NOT VALID FOR OFFICIAL USE</p>
+     </article><small>The exact server-rendered, watermarked PDF is available after saving the draft. No issued PDF is generated from unsaved fields.</small>
+    </section>
+   </div>
+   <section className="cg-hr-letter-register-small"><h3><span aria-hidden="true">▤</span> Letter Register</h3><small>Current authorized register page</small><div style={{overflowX:"auto",maxWidth:"100%"}}><table><thead><tr>{["Memo No.","Recipient","Type","Date","Status","Action"].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead><tbody>{registerRows.filter(row=>row.kind!=="EMPLOYEE_ID").map(row=><tr key={row.reference}><td>{hrBusinessDocumentNo(row.reference)||"—"}</td><td>{row.snapshot?.recipient??row.recipient??"—"}</td><td>{title(row.kind)}</td><td>{row.snapshot?.issueDate??"—"}</td><td>{title(row.document?.status??row.status)}</td><td><button type="button" onClick={()=>{if(leaveCreate())void open(row);}}>Open</button></td></tr>)}</tbody></table></div>{loading?<small>Loading documents…</small>:registerReadFailed?<p role="status">Document register unavailable.</p>:!registerRows.some(row=>row.kind!=="EMPLOYEE_ID")?<small>No letters in this view.</small>:null}</section>
+   <footer className="cg-hr-letter-footer"><button type="button" disabled={!validDraft||blocked} onClick={()=>save()}>▤ Save Draft</button><button type="button" onClick={()=>focusDetail("cg-hr-letter-live-preview")}>◉ Preview Letter</button><button type="button" className="cg-hr-letter-primary" disabled={!validDraft||blocked} onClick={()=>save(true)}>↗ Submit for Approval</button><button type="button" onClick={()=>{leaveCreate();}}>× Cancel</button></footer>
+  </div>}
   </fieldset>}
   {mode==="manage"&&canApproveTemplate&&<fieldset hidden={workspace!=="template"} style={{...panel,display:workspace==="template"?"grid":"none"}} disabled={blocked}><legend>Approve template — {title(kind)}</legend><p>Current version: {current?.version??0}</p>{current&&<button onClick={()=>{setHeading(current.title);setTerms(current.body);setSignatoryName(current.signatoryName??"");}}>Load current template</button>}
    <label>Heading<input style={field} maxLength={100} value={heading} onChange={e=>setHeading(e.target.value)}/></label>{kind==="EMPLOYEE_ID"?<><label>Approved card template notes<textarea style={field} rows={4} maxLength={1200} value={terms} onChange={e=>setTerms(e.target.value)}/></label><fieldset><legend>Optional card display fields</legend>{hrCardFields.map(k=><label key={k} style={{display:"block"}}><input type="checkbox" checked={hrCardVisibleFields(terms).includes(k)} onChange={e=>setTerms(v=>setHrCardField(v,k,e.target.checked))}/> {cardLabels[k]}</label>)}<small>Photo, employee name/code, validity and verification remain required. No new personal data is exposed.</small></fieldset></>:<LetterEditor value={terms} onChange={setTerms} disabled={blocked}/>} <article style={panel}><strong>Draft template preview</strong><h3>{heading||"Letter heading"}</h3>{kind==="EMPLOYEE_ID"?<p>Identity and validity required · Optional: {hrCardVisibleFields(terms).map(k=>cardLabels[k]).join(", ")||"None"}</p>:<LetterBodyPreview value={terms}/>}<small>Signature, seal and final recipient are applied only through the protected issue workflow.</small></article><label>Authorized signatory name<input style={field} maxLength={100} value={signatoryName} onChange={e=>setSignatoryName(e.target.value)}/></label>
