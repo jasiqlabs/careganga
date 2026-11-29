@@ -19,6 +19,8 @@ type Props = {
   setRoleKind: (v: RoleKind) => void;
   tab: RoleStatus;
   setTab: (v: RoleStatus) => void;
+  createdBy:string;setCreatedBy:(v:string)=>void;createdDate:string;setCreatedDate:(v:string)=>void;
+  creators:readonly {value:string;label:string}[];creatorsTruncated:boolean;
   loading: boolean;
   canManage: boolean;
   canAudit: boolean;
@@ -37,6 +39,7 @@ export function RolesSearchFilterPanel({
   setRoleKind,
   tab,
   setTab,
+  createdBy,setCreatedBy,createdDate,setCreatedDate,creators,creatorsTruncated,
   loading,
   canManage,
   canAudit,
@@ -46,8 +49,6 @@ export function RolesSearchFilterPanel({
   onViewHistory,
   onExport
 }: Props) {
-  const [createdBy, setCreatedBy] = useState("all");
-  const [createdDate, setCreatedDate] = useState("");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const handleClear = () => {
@@ -137,9 +138,11 @@ export function RolesSearchFilterPanel({
               onChange={(e) => setCreatedBy(e.target.value)}
             >
               <option value="all">All</option>
-              <option value="system">System Administrator</option>
-              <option value="custom">Custom Creators</option>
+              <option value="recorded">Recorded user creator</option>
+              <option value="unrecorded">No recorded creator</option>
+              {creators.map(person=><option key={person.value} value={person.value}>{person.label}</option>)}
             </select>
+            {creatorsTruncated&&<small>Showing the first 200 creators. Use Recorded user creator or role name/date for other results.</small>}
           </div>
 
           {/* 5. Created Date */}
@@ -150,9 +153,9 @@ export function RolesSearchFilterPanel({
             <div className="cg-rp-input-wrapper">
               <input
                 id="cg-rp-created-date"
-                type="text"
+                type="date"
                 className="cg-rp-input with-icon-right"
-                placeholder="dd-mm-yyyy"
+                min="0001-01-01" max="9999-12-31"
                 value={createdDate}
                 onChange={(e) => setCreatedDate(e.target.value)}
                 disabled={loading}

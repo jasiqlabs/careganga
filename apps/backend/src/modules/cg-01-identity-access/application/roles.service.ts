@@ -73,7 +73,7 @@ export class RolesService {
       group,actions:capabilitiesInUse().filter(c=>c.group===group)
     }))};
   }
-  async list(bearer:string,query:{search?:string;offset?:number;limit?:number;status?:"all"|"active"|"retired";type?:"all"|"system"|"custom"}={}){
+  async list(bearer:string,query:{search?:string;offset?:number;limit?:number;status?:"all"|"active"|"retired";type?:"all"|"system"|"custom";createdBy?:string;createdDate?:string;includeCreators?:string}={}){
     const actor=await this.sessions.requireAction(bearer,"roles.view");
     if(query.search!==undefined&&typeof query.search!=="string"||
        query.status!==undefined&&typeof query.status!=="string"||
@@ -83,6 +83,33 @@ export class RolesService {
     const offset=query.offset??0,limit=query.limit??20,status=query.status??"all",kind=query.type??"all";
     if(search.length>80||!["all","active","retired"].includes(status)||!["all","system","custom"].includes(kind)||!Number.isInteger(offset)||offset<0||offset>10000||
        !Number.isInteger(limit)||limit<1||limit>50)throw new BadRequestException();
+    // Only original completed CREATE/COPY commands prove the role creator.
+    const creator=query.createdBy??"all",date=query.createdDate??"";
+    if(typeof creator!=="string"||!(["all","recorded","unrecorded"].includes(creator)||UUID.test(creator))||
+       typeof date!=="string"||(date!==""&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<"0001-01-01"||
+       !Number.isFinite(Date.parse(date+"T00:00:00Z"))||new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date))||
+       (query.includeCreators!==undefined&&query.includeCreators!=="true"))
+      throw new BadRequestException("Check the creator and creation date filters.");
+    let canViewCreators=false;
+    if(query.includeCreators==="true"||UUID.test(creator)){
+      try{
+        const viewer=await this.sessions.requireAction(bearer,"accounts.view");
+        canViewCreators=viewer.realmId===actor.realmId&&viewer.accountId===actor.accountId;
+      }catch(error){if(!(error instanceof ForbiddenException))throw error;}
+      if(UUID.test(creator)&&!canViewCreators)throw new ForbiddenException();
+    }
+    // Same scoped predicate for both the rows and pagination count.
+    const originFilter=(creatorParam:string,dateParam:string)=>`
+      AND (${creatorParam}='all' OR (${creatorParam}='unrecorded' AND NOT EXISTS(
+        SELECT 1 FROM role_command rc JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id
+        WHERE rc.role_id=r.id AND rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL
+      )) OR EXISTS(
+        SELECT 1 FROM role_command rc JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id
+        WHERE rc.role_id=r.id AND rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL
+          AND (${creatorParam}='recorded' OR ca.id::text=${creatorParam})
+      ))
+      AND (${dateParam}::date IS NULL OR (r.created_at>= (${dateParam}::date::timestamp AT TIME ZONE 'Asia/Kolkata')
+        AND r.created_at<((${dateParam}::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata')))`;
     const result=await this.db.query<ListRow>(`
       SELECT r.*,coalesce(count(DISTINCT ar.id),0)::text AS assigned_count,
         coalesce(array_agg(DISTINCT rg.capability_key)
@@ -93,15 +120,17 @@ export class RolesService {
       WHERE r.realm_id=$1 AND ($2='' OR r.normalized_name LIKE $2)
         AND ($5='all' OR r.active=($5='active'))
         AND ($6='all' OR r.is_protected=($6='system'))
+      ${originFilter('$7','$8')}
       GROUP BY r.id
       ORDER BY r.normalized_name,r.id
-      LIMIT $3 OFFSET $4`,[actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",limit,offset,status,kind]);
+      LIMIT $3 OFFSET $4`,[actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",limit,offset,status,kind,creator,date||null]);
     const total=await this.db.query<{n:string}>(`
-      SELECT count(*)::text AS n FROM role WHERE realm_id=$1
-      AND ($2='' OR normalized_name LIKE $2)
-      AND ($3='all' OR active=($3='active'))
-      AND ($4='all' OR is_protected=($4='system'))`,
-      [actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",status,kind]);
+      SELECT count(*)::text AS n FROM role r WHERE r.realm_id=$1
+      AND ($2='' OR r.normalized_name LIKE $2)
+      AND ($3='all' OR r.active=($3='active'))
+      AND ($4='all' OR r.is_protected=($4='system'))
+      ${originFilter('$5','$6')}`,
+      [actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",status,kind,creator,date||null]);
     // Six factual Foundation-role summaries corresponding to the original U05/U06 KPI row.
     // This queries only CG-01 roles; do not invent future module permission counts.
     const overall=await this.db.query<{
@@ -115,7 +144,14 @@ export class RolesService {
         count(*) FILTER (WHERE NOT is_protected)::text AS custom_roles
       FROM role WHERE realm_id=$1`,[actor.realmId]);
     const summary=overall.rows[0];
-    return {roles:result.rows.map(toView),total:Number(total.rows[0].n),offset,limit,
+    const creatorRows=canViewCreators&&query.includeCreators==="true"?(await this.db.query<{id:string;display_name:string}>(`
+      SELECT DISTINCT ca.id,ca.display_name FROM role_command rc
+      JOIN role r ON r.id=rc.role_id AND r.realm_id=$1
+      JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id
+      WHERE rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL
+      ORDER BY ca.display_name,ca.id LIMIT 201`,[actor.realmId])).rows:[];
+    return {creators:creatorRows.slice(0,200).map(row=>({value:row.id,label:row.display_name})),
+      creatorsTruncated:creatorRows.length>200,roles:result.rows.map(toView),total:Number(total.rows[0].n),offset,limit,
       summary:{
         totalRoles:Number(summary.total_roles),
         implementedActions:capabilitiesInUse().length,

@@ -43,6 +43,8 @@ export type RoleList = {
   offset: number;
   limit: number;
   summary: RoleSummary;
+  creators?: {value:string;label:string}[];
+  creatorsTruncated?: boolean;
 };
 
 export type AuditEvent = {
