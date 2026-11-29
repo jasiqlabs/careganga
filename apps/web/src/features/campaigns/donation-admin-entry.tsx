@@ -1,10 +1,10 @@
 "use client";
 import {useState,type ComponentProps} from "react";
 import {DonationAdminWorkspace} from "./donation-admin-workspace";
-import {StaffDonationEntry} from "./staff-donation-entry";
+import {StaffDonationEntry,type StaffManualMethod} from "./staff-donation-entry";
 
 export function DonationAdminEntry({initialCreate,...props}:ComponentProps<typeof DonationAdminWorkspace>&{initialCreate:boolean}){
- const [create,setCreate]=useState(initialCreate),[proof,setProof]=useState("");
- if(create&&props.canRecord)return <StaffDonationEntry onManual={value=>{setProof(value);setCreate(false);}}/>;
- return <DonationAdminWorkspace {...props} initialProof={proof}/>;
+ const [create,setCreate]=useState(initialCreate),[proof,setProof]=useState(""),[manualMethod,setManualMethod]=useState<StaffManualMethod>("CASH");
+ if(create&&props.canRecord)return <StaffDonationEntry canBank={props.canBank} onManual={(value,method)=>{if(method!=="CASH"&&!props.canBank)return;setProof(value);setManualMethod(method);setCreate(false);}}/>;
+ return <DonationAdminWorkspace {...props} initialProof={proof} initialManualMethod={manualMethod}/>;
 }

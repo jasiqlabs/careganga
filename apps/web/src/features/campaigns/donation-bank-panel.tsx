@@ -23,9 +23,9 @@ async function post<T>(route:string,value:object):Promise<T>{
 /** CG09 original bank review is the ONLY acceptance authority; this form
  * merely posts a provisional BANK debit and suspense LIABILITY credit.
  * Donor is not counted as paid until distinct CG19/CG09 verification. */
-export function DonationBankPanel({onRecorded}:{onRecorded:()=>void}){
- const [proof,setProof]=useState(""),[options,setOptions]=useState<BankOptions|null>(null);
- const [method,setMethod]=useState<"BANK"|"NEFT"|"CHEQUE">("NEFT");
+export function DonationBankPanel({onRecorded,initialProof="",initialMethod="NEFT"}:{onRecorded:()=>void;initialProof?:string;initialMethod?:"BANK"|"NEFT"|"CHEQUE"}){
+ const [proof,setProof]=useState(initialProof),[options,setOptions]=useState<BankOptions|null>(null);
+ const [method,setMethod]=useState<"BANK"|"NEFT"|"CHEQUE">(initialMethod);
  const [bank,setBank]=useState(""),[suspense,setSuspense]=useState(""),[income,setIncome]=useState("");
  const [year,setYear]=useState(""),[day,setDay]=useState(""),[item,setItem]=useState("");
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState("");
@@ -75,7 +75,7 @@ export function DonationBankPanel({onRecorded}:{onRecorded:()=>void}){
   <button type="button" style={button} disabled={busy||!proof.trim()||!!key.current}
    onClick={()=>void refresh()}>Check original donation and bank accounts</button>
   {options&&<form onSubmit={e=>void submit(e)} style={{display:"grid",gap:12}}>
-   <strong>{options.donationNumber} · Amount: ₹{(BigInt(options.amountMinor)/100n).toString()}</strong>
+   <strong>{options.donationNumber} · Amount: ₹{(BigInt(options.amountMinor)/100n).toLocaleString("en-IN")}.{(BigInt(options.amountMinor)%100n).toString().padStart(2,"0")}</strong>
    <label style={label}>Payment method
     <select style={control} value={method} disabled={busy||!!key.current}
      onChange={e=>setMethod(e.target.value as "BANK"|"NEFT"|"CHEQUE")}>

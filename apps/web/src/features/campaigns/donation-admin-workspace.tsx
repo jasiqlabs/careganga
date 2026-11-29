@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./campaigns-reference-ui.module.css";
 import {DonationBankPanel} from "./donation-bank-panel";
+import type {StaffManualMethod} from "./staff-donation-entry";
 import {DonationFinanceActions} from "./donation-finance-actions";
 type Choice={value:string;label:string};
 type Options={donationNumber:string;amountMinor:string;cashAccounts:Choice[];incomeAccounts:Choice[];
@@ -37,9 +38,9 @@ const panel={border:"1px solid var(--cg-border)",borderRadius:12,
  padding:18,background:"var(--cg-surface)",display:"grid",gap:12} as const;
 const button={padding:"10px 14px",background:"#0a9f69",color:"white",
  border:0,borderRadius:8,minHeight:44,cursor:"pointer"} as const;
-export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof=""}:{
+export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof="",initialManualMethod="CASH"}:{
  canView:boolean;canRecord:boolean;canReview:boolean;canIssue:boolean;canExport:boolean;
- canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string}){
+ canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod}){
  const [data,setData]=useState<Report|null>(null),[queue,setQueue]=useState<QueueItem[]>([]);
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
@@ -47,7 +48,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  const [cursor,setCursor]=useState(""),[cursorTrail,setCursorTrail]=useState<string[]>([]);
  const [method,setMethod]=useState("ALL"),[minAmount,setMinAmount]=useState(""),[maxAmount,setMaxAmount]=useState(""),
   [dateFrom,setDateFrom]=useState(""),[dateTo,setDateTo]=useState(""),[campaign,setCampaign]=useState("");
- const [proof,setProof]=useState(initialProof),[options,setOptions]=useState<Options|null>(null);
+ const [proof,setProof]=useState(initialManualMethod==="CASH"?initialProof:""),[options,setOptions]=useState<Options|null>(null);
  const [cash,setCash]=useState(""),[income,setIncome]=useState(""),[year,setYear]=useState("");
  const [voucher,setVoucher]=useState(""),[postingDate,setPostingDate]=useState("");
  const [privateFile,setPrivateFile]=useState<File|null>(null),[privateFileStatus,setPrivateFileStatus]=useState("");
@@ -315,6 +316,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     <button type="button" disabled={!data?.nextCursor||busy}
      onClick={()=>{if(data?.nextCursor){setCursorTrail(x=>[...x,cursor]);setCursor(data.nextCursor);}}}>Next</button>
    </div></div></>}
+  {initialProof&&initialManualMethod!=="CASH"&&canBank&&<p role="status">Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
   {canRecord&&<div style={panel}><h2>Record physical cash</h2>
    <p>Use the donor's private status proof. An independent Foundation reviewer must confirm the cash voucher before accounting records it as received.</p>
    <label style={label}>Private donor status proof
@@ -382,7 +384,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <button type="button" disabled={busy} onClick={()=>{setReview(null);setPassword("");confirmPending.current=null;}}>Cancel</button>
     </div></form>}
   </div>}
-  {canBank&&<DonationBankPanel onRecorded={()=>void refresh()}/>}
+  {canBank&&<DonationBankPanel initialProof={initialManualMethod!=="CASH"?initialProof:""} initialMethod={initialManualMethod==="CASH"?"NEFT":initialManualMethod} onRecorded={()=>void refresh()}/>}
   <DonationFinanceActions items={data?.items??[]} canRecord={canRecord} canReview={canReview}
    canIssue={canIssue} onChange={()=>void refresh()}/>
   <p className={styles.note}>Cash and verified Razorpay collections post into the original CG-09 journal. Bank/NEFT/cheque and provider refunds remain unavailable without genuine payment evidence.</p>

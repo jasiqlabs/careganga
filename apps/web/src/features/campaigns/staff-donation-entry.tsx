@@ -25,11 +25,29 @@ async function request<T>(path:string,body?:object):Promise<T>{
  return data as T;
 }
 const fmt=(amount:string|null)=>amount===null?"—":"₹"+(BigInt(amount)/100n).toLocaleString("en-IN")+"."+(BigInt(amount)%100n).toString().padStart(2,"0");
-export function StaffDonationEntry({onManual}:{onManual:(proof:string)=>void}){
+export type StaffManualMethod="CASH"|"BANK"|"NEFT"|"CHEQUE";
+const methodLabels:Record<StaffManualMethod,string>={CASH:"Cash",BANK:"Bank deposit",NEFT:"NEFT / bank transfer",CHEQUE:"Cheque"};
+export function donationAmountInWords(minor:string):string {
+ if(!/^\d{1,14}$/.test(minor))return "—";
+ const one=["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+ const tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+ function spell(n:bigint):string{
+  if(n<20n)return one[Number(n)];
+  if(n<100n)return tens[Number(n/10n)]+(n%10n?" "+spell(n%10n):"");
+  for(const [base,label] of [[10000000n,"Crore"],[100000n,"Lakh"],[1000n,"Thousand"],[100n,"Hundred"]] as const){
+   if(n>=base)return spell(n/base)+" "+label+(n%base?" "+spell(n%base):"");
+  }
+  return "";
+ }
+ const amount=BigInt(minor),rupees=amount/100n,paise=amount%100n;
+ return spell(rupees)+(rupees===1n?" Rupee":" Rupees")+(paise?" and "+spell(paise)+(paise===1n?" Paisa":" Paise"):"")+" Only";
+}
+export function StaffDonationEntry({onManual,canBank=false}:{onManual:(proof:string,method:StaffManualMethod)=>void;canBank?:boolean}){
  const [options,setOptions]=useState<Options|null>(null),[optionError,setOptionError]=useState("");
  const [donor,setDonor]=useState({name:"",mobile:"",email:"",pan:"",address:"",city:"",state:"",pin:"",remarks:"",recurringIntent:false});
  const [amount,setAmount]=useState(""),[kind,setKind]=useState<"GENERAL"|"CAMPAIGN">("GENERAL"),[campaign,setCampaign]=useState("");
  const [method,setMethod]=useState<"ONLINE"|"OFFLINE">("ONLINE"),[consent,setConsent]=useState(false);
+ const [manualMethod,setManualMethod]=useState<StaffManualMethod>("CASH");
  const [draft,setDraft]=useState<Draft|null>(null),[checkout,setCheckout]=useState(""),[linkState,setLinkState]=useState("");
  const [busy,setBusy]=useState(false),[locked,setLocked]=useState(false),[linkAttempted,setLinkAttempted]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pending=useRef<{requestKey:string;payload:object;minor:string}|null>(null),linkKey=useRef<string|null>(null),inFlight=useRef(false);
@@ -138,18 +156,23 @@ export function StaffDonationEntry({onManual}:{onManual:(proof:string)=>void}){
        <button type="button" className={styles.green} disabled={busy||!options?.onlineReady||(!valid&&!pending.current&&!draft)||!!checkout} onClick={()=>void execute(true)}>{linkAttempted?"Retry Original Payment Link":"Generate Payment Link"}</button>
       </div><div><strong>Payment Link Details</strong>{checkout?<><input readOnly aria-label="Confirmed payment link" value={checkout}/><button type="button" onClick={()=>void copy(checkout,"Payment link copied.")}>Copy Link</button></>:<p>{linkState?linkState.replaceAll("_"," "):"Link will appear after generation"}</p>}</div>
       <div><strong>Share &amp; Send Link</strong>{checkout&&donor.email?<a href={"mailto:"+encodeURIComponent(donor.email.trim())+"?subject="+encodeURIComponent("CareGanga donation payment link")+"&body="+encodeURIComponent("Please use this CareGanga payment link: "+checkout)}>Open Email</a>:<p>Email available after link confirmation</p>}{checkout&&/^[+]?[0-9]{10,15}$/.test(donor.mobile.trim())?<a href={"https://wa.me/"+(donor.mobile.trim().replace(/^\+/,"").length===10?"91":"")+donor.mobile.trim().replace(/^\+/,"")+"?text="+encodeURIComponent("CareGanga donation payment link: "+checkout)} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>:<p>WhatsApp available after link confirmation</p>}</div>
-     </div>:<p className={styles.hint}>Save the request first, then use the existing protected cash or bank voucher workflow. A different authorized reviewer must verify receipt of money.</p>}
+     </div>:<div className={styles.grid}>
+      <label>Payment method<select value={manualMethod} disabled={busy||linkAttempted} onChange={e=>{const v=e.target.value;if(v==="CASH"||(canBank&&(v==="BANK"||v==="NEFT"||v==="CHEQUE")))setManualMethod(v);}}>
+       <option value="CASH">Cash</option>{canBank&&<><option value="BANK">Bank deposit</option><option value="NEFT">NEFT / bank transfer</option><option value="CHEQUE">Cheque</option></>}
+      </select></label>
+      <p className={styles.hint}>{manualMethod==="CASH"?"Use the original physical cash voucher and independent cash review.":"Use original bank details and independent bank statement reconciliation."} The donation remains unpaid until the existing verification process confirms receipt.</p>
+     </div>}
      {!options?.onlineReady&&<p className={styles.hint}>Online payment provider is not confirmed ready for this Foundation.</p>}
     </section>
     <div className={styles.actions}>
      <button type="submit" disabled={busy||!!draft||(!valid&&!pending.current)}>{busy?"Processing…":"Save as Draft"}</button>
-     {draft&&manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} onClick={()=>onManual(draft.statusToken)}>Continue to Manual Payment Verification</button>}
+     {draft&&manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} disabled={manualMethod!=="CASH"&&!canBank} onClick={()=>onManual(draft.statusToken,manualMethod)}>Continue to {methodLabels[manualMethod]} Verification</button>}
      <a href="/admin/donations" onClick={cancel}>Cancel / All Donations</a>
     </div>
    </form>
    <aside className={styles.rail}>
-    <section className={styles.summary}><h3>Live Summary</h3><dl><dt>Donor Name</dt><dd>{donor.name||"—"}</dd><dt>Campaign</dt><dd>{kind==="GENERAL"?"General":activeCampaign||"—"}</dd><dt>Donation Type</dt><dd>{kind==="GENERAL"?"General Donation":"Specific Campaign"}</dd><dt>Amount</dt><dd>{fmt(minor)}</dd><dt>Payment Method</dt><dd>{method==="ONLINE"?"Online Payment (Payment Link)":"Manual Entry (Offline)"}</dd><dt>Receipt</dt><dd>Not issued</dd>{draft&&<><dt>Donation Number</dt><dd>{draft.donationNumber}</dd><dt>Request Status</dt><dd>{(linkState||draft.status).replaceAll("_"," ")}</dd></>}</dl></section>
-    <section className={styles.preview}><h3>Receipt Preview</h3><p className={styles.watermark}>DRAFT — NOT A TAX RECEIPT</p><strong>CareGanga Foundation</strong><p>Donation request summary</p><div className={styles.amount}>{fmt(minor)}</div><p>{donor.name||"Donor not entered"}</p><p>{donor.address||"Address not entered"}</p><p>{donor.pan?"PAN supplied — verification required":"PAN not supplied"}</p><p>Official receipt and tax wording become available only after the existing verified finance and document issuance process.</p></section>
+    <section className={styles.summary}><h3>Live Summary</h3><dl><dt>Donor Name</dt><dd>{donor.name||"—"}</dd><dt>Campaign</dt><dd>{kind==="GENERAL"?"General":activeCampaign||"—"}</dd><dt>Donation Type</dt><dd>{kind==="GENERAL"?"General Donation":"Specific Campaign"}</dd><dt>Amount</dt><dd>{fmt(minor)}</dd><dt>Payment Method</dt><dd>{method==="ONLINE"?"Online Payment (Payment Link)":methodLabels[manualMethod]}</dd><dt>Receipt</dt><dd>Not issued</dd>{draft&&<><dt>Donation Number</dt><dd>{draft.donationNumber}</dd><dt>Request Status</dt><dd>{(linkState||draft.status).replaceAll("_"," ")}</dd></>}</dl></section>
+    <section className={styles.preview}><h3>Receipt Preview</h3><p className={styles.watermark}>DRAFT — NOT A TAX RECEIPT</p><strong>CareGanga Foundation</strong><p>Donation request summary</p><div className={styles.amount}>{fmt(minor)}</div>{minor&&<p>{donationAmountInWords(minor)}</p>}<p>{donor.name||"Donor not entered"}</p><p>{donor.address||"Address not entered"}</p><p>{donor.pan?"PAN supplied — verification required":"PAN not supplied"}</p><p>Official receipt and tax wording become available only after the existing verified finance and document issuance process.</p></section>
     {draft&&<section className={styles.summary}><h3>Private donation proof</h3><p>Give the original private proof only to the donor or authorized finance operator. Never post it publicly.</p><button type="button" onClick={()=>void copy(draft.statusToken,"Private donation proof copied.")}>Copy private proof</button></section>}
    </aside>
   </div>
