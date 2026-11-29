@@ -13,13 +13,13 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
   parts.length===3&&parts[0]==="proofs"&&parts[1]==="donation"&&
     /^CG-DON-[0-9]{8}$/.test(parts[2])&&method==="GET"?
     "/api/v1/donations/proofs/donation/"+parts[2]:
-  ["manual/queue","refunds/queue","online/reconcile-queue"].includes(route)&&method==="GET"?"/api/v1/donations/"+route:
+  ["staff/options","manual/queue","refunds/queue","online/reconcile-queue"].includes(route)&&method==="GET"?"/api/v1/donations/"+route:
   route==="proofs/initiate"&&method==="POST"?"/api/v1/donations/proofs/initiate":
   parts.length===3&&parts[0]==="proofs"&&UUID.test(parts[1])&&parts[2]==="download"&&method==="POST"?
     "/api/v1/donations/proofs/"+parts[1]+"/download":
   parts.length===3&&parts[0]==="proofs"&&UUID.test(parts[1])&&parts[2]==="confirm"&&method==="POST"?
     "/api/v1/donations/proofs/"+parts[1]+"/confirm":
-  ["donor-detail","manual/options","manual/prepare","bank/options","bank/prepare","online/options","online/post","refunds/request"].includes(route)&&method==="POST"?
+  ["staff/draft","staff/payment-link","donor-detail","manual/options","manual/prepare","bank/options","bank/prepare","online/options","online/post","refunds/request"].includes(route)&&method==="POST"?
     "/api/v1/donations/"+route:
   parts.length===3&&parts[0]==="manual"&&UUID.test(parts[1])&&parts[2]==="confirm"&&method==="POST"?
     "/api/v1/donations/manual/"+parts[1]+"/confirm":
