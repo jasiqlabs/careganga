@@ -901,3 +901,6 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 
 
 - 29 November CGP-006 / original U30 (CG18 US-002): existing compliance editor split into original-style cards, responsive preview and sticky actions; private scanned proof preview isolated from public URLs; Donate and Important text now accepted by actual CG18 draft/strict parser, Web/Internal Android/Public Android clients wired. 15/15 hash-verified layout fixture Chromium checks and 41/41 extracted production parser/predicate checks. See canonical recovery tracker for exact commits and evidence boundary. Full editor/CSS/real API/DB/publish/native parity and hero/logo/active/order remaining; original QA remains NOT_RUN, no closure promotion.
+
+
+- 29 November CGP-006 U30 media recovery: existing HERO/ABOUT images scoped to the exact compliance section order, Web and both Android clients wired, existing CG19 scan/rights/effective-publication guards preserved. 64/64 extracted placement/selector/source checks; real uploads/DB/provider/publication, full build/device/visual and independent review NOT_RUN. See canonical recovery tracker for exact commits and remaining cases.
