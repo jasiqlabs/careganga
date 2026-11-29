@@ -5,10 +5,11 @@ import { FoundationAdminNav } from "../../../../shared/foundation-admin-nav";
 import { AuthWelcomeListener } from "../../../../shared/auth-notification";
 import { AccessVerificationView } from "../../../../shared/access-verification-view";
 import { MisDashboardPanel } from "../../../../features/mis-reporting/mis-dashboard-panel";
-import {FoundationDashboardQuickActions,FoundationDashboardVisibility} from "../../../../features/mis-reporting/foundation-dashboard-overview";
+import {FoundationDashboardQuickActions} from "../../../../features/mis-reporting/foundation-dashboard-overview";
+import {CmsAdminWorkspace,CmsPageListProvider} from "../../../../features/cms-public-content/cms-admin-workspace";
 import {publishedCmsNavigation} from "../../../../features/cms-public-content/cms-public-source";
 async function DashboardWebsiteVisibility({canManage}:{canManage:boolean}){
- return <FoundationDashboardVisibility navigation={await publishedCmsNavigation()} canManage={canManage}/>;
+ return <CmsPageListProvider><CmsAdminWorkspace visibilityOnly navigation={await publishedCmsNavigation()} canManage={canManage} canPublish={false} canReview={false}/></CmsPageListProvider>;
 }
 
 
