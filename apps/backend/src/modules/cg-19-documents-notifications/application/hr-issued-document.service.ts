@@ -176,6 +176,48 @@ export class HrIssuedDocumentService{
     canSubmit:!own&&r.status==="DRAFT"&&r.created_by===a.accountId};}),hasMore:rows.length>limit,offset,...(register?{register:register.summary,limit}: {})};
   });
  }
+ /** B36 management drawer: use the same authorized original request, never caller-provided case/document IDs. */
+ async detail(token:string,reference:string){
+  const a=await this.sessions.requireAction(token,"hr.documents.manage");
+  return this.run(async tx=>{
+   const row=await this.source.authorizedHistory(tx,a,reference);
+   const draft=(await tx.query<{at:Date;actor:string|null}>(`SELECT h.created_at AS at,acc.display_name AS actor FROM hr_document_request h
+    LEFT JOIN account acc ON acc.realm_id=h.root_realm_id AND acc.id=h.created_by
+    WHERE h.root_realm_id=$1 AND h.id=$2`,[a.realmId,row.id])).rows[0];
+   if(!draft)throw new NotFoundException("Document request unavailable");
+   const approval=row.case_ref?(await tx.query<{action:string;at:Date;actor:string|null}>(`SELECT e.action,e.occurred_at AS at,acc.display_name AS actor
+    FROM cg03_case_event e JOIN cg03_case c ON c.realm_id=e.realm_id AND c.id=e.case_id
+    LEFT JOIN account acc ON acc.realm_id=e.realm_id AND acc.id=e.actor_id
+    WHERE e.realm_id=$1 AND e.case_id=$2 AND c.hr_document_request_id=$3 AND c.hr_document_source_digest=$4
+    AND e.action IN('SUBMITTED','FINAL_APPROVED','RETURNED','REJECTED') ORDER BY e.occurred_at,e.id LIMIT 51`,[a.realmId,row.case_ref,row.id,row.source_digest])).rows:[];
+   const documentEvents=row.case_ref?(await tx.query<{action:string;at:Date;actor:string|null}>(`SELECT e.event_key AS action,e.occurred_at AS at,acc.display_name AS actor
+    FROM cg19_document_event e JOIN cg19_generated_document d ON d.realm_id=e.realm_id AND d.id=e.document_id AND d.case_id=e.case_id
+    LEFT JOIN account acc ON acc.realm_id=e.realm_id AND acc.id=e.actor_id
+    WHERE e.realm_id=$1 AND e.case_id=$2 AND d.source_sha256=$3 AND d.proposal_revision=$4
+    AND e.event_key IN('ISSUE_PENDING','ISSUED','ISSUE_UNKNOWN','REVOKED','ACKNOWLEDGED') ORDER BY e.occurred_at,e.id LIMIT 51`,[a.realmId,row.case_ref,row.source_digest,row.revision])).rows:[];
+   const d=row.case_ref?(await tx.query<Doc>(`SELECT * FROM cg19_generated_document WHERE realm_id=$1 AND case_id=$2 AND source_sha256=$3 AND proposal_revision=$4
+    ORDER BY issue_revision DESC LIMIT 1`,[a.realmId,row.case_ref,row.source_digest,row.revision])).rows[0]:undefined;
+   const notices=d?(await tx.query<{channel:string;status:string;requested_at:Date;actor:string|null}>(`SELECT n.channel,n.state AS status,n.created_at AS requested_at,acc.display_name AS actor
+    FROM cg19_notification n LEFT JOIN LATERAL (SELECT e.actor_id FROM cg19_communication_event e
+     WHERE e.realm_id=n.realm_id AND e.notification_id=n.id AND e.kind='SOURCE_CAPTURED' ORDER BY e.id LIMIT 1) captured ON true
+    LEFT JOIN account acc ON acc.realm_id=n.realm_id AND acc.id=captured.actor_id
+    WHERE n.realm_id=$1 AND n.hr_document_ref=$2 AND n.source_kind='CG10_DOCUMENT_READY' ORDER BY n.created_at,n.channel LIMIT 51`,[a.realmId,d.id])).rows:[];
+   const copies=d?(await tx.query<{mime:string;scanned_at:Date}>(`SELECT f.original_mime AS mime,f.scanned_at
+    FROM cg19_upload_intent i JOIN cg19_stored_file f ON f.realm_id=i.realm_id AND f.upload_intent_id=i.id AND f.revoked_at IS NULL AND f.scan_status='CLEAN_VERIFIED'
+    WHERE i.realm_id=$1 AND i.hr_receipt_document_ref=$2 AND i.classification='HR_RECEIVED_COPY' AND i.status='VALIDATED'
+    ORDER BY f.scanned_at DESC,f.id DESC LIMIT 51`,[a.realmId,d.id])).rows:[];
+   const acknowledged=d?(await tx.query<{at:Date}>(`SELECT max(occurred_at) AS at FROM cg19_document_event
+    WHERE realm_id=$1 AND document_id=$2 AND event_key='ACKNOWLEDGED' HAVING count(*)>0`,[a.realmId,d.id])).rows[0]:undefined;
+   const history=[{action:"DRAFT_CREATED",at:draft.at,actor:draft.actor},...approval,...documentEvents].sort((x,y)=>x.at.getTime()-y.at.getTime());
+   const dispatch=notices.slice(0,50).map(n=>({channel:n.channel,status:n.status,requestedAt:n.requested_at.toISOString(),actor:n.actor}));
+   return {...this.source.summary(row),canSubmit:row.status==="DRAFT"&&row.created_by===a.accountId,
+    document:d?{...view(d),receiptStatus:copies.length?"RECEIVED_COPY_VERIFIED":acknowledged?"ACKNOWLEDGED":"AWAITING_ACKNOWLEDGEMENT",canDownloadReceipt:d.state==="ISSUED"&&copies.length>0,dispatch}:null,
+    history:history.slice(0,100).map(e=>({action:e.action,at:e.at.toISOString(),actor:e.actor})),
+    receivedCopies:copies.slice(0,50).map(x=>({mime:x.mime,scannedAt:x.scanned_at.toISOString()})),
+    historyTruncated:history.length>100||approval.length>50||documentEvents.length>50,
+    dispatchTruncated:notices.length>50,receivedCopiesTruncated:copies.length>50};
+  });
+ }
  async issue(token:string,reference:string,raw:unknown){
   const x=body(raw,["requestKey","currentPassword"]),key=leaveId(x.requestKey);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword,"utf8")>1024)throw new BadRequestException("Confirm current password");
