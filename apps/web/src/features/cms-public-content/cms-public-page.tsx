@@ -259,10 +259,10 @@ export function CmsPublicShell({children,navigation,siteFooter}:{children:ReactN
  * Only vetted CG-18 published DTO reaches this view; no private author data.
  * Admin blue design tokens are intentionally not used for public appearance.
  */
-export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,sidebar,contactForm,projectFilters,projectCategory}:{
+export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,sidebar,contactForm,projectFilters,projectCategory,privateDraft=false}:{
  page:PublicCmsPage;navigation?:PublicCmsNavigation|null;
  siteFooter?:Record<string,unknown>|null;children?:ReactNode;
- mediaScope?:CmsMediaType;sidebar?:ReactNode;contactForm?:ReactNode;projectFilters?:ReactNode;projectCategory?:string}){
+ mediaScope?:CmsMediaType;sidebar?:ReactNode;contactForm?:ReactNode;projectFilters?:ReactNode;projectCategory?:string;privateDraft?:boolean}){
  const sections=[...page.sections].sort((a,b)=>a.order-b.order);
  const assets=page.assets??[];
  const ownFooter=sections.find(x=>x.kind==="SITE_FOOTER")?.fields;
@@ -341,7 +341,7 @@ export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,si
      if(section.kind==="IMPACT_GROUP")return <CmsImpactGroup key={key}
       section={section} assets={assets} navigation={navigation}/>;
      if(section.kind==="COMPLIANCE_FACTS")return <CmsCompliance key={key}
-      section={section} assets={assets}/>;
+      section={section} assets={assets} privateDraft={privateDraft}/>;
      if(section.kind==="GALLERY_GRID")return <CmsGallery key={key}
       section={section} assets={assets} mediaScope={mediaScope} embedded={page.kind!=="GALLERY"}/>;
      if(section.kind==="ARTICLE_BODY")return <CmsArticle key={key}
