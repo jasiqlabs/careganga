@@ -80,7 +80,7 @@ export function VersionProcessView({
             </div>
             <div className="cg-ra-step-info">
               <strong className="cg-ra-step-title">Security</strong>
-              <span className="cg-ra-step-desc">Current password required</span>
+              <span className="cg-ra-step-desc">{route.requiresCurrentPassword?"Current password required":"Current password requirement not enabled"}</span>
             </div>
           </div>
         </div>
