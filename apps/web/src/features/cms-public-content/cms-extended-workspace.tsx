@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {CmsPublicPage,type PublicCmsPage} from "./cms-public-page";
+import {CmsNgoEditorLayout} from "./ngo-editor-layout";
 import {useCmsPageList} from "./cms-admin-workspace";
 import {CustomDropdown} from "../../shared/custom-dropdown";
 import {
@@ -542,8 +543,32 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   document.addEventListener("keydown",onKey);
   return()=>document.removeEventListener("keydown",onKey);
  },[editorOpen,close]);
+ const privatePreview=<div className="cg-cms-preview">
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"0.5rem",marginBottom:"0.75rem",padding:"0.5rem 0.75rem",background:"#F8FAFC",borderRadius:"8px",border:"1px solid #E2E8F0"}}>
+     <span style={{fontSize:"0.8rem",color:"#64748B",fontWeight:500}}>Private preview — matches public website layout (unpublished draft).</span>
+     <div style={{display:"flex",gap:"0.4rem"}}>
+      <button type="button" className={`cg-cms-admin-btn${previewDevice==="DESKTOP"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("DESKTOP")}>
+       <Monitor size={13}/> Desktop
+      </button>
+      <button type="button" className={`cg-cms-admin-btn${previewDevice==="MOBILE"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("MOBILE")}>
+       <Smartphone size={13}/> Mobile (390px)
+      </button>
+     </div>
+    </div>
+    {draft.kind==="GALLERY"&&<div className="cg-cms-actions" role="group"
+      aria-label="Preview the three original public media URLs">
+     {([["PHOTO","Gallery /gallery"],["VIDEO","Videos /videos"],
+       ["PUBLICATION","Publications /publications"]] as const)
+      .map(([mode,label])=><button type="button" key={mode}
+       aria-pressed={previewMediaScope===mode}
+       onClick={()=>setPreviewMediaScope(mode)}>{label}</button>)}
+    </div>}
+    <div className={previewDevice==="MOBILE"?"cg-cms-preview-mobile":"cg-cms-preview-desktop"}>
+     <CmsPublicPage page={previewPage} mediaScope={
+      draft.kind==="GALLERY"?previewMediaScope:undefined}/>
+    </div></div>;
  return <section className="cg-cms-admin-root" style={{paddingTop:"0.5rem"}} aria-label="Impact, media and healthcare editor">
-  <div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
+  {!(ngoView&&editorOpen)&&<div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
    <div className="cg-cms-admin-visibility-header">
     <div>
      <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{ngoHeading??(sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":sectionKind==="GALLERY"?"Website Gallery":sectionKind==="ARTICLE"?"Blog Management":"Impact, media & healthcare content")}</h2>
@@ -689,20 +714,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     {visible.length===0&&<p role="status" className="cg-module-empty" style={{textAlign:"center",padding:"1.5rem",color:"#64748B"}}>
      No actual editorial pages match. Change the filters or create a new page.</p>}
    </div>
-  </div>
+  </div>}
   {editorOpen&&(canManage||selected)&&<>
-   <button type="button" className="cg-cms-drawer-backdrop" disabled={busy}
-    aria-label="Close editorial drawer" onClick={close}/>
-   <section className={`cg-cms-card cg-cms-drawer${preview?" cg-cms-drawer-preview":""}`} role="dialog" aria-modal="true"
-    style={{borderRadius:"16px 0 0 16px",boxShadow:"0 25px 50px -12px rgba(15, 23, 42, 0.25)"}}
+   {!ngoView&&<button type="button" className="cg-cms-drawer-backdrop" disabled={busy}
+    aria-label="Close editorial drawer" onClick={close}/>}
+   <section className={`cg-cms-card cg-cms-drawer${preview?" cg-cms-drawer-preview":""}${ngoView?" cg-cms-inline-editor":""}`} role={ngoView?"region":"dialog"} aria-modal={ngoView?undefined:true}
+    style={ngoView?{borderRadius:12,boxShadow:"none"}:{borderRadius:"16px 0 0 16px",boxShadow:"0 25px 50px -12px rgba(15, 23, 42, 0.25)"}}
     aria-label={selected?"Edit Foundation editorial content":"Create Foundation editorial content"}>
    <div className="cg-cms-toolbar" style={{borderBottom:"1px solid #E2E8F0",paddingBottom:"0.85rem",alignItems:"center"}}>
     <h3 style={{fontFamily:"'Roboto Slab', Georgia, serif",fontWeight:800,color:"#0F172A",margin:0}}>
-     {selected?"Edit source draft":"Create editorial page"}
+     {ngoHeading?(selected?"Edit "+ngoHeading+" Section":"Create "+ngoHeading+" draft"):selected?"Edit source draft":"Create editorial page"}
     </h3>
     <div className="cg-cms-actions">
      {canManage&&<button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>setPreview(x=>!x)}>
-      <Eye size={14}/> {preview?"Back to editor":"Preview"}
+      <Eye size={14}/> {preview?"Back to editor":ngoView?"Full preview":"Preview"}
      </button>}
      <button type="button" className="cg-cms-admin-btn" autoFocus disabled={busy} onClick={close}
       aria-label="Close editorial editor" style={{width:"36px",height:"36px",padding:0,borderRadius:"50%"}}>
@@ -734,30 +759,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     <div style={{height:"2.5rem",width:"100%",borderRadius:"8px",background:"#F1F5F9",border:"1px solid #E2E8F0"}}/>
     <div style={{height:"7rem",width:"100%",borderRadius:"10px",background:"#F1F5F9",border:"1px solid #E2E8F0"}}/>
     <p style={{margin:0,fontSize:"0.82rem",color:"#64748B",fontWeight:600}}>Loading latest draft from server…</p>
-   </div>:preview?<div className="cg-cms-preview">
-    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"0.5rem",marginBottom:"0.75rem",padding:"0.5rem 0.75rem",background:"#F8FAFC",borderRadius:"8px",border:"1px solid #E2E8F0"}}>
-     <span style={{fontSize:"0.8rem",color:"#64748B",fontWeight:500}}>Private preview — matches public website layout (unpublished draft).</span>
-     <div style={{display:"flex",gap:"0.4rem"}}>
-      <button type="button" className={`cg-cms-admin-btn${previewDevice==="DESKTOP"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("DESKTOP")}>
-       <Monitor size={13}/> Desktop
-      </button>
-      <button type="button" className={`cg-cms-admin-btn${previewDevice==="MOBILE"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("MOBILE")}>
-       <Smartphone size={13}/> Mobile (390px)
-      </button>
-     </div>
-    </div>
-    {draft.kind==="GALLERY"&&<div className="cg-cms-actions" role="group"
-      aria-label="Preview the three original public media URLs">
-     {([["PHOTO","Gallery /gallery"],["VIDEO","Videos /videos"],
-       ["PUBLICATION","Publications /publications"]] as const)
-      .map(([mode,label])=><button type="button" key={mode}
-       aria-pressed={previewMediaScope===mode}
-       onClick={()=>setPreviewMediaScope(mode)}>{label}</button>)}
-    </div>}
-    <div className={previewDevice==="MOBILE"?"cg-cms-preview-mobile":"cg-cms-preview-desktop"}>
-     <CmsPublicPage page={previewPage} mediaScope={
-      draft.kind==="GALLERY"?previewMediaScope:undefined}/>
-    </div></div>:<div className="cg-cms-form">
+   </div>:preview?privatePreview:<CmsNgoEditorLayout preview={ngoView?privatePreview:undefined}><div className="cg-cms-form">
     {ngoHeading&&<section aria-label="Selected NGO editor" className="cg-cms-notice"><strong>{ngoHeading}</strong><p>Editing the existing approved content owner. All required fields, documents and independent publication review remain available.</p>{draft.kind==="COMPLIANCE"&&<button type="button" className="cg-cms-admin-btn" onClick={()=>document.getElementById(ngoView==="PAN"?"cg-ngo-identifiers":documentFocus?"cg-ngo-documents":"cg-ngo-main")?.scrollIntoView({block:"start"})}>Go to {ngoHeading} fields</button>}</section>}
     {draft.kind==="IMPACT"&&<section className="cg-cms-impact-facts"
      aria-label="Original U23 Page Facts, from current unsaved editorial draft">
@@ -1354,7 +1356,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     {!!selected?.bundledAssets?.length&&<p className="cg-cms-muted">Bundled editorial illustrations: {selected.bundledAssets.length}. Preview them above; upload replacements in a new draft.</p>}
     <p className="cg-cms-muted">Contact submissions use the existing CG-19 private support form.
      Publication cannot create a separate inbox, event, provider or patient record.</p>
-   </div>}
+   </div></CmsNgoEditorLayout>}
    {!!error&&<div className="cg-cms-admin-inline-error" role="alert"><AlertCircle size={16}/> {error}</div>}
    <div className="cg-cms-actions">
     {!selected&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}

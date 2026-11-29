@@ -890,3 +890,5 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 - 29 November CGP-020: original dashboard published visibility panel using current public source with CMS view guard and manage-only existing Home draft editor anchor; no direct mutation or approval bypass. Isolated presentation/permission checks passed; live publication and exact editor parity pending.
 
 - 29 November CGP-006: restored six U30 NGO menu entries and focused original compliance/gallery owner views. Actual shared navigation 5/5 responsive + 3/3 permission cases; exact editor layout and original authenticated publication QA remain open. See canonical register.
+
+- 29 November CGP-006 U30: dedicated inline NGO editor with actual original private preview reused alongside form. New layout component strict tsc and isolated 5/5 Chromium cases passed; exact actual editor screen/owner API/DB/CG19 and publication acceptance NOT_RUN. See canonical tracker.

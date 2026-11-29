@@ -18653,3 +18653,14 @@ button:disabled {
 .sidebar .sidebar-footer { background: #091A36; }
 .sidebar .sidebar-footer-avatar { border-radius: 0.65rem; background: #16386B; color: #F2C55A; box-shadow: none; border: 1px solid #305181; }
 .sidebar .sidebar-footer-sub { align-self: flex-start; max-width: 100%; padding: 0.16rem 0.4rem; border-radius: 0.25rem; color: #F2C55A; background: #544024; font-size: 0.62rem; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Original U30: dedicated NGO editor inside admin workspace, not an overlay. */
+.cg-cms-card.cg-cms-drawer.cg-cms-inline-editor {
+ position: static; inset: auto; width: 100%; max-width: none; height: auto; max-height: none;
+ overflow: visible; padding: clamp(.75rem, 2vw, 1.25rem); border: 0; box-shadow: none;
+ background: #F2F2EF; box-sizing: border-box; transform: none;
+}
+.cg-cms-inline-editor .cg-cms-toolbar { position: static; }
+.cg-cms-inline-editor .cg-cms-close-sticky { position: static; }
+.cg-ngo-editor-layout .cg-cms-form, .cg-ngo-editor-layout .cg-cms-form fieldset { min-width: 0; }
+.cg-ngo-editor-layout .cg-cms-preview { min-width: 0; overflow-wrap: anywhere; }
