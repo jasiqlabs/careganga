@@ -262,3 +262,6 @@ CGP-001: exact source/component/dependency recovery succeeded; U02 actual shared
 
 ### 29 November — original organization menu entries
 CGP-005/006: Our Impact Page and NGO Information appear only under existing CMS view permission; actual shell navigation/headings checked at five widths with local fixture routing and permissions. Existing US-004-QA07 authenticated route/role/visual and independent gate remains open; see canonical recovery register.
+
+### 29 November — CSR, Membership, Referral and Rewards navigation
+CGP-010–013: original B14 labels/order restored through existing scoped owner destinations, exact tested nav/menu blobs and five responsive shell fixture checks, three restricted menu cases. Membership sidebar/title pair verified against B09/B14. Existing US-004-QA07 full authenticated/destination/independent acceptance still open. See canonical recovery register.
