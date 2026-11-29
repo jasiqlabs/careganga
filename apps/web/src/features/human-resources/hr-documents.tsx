@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {hrLetterBlocks,appendLetterBlock,updateLetterBlock,hrCardVisibleFields,setHrCardField,hrCardFields,type HrLetterKind} from "../../../../../packages/design-tokens/src/hr-letter-format";
-import {hrRegisterTabs,hrRegisterCards,hrRegisterMonth,hrRegisterMatches,hrRegisterDatesValid,hrDateValid} from "../../../../../packages/design-tokens/src/hr-document-register";
+import {hrRegisterTabs,hrRegisterCards,hrRegisterMonth,hrRegisterMatches,hrRegisterDatesValid,hrDateValid,hrRegisterDefaults,hrRegisterQuery,readHrRegisterSummary,hrRegisterServerCards,hrBusinessDocumentNo,hrRegisterCsv,type HrRegisterFilters,type HrRegisterSummary} from "../../../../../packages/design-tokens/src/hr-document-register";
 type Mode="own"|"manage"|"review";
 type Template={templateId:string;kind:string;version:number;title:string;body:string;assetsReady:boolean;signatoryName?:string|null};
 type Subject={reference:string;label:string;designation:string;branch:string};
@@ -79,14 +79,23 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
  useEffect(()=>{setPreviewOpen(false);},[selected?.reference,selected?.document?.documentRef]);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[locked,setLocked]=useState(false),[message,setMessage]=useState("");
  const [registerReadFailed,setRegisterReadFailed]=useState(false);
+ const [registerSummary,setRegisterSummary]=useState<HrRegisterSummary|null>(null),[pageSize,setPageSize]=useState(10);
+ const [applied,setApplied]=useState<HrRegisterFilters>(hrRegisterDefaults);
+ const [exporting,setExporting]=useState(false);
+ const serverMode=mode==="manage",limit=serverMode?pageSize:25;
  const pending=useRef<Command|null>(null),running=useRef(false),generation=useRef(0),personRead=useRef(0);
  const request=useCallback(<T,>(p:string,v?:object)=>api<T>(p,v),[]);
  const fail=useCallback((e:unknown)=>{setMessage(e instanceof Error?e.message:"Original outcome unconfirmed");},[]);
- const refresh=useCallback(async()=>{const g=++generation.current;setRows([]);setSelected(null);setMore(false);setLoading(true);setRegisterReadFailed(false);
-  try{const v=await request<{items:Row[];hasMore:boolean}>(route+"?offset="+offset);if(!Array.isArray(v.items))throw Error("Document history unavailable");if(g===generation.current){setRows(v.items);setMore(v.hasMore===true);}}
-  catch(e){if(g===generation.current){setRegisterReadFailed(true);fail(e);}}finally{if(g===generation.current)setLoading(false);}
- },[route,offset,request,fail]);
+ const refresh=useCallback(async()=>{const g=++generation.current;setRows([]);setMore(false);setLoading(true);setRegisterReadFailed(false);
+  try{const suffix=serverMode?hrRegisterQuery(offset,limit,historyKind,fixedKind,applied):"?offset="+offset;
+   const v=await request<{items:Row[];hasMore:boolean;register?:unknown}>(route+suffix);
+   const summary=serverMode?readHrRegisterSummary(v.register):null;
+   if(!Array.isArray(v.items)||v.items.length>limit||(serverMode&&!summary))throw Error("Document history unavailable");
+   if(g===generation.current){setRows(v.items);setMore(v.hasMore===true);setRegisterSummary(summary);}}
+  catch(e){if(g===generation.current){setRegisterReadFailed(true);setRegisterSummary(null);setSelected(null);fail(e);}}finally{if(g===generation.current)setLoading(false);}
+ },[route,offset,request,fail,serverMode,limit,historyKind,fixedKind,applied]);
  useEffect(()=>{void refresh();return()=>{generation.current++;};},[refresh]);
+ useEffect(()=>{setSelected(null);},[mode]);
  const loadTemplates=useCallback(async()=>{if(mode!=="manage")return;try{const v=await request<{items:Template[]}>("document-templates");setTemplates(v.items);}catch(e){fail(e);}},[mode,request,fail]);
  useEffect(()=>{void loadTemplates();},[loadTemplates]);
  const loadPeople=useCallback(async(k:string,q:string)=>{if(mode!=="manage")return;const g=++personRead.current;setPeople([]);
@@ -109,21 +118,43 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    pending.current=null;setLocked(false);setPassword("");setSelected(null);await refresh();await loadTemplates();
    if(cmd.path==="document-requests"&&typeof v.reference==="string"&&v.kind===kind&&v.status==="DRAFT"&&Number.isInteger(v.revision)&&v.snapshot&&typeof v.snapshot==="object"){
     // Original server-confirmed draft: guide directly into preview/submit, with no duplicate save.
-    setSelected({...v,canSubmit:true} as Row);setWorkspace("register");setHistoryKind(family);setFilter("ALL");setRegisterType("ALL");setDepartment("ALL");setDateFrom("");setDateTo("");setHistorySearch("");setMessage("Draft saved. Open the private preview, then submit for review.");
+    setSelected({...v,canSubmit:true} as Row);setWorkspace("register");setHistoryKind(family);setFilter("ALL");setRegisterType("ALL");setDepartment("ALL");setDateFrom("");setDateTo("");setHistorySearch("");setApplied(hrRegisterDefaults);setOffset(0);setMessage("Draft saved. Open the private preview, then submit for review.");
    }else setMessage("Recorded outcome: "+title(String(v.status??"Confirmed")));
   }catch(e){fail(e);setPassword("");if(!locked&&known(e)){pending.current=null;setLocked(false);}else setLocked(true);}
   finally{running.current=false;setBusy(false);}
  };
- const save=()=>{if(!allowedKinds.includes(kind))return;if(!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)){setMessage("Choose recipient, approved template and dates.");return;}
+ const save=()=>{if(!allowedKinds.includes(kind))return;if(!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<=issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)){setMessage("Choose recipient, approved template and dates.");return;}
   void run("document-requests",{requestKey:crypto.randomUUID(),kind,subjectReference:subject,templateId:chosen.templateId,templateVersion:chosen.version,issueDate,...(kind==="EMPLOYEE_ID"?{expiryDate:expiry}:letterBody===null?{}:{letterBody})});};
  const approveTemplate=()=>void run("document-templates/approve",{kind,title:heading,body:terms,signatoryName,signatureFileRef:signatureRef,sealFileRef:sealRef,expectedVersion:current?.version??0,requestKey:crypto.randomUUID()},true);
  const open=async(x:Row)=>{if(running.current||locked)return;if(mode!=="review"){setSelected(x);return;}if(!x.caseRef||running.current||locked)return;running.current=true;setBusy(true);setSelected(null);
   try{setSelected(await request<Row>(route+"/"+x.caseRef));}catch(e){fail(e);}finally{running.current=false;setBusy(false);}};
- const blocked=busy||locked;
+ const blocked=busy||locked||exporting;
  const registerRows=rows.filter(matchesDocument);
- const departments=Array.from(new Set(registerRows.map(x=>x.snapshot?.department).filter((x):x is string=>typeof x==="string"&&!!x.trim()))).sort();
+ const departments=serverMode?registerSummary?.departments??[]:Array.from(new Set(registerRows.map(x=>x.snapshot?.department).filter((x):x is string=>typeof x==="string"&&!!x.trim()))).sort();
  const invalidDates=!hrRegisterDatesValid(dateFrom,dateTo);
- const visible=registerRows.filter(x=>hrRegisterMatches(x,{type:registerType,department,from:dateFrom,to:dateTo,status:filter,search:historySearch},title(x.kind)));
+ const visible=serverMode?registerRows:registerRows.filter(x=>hrRegisterMatches(x,{type:registerType,department,from:dateFrom,to:dateTo,status:filter,search:historySearch},title(x.kind)));
+ const cards=serverMode&&registerSummary?hrRegisterServerCards(registerSummary):hrRegisterCards(registerRows,hrRegisterMonth());
+ const applyFilters=()=>{if(invalidDates||blocked)return;setSelected(null);setOffset(0);setApplied({type:registerType,department,from:dateFrom,to:dateTo,status:filter,search:historySearch});};
+ const exportRegister=async()=>{if(!serverMode||blocked||loading||registerReadFailed||!registerSummary)return;
+  const expected=registerSummary.filtered;
+  if(expected===0){setMessage("No matching documents to export.");return;}
+  if(expected>1000){setMessage("Narrow the filters to 1,000 documents or fewer before exporting.");return;}
+  setExporting(true);setMessage("");
+  
+  try{const collected:Row[]=[],seen=new Set<string>();let more=true;
+   for(let pos=0;more&&pos<1000;pos+=50){
+    const page=await request<{items:Row[];hasMore:boolean;register?:unknown}>(route+hrRegisterQuery(pos,50,historyKind,fixedKind,applied));
+    const totals=readHrRegisterSummary(page.register);
+    if(!totals||totals.filtered!==expected||!Array.isArray(page.items)||page.items.length>50)throw Error("The register changed. Refresh and try again.");
+    for(const row of page.items){const ref=hrBusinessDocumentNo(row.reference);if(!ref||seen.has(ref))throw Error("The register changed. Refresh and try again.");seen.add(ref);collected.push(row);}
+    more=page.hasMore===true;if(more&&page.items.length!==50)throw Error("Export could not be verified.");
+   }
+   if(more||collected.length!==expected)throw Error("The register changed. Refresh and try again.");
+   const csv=hrRegisterCsv(collected,title);
+   const url=URL.createObjectURL(new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"}));try{const a=document.createElement("a");a.href=url;a.download="careganga-document-register.csv";document.body.appendChild(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
+   setMessage("Export prepared for "+collected.length+" authorized matching documents.");
+  }catch(e){fail(e);}finally{setExporting(false);}
+ };
  const act=(path:string,proof=false,body:Record<string,unknown>={})=>void run(path,body,proof);
  const key=()=>crypto.randomUUID();
  
@@ -137,9 +168,9 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    <Select label="Recipient" value={subject} options={[{value:"",label:"Choose recipient"},...people.map(x=>({value:x.reference,label:x.label+" · "+x.designation+" · "+x.branch}))]} onChange={setSubject}/>
    <Select label="Approved template" value={template} options={[{value:"",label:"Choose template"},...templates.filter(x=>x.kind===kind&&x.assetsReady).map(x=>({value:x.templateId,label:x.title+" · Version "+x.version}))]} onChange={setTemplate}/>
    {!current?.assetsReady&&<p>No issue-ready template for this document. {canApproveTemplate?"Approve the template and verified signature/seal below first.":"Ask an authorized template approver to complete it."}</p>}
-   <label>Issue date<input style={field} type="date" value={issueDate} onChange={e=>setIssueDate(e.target.value)}/></label>{kind==="EMPLOYEE_ID"&&<><label>Expiry date<input style={field} type="date" min={issueDate||undefined} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label>{expiry&&issueDate&&expiry<issueDate&&<p role="alert">Expiry date must not precede issue date.</p>}</>}
+   <label>Issue date<input style={field} type="date" value={issueDate} onChange={e=>setIssueDate(e.target.value)}/></label>{kind==="EMPLOYEE_ID"&&<><label>Expiry date<input style={field} type="date" min={issueDate||undefined} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label>{expiry&&issueDate&&expiry<=issueDate&&<p role="alert">Expiry date must be after issue date.</p>}</>}
    {chosen&&kind!=="EMPLOYEE_ID"&&<><LetterEditor value={letterBody??chosen.body} onChange={setLetterBody} disabled={blocked}/><button type="button" disabled={blocked} onClick={()=>setLetterBody(null)}>Restore approved template text</button><small>Customized terms are frozen with the request and independently approved before issue.</small></>}
-   <button disabled={!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)} onClick={save}>Save draft</button></section><section aria-label="Draft layout preview">
+   <button disabled={!person||!chosen||!hrDateValid(issueDate)||(kind==="EMPLOYEE_ID"&&(!hrDateValid(expiry)||expiry<=issueDate))||(letterBody!==null&&kind!=="EMPLOYEE_ID"&&letterBody.trim().length<20)} onClick={save}>Save draft</button></section><section aria-label="Draft layout preview">
    {person&&chosen&&<article style={{...panel,maxWidth:595,aspectRatio:kind==="EMPLOYEE_ID"?undefined:"210 / 297",padding:"clamp(12px,3vw,28px)",alignContent:"start"}}><strong>CareGanga Foundation · Draft preview</strong><h3>{chosen.title}</h3><p>{person.label} · {person.designation} · {person.branch}</p><p>{issueDate||"No date selected"}</p>{kind==="EMPLOYEE_ID"?<p>Mandatory name, photo, code and validity. Optional fields: {hrCardVisibleFields(chosen.body).map(k=>cardLabels[k]).join(", ")||"None"}</p>:<LetterBodyPreview value={letterBody??chosen.body}/>}{kind==="EMPLOYEE_ID"&&<p>Expiry {expiry}; back verification code available only after issue.</p>}<small>Preview only, not an issued PDF.</small></article>}
    {(!person||!chosen)&&<p>Select an eligible recipient and approved template to preview.</p>}</section></div>
   </fieldset>}
@@ -149,24 +180,28 @@ export function HrDocuments({mode,canIssue=false,canApproveTemplate=false,canRev
    <ReceiptUpload key={kind+"-signature"} assetType="SIGNATURE" disabled={blocked} onClear={()=>setSignatureRef("")} onVerified={ref=>setSignatureRef(ref??"")}/>
    <ReceiptUpload key={kind+"-seal"} assetType="SEAL" disabled={blocked} onClear={()=>setSealRef("")} onVerified={ref=>setSealRef(ref??"")}/>
    <label>Current password<input type="password" autoComplete="current-password" style={field} value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={heading.trim().length<10||terms.trim().length<20||signatoryName.trim().length<2||!signatureRef||!sealRef||password.length<8} onClick={approveTemplate}>Approve version</button></fieldset>}
-  <section style={{display:mode==="manage"&&workspace!=="register"?"none":"grid",gap:10}} aria-label="Document register"><div role="group" aria-label="Document family" style={{display:"flex",flexWrap:"wrap",gap:8}}>{historyKinds.filter(k=>family==="ALL"||k.value===family).map(k=><button type="button" key={k.value} disabled={blocked} aria-pressed={historyKind===k.value} onClick={()=>{setHistoryKind(k.value);setRegisterType("ALL");setDepartment("ALL");setSelected(null);}}>{k.label}</button>)}</div>
-  {mode!=="review"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:8}}>{hrRegisterCards(registerRows,hrRegisterMonth()).map((k,i)=><article key={k.label} style={{...panel,padding:10,gap:4}}><span aria-hidden="true" style={{color:["#2563EB","#6941C6","#059669","#D97706","#16A34A","#9333EA"][i]}}>{["▤","◷","↗","⌛","✓","▦"][i]}</span><small>{historyKind==="LETTERS"?k.label.replace("documents","letters"):k.label} · current page</small><strong>{loading||registerReadFailed?"—":k.count}</strong></article>)}</div>}
+  <section style={{display:mode==="manage"&&workspace!=="register"?"none":"grid",gap:10}} aria-label="Document register"><div role="group" aria-label="Document family" style={{display:"flex",flexWrap:"wrap",gap:8}}>{historyKinds.filter(k=>family==="ALL"||k.value===family).map(k=><button type="button" key={k.value} disabled={blocked} aria-pressed={historyKind===k.value} onClick={()=>{setHistoryKind(k.value);setRegisterType("ALL");setDepartment("ALL");setOffset(0);setApplied(f=>({...f,type:"ALL",department:"ALL"}));setSelected(null);}}>{k.label}</button>)}</div>
+  {mode!=="review"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:8}}>{cards.map((k,i)=><article key={k.label} style={{...panel,padding:10,gap:4}}><span aria-hidden="true" style={{color:["#2563EB","#6941C6","#059669","#D97706","#16A34A","#9333EA"][i]}}>{["▤","◷","↗","⌛","✓","▦"][i]}</span><small>{historyKind==="LETTERS"?k.label.replace("documents","letters"):k.label}{serverMode?"":" · current page"}</small><strong>{loading||registerReadFailed||(serverMode&&!registerSummary)?"—":k.count}</strong></article>)}</div>}
   <div style={{...panel,gap:10}}>
    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h3 style={{margin:0}}>{historyKind==="LETTERS"?"Memo Register":"Document Register"}</h3>{mode==="manage"&&<button type="button" disabled={blocked} onClick={()=>{setWorkspace("create");setSelected(null);}}}>{historyKind==="LETTERS"?"+ Create New Letter":"+ Create Document"}</button>}</div>
-   <div role="group" aria-label="Document lifecycle" style={{display:"flex",gap:6,flexWrap:"wrap",borderBottom:"1px solid var(--cg-border)"}}>{hrRegisterTabs.map(t=><button type="button" key={t.value} disabled={blocked} aria-pressed={filter===t.value} style={{background:"transparent",border:0,borderBottom:filter===t.value?"2px solid #2563EB":"2px solid transparent",color:filter===t.value?"#1D4ED8":"inherit",padding:"10px 8px",fontWeight:filter===t.value?700:500}} onClick={()=>{setFilter(t.value);setSelected(null);}}>{t.value==="ALL"&&historyKind!=="LETTERS"?"All documents":t.label}</button>)}</div>
+   <div role="group" aria-label="Document lifecycle" style={{display:"flex",gap:6,flexWrap:"wrap",borderBottom:"1px solid var(--cg-border)"}}>{hrRegisterTabs.map(t=><button type="button" key={t.value} disabled={blocked} aria-pressed={filter===t.value} style={{background:"transparent",border:0,borderBottom:filter===t.value?"2px solid #2563EB":"2px solid transparent",color:filter===t.value?"#1D4ED8":"inherit",padding:"10px 8px",fontWeight:filter===t.value?700:500}} onClick={()=>{setFilter(t.value);setApplied(f=>({...f,status:t.value}));setOffset(0);setSelected(null);}}>{t.value==="ALL"&&historyKind!=="LETTERS"?"All documents":t.label}</button>)}</div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,155px),1fr))",gap:10}}>
-  <label>Search current document page<input style={field} maxLength={80} value={historySearch} disabled={blocked} onChange={e=>setHistorySearch(e.target.value)}/></label>
+  <label>{serverMode?"Search memo number, recipient or subject":"Search current document page"}<input style={field} maxLength={80} value={historySearch} disabled={blocked} onChange={e=>setHistorySearch(e.target.value)}/></label>
   <Select label="Document type" value={registerType} options={[{value:"ALL",label:"All types"},...allowedKinds.map(k=>({value:k,label:title(k)}))]} disabled={blocked} onChange={v=>{setRegisterType(v);setSelected(null);}}/>
-  <Select label="Department (current page)" value={department} options={[{value:"ALL",label:"All departments"},...departments.map(d=>({value:d,label:d}))]} disabled={blocked} onChange={v=>{setDepartment(v);setSelected(null);}}/>
+  <Select label={serverMode?"Department":"Department (current page)"} value={department} options={[{value:"ALL",label:"All departments"},...departments.map(d=>({value:d,label:d}))]} disabled={blocked} onChange={v=>{setDepartment(v);setSelected(null);}}/>
   <label>Issue date from<input style={field} type="date" disabled={blocked} value={dateFrom} onChange={e=>{setDateFrom(e.target.value);setSelected(null);}}/></label>
   <label>Issue date to<input style={field} type="date" disabled={blocked} value={dateTo} onChange={e=>{setDateTo(e.target.value);setSelected(null);}}/></label>
-  <button type="button" disabled={blocked} onClick={()=>{setRegisterType("ALL");setDepartment("ALL");setDateFrom("");setDateTo("");setFilter("ALL");setHistorySearch("");setSelected(null);}}>Clear filters</button></div>
+  <button type="button" disabled={blocked} onClick={()=>{setRegisterType("ALL");setDepartment("ALL");setDateFrom("");setDateTo("");setFilter("ALL");setHistorySearch("");setOffset(0);setApplied(hrRegisterDefaults);setSelected(null);}}>Clear filters</button></div>
   {invalidDates&&<p role="alert">End date must not be earlier than the start date.</p>}
-  <Select label="Filter current page" value={filter} options={["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","DISPATCHED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED"].map(s=>({value:s,label:title(s)}))} onChange={setFilter} disabled={blocked}/>
+  <Select label={serverMode?"Document status":"Filter current page"} value={filter} options={["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","DISPATCHED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED"].map(s=>({value:s,label:title(s)}))} onChange={setFilter} disabled={blocked}/>
+  {serverMode&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" disabled={blocked||invalidDates} onClick={applyFilters}>Filter</button><button type="button" disabled={blocked||loading||registerReadFailed||!registerSummary?.filtered} onClick={()=>void exportRegister()}>{exporting?"Preparing export…":"Export"}</button></div>}
   {loading?<p role="status">Loading documents…</p>:registerReadFailed?<div role="alert"><p>Document history could not be verified. Refresh to retry.</p><button type="button" disabled={blocked} onClick={()=>void refresh()}>Retry document history</button></div>:!visible.length&&<p>No documents in this view.</p>}
-  <div style={{overflowX:"auto"}}><table style={{width:"100%",minWidth:520,borderCollapse:"collapse",textAlign:"left"}}><thead><tr>{["Document","Recipient","Department","Issue date","Status","Action"].map(k=><th key={k} scope="col" style={{padding:8,background:"#F8FAFC"}}>{k}</th>)}</tr></thead><tbody>{visible.map(x=><tr key={x.reference} style={{borderTop:"1px solid var(--cg-border)"}}><td style={{padding:8}}><strong>{title(x.kind)}</strong></td><td>{x.snapshot?.recipient??x.recipient}</td><td>{x.snapshot?.department??"Not available"}</td><td>{x.snapshot?.issueDate??"Not available"}</td><td>{title(x.document?.status??x.status)}</td><td><button disabled={blocked} onClick={()=>void open(x)}>View details</button></td></tr>)}</tbody></table></div>
+  <div style={{overflowX:"auto"}}><table style={{width:"100%",minWidth:760,borderCollapse:"collapse",textAlign:"left"}}><thead><tr>{["#","Memo No.","Subject","Department","Recipient","Issue date","Status","Action"].map(k=><th key={k} scope="col" style={{padding:8,background:"#F8FAFC"}}>{k}</th>)}</tr></thead><tbody>{visible.map((x,i)=><tr key={x.reference} style={{borderTop:"1px solid var(--cg-border)"}}><td>{offset+i+1}</td><td style={{padding:8}}>{hrBusinessDocumentNo(x.reference)||"Not available"}</td><td><strong>{title(x.kind)}</strong></td><td>{x.snapshot?.department??"Not available"}</td><td>{x.snapshot?.recipient??x.recipient}</td><td>{x.snapshot?.issueDate??"Not available"}</td><td>{title(x.document?.status??x.status)}</td><td><button disabled={blocked} onClick={()=>void open(x)}>View details</button></td></tr>)}</tbody></table></div>
   </div>
-  {offset>0&&<button disabled={blocked} onClick={()=>{setSelected(null);setOffset(v=>Math.max(0,v-25));}}>Previous</button>}{more&&<button disabled={blocked} onClick={()=>{setSelected(null);setOffset(v=>v+25);}}>Next</button>}
+  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+   {serverMode&&registerSummary&&!loading&&!registerReadFailed&&<span>Showing {visible.length?offset+1:0}–{visible.length?offset+visible.length:0} of {registerSummary.filtered} records</span>}
+   <div style={{display:"flex",gap:8,alignItems:"center"}}>{serverMode&&<Select label="Show" value={String(pageSize)} options={[10,25,50].map(v=>({value:String(v),label:String(v)}))} disabled={blocked} onChange={v=>{setPageSize(Number(v));setOffset(0);setSelected(null);}}/>}{offset>0&&<button disabled={blocked||loading} onClick={()=>{setSelected(null);setOffset(v=>Math.max(0,v-limit));}}>Previous</button>}{more&&<button disabled={blocked||loading} onClick={()=>{setSelected(null);setOffset(v=>v+limit);}}>Next</button>}</div>
+  </div>
   {selected&&<article style={panel} ref={node=>{if(node&&selected.status==="DRAFT"&&selected.canSubmit)node.scrollIntoView({block:"nearest",behavior:"auto"});}}><h3>{title(selected.kind)}</h3><p>{title(selected.status)}</p>
    {selected.snapshot?.letterBody!==undefined&&<article style={panel}><strong>Exact requested letter body — frozen for review</strong><LetterBodyPreview value={selected.snapshot.letterBody}/></article>}
    {selected.snapshot&&<><p>{selected.snapshot.recipient} · {selected.snapshot.designation} · {selected.snapshot.branch}</p><p>Joining: {selected.snapshot.hireDate} · Issue: {selected.snapshot.issueDate}</p>{selected.snapshot.expiryDate&&<p>Expiry: {selected.snapshot.expiryDate}</p>}{selected.snapshot.lastWorkingDate&&<p>Last working date: {selected.snapshot.lastWorkingDate}</p>}</>}
