@@ -103,7 +103,7 @@ export function EmployeeCardView({
       {/* Header Bar */}
       <div className="cg-um-list-header">
         <div className="cg-um-list-title-wrap">
-          <h3 className="cg-um-list-title">Employee List</h3>
+          <h3 className="cg-um-list-title">Staff Account List</h3>
           <span className="cg-um-count-badge">{total}</span>
         </div>
 

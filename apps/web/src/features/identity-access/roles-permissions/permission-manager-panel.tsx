@@ -92,9 +92,10 @@ export function PermissionManagerPanel({
 
   const allCapabilities = useMemo(() => groups.flatMap((g) => g.actions), [groups]);
   const totalActionsCount = allCapabilities.length;
+  const displayedActionKeys=selectedRole?.protected?allCapabilities.map(c=>c.key):localActionKeys;
   const grantedCount = useMemo(() => {
-    return localActionKeys.filter((k) => allCapabilities.some((c) => c.key === k)).length;
-  }, [localActionKeys, allCapabilities]);
+    return displayedActionKeys.filter((k) => allCapabilities.some((c) => c.key === k)).length;
+  }, [displayedActionKeys, allCapabilities]);
 
   const toggleGroupCollapse = (groupName: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }));
@@ -304,7 +305,7 @@ export function PermissionManagerPanel({
             {selectedRole?.protected && (
               <div className="cg-rp-notice uncertain">
                 <IconShield size={16} />
-                <span>This is a protected Foundation system role. Its permissions are enforced by identity policy and cannot be altered here.</span>
+                <span>This protected Foundation system role has policy-defined authority across the implemented catalog. Actual availability also depends on enabled modules and access scope. It cannot be altered here.</span>
               </div>
             )}
 
@@ -325,7 +326,7 @@ export function PermissionManagerPanel({
                 <tbody>
                   {groups.map((group) => {
                     const isCollapsed = Boolean(collapsedGroups[group.group]);
-                    const grantedInGroup = group.actions.filter((a) => localActionKeys.includes(a.key)).length;
+                    const grantedInGroup = group.actions.filter((a) => displayedActionKeys.includes(a.key)).length;
                     const totalInGroup = group.actions.length;
 
                     return (
@@ -351,7 +352,7 @@ export function PermissionManagerPanel({
                         {!isCollapsed &&
                           group.actions.map((cap) => {
                             const actionCol = getActionColumn(cap.key);
-                            const isGranted = localActionKeys.includes(cap.key);
+                            const isGranted = displayedActionKeys.includes(cap.key);
                             const canToggleThis = isRoleEditable && (cap.assignable || cap.key === "roles.manage");
 
                             return (
@@ -473,7 +474,7 @@ export function PermissionManagerPanel({
             {(() => {
               const currentGroup = groups.find((g) => g.group === selectedModuleGroup);
               const groupActions = currentGroup?.actions ?? [];
-              const grantedInGroup = groupActions.filter((a) => localActionKeys.includes(a.key)).length;
+              const grantedInGroup = groupActions.filter((a) => displayedActionKeys.includes(a.key)).length;
               const notGrantedInGroup = groupActions.length - grantedInGroup;
 
               return (
@@ -506,7 +507,7 @@ export function PermissionManagerPanel({
                   {/* Module Permission List */}
                   <div className="cg-rp-module-permission-list">
                     {groupActions.map((cap) => {
-                      const isGranted = localActionKeys.includes(cap.key);
+                      const isGranted = displayedActionKeys.includes(cap.key);
                       const canToggleThis = isRoleEditable && (cap.assignable || cap.key === "roles.manage");
 
                       return (
@@ -641,7 +642,7 @@ export function PermissionManagerPanel({
               {/* Step 4: Current Status & Info */}
               {(() => {
                 const cap = allCapabilities.find((c) => c.key === tab3CapabilityKey);
-                const isGranted = Boolean(selectedRole && localActionKeys.includes(tab3CapabilityKey));
+                const isGranted = Boolean(selectedRole && displayedActionKeys.includes(tab3CapabilityKey));
                 const canEdit = isRoleEditable && !hasUnsavedChanges && Boolean(cap && (cap.assignable || cap.key === "roles.manage"));
 
                 return (

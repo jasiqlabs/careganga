@@ -31,7 +31,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
   const cards = [
     {
       id: "total",
-      label: "Total Employees",
+      label: "Total Accounts",
       value: directoryMetric(summary?.total),
       icon: UsersIcon,
       bg: "#EFF6FF",
@@ -41,7 +41,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
     },
     {
       id: "active",
-      label: "Active Employees",
+      label: "Active Accounts",
       value: directoryMetric(summary?.active),
       icon: UserCheckIcon,
       bg: "#ECFDF5",
@@ -61,7 +61,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
     },
     {
       id: "suspended",
-      label: "On Hold",
+      label: "Suspended Accounts",
       value: directoryMetric(summary?.suspended),
       icon: HourglassIcon,
       bg: "#F5F3FF",
@@ -71,7 +71,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
     },
     {
       id: "inactive",
-      label: "Resigned / Inactive",
+      label: "Deactivated Accounts",
       value: directoryMetric(summary?.deactivated),
       icon: UserXIcon,
       bg: "#FFF1F2",
@@ -81,7 +81,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
     },
     {
       id: "new-month",
-      label: "New This Month",
+      label: "New Accounts This Month",
       value: directoryMetric(summary?.newThisMonth),
       icon: TrendingUpIcon,
       bg: "#ECFEFF",
@@ -92,7 +92,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
   ];
 
   return (
-    <section className="cg-um-stats-grid" aria-label="Employee Statistics Overview">
+    <section className="cg-um-stats-grid" aria-label="Staff account statistics">
       {cards.map(card => {
         const IconComponent = card.icon;
         return (

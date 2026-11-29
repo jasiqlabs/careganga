@@ -53,6 +53,9 @@ export function EditProfileDrawer({
 
   const empId = formatEmployeeId(account);
   const isStatusActive = status === "ACTIVE";
+  const roleChanged=Boolean(roleRef&&roleRef!==account.roleRef);
+  const statusChanged=status!==account.status;
+  const deactivated=account.status==="DEACTIVATED";
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -60,7 +63,7 @@ export function EditProfileDrawer({
   };
 
   const handleToggleStatus = () => {
-    if (busy || account.roleProtected || !canStatus) return;
+    if (busy || account.roleProtected || !canStatus || roleChanged || deactivated) return;
     onStatusChange(isStatusActive ? "SUSPENDED" : "ACTIVE");
   };
 
@@ -90,11 +93,11 @@ export function EditProfileDrawer({
                   Edit Account Profile
                 </h2>
                 <span className="cg-um-role-chip primary">
-                  {account.roleName || "Staff"}
+                  {account.roleName || "Unassigned"}
                 </span>
               </div>
               <p className="cg-um-drawer-subtitle">
-                Update profile, contact details, and account status
+                Review profile information and update role or account status
               </p>
             </div>
           </div>
@@ -168,7 +171,7 @@ export function EditProfileDrawer({
                     id="um-edit-role"
                     value={roleRef}
                     onChange={e => onRoleRefChange(e.target.value)}
-                    disabled={busy || rolesLoading}
+                    disabled={busy || rolesLoading || statusChanged || deactivated}
                     className="cg-um-select"
                   >
                     <option value="">{rolesLoading ? "Loading roles…" : "Select a role"}</option>
@@ -186,7 +189,7 @@ export function EditProfileDrawer({
                   <input
                     id="um-edit-role"
                     type="text"
-                    value={account.roleName || "Staff"}
+                    value={account.roleName || "Unassigned"}
                     disabled
                     className="is-read-only"
                     aria-readonly="true"
@@ -217,7 +220,7 @@ export function EditProfileDrawer({
                     role="switch"
                     aria-checked={isStatusActive}
                     onClick={handleToggleStatus}
-                    disabled={busy}
+                    disabled={busy || roleChanged || deactivated}
                     className={`cg-um-toggle-switch ${isStatusActive ? "active" : ""}`}
                   >
                     <span className="cg-um-toggle-knob" />
@@ -237,6 +240,7 @@ export function EditProfileDrawer({
               )
             )}
 
+            {(canAssign&&canStatus&&!account.roleProtected)&&<p className="cg-um-field-hint">{deactivated?"Deactivated accounts cannot be reactivated here.":"Save role and status changes separately."}</p>}
             {/* Notice / Uncertain Alert */}
             {notice && (
               <div className={`cg-um-notice-box ${notice.kind}`} role={notice.kind === "success" ? "status" : "alert"}>
@@ -264,7 +268,7 @@ export function EditProfileDrawer({
             <button
               type="submit"
               className="cg-um-btn cg-um-btn-primary"
-              disabled={busy || uncertain || (!canAssign && !canStatus)}
+              disabled={busy || uncertain || deactivated || account.roleProtected || (!roleChanged&&!statusChanged) || (roleChanged&&statusChanged) || (!canAssign && !canStatus)}
             >
               <UserCheckIcon size={16} />
               <span>{busy ? "Saving…" : "Save Profile Changes"}</span>

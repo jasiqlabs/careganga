@@ -248,22 +248,22 @@ export function UserDetailsDrawer({
                   type="button"
                   className={`cg-um-status-pill clickable ${account.status.toLowerCase()}`}
                   onClick={() => {
-                    if (canStatus && !account.roleProtected) {
+                    if (canStatus && !account.roleProtected && account.status !== "DEACTIVATED") {
                       setStatusDropdownOpen(prev => !prev);
                     }
                   }}
-                  title={canStatus && !account.roleProtected ? "Change account status" : "Current account status"}
+                  title={canStatus && !account.roleProtected && account.status !== "DEACTIVATED" ? "Change account status" : "Current account status"}
                   aria-haspopup="menu"
                   aria-expanded={statusDropdownOpen}
                 >
                   <span className="cg-um-status-dot" aria-hidden="true" />
                   <span>{accountStatusLabel(account.status)}</span>
-                  {canStatus && !account.roleProtected && (
+                  {canStatus && !account.roleProtected && account.status !== "DEACTIVATED" && (
                     <ChevronDownIcon size={12} className="cg-um-status-chevron" />
                   )}
                 </button>
 
-                {statusDropdownOpen && canStatus && !account.roleProtected && (
+                {statusDropdownOpen && canStatus && !account.roleProtected && account.status !== "DEACTIVATED" && (
                   <div className="cg-um-status-menu" role="menu" aria-label="Account status options">
                     <button
                       type="button"

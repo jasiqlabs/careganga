@@ -3435,3 +3435,5 @@
   .cg-um-add-drawer .cg-um-drawer-banner.green { margin: .75rem 1rem 0; }
   .cg-um-add-drawer .cg-um-drawer-title-row { flex-wrap: wrap; gap: .2rem .5rem; }
 }
+
+.cg-um-directory-tabs{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}

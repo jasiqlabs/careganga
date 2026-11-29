@@ -15,6 +15,9 @@ import { UserDetailsDrawer } from "./users-management/user-details-drawer";
 import { EditProfileDrawer } from "./users-management/edit-profile-drawer";
 import { AssignRoleModal } from "./users-management/assign-role-modal";
 import { DeleteConfirmationModal } from "./users-management/delete-confirmation-modal";
+import { HrEnrollmentWorkspace } from "../human-resources/hr-enrollment-workspace";
+import { MemberRoster } from "../membership/member-roster";
+import { VolunteerStaffWorkspace } from "../volunteers/volunteer-staff-workspace";
 
 type Editor = "create" | "detail" | "edit" | null;
 
@@ -97,6 +100,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
+  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">("accounts");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [density, setDensity] = useState<Density>("comfortable");
 
@@ -210,6 +214,8 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
   const canCreate = !roleAssignment && actions.includes("accounts.create") && actions.includes("roles.assign");
   const canAssign = actions.includes("roles.assign");
   const canStatus = !roleAssignment && actions.includes("accounts.status.manage");
+  const ownerDirectories=[{key:"accounts" as const,label:"Staff accounts",allowed:actions.includes("accounts.view")},{key:"employees" as const,label:"Employees",allowed:actions.includes("hr.employees.view")},{key:"members" as const,label:"Members",allowed:actions.includes("membership.members.view")},{key:"volunteers" as const,label:"Volunteers",allowed:actions.includes("volunteers.view")}].filter(x=>x.allowed);
+  const activeDirectory=roleAssignment||createOnly||!ownerDirectories.some(x=>x.key===directory)?"accounts":directory;
   const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
   async function roleSearch(value: string) {
@@ -434,7 +440,8 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
     account: CG01AccountView,
     status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
   ) => {
-    if (account.roleProtected || !canStatus) return;
+    if (account.roleProtected || !canStatus || account.status==="DEACTIVATED" || account.status===status) return;
+    requestKey.current=crypto.randomUUID();
     const action: PendingAction = { kind: "status", target: account, status };
     setPending(action);
     void executeChange(action);
@@ -455,7 +462,8 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
   };
 
   const handleEditProfileSave = () => {
-    if (!target || target.roleProtected) return;
+    if (!target || target.roleProtected || target.status==="DEACTIVATED") return;
+    if(roleRef && roleRef!==target.roleRef && editStatus!==target.status){setNotice({kind:"error",text:"Save the role or account status separately, then refresh before changing the other."});return;}
     if (roleRef && roleRef !== target.roleRef) {
       if (!canAssign) return;
       const action: PendingAction = { kind: "assign", target };
@@ -557,7 +565,11 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
         </div>
       )}
 
-      {!createOnly && (
+      {!createOnly&&!roleAssignment&&ownerDirectories.length>1&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{ownerDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
+      {!createOnly&&activeDirectory==="employees"&&<HrEnrollmentWorkspace canViewApps={false} canManage={false} canViewEmployees canSelectAccounts={false} canSelectRoles={actions.includes("roles.select")} canViewPrivate={false} canManagePrivate={false}/>}
+      {!createOnly&&activeDirectory==="members"&&<div className="cg04-admin"><MemberRoster canExport={actions.includes("membership.members.export")} canIssueDocs={actions.includes("membership.documents.issue")}/></div>}
+      {!createOnly&&activeDirectory==="volunteers"&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={actions.includes("volunteers.export")} canConfigure={false} canIssueCards={actions.includes("volunteers.documents.issue")} canReimburse={false} canImport={false}/>}
+      {!createOnly && activeDirectory==="accounts" && (
         <>
           {/* Section 1.B: Advanced Digital Search Panel */}
           <AdvancedSearchPanel
