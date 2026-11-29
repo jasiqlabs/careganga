@@ -293,10 +293,10 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
     </div>
     <div className="cg-site-ngo-donate-card">
      <div className="cg-site-ngo-donate-icon"><Gift size={22} aria-hidden="true"/></div>
-     <h3>DONATE &amp; GET TAX BENEFIT</h3>
-     <p>Subject to applicable law and eligibility</p>
+     <h3>{supported||privateDraft?text(f.donateTitle)||"DONATE & GET TAX BENEFIT":"SUPPORT CAREGANGA FOUNDATION"}</h3>
+     <p>{supported||privateDraft?text(f.donateDescription)||"Subject to applicable law and eligibility":"Contact the Foundation for donation information."}</p>
      <Link href="/contact" className="cg-site-ngo-donate-cta">
-      <Heart size={14} aria-hidden="true"/> DONATE NOW <ArrowRight size={14} aria-hidden="true"/>
+      <Heart size={14} aria-hidden="true"/> {supported||privateDraft?text(f.donateButtonText)||"DONATE NOW":"CONTACT TO DONATE"} <ArrowRight size={14} aria-hidden="true"/>
      </Link>
     </div>
    </aside>
@@ -355,7 +355,7 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
    <article className="cg-site-ngo-info-card">
     <div className="cg-site-ngo-info-head">
      <span className="cg-site-ngo-info-icon cg-site-ngo-info-icon-amber"><AlertTriangle size={16} aria-hidden="true"/></span>
-     <h3>IMPORTANT</h3>
+     <h3>{text(f.importantTitle)||"IMPORTANT"}</h3>
     </div>
     {(text(f.importantNote).trim()||text(f.disclaimer).trim())?<ul className="cg-site-ngo-bullet-list">
      {text(f.importantNote).trim()&&<li>{text(f.importantNote)}</li>}
