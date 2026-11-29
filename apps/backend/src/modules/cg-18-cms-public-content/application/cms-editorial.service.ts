@@ -107,6 +107,7 @@ function placementMimeAllowed(asset:Placement,sections:readonly Section[],mime:s
 }
 function placementFits(sections:readonly Section[],a:{role:string;order:number}){
  return sections.some(s=>{
+  if(s.kind==="COMPLIANCE_FACTS"&&(a.role==="HERO"||a.role==="ABOUT"))return Number.isSafeInteger(a.order)&&a.order===s.order;
   if(a.role==="HERO"||a.role==="MOBILE_HERO")return s.kind==="HERO"&&s.order===a.order&&s.fields.textOnly!==true;
   if(a.role==="ABOUT")return s.kind==="RICH_TEXT"&&s.order===a.order&&s.fields.variant==="SPLIT";
   if(a.role==="PROMO")return s.kind==="CTA"&&s.order===a.order;
