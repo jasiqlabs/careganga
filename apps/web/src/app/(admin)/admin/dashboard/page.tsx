@@ -59,6 +59,7 @@ export default async function AdminDashboardPage() {
           const keys = Array.isArray(effective.actions)
             ? effective.actions.flatMap(x => typeof x?.key === "string" ? [x.key] : [])
             : [];
+          if (!Array.isArray(effective.actions) || !effective.actions.every(x => typeof x?.key === "string")) throw Error("Current permissions cannot be verified");
           verifiedActions = keys;
           canViewRoles = keys.includes("roles.view");
           canViewFinance = keys.includes("finance.accounts.view");
@@ -105,7 +106,7 @@ export default async function AdminDashboardPage() {
   }
 
   if (invalidSession) redirect("/admin/login");
-  if (!current) {
+  if (!current || verifiedActions === undefined) {
     return <AccessVerificationView mode="unconfirmed-session" />;
   }
 
