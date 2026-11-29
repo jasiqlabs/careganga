@@ -124,7 +124,7 @@ export async function renderHrDocument(input:{snapshot:Record<string,unknown>;ti
   for(const [label,key] of [["Recipient","recipient"],["Designation","designation"],["Branch","branch"],["Department","department"],["Joining date","hireDate"],["Issue date","issueDate"],...(v.kind==="RELIEVING"?[["Last working date","lastWorkingDate"]]:[])]){
    printFact(label,fact(key));
   }
-  if(details)for(const [label,key] of [["Block / area","area"],["District","district"],["State","state"],["Correspondence address","address"],["Effective from","effectiveFrom"],["Valid until","validUntil"],["Subject","subject"]])printFact(label,detail(key));
+  if(details)for(const [label,key] of [["Block / area","area"],["District","district"],["State","state"],["Correspondence address","address"],["Effective from","effectiveFrom"],["Valid until","validUntil"],["Subject","subject"],["Remarks","remarks"]])printFact(label,detail(key));
   y-=12;
   let listNumber=0;
   const blocks=hrLetterBlocks(input.body);
