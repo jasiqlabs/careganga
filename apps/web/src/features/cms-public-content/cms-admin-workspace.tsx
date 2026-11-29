@@ -7,6 +7,8 @@ import {isCmsCtaRoute} from "./cms-cta-route";
 import {clientScreenshotHome} from "./cms-client-screenshot-reference";
 import {CustomDropdown} from "../../shared/custom-dropdown";
 import "./cms-admin.css";
+import {CmsVisibilityControls} from "./cms-visibility-controls";
+import {confirmedVisibility,visibilityDraftChanged,visibilityDraftContent} from "./cms-visibility-draft";
 import {
   FileText,
   BookOpen,
@@ -14,10 +16,6 @@ import {
   Menu,
   Users,
   CheckCircle2,
-  Globe,
-  LogIn,
-  UserPlus,
-  Heart,
   Eye,
   Edit2,
   MoreHorizontal,
@@ -368,8 +366,9 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   setDraft(v=>({...v,slides,assets}));
   setActiveHeroIndex(v=>Math.min(v,Math.max(0,slides.length-1)));
  }
- const unsaved=selected!==null&&
-  JSON.stringify(payload(draft))!==JSON.stringify(payload(fromPage(selected)));
+ const visibilityContent=visibilityOnly?visibilityDraftContent(selected,draft):null;
+ const unsaved=selected!==null&&(visibilityOnly?visibilityDraftChanged(selected.navigation,draft):
+  JSON.stringify(payload(draft))!==JSON.stringify(payload(fromPage(selected))));
  function canLeaveDraft(){
   if(busy||pending||mediaAttempt.current){setError("Resolve the current CMS action before switching records.");return false;}
   return !(unsaved||(creating&&JSON.stringify(draft)!==JSON.stringify(blank(draft.kind))))||window.confirm("Discard unsaved changes?");
@@ -380,7 +379,8 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   if(reference)setNotice("Reference starter content loaded. Verify the content before saving a draft.");
   setTimeout(()=>document.getElementById("cg-cms-page-editor-card")?.scrollIntoView({behavior:"smooth",block:"start"}),60);
  }
- const editingHome=selected?.kind==="HOME"&&canManage&&!busy&&!pending&&!mediaAttempt.current;
+ const homeSelected=selected?.kind==="HOME"&&confirmedVisibility(selected.navigation);
+ const editingHome=homeSelected&&canManage&&!busy&&!pending&&!mediaAttempt.current&&(!visibilityOnly||visibilityContent!==null);
  const heroPhotoMissing=draft.kind==="HOME"&&(
   !draft.slides.some(slide=>slide.visible)||draft.slides.some((slide,index)=>
   slide.visible&&!slide.textOnly&&
@@ -601,114 +601,10 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   canonicalPath:previewData.canonicalPath,lastPublishedAt:"",
   sections:previewData.sections,assets:selected?[...draft.assets.map(a=>({role:a.role,order:a.order,altText:a.altText,src:"/api/cms-image-preview/"+a.fileRef})),...(selected.bundledAssets??[]).filter(a=>!draft.assets.some(x=>x.role===a.role&&x.order===a.order)&&!(a.role==="HERO"&&draft.slides[a.order]?.textOnly)&&!(a.role==="ABOUT"&&draft.bodyVariant!=="SPLIT")).map(a=>({role:a.role,order:a.order,altText:a.altText,src:"/api/cms-image-preview/release-"+a.key}))]:[]};
 
- const visibilityCard=(<div id="website-visibility-controls" className="cg-cms-admin-visibility-card">
-    <div className="cg-cms-admin-visibility-header">
-      <div className="cg-cms-admin-visibility-title-row">
-        <div className="cg-cms-admin-visibility-globe">
-          <Globe size={20} />
-        </div>
-        <div>
-          <div style={{display:"flex",alignItems:"center"}}>
-            <h3 style={{fontSize:"1rem",fontWeight:700,margin:0,color:"#0F172A"}}>Frontend Website Visibility Controls</h3>
-            <span className="cg-cms-admin-badge-live">Draft Controls</span>
-          </div>
-          <p style={{fontSize:"0.8125rem",color:"#64748B",margin:"0.15rem 0 0 0"}}>
-            Current public settings are shown below. Open the Home page to edit its draft, then save, submit for approval and publish.
-          </p>
-        </div>
-      </div>
-      <a href="/" target="_blank" rel="noopener noreferrer" className="cg-cms-admin-btn">
-        Preview Website <ExternalLink size={13} />
-      </a>
-    </div>
-
-    {canManage&&listAvailable&&!editingHome&&pages.some(p=>p.kind==="HOME")&&<button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending||!!mediaAttempt.current} onClick={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){setActiveWorkspaceTab("PAGES");void openPage(home.pageRef);}}}>Open Home draft</button>}
-    <div className="cg-cms-admin-visibility-grid">
-      {/* Card 1 */}
-      <div className="cg-cms-admin-visibility-item">
-        <div className="cg-cms-admin-visibility-item-top">
-          <div className="cg-cms-admin-item-icon" style={{background:"#EFF6FF",color:"#2563EB",border:"1px solid #DBEAFE"}}>
-            <LogIn size={18} />
-          </div>
-          <span className={navigation?.login?.visible ? "cg-cms-admin-pill-green" : "cg-cms-admin-pill-grey"}>
-            {typeof navigation?.login?.visible!=="boolean"?"Public status unavailable":navigation.login.visible?"● Login Button Visible":"Hidden"}
-          </span>
-        </div>
-        <div>
-          <h4 className="cg-cms-admin-item-title">Frontend Login Button</h4>
-          <p className="cg-cms-admin-item-desc">
-            Show or hide the Member Profile &amp; Login button in the website header and mobile drawer.
-          </p>
-        </div>
-        <div className="cg-cms-admin-toggle-row">
-          <span style={{fontSize:"0.8125rem",color:"#64748B"}}>
-            Draft: <strong style={{color: editingHome&&draft.loginDesired ? "#059669" : "#64748B"}}>{editingHome?(draft.loginDesired?"Requested visible":"Requested hidden"):"Open Home to edit"}</strong>
-          </span>
-          <button type="button" role="switch" aria-label="Frontend Login Button" aria-checked={editingHome?draft.loginDesired:navigation?.login?.visible===true}
-            className={`cg-cms-admin-toggle-switch ${(editingHome?draft.loginDesired:navigation?.login?.visible) ? "active" : ""}`}
-            disabled={!editingHome} onClick={() => edit("loginDesired", !draft.loginDesired)}>
-            <span className="cg-cms-admin-toggle-slider" />
-          </button>
-        </div>
-      </div>
-
-      {/* Card 2 */}
-      <div className="cg-cms-admin-visibility-item">
-        <div className="cg-cms-admin-visibility-item-top">
-          <div className="cg-cms-admin-item-icon" style={{background:"#FFFBEB",color:"#D97706",border:"1px solid #FDE68A"}}>
-            <UserPlus size={18} />
-          </div>
-          <span className={navigation?.memberJoin?.visible ? "cg-cms-admin-pill-green" : "cg-cms-admin-pill-grey"}>
-            {typeof navigation?.memberJoin?.visible!=="boolean"?"Public status unavailable":navigation.memberJoin.visible?"● Membership Open":"Membership Closed"}
-          </span>
-        </div>
-        <div>
-          <h4 className="cg-cms-admin-item-title">Member Join &amp; Registration</h4>
-          <p className="cg-cms-admin-item-desc">
-            Show or hide "Become a Member" in the Join menu, and request membership link visibility in the Home revision.
-          </p>
-        </div>
-        <div className="cg-cms-admin-toggle-row">
-          <span style={{fontSize:"0.8125rem",color:"#64748B"}}>
-            Draft: <strong style={{color: editingHome&&draft.memberJoinDesired ? "#059669" : "#64748B"}}>{editingHome?(draft.memberJoinDesired?"Requested visible":"Requested hidden"):"Open Home to edit"}</strong>
-          </span>
-          <button type="button" role="switch" aria-label="Member Join &amp; Registration" aria-checked={editingHome?draft.memberJoinDesired:navigation?.memberJoin?.visible===true}
-            className={`cg-cms-admin-toggle-switch ${(editingHome?draft.memberJoinDesired:navigation?.memberJoin?.visible) ? "active" : ""}`}
-            disabled={!editingHome} onClick={() => edit("memberJoinDesired", !draft.memberJoinDesired)}>
-            <span className="cg-cms-admin-toggle-slider" />
-          </button>
-        </div>
-      </div>
-
-      {/* Card 3 */}
-      <div className="cg-cms-admin-visibility-item">
-        <div className="cg-cms-admin-visibility-item-top">
-          <div className="cg-cms-admin-item-icon" style={{background:"#F0FDFA",color:"#0D9488",border:"1px solid #CCFBF1"}}>
-            <Heart size={18} />
-          </div>
-          <span className={navigation?.volunteerJoin?.visible ? "cg-cms-admin-pill-green" : "cg-cms-admin-pill-grey"}>
-            {typeof navigation?.volunteerJoin?.visible!=="boolean"?"Public status unavailable":navigation.volunteerJoin.visible?"● Volunteer Open":"Volunteer Closed"}
-          </span>
-        </div>
-        <div>
-          <h4 className="cg-cms-admin-item-title">Volunteer Join &amp; Registration</h4>
-          <p className="cg-cms-admin-item-desc">
-            Show or hide "Become a Volunteer" in the Join menu, and request volunteer link visibility in the Home revision.
-          </p>
-        </div>
-        <div className="cg-cms-admin-toggle-row">
-          <span style={{fontSize:"0.8125rem",color:"#64748B"}}>
-            Draft: <strong style={{color: editingHome&&draft.volunteerJoinDesired ? "#059669" : "#64748B"}}>{editingHome?(draft.volunteerJoinDesired?"Requested visible":"Requested hidden"):"Open Home to edit"}</strong>
-          </span>
-          <button type="button" role="switch" aria-label="Volunteer Join &amp; Registration" aria-checked={editingHome?draft.volunteerJoinDesired:navigation?.volunteerJoin?.visible===true}
-            className={`cg-cms-admin-toggle-switch ${(editingHome?draft.volunteerJoinDesired:navigation?.volunteerJoin?.visible) ? "active" : ""}`}
-            disabled={!editingHome} onClick={() => edit("volunteerJoinDesired", !draft.volunteerJoinDesired)}>
-            <span className="cg-cms-admin-toggle-slider" />
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>);
+ const visibilityCard=<CmsVisibilityControls published={navigation} draft={homeSelected?draft:null}
+  editable={editingHome} canOpen={canManage&&listAvailable&&!homeSelected&&pages.some(p=>p.kind==="HOME")}
+  openDisabled={busy||!!pending||!!mediaAttempt.current} onOpen={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){setActiveWorkspaceTab("PAGES");void openPage(home.pageRef);}}}
+  onToggle={key=>{if(editingHome)edit(key,!draft[key]);}}/>;
  if(visibilityOnly)return <div className="cg-cms-admin-root">
    {visibilityCard}
    {!listAvailable&&!listError&&<p role="status">Checking Home draft availability…</p>}
@@ -722,16 +618,16 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
      <button type="button" disabled={busy} onClick={()=>void refresh()}>Check current records</button>
    </div>}
    {selected?.kind==="HOME"&&canManage&&<div className="cg-cms-actions" style={{marginBlock:12}}>
-     <button type="button" disabled={busy||!okay||!unsaved||!!pending||!!mediaAttempt.current}
-       onClick={()=>command(selected.status==="DRAFT"?"Draft saved":"New draft revision created","pages/"+selected.pageRef+"/draft","PUT",{content:payload(draft),expectedVersion:selected.version})}>
+     <button type="button" disabled={busy||!visibilityContent||!unsaved||!!pending||!!mediaAttempt.current}
+       onClick={()=>{if(visibilityContent&&editingHome&&unsaved)command(selected.status==="DRAFT"?"Draft saved":"New draft revision created","pages/"+selected.pageRef+"/draft","PUT",{content:visibilityContent,expectedVersion:selected.version});}}>
        {selected.status==="DRAFT"?"Save draft":"Create next draft revision"}
      </button>
-     {selected.status==="DRAFT"&&<button type="button" disabled={busy||!!pending||unsaved||heroPhotoMissing||!!mediaAttempt.current}
-       onClick={()=>command("Submitted for approval","pages/"+selected.pageRef+"/submit","POST",{expectedVersion:selected.version})}>Send for review</button>}
-     {!okay&&<p role="status">{draftIssue} Complete the Home content in CMS before saving.</p>}
+     {selected.status==="DRAFT"&&<button type="button" disabled={busy||!!pending||!visibilityContent||unsaved||heroPhotoMissing||!!mediaAttempt.current}
+       onClick={()=>{if(visibilityContent&&editingHome&&!unsaved&&!heroPhotoMissing)command("Submitted for approval","pages/"+selected.pageRef+"/submit","POST",{expectedVersion:selected.version});}}>Send for review</button>}
+     {!visibilityContent&&<p role="status">The current Home content or visibility settings could not be verified. Open the full CMS editor before saving.</p>}
      {heroPhotoMissing&&<p role="status">Complete the required Home banner media in CMS before submitting.</p>}
    </div>}
-   {canManage&&<p><a href="/admin/website#website-visibility-controls">Open full CMS editor</a></p>}
+   {canManage&&<p><a href="/admin/website#website-visibility-controls" onClick={event=>{if(!canLeaveDraft())event.preventDefault();}}>Open full CMS editor</a></p>}
  </div>;
  return <div className="cg-cms-admin-root"><div className="cg-cms-workspace">
   {/* Top Action Toolbar */}
