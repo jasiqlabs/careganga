@@ -1,5 +1,6 @@
 import React, { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import {OriginalRoleCreateFields} from "./original-role-create-fields";
 import {roleAreaChoices,type RoleAreaLevel,type FormMode,type Group,type Role} from "./roles-permissions-types";
 import { roleColorOptions, roleColor } from "../../../../../../packages/design-tokens/src/index";
 import {
@@ -235,15 +236,10 @@ export function CreateRoleDrawer({
         {/* Form Container with Independent Scrollable Body and Fixed Footer */}
         <form className="cg-rp-drawer-form" onSubmit={onSave}>
           <div className="cg-rp-drawer-body">
-            {editor.mode!=="edit"?<div className="cg-rp-original-fields">
-              <label>Role Name<input required minLength={2} maxLength={80} value={name} onChange={e=>setName(e.target.value)} disabled={saving} placeholder="e.g. Finance Manager"/></label>
-              <label>Description<textarea maxLength={350} value={description} onChange={e=>setDescription(e.target.value)} disabled={saving} placeholder="What this role is allowed to do"/></label>
-              <label>Copy Permissions From<select value={editor.mode==="copy"?editor.source?.roleRef??"":""} disabled={saving||copyLoading} onChange={e=>onSelectCopySource(e.target.value)}><option value="">Start with no permissions</option>{[...copyCandidates,...(editor.source&&!copyCandidates.some(x=>x.roleRef===editor.source?.roleRef)?[editor.source]:[])].filter(x=>x.active&&!x.protected).map(x=><option key={x.roleRef} value={x.roleRef}>{x.name}</option>)}</select></label>
-              {copyError&&<p role="alert">{copyError}</p>}
-              {(copyCandidates.length>=30||copySearchText)&&<details><summary>Find another role</summary><input aria-label="Role name" value={copySearchText} onChange={e=>setCopySearchText(e.target.value)} maxLength={80}/><button type="button" disabled={saving||copyLoading} onClick={()=>onFindCopySources(copySearchText)}>Find Role</button></details>}
-              <label>Area Level<select value={areaLevel} disabled={saving} onChange={e=>setAreaLevel(e.target.value as RoleAreaLevel)}>{roleAreaChoices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select><small>Users given this role must be assigned to an area at this level.</small></label>
-              <div><p className="cg-rp-original-label">Colour</p><div role="radiogroup" aria-label="Role colour" className="cg-rp-original-colours">{roleColorOptions.filter(x=>x.key!=="default").map(x=><button key={x.key} type="button" role="radio" aria-checked={colorKey===x.key} aria-label={x.name} title={x.name} disabled={saving} style={{backgroundColor:x.hex}} onClick={()=>setColorKey(x.key)}/>)}</div></div>
-            </div>:<>
+            {editor.mode!=="edit"?<OriginalRoleCreateFields name={name} setName={setName} description={description} setDescription={setDescription}
+              colorKey={colorKey} setColorKey={setColorKey} colors={roleColorOptions} areaLevel={areaLevel} setAreaLevel={setAreaLevel}
+              source={editor.mode==="copy"?editor.source:undefined} copyCandidates={copyCandidates} copyLoading={copyLoading} copyError={copyError}
+              copySearchText={copySearchText} setCopySearchText={setCopySearchText} onSelectCopySource={onSelectCopySource} onFindCopySources={onFindCopySources} saving={saving}/>:<>
             {/* Step 1: Basic Information */}
             <div className="cg-rp-drawer-step">
               <div className="cg-rp-step-header">

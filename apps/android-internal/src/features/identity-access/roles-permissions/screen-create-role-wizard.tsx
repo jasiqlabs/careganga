@@ -718,7 +718,7 @@ export function ScreenCreateRoleWizard({
 
               <View style={styles.reviewRow}>
                 <Text style={styles.reviewLabel}>Scope</Text>
-                <Text style={styles.reviewValue}>Entire Foundation</Text>
+                <Text style={styles.reviewValue}>{roleAreaChoices.find(x=>x.value===areaLevel)?.label}</Text>
               </View>
               <View style={styles.reviewDivider} />
 
