@@ -3,8 +3,8 @@ import {useCallback,useEffect,useRef,useState,type ReactNode} from "react";
 import {careGangaTheme as theme, roleColor} from "../../../../../packages/design-tokens/src/index";
 type Section={id:string;label:string;content:ReactNode};
 /** Mount on first visit and preserve in-progress forms and uncertain command keys. */
-export function HrWorkspaceNavigation({sections,canViewDashboard=false,canAddEmployee=false,canViewLeave=false,canViewBirthdays=false}:{sections:Section[];canViewDashboard?:boolean;canAddEmployee?:boolean;canViewLeave?:boolean;canViewBirthdays?:boolean}){
- const first=canViewDashboard?"overview":sections[0]?.id??"profile";
+export function HrWorkspaceNavigation({sections,canViewDashboard=false,canAddEmployee=false,canViewLeave=false,canViewBirthdays=false,initialSection}:{sections:Section[];canViewDashboard?:boolean;canAddEmployee?:boolean;canViewLeave?:boolean;canViewBirthdays?:boolean;initialSection?:string}){
+ const first=initialSection&&sections.some(s=>s.id===initialSection)?initialSection:canViewDashboard?"overview":sections[0]?.id??"profile";
  const [current,setCurrent]=useState(first);
  const [visited,setVisited]=useState<string[]>([first]);
  const active=(canViewDashboard&&current==="overview")||sections.some(x=>x.id===current)?current:first;

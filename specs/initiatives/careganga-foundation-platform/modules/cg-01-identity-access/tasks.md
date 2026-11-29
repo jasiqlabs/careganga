@@ -265,3 +265,6 @@ CGP-005/006: Our Impact Page and NGO Information appear only under existing CMS 
 
 ### 29 November — CSR, Membership, Referral and Rewards navigation
 CGP-010–013: original B14 labels/order restored through existing scoped owner destinations, exact tested nav/menu blobs and five responsive shell fixture checks, three restricted menu cases. Membership sidebar/title pair verified against B09/B14. Existing US-004-QA07 full authenticated/destination/independent acceptance still open. See canonical recovery register.
+
+### 29 November — original HR menu first slice
+CGP-014: shared capability mapping restores eight original/own HR entries, same current role actions, actual shell fixture at five widths plus four restricted cases. Direct source views reuse CG10 owner components; original US-004-QA07 and authenticated/destination/integration/independent QA open. See canonical recovery register.

@@ -311,13 +311,13 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   }finally{setBusy(false);}
  };
  return <div style={{display:"grid",gap:"1.3rem"}}>
-  <div style={{padding:"1rem 1.2rem",background:"#F1F5F9",borderRadius:12,color:"var(--cg-text)"}}>
+  {canViewApps&&<div style={{padding:"1rem 1.2rem",background:"#F1F5F9",borderRadius:12,color:"var(--cg-text)"}}>
    <strong>Employee applications</strong>
    <p style={{margin:".35rem 0 0"}}>
     Saving a draft does not create a staff account, grant permissions or activate employment.
     Submission requires original scanned evidence and an independent Foundation review. An approved application must still be finalized before employment becomes active.
    </p>
-  </div>
+  </div>}
   {status&&<p role={status.error?"alert":"status"} style={{borderRadius:10,
    background:status.error?"#FEF2F2":"#ECFDF5",
    color:status.error?"#991B1B":"#166534",padding:".85rem 1rem",margin:0}}>
@@ -452,7 +452,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   {canViewEmployees&&<section style={{padding:16,border:"1px solid var(--cg-border)",
     borderRadius:14,background:"#fff"}}>
     <div style={{display:"flex",justifyContent:"space-between",gap:10}}>
-      <h2 style={{margin:0,fontSize:"1.1rem"}}>Approved employee directory</h2>
+      <h2 style={{margin:0,fontSize:"1.1rem"}}>Employee Directory</h2>
       <button type="button" onClick={()=>void loadHeadcounts()}
         style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>
         Refresh actual headcount</button>

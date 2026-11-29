@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FoundationAdminMenuGroups } from "./foundation-admin-menu-groups";
+import { hrReferenceLinks } from "./hr-reference-navigation";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useCallback, useTransition } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -24,6 +25,13 @@ export type FoundationAdminNavProps = {
     | "foundation"
     | "branches"
     | "hr"
+    | "hrAttendance"
+    | "hrLeave"
+    | "hrPerformance"
+    | "hrRegistration"
+    | "hrApprovals"
+    | "hrDirectory"
+    | "hrProfile"
     | "projects"
     | "payroll"
     | "beneficiaries"
@@ -211,6 +219,18 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-3c0-6 12-6 12 0v3M15 15c4 0 7 2 7 6"/></svg>;
     case "membership":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h5"/></svg>;
+    case "hrAttendance":
+    case "hrLeave":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h3m3 0h3"/></svg>;
+    case "hrPerformance":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 17v-5m4 5V7m4 10v-8"/></svg>;
+    case "hrRegistration":
+    case "hrDirectory":
+    case "hrProfile":
+    case "hr":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m2-17a3 3 0 1 1 0 6m1 4a5 5 0 0 1 3 5v2"/></svg>;
+    case "hrApprovals":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 4V2h8v2m-8 8 3 3 5-6"/></svg>;
     case "inventory":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg>;
     case "foundation":
@@ -693,9 +713,7 @@ export function FoundationAdminNav({
       )
     : canViewFoundation;
   const branchAccess = allowed("foundation.branches.view", canViewBranches);
-  const hrAccess = currentActions ?
-    (currentActions.has("hr.applications.view")||currentActions.has("hr.employees.view")) :
-    Boolean(initialActions?.some(a=>a==="hr.applications.view"||a==="hr.employees.view"));
+  const hrLinks = hrReferenceLinks(key => allowed(key, false));
   const accountsAccess = currentActions
     ? currentActions.has("accounts.view") ||
       (currentActions.has("accounts.create") && currentActions.has("roles.assign"))
@@ -805,7 +823,7 @@ export function FoundationAdminNav({
     ...((allowed("membership.members.view",false)||allowed("membership.documents.issue",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
     ...((allowed("volunteers.view",false)||allowed("volunteers.applications.review",false))?[{key:"volunteers" as const,label:"Volunteers",href:"/admin/volunteers"}]:[]),
     ...(allowed("inventory.catalog.view",false)?[{key:"inventory" as const,label:"Requests & Inventory",href:"/admin/inventory"}]:[]),
-    {key:"hr" as const,label:hrAccess?"Human Resources":"My employment",href:"/admin/hr"},
+    ...hrLinks,
     ...(cmsAccess ? [
       { key: "cms" as const, label: "Website CMS", href: "/admin/website" },
       { key: "cmsImpact" as const, label: "Our Impact Page", href: "/admin/website?view=impact" },
@@ -913,7 +931,14 @@ export function FoundationAdminNav({
     membership: "Membership Program",
     members: "Members",
     volunteers: "Volunteers",
-    hr: "Human Resources"
+    hr: "HR Dashboard",
+    hrAttendance: hrLinks.find(item => item.key === "hrAttendance")?.label ?? "My attendance",
+    hrLeave: hrLinks.find(item => item.key === "hrLeave")?.label ?? "My leave",
+    hrPerformance: "Performance",
+    hrRegistration: "Employee Registration",
+    hrApprovals: "Pending Approvals",
+    hrDirectory: "Employee Directory",
+    hrProfile: "My employment"
   };
 
   const handleSignOut = async () => {

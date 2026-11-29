@@ -2,6 +2,7 @@ import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import Link from "next/link";
 import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
+import {hrReferenceLinks,isHrReferenceView} from "../../../../shared/hr-reference-navigation";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 import {HrEnrollmentWorkspace} from "../../../../features/human-resources/hr-enrollment-workspace";
 import {HrAttendance} from "../../../../features/human-resources/hr-attendance";
@@ -14,7 +15,9 @@ import {HrEnrollmentReviews} from "../../../../features/human-resources/hr-enrol
 export const dynamic="force-dynamic";
 
 /** Original CareGanga private HR home — no public employee master. */
-export default async function FoundationHrPage(){
+export default async function FoundationHrPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const requested=(await searchParams).view;
+ const view=isHrReferenceView(requested)?requested:undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const endpoint=process.env.BACKEND_URL;
@@ -38,10 +41,27 @@ export default async function FoundationHrPage(){
   const actions=access.actions.filter((v:unknown):v is {key:string}=>Boolean(v)&&
    typeof v==="object"&&v!==null&&"key" in v&&
    typeof (v as {key:unknown}).key==="string").map(v=>v.key);
+  const has=(key:string)=>actions.includes(key);
+  const referenceLinks=hrReferenceLinks(has);
+  const directLink=referenceLinks.find(link=>link.view===view);
+  if(view&&!directLink)return <UnavailablePage title="HR access unavailable" description="Your current Foundation role cannot access this HR workflow." linkLabel="Return to dashboard"/>;
+  const active=directLink?.key??(has("hr.employees.view")?"hr":"hrProfile");
+  const title=directLink?.label??(has("hr.employees.view")?"HR Dashboard":"My employment");
+  const directContent=view==="attendance"||view==="leave"?<HrAttendance key={view} view={view}
+    canViewStaff={view==="attendance"&&has("hr.attendance.view")} canCorrect={view==="attendance"&&has("hr.attendance.correct")}
+    canReviewCorrection={view==="attendance"&&has("hr.attendance.review")&&has("approvals.review")}
+    canReviewLeave={view==="leave"&&has("hr.leave.view")} canManageLeave={view==="leave"&&has("hr.leave.policies.manage")}
+    canConfigure={view==="attendance"&&has("hr.shifts.manage")&&has("hr.attendance.view")&&has("hr.employees.view")}/>
+   :view==="registration"||view==="directory"?<HrEnrollmentWorkspace key={view} canViewApps={view==="registration"&&has("hr.applications.view")}
+    canManage={view==="registration"&&has("hr.applications.manage")} canViewEmployees={view==="directory"&&has("hr.employees.view")}
+    canSelectAccounts={view==="registration"&&has("accounts.select")} canSelectRoles={view==="registration"&&has("roles.select")}
+    canViewPrivate={has("hr.employees.private.view")} canManagePrivate={has("hr.employees.private.manage")}/>
+   :view==="approvals"?<HrEnrollmentReviews canConfigure={has("approvals.process.manage")}/>
+   :view==="performance"?<><HrMyAppraisals/>{has("hr.appraisals.manage")&&<HrAppraisalWorkspace/>}</>:null;
   // Every authenticated staff user can read ONLY their own employment status.
   // Protected HR application directory remains behind separate server RBAC.
   return <div className="shell">
-   <FoundationAdminNav active="hr" initialActions={actions}
+   <FoundationAdminNav active={active} initialActions={actions}
     displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")}
     canViewAccounts={actions.includes("accounts.view")}
@@ -49,15 +69,15 @@ export default async function FoundationHrPage(){
     canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace">
     <nav aria-label="Breadcrumb" style={{marginBottom:"1rem"}}>
-     <Link href="/admin/dashboard">Dashboard</Link> / Human Resources
+     <Link href="/admin/dashboard">Dashboard</Link> / {title}
     </nav>
     <header style={{marginBottom:18}}>
-     <h1>Human Resources</h1>
+     <h1>{title}</h1>
      <p style={{color:"var(--cg-muted)"}}>
       Your current Foundation employment status and, if permitted, employee applications.
      </p>
     </header>
-    <HrWorkspaceNavigation canViewBirthdays={actions.includes("hr.employees.private.view")&&actions.includes("hr.applications.view")} canViewLeave={actions.includes("hr.leave.view")} canViewDashboard={actions.includes("hr.employees.view")} canAddEmployee={actions.includes("hr.applications.view")&&actions.includes("hr.applications.manage")} sections={[
+    {directContent??<HrWorkspaceNavigation key={view??"legacy"} initialSection={view==="profile"?"profile":undefined} canViewBirthdays={actions.includes("hr.employees.private.view")&&actions.includes("hr.applications.view")} canViewLeave={actions.includes("hr.leave.view")} canViewDashboard={actions.includes("hr.employees.view")} canAddEmployee={actions.includes("hr.applications.view")&&actions.includes("hr.applications.manage")} sections={[
      {id:"profile",label:"My employment & allowances",content:<>    <HrMyProfile canViewAllowances={actions.includes("finance.claims.view")} canRequestAllowances={actions.includes("finance.claims.create")} canUploadAllowanceBill={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")}/>
 </>},
      ...((actions.includes("hr.applications.view")||actions.includes("hr.employees.view")||(actions.includes("hr.employees.review")&&actions.includes("approvals.review")))?[{id:"employees",label:"Employees & enrollment",content:<>    {(actions.includes("hr.applications.view")||actions.includes("hr.employees.view"))&&
@@ -84,7 +104,7 @@ export default async function FoundationHrPage(){
     {actions.includes("hr.documents.manage")&&<HrDocuments mode="manage" canIssue={actions.includes("documents.letters.issue")} canApproveTemplate={actions.includes("hr.documents.review")} canRevoke={actions.includes("documents.letters.revoke")}/>}
     {actions.includes("hr.documents.review")&&actions.includes("approvals.review")&&<HrDocuments mode="review"/>}
 </>}
-    ]}/>
+    ]}/>}
    </main>
   </div>;
  }catch(error){
