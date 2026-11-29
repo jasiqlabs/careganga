@@ -17,11 +17,14 @@ import {
   IconClock
 } from "./roles-permissions-icons";
 import type { Role } from "./roles-permissions-types";
+import type {CG01AccountList} from '@careganga/api-contracts';
 
 export interface ScreenRoleDetailsProps {
   role: Role;
   canEdit: boolean;
   canAudit: boolean;
+  canViewAssigned:boolean;
+  assignedUsers:{accounts:CG01AccountList['accounts'];error?:boolean}|null;
   onClose: () => void;
   onViewPermissions: (role: Role) => void;
   onEditRole: (role: Role) => void;
@@ -33,7 +36,7 @@ export interface ScreenRoleDetailsProps {
 export function ScreenRoleDetails({
   role,
   canEdit,
-  canAudit,
+  canAudit,canViewAssigned,assignedUsers,
   onClose,
   onViewPermissions,
   onEditRole,
@@ -116,7 +119,7 @@ export function ScreenRoleDetails({
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Scope</Text>
-            <Text style={styles.infoValue}>Foundation</Text>
+            <Text style={styles.infoValue}>{({ORGANISATION:"Organisation-wide",STATE:"State",DISTRICT:"District",SUBDIVISION:"Subdivision",BLOCK:"Block"} as Record<string,string>)[role.areaLevel??""]??"Not recorded"}</Text>
           </View>
           <View style={styles.divider} />
 
@@ -137,41 +140,15 @@ export function ScreenRoleDetails({
           <View style={styles.infoCol}>
             <Text style={styles.infoLabel}>Description</Text>
             <Text style={styles.descriptionValue}>
-              {role.description || "Full system access"}
+              {role.description || "No description recorded"}
             </Text>
           </View>
         </View>
 
-        {/* Assigned Users Section */}
         <View style={styles.usersSection}>
-          <View style={styles.usersHeaderRow}>
-            <Text style={styles.usersSectionTitle}>
-              Assigned Users ({role.assignedCount})
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="View all assigned accounts"
-              onPress={() => onViewActivity(role)}
-            >
-              <Text style={styles.viewAllLink}>View All</Text>
-            </Pressable>
-          </View>
-
-          {role.assignedCount > 0 ? (
-            <View style={styles.userPreviewCard}>
-              <View style={styles.userAvatarBox}>
-                <Text style={styles.userAvatarText}>S</Text>
-              </View>
-              <View style={styles.userTextWrap}>
-                <Text style={styles.userNameText}>Super Admin</Text>
-                <Text style={styles.userRoleSubtitle}>Managing Trustee & Admin</Text>
-              </View>
-            </View>
-          ) : (
-            <View style={styles.noUsersCard}>
-              <Text style={styles.noUsersText}>No accounts currently assigned to this role.</Text>
-            </View>
-          )}
+          <Text style={styles.usersSectionTitle}>Assigned Users ({role.assignedCount})</Text>
+          {!canViewAssigned?<Text style={styles.noUsersText}>Account details require account-view permission.</Text>:!assignedUsers?<Text style={styles.noUsersText}>Loading assigned users…</Text>:assignedUsers.error?<Text style={styles.noUsersText}>Assigned users could not be loaded.</Text>:assignedUsers.accounts.length===0?<Text style={styles.noUsersText}>No accounts currently assigned to this role.</Text>:assignedUsers.accounts.map(account=><View key={account.accountRef} style={styles.userPreviewCard}><View style={styles.userTextWrap}><Text style={styles.userNameText}>{account.displayName}</Text><Text style={styles.userRoleSubtitle}>{account.status==="ACTIVE"?"Active":account.status==="SUSPENDED"?"Suspended":"Deactivated"}</Text></View></View>)}
+          {canViewAssigned&&assignedUsers&&!assignedUsers.error&&role.assignedCount>assignedUsers.accounts.length&&<Text style={styles.noUsersText}>Showing the first {assignedUsers.accounts.length} accounts. Use Users Management for the full directory.</Text>}
         </View>
 
         {/* Role Actions Stack */}
@@ -188,7 +165,7 @@ export function ScreenRoleDetails({
           </Pressable>
 
           {/* Edit Role */}
-          {canEdit && !isSystem && (
+          {canEdit && !isSystem && role.active && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Edit role"
@@ -201,7 +178,7 @@ export function ScreenRoleDetails({
           )}
 
           {/* Copy Role */}
-          {canEdit && !isSystem && (
+          {canEdit && !isSystem && role.active && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Copy role"

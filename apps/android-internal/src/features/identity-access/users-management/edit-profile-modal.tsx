@@ -37,6 +37,8 @@ export interface EditProfileModalProps {
   uncertain: boolean;
   notice: UserNotice | null;
   onSave: () => void;
+  canAssign:boolean;
+  canStatus:boolean;
 }
 
 export function EditProfileModal({
@@ -52,16 +54,18 @@ export function EditProfileModal({
   busy,
   uncertain,
   notice,
-  onSave
+  onSave,canAssign,canStatus
 }: EditProfileModalProps) {
   if (!isOpen || !account) return null;
 
   const empId = formatEmployeeId(account);
   const isStatusActive = status === "ACTIVE";
-  const isProtected = Boolean(account.roleProtected);
+  const isProtected = Boolean(account.roleProtected)||account.status==='DEACTIVATED';
+  const roleChanged=canAssign&&Boolean(roleRef)&&roleRef!==account.roleRef;
+  const statusChanged=canStatus&&status!==account.status;
 
   const handleToggleStatus = () => {
-    if (busy || isProtected) return;
+    if (busy || isProtected || !canStatus || roleChanged) return;
     onStatusChange(isStatusActive ? "SUSPENDED" : "ACTIVE");
   };
 
@@ -135,7 +139,7 @@ export function EditProfileModal({
             </View>
 
             {/* Role Selection */}
-            {!isProtected ? (
+            {!isProtected&&canAssign ? (
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>ASSIGNED ROLE</Text>
                 {rolesLoading ? (
@@ -153,7 +157,7 @@ export function EditProfileModal({
                           accessibilityRole="radio"
                           accessibilityState={{ checked: isSelected }}
                           onPress={() => onRoleRefChange(r.value)}
-                          disabled={busy}
+                          disabled={busy||statusChanged}
                           style={[
                             styles.roleOptionCard,
                             isSelected && styles.roleOptionCardSelected
@@ -181,13 +185,13 @@ export function EditProfileModal({
               <View style={styles.protectedBanner}>
                 <IconShield size={16} color="#D97706" />
                 <Text style={styles.protectedBannerText}>
-                  Protected Administrator account role cannot be reassigned.
+                  This account role cannot be reassigned with your current access.
                 </Text>
               </View>
             )}
 
             {/* Account Status Toggle Switch */}
-            {!isProtected && (
+            {!isProtected&&canStatus && (
               <View style={styles.toggleCard}>
                 <View style={styles.toggleTextWrap}>
                   <Text style={styles.toggleTitle}>Login Account Status</Text>
@@ -202,7 +206,7 @@ export function EditProfileModal({
                   accessibilityRole="switch"
                   accessibilityState={{ checked: isStatusActive }}
                   onPress={handleToggleStatus}
-                  disabled={busy}
+                  disabled={busy||roleChanged}
                   style={[
                     styles.switchTrack,
                     isStatusActive ? styles.switchTrackActive : styles.switchTrackInactive
@@ -218,6 +222,7 @@ export function EditProfileModal({
               </View>
             )}
 
+            {canAssign&&canStatus&&<Text style={styles.fieldHint}>Save role and status changes separately.</Text>}
             {/* Notice / Uncertain Alert */}
             {notice && (
               <View
@@ -264,7 +269,7 @@ export function EditProfileModal({
             <Pressable
               accessibilityRole="button"
               onPress={onSave}
-              disabled={busy || uncertain}
+              disabled={busy || uncertain || isProtected || (!roleChanged&&!statusChanged) || (roleChanged&&statusChanged)}
               style={[styles.saveBtn, (busy || uncertain) && styles.saveBtnDisabled]}
             >
               {busy ? (

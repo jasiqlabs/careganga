@@ -377,14 +377,18 @@ export function AccountsScreen({
 
   // Action: Save Profile Changes
   const handleSaveProfile = async () => {
-    if (!editUser || busy || unknown) return;
+    if (!editUser || busy || unknown || editUser.roleProtected || editUser.status==="DEACTIVATED") return;
+    const roleChanged=canAssign&&Boolean(selectedRoleRef)&&selectedRoleRef!==editUser.roleRef;
+    const statusChanged=canStatus&&editStatus!==editUser.status;
+    if(roleChanged&&statusChanged){setNotice({kind:"error",text:"Save the role and account status separately."});return;}
+    if(!roleChanged&&!statusChanged){setEditUser(null);return;}
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
     try {
       const root = "accounts/" + editUser.accountRef;
       // 1. If role was changed
-      if (canAssign && selectedRoleRef && selectedRoleRef !== editUser.roleRef) {
+      if (roleChanged) {
         await call(token, root + "/role", "PUT", {
           roleRef: selectedRoleRef,
           expectedRevision: editUser.revision,
@@ -392,7 +396,7 @@ export function AccountsScreen({
         });
       }
       // 2. If status was changed
-      if (canStatus && editStatus !== editUser.status) {
+      if (statusChanged) {
         await call(token, root + "/status", "PATCH", {
           status: editStatus,
           expectedRevision: editUser.revision,
@@ -420,7 +424,7 @@ export function AccountsScreen({
 
   // Action: Confirm Role Assignment
   const handleConfirmRoleAssignment = async () => {
-    if (!assignRoleUser || !selectedRoleRef || busy || unknown) return;
+    if (!assignRoleUser || !selectedRoleRef || busy || unknown || !canAssign || assignRoleUser.roleProtected || assignRoleUser.status==="DEACTIVATED") return;
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
@@ -452,7 +456,7 @@ export function AccountsScreen({
     account: CG01AccountView,
     newStatus: "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
   ) => {
-    if (account.roleProtected || busy || unknown) return;
+    if (!canStatus || account.roleProtected || account.status==="DEACTIVATED" || account.status===newStatus || busy || unknown) return;
     if (newStatus === "DEACTIVATED") {
       setDeleteConfirmUser(account);
       return;
@@ -487,7 +491,7 @@ export function AccountsScreen({
 
   // Action: Deactivate Account
   const handleConfirmDeactivation = async () => {
-    if (!deleteConfirmUser || busy || unknown) return;
+    if (!deleteConfirmUser || busy || unknown || !canStatus || deleteConfirmUser.roleProtected || deleteConfirmUser.status==="DEACTIVATED") return;
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
@@ -943,6 +947,7 @@ export function AccountsScreen({
 
       {/* Edit Profile Modal */}
       <EditProfileModal
+        canAssign={canAssign} canStatus={canStatus}
         isOpen={Boolean(editUser)}
         onClose={() => setEditUser(null)}
         account={editUser}

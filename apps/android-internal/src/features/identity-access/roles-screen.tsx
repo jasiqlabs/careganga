@@ -8,7 +8,7 @@ import {
   Alert
 } from "react-native";
 import * as Crypto from "expo-crypto";
-import type { CG01SessionView } from "@careganga/api-contracts";
+import type { CG01SessionView, CG01AccountList } from "@careganga/api-contracts";
 import { identityRequest } from "./http-client";
 import {roleEditorCommand,roleCommandFingerprint,confirmedRoleOutcome} from "./roles-permissions/role-editor-command";
 import {emptyRoleOrigin,roleOriginParams,explicitReadKeys,type RoleOriginFilter,type CreatorChoice} from "./roles-permissions/role-filter-query";
@@ -170,12 +170,24 @@ export function RolesScreen({
   const [history, setHistory] = useState<AuditEvent[] | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyRole,setHistoryRole]=useState<Role|null>(null);
+  const [assignedUsers,setAssignedUsers]=useState<{roleRef:string;accounts:CG01AccountList['accounts'];error?:boolean}|null>(null);
 
   // Effective permissions
   const canEdit = allowed.includes("roles.manage")&&allowed.includes("roles.view");
   const canAudit = allowed.includes("access.audit.view");
   const canViewRoles = allowed.includes("roles.view");
   const canViewNotifications = allowed.includes("communications.notifications.view");
+  const canViewAssigned=allowed.includes("accounts.view")&&canViewRoles;
+  useEffect(()=>{
+    setAssignedUsers(null);
+    if(!detailsRole||!canViewAssigned)return;
+    let active=true;const roleRef=detailsRole.roleRef;
+    void call(token,"accounts?"+new URLSearchParams({roleRef,limit:"5",offset:"0"}))
+      .then(value=>{const data=value as CG01AccountList;if(!Array.isArray(data?.accounts)||data.accounts.some(row=>row.roleRef!==roleRef))throw Error("INVALID");if(active)setAssignedUsers({roleRef,accounts:data.accounts});})
+      .catch(error=>{if(active){setAssignedUsers({roleRef,accounts:[],error:true});if(error instanceof Error&&error.message==="SESSION_EXPIRED")onExpired();}});
+    return()=>{active=false;};
+  },[token,detailsRole?.roleRef,detailsRole?.revision,canViewAssigned,onExpired]);
 
   // Load roles & capabilities from real backend
   const load = useCallback(
@@ -471,11 +483,13 @@ export function RolesScreen({
   };
 
   // Load audit history
-  const loadHistory = async () => {
+  const loadHistory = async (role:Role|null=null) => {
+    if(!canAudit)return;
+    setHistoryRole(role);setHistory(null);setHistoryCursor(null);
     setBusy(true);
     setError("");
     try {
-      const result = (await call(token, "audit?limit=30")) as {
+      const result = (await call(token, "audit?limit=30"+(role?"&roleRef="+encodeURIComponent(role.roleRef):""))) as {
         events: AuditEvent[];
         nextCursor: string | null;
       };
@@ -499,7 +513,7 @@ export function RolesScreen({
     try {
       const data = (await call(
         token,
-        "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)
+        "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)+(historyRole?"&roleRef="+encodeURIComponent(historyRole.roleRef):"")
       )) as { events: AuditEvent[]; nextCursor: string | null };
       if (!Array.isArray(data.events)) throw new Error("INVALID");
       setHistory(old => [...(old ?? []), ...data.events]);
@@ -519,9 +533,7 @@ export function RolesScreen({
   const handleOpenHistoryTab = () => {
     if (!canAudit) return;
     setActiveTab("history");
-    if (!history) {
-      void loadHistory();
-    }
+    void loadHistory();
   };
 
   // Drawer handlers
@@ -650,6 +662,7 @@ export function RolesScreen({
         {/* Screen 10: Access History (as Tab 4) */}
         {activeTab === "history" && canAudit && (
           <ScreenAccessHistory
+            roleName={historyRole?.name}
             history={history}
             historyCursor={historyCursor}
             busy={busy}
@@ -667,7 +680,7 @@ export function RolesScreen({
         activeTab={activeTab}
         onSelectTab={tab => {
           setActiveTab(tab);
-          if (tab === "history" && !history) {
+          if (tab === "history" && (!history||historyRole)) {
             void loadHistory();
           }
         }}
@@ -705,9 +718,12 @@ export function RolesScreen({
               openEditor("copy", role);
             }}
             onRetireRole={handleRetireRole}
-            onViewActivity={() => {
+            canViewAssigned={canViewAssigned}
+            assignedUsers={assignedUsers?.roleRef===detailsRole.roleRef?assignedUsers:null}
+            onViewActivity={role => {
               setDetailsRole(null);
-              handleOpenHistoryTab();
+              setActiveTab("history");
+              void loadHistory(role);
             }}
           />
         )}
@@ -771,6 +787,7 @@ export function RolesScreen({
         onRequestClose={() => setHistoryOpen(false)}
       >
         <ScreenAccessHistory
+            roleName={historyRole?.name}
           history={history}
           historyCursor={historyCursor}
           busy={busy}

@@ -4,7 +4,7 @@ import type {
   CG01AuditEvent
 } from "@careganga/api-contracts";
 
-export type Role = CG01RoleSummary;
+export type Role = CG01RoleSummary & {areaLevel?:string|null};
 export type Capability = CG01Capability;
 export type Group = { group: string; actions: Capability[] };
 export type AuditEvent = CG01AuditEvent;

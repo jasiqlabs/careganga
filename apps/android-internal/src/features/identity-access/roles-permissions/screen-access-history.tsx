@@ -26,6 +26,7 @@ export interface ScreenAccessHistoryProps {
   historyCursor: string | null;
   busy: boolean;
   error?: string;
+  roleName?:string;
   onClose: () => void;
   onLoadMore: () => void;
 }
@@ -34,7 +35,7 @@ export function ScreenAccessHistory({
   history,
   historyCursor,
   busy,
-  error,
+  error,roleName,
   onClose,
   onLoadMore
 }: ScreenAccessHistoryProps) {
@@ -65,7 +66,7 @@ export function ScreenAccessHistory({
       {/* Workflow Navigation Header */}
       <AuthenticatedScreenHeader
         variant="workflow"
-        title="Access History"
+        title={roleName?"Role Activity":"Access History"}
         onBack={onClose}
         onClose={onClose}
       />
@@ -83,10 +84,10 @@ export function ScreenAccessHistory({
           </View>
           <View style={styles.titleTextWrap}>
             <Text accessibilityRole="header" style={styles.cardTitle}>
-              Foundation Access History
+              {roleName?`Activity: ${roleName}`:'Foundation Access History'}
             </Text>
             <Text style={styles.cardSubtitle}>
-              Audit trail of role, permission and access related activities.
+              {roleName?'Recorded activity linked to this role. Older unlinked events are not included.':'Audit trail of role, permission and access related activities.'}
             </Text>
           </View>
         </View>
