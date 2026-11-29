@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { verifiedActionKeys } from "./verified-action-keys";
 import { FoundationAdminMenuGroups } from "./foundation-admin-menu-groups";
 import { hrReferenceLinks } from "./hr-reference-navigation";
 import { useRouter } from "next/navigation";
@@ -511,6 +512,8 @@ export function FoundationAdminNav({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
+  const resizeCleanup=useRef<(()=>void)|null>(null);
+  useEffect(()=>()=>resizeCleanup.current?.(),[]);
 
   // Profile header dropdown state
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -713,29 +716,32 @@ export function FoundationAdminNav({
     };
   }, [notificationDropdownOpen]);
 
-  // Drag resize handler for controllable sidebar width
+  // Persist the actual last drag position, not the render's previous width.
   const handleResizeStart = (e: React.MouseEvent) => {
+    if(e.button!==0)return;
     e.preventDefault();
+    resizeCleanup.current?.();
     setIsResizing(true);
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const newWidth = Math.min(Math.max(moveEvent.clientX, 200), 400);
-      setSidebarWidth(newWidth);
+    let finalWidth=sidebarWidth;
+    const onMouseMove=(moveEvent:MouseEvent)=>{
+      finalWidth=Math.min(Math.max(moveEvent.clientX,200),400);
+      setSidebarWidth(finalWidth);
     };
-
-    const onMouseUp = () => {
+    const cleanup=()=>{
+      window.removeEventListener("mousemove",onMouseMove);
+      window.removeEventListener("mouseup",onMouseUp);
+      window.removeEventListener("blur",onMouseUp);
+      resizeCleanup.current=null;
+    };
+    const onMouseUp=()=>{
+      cleanup();
       setIsResizing(false);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-      try {
-        localStorage.setItem("cg_admin_sidebar_width", String(sidebarWidth));
-      } catch {
-        // Storage restricted
-      }
+      try{localStorage.setItem("cg_admin_sidebar_width",String(finalWidth));}catch{/* Storage restricted */}
     };
-
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    resizeCleanup.current=cleanup;
+    window.addEventListener("mousemove",onMouseMove);
+    window.addEventListener("mouseup",onMouseUp);
+    window.addEventListener("blur",onMouseUp);
   };
 
   // Toggle collapsed state
@@ -751,36 +757,46 @@ export function FoundationAdminNav({
     });
   }, []);
 
-  // Effective actions revalidation
+  // Revalidate on return to the application as well as initial mount. A late
+  // response cannot restore permissions after a newer denial or role change.
   const [currentActions, setCurrentActions] = useState<Set<string>|null>(() =>
     initialActions ? new Set(initialActions) : null
   );
+  const initialActionSignature=JSON.stringify(initialActions??null);
   useEffect(() => {
-    let live = true;
-    void fetch("/api/access/effective", { cache: "no-store" })
-      .then(async response => {
-        if (!response.ok) throw new Error("Access unavailable");
-        return response.json() as Promise<unknown>;
-      })
-      .then(result => {
-        if (!live) return;
-        if (!result || typeof result !== "object" || !("actions" in result) || !Array.isArray(result.actions))
-          throw new Error("Access incomplete");
-        setCurrentActions(
-          new Set(
-            result.actions.flatMap((item: unknown) =>
-              item && typeof item === "object" && "key" in item && typeof item.key === "string" ? [item.key] : []
-            )
-          )
-        );
-      })
-      .catch(() => {
-        if (live) setCurrentActions(new Set());
-      });
-    return () => {
-      live = false;
+    let live=true, generation=0;
+    let activeRequest:AbortController|null=null;
+    let lastCheck=0;
+    const recheck=(force=false)=>{
+      if(!force&&document.visibilityState!=="visible")return;
+      const now=Date.now();
+      if(!force&&now-lastCheck<800)return;
+      lastCheck=now;
+      const request=++generation;
+      activeRequest?.abort();
+      const controller=new AbortController();
+      activeRequest=controller;
+      void fetch("/api/access/effective",{cache:"no-store",credentials:"same-origin",signal:controller.signal})
+        .then(async response=>{
+          if(!response.ok)throw Error("Access unavailable");
+          const keys=verifiedActionKeys(await response.json());
+          if(!keys)throw Error("Access incomplete");
+          if(live&&request===generation)setCurrentActions(keys);
+        })
+        .catch(()=>{if(live&&request===generation)setCurrentActions(new Set());});
     };
-  }, []);
+    const resume=()=>recheck();
+    recheck(true);
+    window.addEventListener("focus",resume);
+    window.addEventListener("pageshow",resume);
+    document.addEventListener("visibilitychange",resume);
+    return ()=>{
+      live=false;++generation;activeRequest?.abort();
+      window.removeEventListener("focus",resume);
+      window.removeEventListener("pageshow",resume);
+      document.removeEventListener("visibilitychange",resume);
+    };
+  }, [initialActionSignature]);
 
   const allowed = (key: string, initial: boolean) => (currentActions ? currentActions.has(key) : initial);
 

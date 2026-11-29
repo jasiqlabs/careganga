@@ -545,6 +545,7 @@ export function RolesPanel() {
 
             {/* C2. CENTER PANEL — PERMISSION MANAGER */}
             <PermissionManagerPanel
+              key={selectedRole ? selectedRole.roleRef+":"+selectedRole.revision : "no-role"}
               roles={roles}
               selectedRole={selectedRole}
               groups={groups}

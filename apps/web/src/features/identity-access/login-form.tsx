@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState, useCallback } from "react";
+import { FormEvent, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
@@ -19,6 +19,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
   const [visible, setVisible] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
+  const submitting=useRef(false);
 
   // Field-level error states
   const [identifierError, setIdentifierError] = useState("");
@@ -45,7 +46,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (submitting.current || loading) return;
 
     // Reset errors before validation
     setIdentifierError("");
@@ -72,6 +73,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
       return;
     }
 
+    submitting.current=true;
     setLoading(true);
 
     try {
@@ -89,6 +91,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
       const data = (await response.json().catch(() => null)) as AuthErrorPayload | null;
 
       if (!response.ok) {
+        submitting.current=false;
         setLoading(false);
         const mapped = mapAuthError(response.status, data);
 
@@ -109,6 +112,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
       }
 
       if (data === null || (data as Record<string, unknown>).signedIn !== true) {
+        submitting.current=false;
         setLoading(false);
         setGlobalError("Sign-in could not be confirmed. Please try again.");
         return;
@@ -131,6 +135,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
       router.replace("/admin/dashboard");
       router.refresh();
     } catch (err: unknown) {
+      submitting.current=false;
       setLoading(false);
       const mapped = mapAuthClientError(err);
       setGlobalError(mapped.message);
