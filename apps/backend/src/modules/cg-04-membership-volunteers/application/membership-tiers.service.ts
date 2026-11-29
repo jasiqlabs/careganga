@@ -51,6 +51,14 @@ export class MembershipTiersService{
  private async insertVersion(tx:PoolClient,a:VerifiedFoundationActor,tier:string,revision:number,d:Draft){
   await tx.query("INSERT INTO membership_tier_version(root_realm_id,tier_id,version_no,status,name,category,fee_minor,currency,duration_unit,duration_count,description,benefits,icon,color,display_order,actor_ref,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,CASE WHEN $4='ACTIVE' THEN now() ELSE NULL END)",[a.realmId,tier,revision,d.status,d.name,d.category,d.feeMinor,d.currency,d.durationUnit,d.durationCount,d.description,JSON.stringify(d.benefits),d.icon,d.color,d.displayOrder,a.accountId]);
  }
+ async detail(token:string,rawRef:string){
+  const ref=uuid(rawRef);
+  return this.run(token,async(tx,a)=>{
+   const row=(await tx.query("SELECT "+projection+current+" WHERE t.root_realm_id=$1 AND t.id=$2",[a.realmId,ref])).rows[0];
+   if(!row)throw new NotFoundException("Membership plan unavailable.");
+   return row;
+  },true);
+ }
  async list(token:string,raw:unknown,exporting=false){
   const f=filters(raw),limit=exporting?500:50;
   return this.run(token,async(tx,a)=>{

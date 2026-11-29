@@ -88,26 +88,26 @@ export class MembershipRosterService{
   const scope=await this.branches.projectBranchScope(tx,a);
   const args=[a.realmId,scope.all,scope.branches.map(x=>x.value)];
   const scoped=" WHERE m.root_realm_id=$1 AND ($2::boolean OR m.branch_ref=ANY($3::uuid[]))";
-  const q=await tx.query<{status:string;category:string;plan:string;total:number;new_month:number;prior_month:number}>([
-   "SELECT state.status,v.category,v.name AS plan,count(*)::integer AS total,",
+  const q=await tx.query<{status:string;category:string;plan:string;tier_ref:string;total:number;new_month:number;prior_month:number}>([
+   "SELECT state.status,v.category,v.name AS plan,v.tier_id AS tier_ref,count(*)::integer AS total,",
    "count(*) FILTER(WHERE (m.created_at AT TIME ZONE 'Asia/Kolkata') >= date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata'))::integer AS new_month,",
    "count(*) FILTER(WHERE (m.created_at AT TIME ZONE 'Asia/Kolkata') >= date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata')-interval '1 month' AND (m.created_at AT TIME ZONE 'Asia/Kolkata') < date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata'))::integer AS prior_month",
    joins,
    "CROSS JOIN LATERAL (SELECT CASE WHEN m.status<>'ACTIVE' THEN m.status WHEN t.expires_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date THEN 'EXPIRED' ELSE 'ACTIVE' END AS status) state",
    scoped,
-   "GROUP BY state.status,v.category,v.name"
+   "GROUP BY state.status,v.category,v.name,v.tier_id"
   ].join(" "),args);
   const stateRows=await tx.query<{name:string}>("SELECT DISTINCT st.display_name AS name"+joins+scoped+" ORDER BY name",args);
-  const byCategory:Record<string,number>={},byTier:Record<string,number>=Object.create(null);
+  const byCategory:Record<string,number>={},byTier:Record<string,number>=Object.create(null),byTierRef:Record<string,number>=Object.create(null);
   let total=0,active=0,expired=0,cancelled=0,suspended=0,newThisMonth=0,previousMonth=0;
-  for(const item of q.rows){const n=Number(item.total);total+=n;byCategory[item.category]=(byCategory[item.category]??0)+n;byTier[item.plan]=(byTier[item.plan]??0)+n;
+  for(const item of q.rows){const n=Number(item.total);total+=n;byCategory[item.category]=(byCategory[item.category]??0)+n;byTier[item.plan]=(byTier[item.plan]??0)+n;byTierRef[item.tier_ref]=(byTierRef[item.tier_ref]??0)+n;
    newThisMonth+=Number(item.new_month);previousMonth+=Number(item.prior_month);
    if(item.status==="ACTIVE")active+=n;
    else if(item.status==="EXPIRED")expired+=n;
    else if(item.status==="CANCELLED")cancelled+=n;
    else if(item.status==="SUSPENDED")suspended+=n;
   }
-  return {total,active,expired,cancelled,suspended,byCategory,byTier,newThisMonth,previousMonth,stateOptions:stateRows.rows.map(x=>x.name)};
+  return {total,active,expired,cancelled,suspended,byCategory,byTier,byTierRef,newThisMonth,previousMonth,stateOptions:stateRows.rows.map(x=>x.name)};
  }
  /** MIS scope comes from the owner, not finance or an arbitrary request UUID. */
  async misOptions(token:string){
@@ -146,6 +146,7 @@ export class MembershipRosterService{
    return {...result,sourceAsOf:(await tx.query<{at:Date}>("SELECT transaction_timestamp() AS at")).rows[0].at.toISOString()};
   },true);
  }
+ async summary(token:string){return this.run(token,"membership.members.view",(tx,a)=>this.overview(tx,a),true);}
  async detail(token:string,rawRef:string){
   const ref=uuid(rawRef);
   return this.run(token,"membership.members.view",async(tx,a)=>{

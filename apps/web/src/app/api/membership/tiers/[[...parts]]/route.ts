@@ -4,7 +4,7 @@ export const dynamic="force-dynamic";
 type Ctx={params:Promise<{parts?:string[]}>};
 async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const parts=(await ctx.params).parts??[],id=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
- const valid=(!parts.length&&(method==="GET"||method==="POST"))||(parts.length===1&&(method==="GET"&&parts[0]==="export"||method==="PATCH"&&id.test(parts[0])));
+ const valid=(!parts.length&&(method==="GET"||method==="POST"))||(parts.length===1&&(method==="GET"&&(parts[0]==="export"||id.test(parts[0]))||method==="PATCH"&&id.test(parts[0])));
  const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
  if(!valid)return reply({message:"Membership plan action unavailable."},404);
  if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Request origin not allowed."},403);
@@ -13,7 +13,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  if(!base)return reply({message:"Membership plans unavailable."},503);
  try{
   const url=new URL("/api/v1/membership/tiers"+(parts.length?"/"+parts[0]:""),base);
-  for(const k of ["q","category","status","cursor"])if(req.nextUrl.searchParams.has(k))url.searchParams.set(k,req.nextUrl.searchParams.get(k)!);
+  if(!parts.length||parts[0]==="export")for(const k of ["q","category","status","cursor"])if(req.nextUrl.searchParams.has(k))url.searchParams.set(k,req.nextUrl.searchParams.get(k)!);
   const body=method==="GET"?undefined:await req.text();
   if(body&&body.length>24000)return reply({message:"Check membership plan fields."},400);
   const r=await fetch(url,{method,body,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(12000)});
