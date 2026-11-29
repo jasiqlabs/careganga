@@ -43,7 +43,7 @@ export class MembershipApplicationsService{
  async save(token:string,raw:unknown,target?:string){
   const id=target===undefined?null:uuid(target),d=parseApplicationDraft(raw,id!==null),kind=id?"EDIT":"CREATE",digest=hash([id,d]);
   return this.run(token,async(tx,a,contact)=>{
-   await this.lock(tx,a);const prior=await this.replay(tx,a,d.key,digest,kind,id);if(prior)return prior;
+   await this.lock(tx,a);await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:MEMBER_PHONE:"+a.realmId+":"+contact.mobile]);const prior=await this.replay(tx,a,d.key,digest,kind,id);if(prior)return prior;
    if(id){const old=await this.self(tx,a,id,true);if(old.version!==d.expected||!["DRAFT","RETURNED"].includes(old.status))return conflict();}
    const offer=(await tx.query<{id:string;fee_minor:string;currency:string}>(`SELECT v.id,v.fee_minor::text,v.currency FROM membership_tier_version v JOIN membership_tier t ON t.root_realm_id=v.root_realm_id AND t.id=v.tier_id 
     WHERE t.root_realm_id=$1 AND t.plan_code=$2 AND v.version_no=$3 AND ((t.version=v.version_no AND t.status='ACTIVE' AND v.status='ACTIVE' AND v.published_at<=now()) OR EXISTS(SELECT 1 FROM membership_application app JOIN finance_membership_collection m ON m.root_realm_id=app.root_realm_id AND m.application_id=app.id WHERE app.root_realm_id=t.root_realm_id AND app.id=$4 AND app.applicant_account_ref=$5 AND app.tier_version_id=v.id AND m.amount_minor=app.accepted_fee_minor AND m.branch_id IS NOT DISTINCT FROM app.branch_ref)) FOR SHARE OF t`,[a.realmId,d.planCode,d.offerRevision,id,a.accountId])).rows[0];
@@ -56,7 +56,9 @@ export class MembershipApplicationsService{
    if(id){result=(await tx.query<{id:string;version:number}>(`UPDATE membership_application SET branch_ref=$4,tier_version_id=$5,accepted_fee_minor=$6,currency=$7,display_name=$8,contact_mobile=$9,contact_email=$10,address_text=$11,city=$12,pin_code=$13,state_ref=$14,district_ref=$15,referral_input=$16,consent_version=$17,consented_at=now(),status=\'DRAFT\',submitted_at=NULL,submitted_digest=NULL,version=version+1,updated_at=now(),date_of_birth=CASE WHEN $19::boolean THEN $20::date ELSE date_of_birth END,gender=CASE WHEN $19::boolean THEN $21::text ELSE gender END,blood_group=CASE WHEN $19::boolean THEN $22::text ELSE blood_group END,block_municipality=CASE WHEN $19::boolean THEN $23::text ELSE block_municipality END
     WHERE root_realm_id=$1 AND applicant_account_ref=$2 AND id=$3 AND status IN('DRAFT','RETURNED') AND version=$18 RETURNING id,version`,[a.realmId,a.accountId,id,...values,d.expected,d.profile!==undefined,...profileValues])).rows[0];}
    else{result=(await tx.query<{id:string;version:number}>(`INSERT INTO membership_application(root_realm_id,applicant_account_ref,branch_ref,tier_version_id,accepted_fee_minor,currency,display_name,contact_mobile,contact_email,address_text,city,pin_code,state_ref,district_ref,referral_input,consent_version,status,version,date_of_birth,gender,blood_group,block_municipality) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'DRAFT',1,$17,$18,$19,$20) RETURNING id,version`,[a.realmId,a.accountId,...values,...profileValues])).rows[0];}
-   if(!result)return conflict();await this.audit(tx,a,result.id,result.version,d.key,digest,kind);return {record:await this.self(tx,a,result.id),replayed:false};
+   if(!result)return conflict();
+   await tx.query("UPDATE member_staff_intake_draft SET linked_application_id=$3,linked_at=now() WHERE root_realm_id=$1 AND contact_mobile=$2 AND linked_application_id IS NULL AND expires_at>now()",[a.realmId,contact.mobile,result.id]);
+   await this.audit(tx,a,result.id,result.version,d.key,digest,kind);return {record:await this.self(tx,a,result.id),replayed:false};
   });
  }
  async cancel(token:string,ref:string,raw:unknown){

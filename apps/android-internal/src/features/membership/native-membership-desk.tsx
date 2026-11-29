@@ -1,6 +1,7 @@
 import React,{useState} from "react";
-import {Pressable,StyleSheet,Text,View} from "react-native";
+import {Pressable,ScrollView,StyleSheet,Text,View} from "react-native";
 import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
+import {NativeMemberStaffIntake} from "./native-member-staff-intake";
 import {NativeMemberRoster} from "./native-member-roster";
 import {NativeMemberReview} from "./native-member-review";
 import {NativeMemberDocuments} from "./native-member-documents";
@@ -8,16 +9,16 @@ import {NativeMemberDocuments} from "./native-member-documents";
 export function NativeMembershipDesk({token,canViewMembers,canExportMembers,canReview,canConfigure,canIssueDocs,onExpired}:{
  token:string;canViewMembers:boolean;canExportMembers:boolean;canReview:boolean;canConfigure:boolean;canIssueDocs:boolean;onExpired:()=>void
 }){
- const [tab,setTab]=useState<"members"|"reviews">(canViewMembers||canIssueDocs?"members":"reviews");
- const choice=(id:"members"|"reviews",label:string)=>(
+ const [tab,setTab]=useState<"members"|"reviews"|"intake">(canViewMembers||canIssueDocs?"members":"reviews");
+ const choice=(id:"members"|"reviews"|"intake",label:string)=>(
   <Pressable accessibilityRole="tab" accessibilityState={{selected:tab===id}} key={id} onPress={()=>setTab(id)} style={[styles.tab,tab===id&&styles.selected]}>
    <Text style={[styles.label,tab===id&&styles.selectedLabel]}>{label}</Text>
   </Pressable>
  );
- const visible=tab==="members"&&(canViewMembers||canIssueDocs)?"members":canReview?"reviews":"members";
+ const visible=tab==="intake"&&canViewMembers&&canReview?"intake":tab==="members"&&(canViewMembers||canIssueDocs)?"members":canReview?"reviews":"members";
  return <View style={styles.container}>
-  {(canViewMembers||canIssueDocs)&&canReview&&<View accessibilityRole="tablist" style={styles.tabs}>{choice("members","Member directory")}{choice("reviews","Application reviews")}</View>}
-  <View style={styles.content}>{visible==="members"&&(canViewMembers||canIssueDocs)?
+  {(canViewMembers||canIssueDocs)&&canReview&&<View accessibilityRole="tablist" style={styles.tabs}>{choice("members","Member directory")}{choice("reviews","Application reviews")}{canViewMembers&&choice("intake","Add / import")}</View>}
+  <View style={styles.content}>{visible==="intake"?<ScrollView contentContainerStyle={{padding:16}}><NativeMemberStaffIntake token={token} onExpired={onExpired}/></ScrollView>:visible==="members"&&(canViewMembers||canIssueDocs)?
    canViewMembers?<NativeMemberRoster token={token} canExport={canExportMembers} canIssueDocs={canIssueDocs} onExpired={onExpired}/>:<NativeMemberDocuments token={token} onExpired={onExpired}/>:
    canReview?<NativeMemberReview token={token} canConfigure={canConfigure} onExpired={onExpired}/>:null}</View>
  </View>;

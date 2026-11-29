@@ -1,4 +1,4 @@
-import {BadRequestException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
+import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -7,6 +7,7 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {object,plain,uuid} from "../domain/tier-input";
+import {parseMemberStaffIntake} from "../domain/member-staff-intake-input";
 import {rosterCsvCell} from "../domain/roster-csv-cell";
 type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;tier:string;state:string;at:string|null;id:string|null};
 type Row={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
@@ -178,6 +179,78 @@ export class MembershipRosterService{
    return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a),recentActivity:await this.recentActivity(tx,a)};
   },true);
  }
+ private async intakeAuthority(tx:PoolClient,a:Actor){
+  await this.identity.assertCurrent(tx,a,"membership.members.view");
+  await this.identity.assertCurrent(tx,a,"approvals.review");
+  const scope=await this.branches.projectBranchScope(tx,a);
+  if(!scope.all)throw new ForbiddenException("Only Foundation-wide member managers may intake unassigned candidates.");
+  if(!(await tx.query("SELECT 1 FROM access_realm WHERE id=$1 AND realm_key='FOUNDATION_ROOT'",[a.realmId])).rowCount)
+   throw new ForbiddenException("Only current Foundation authority may intake member drafts.");
+ }
+ private async knownIntakeContacts(tx:PoolClient,realm:string,contacts:string[]){
+  const found=await tx.query<{contact_mobile:string}>(`SELECT contact_mobile FROM member_staff_intake_draft
+    WHERE root_realm_id=$1 AND contact_mobile=ANY($2::text[]) AND (linked_application_id IS NOT NULL OR expires_at>now())
+    UNION SELECT contact_mobile FROM membership_application
+    WHERE root_realm_id=$1 AND contact_mobile=ANY($2::text[])`,[realm,contacts]);
+  return new Set(found.rows.map(r=>r.contact_mobile));
+ }
+ async previewImport(token:string,raw:unknown){
+  const rows=parseMemberStaffIntake(raw);
+  return this.run(token,"membership.applications.review",async(tx,a)=>{
+   await this.intakeAuthority(tx,a);
+   const known=await this.knownIntakeContacts(tx,a.realmId,rows.map(r=>r.mobile));
+   return {rows:rows.map(r=>({...r,alreadyImported:known.has(r.mobile)})),
+    rowCount:rows.length,newCount:rows.length-known.size,alreadyImported:known.size,
+    message:"Preview only. Candidates are unverified and cannot receive approval, a role or a card."};
+  },true);
+ }
+ async importDrafts(token:string,raw:unknown){
+  const rows=parseMemberStaffIntake(raw);
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new BadRequestException("Check original import request.");
+  const requestKey=uuid((raw as Record<string,unknown>).requestKey);
+  const digest=createHash("sha256").update(JSON.stringify(["CG04_MEMBER_STAFF_DRAFT_V1",rows])).digest("hex");
+  return this.run(token,"membership.applications.review",async(tx,a)=>{
+   await this.intakeAuthority(tx,a);
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:MEMBER_STAFF_INTAKE:"+a.realmId]);
+   // Serialize same-contact self-registration versus staff import; sort to prevent deadlock.
+   for(const mobile of rows.map(r=>r.mobile).sort())await tx.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:MEMBER_PHONE:"+a.realmId+":"+mobile]);
+   const prior=(await tx.query<{payload_digest:string;row_count:number;imported_count:number}>(
+    "SELECT payload_digest,row_count,imported_count FROM member_staff_import_batch WHERE root_realm_id=$1 AND actor_ref=$2 AND request_key=$3",
+    [a.realmId,a.accountId,requestKey])).rows[0];
+   if(prior){
+    if(prior.payload_digest!==digest)throw new ConflictException("The original import request was used for different candidates. Refresh first.");
+    return {confirmed:true,replayed:true,rowCount:prior.row_count,importedCount:prior.imported_count,skippedCount:prior.row_count-prior.imported_count};
+   }
+   // A previously consented application is never replaced by an unverified staff draft.
+   // Reclaim expired unlinked intake contacts only; immutable batch history is retained.
+   await tx.query(`DELETE FROM member_staff_intake_draft WHERE root_realm_id=$1
+    AND linked_application_id IS NULL AND expires_at<=now()`,[a.realmId]);
+   const known=await this.knownIntakeContacts(tx,a.realmId,rows.map(r=>r.mobile));
+   const fresh=rows.filter(r=>!known.has(r.mobile));
+   const batch=(await tx.query<{id:string}>(`INSERT INTO member_staff_import_batch
+    (root_realm_id,actor_ref,request_key,payload_digest,row_count,imported_count)
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+    [a.realmId,a.accountId,requestKey,digest,rows.length,fresh.length])).rows[0];
+   for(const candidate of fresh)await tx.query(`INSERT INTO member_staff_intake_draft
+    (root_realm_id,batch_id,first_name,last_name,contact_mobile,city)
+    VALUES($1,$2,$3,$4,$5,$6)`,[a.realmId,batch.id,candidate.firstName,candidate.lastName,candidate.mobile,candidate.city]);
+   return {confirmed:true,replayed:false,rowCount:rows.length,importedCount:fresh.length,skippedCount:rows.length-fresh.length};
+  },false);
+ }
+ async intakeDrafts(token:string){
+  return this.run(token,"membership.applications.review",async(tx,a)=>{
+   await this.intakeAuthority(tx,a);
+   const rows=(await tx.query<{ref:string;firstName:string;lastName:string;mobile:string;city:string;createdAt:Date}>(`
+    SELECT id AS ref,first_name AS "firstName",last_name AS "lastName",
+     contact_mobile AS mobile,city,created_at AS "createdAt"
+    FROM member_staff_intake_draft
+    WHERE root_realm_id=$1 AND linked_application_id IS NULL AND expires_at>now()
+    ORDER BY created_at DESC,id DESC LIMIT 100`,[a.realmId])).rows;
+   return {items:rows,status:"UNVERIFIED_DRAFT",hasMore:rows.length===100};
+  },true);
+ }
+
  async export(token:string,raw:unknown){
   const filter=read(raw);if(filter.at)throw new BadRequestException("Export the filtered roster without a page cursor.");
   await this.sessions.requireAction(token,"membership.members.view");
