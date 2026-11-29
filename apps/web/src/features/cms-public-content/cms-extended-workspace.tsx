@@ -604,7 +604,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
        onClick={()=>setPreviewMediaScope(mode)}>{label}</button>)}
     </div>}
     <NgoPreviewFrame device={previewDevice}>
-     <CmsPublicPage page={previewPage} mediaScope={
+     <CmsPublicPage page={previewPage} privateDraft mediaScope={
       draft.kind==="GALLERY"?previewMediaScope:undefined}/>
     </NgoPreviewFrame></div>;
  return <section className="cg-cms-admin-root" style={{paddingTop:"0.5rem"}} aria-label="Impact, media and healthcare editor">
