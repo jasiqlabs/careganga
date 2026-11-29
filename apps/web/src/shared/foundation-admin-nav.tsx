@@ -234,10 +234,15 @@ function getNavIcon(key: string) {
     case "csrFunds":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 8v8m4-8h4m-4 4h4m-4 4h4"/></svg>;
     case "referrals":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v6m-4 2h8"/></svg>;
     case "csr":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V8h5v13M10 21V3h6v18m0-11h3v11M7 11h1m-1 4h1m4-8h2m-2 4h2m-2 4h2"/></svg>;
     case "campaignCreate":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>;
     case "donations":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="15" rx="3"/><path d="M4 8V6l10-3v3m0 6h7v5h-7a2.5 2.5 0 0 1 0-5Z"/></svg>;
     case "campaigns":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.8 8.4c0 4.2-8.8 11-8.8 11S3.2 12.6 3.2 8.4a4.6 4.6 0 0 1 8.8-1.8 4.6 4.6 0 0 1 8.8 1.8Z"/></svg>;
     case "payroll":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18v15H3zM8 6V3h8v3M3 11h18"/></svg>;
     case "projects":
@@ -247,7 +252,7 @@ function getNavIcon(key: string) {
     case "volunteers":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-3c0-6 12-6 12 0v3M15 15c4 0 7 2 7 6"/></svg>;
     case "membership":
-      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h5"/></svg>;
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 6 4 5 5-7 5 7 4-5-2 13H5L3 6Zm2 13h14"/></svg>;
     case "hrOwnLeave":
     case "hrAttendance":
     case "hrLeave":
@@ -1191,12 +1196,13 @@ export function FoundationAdminNav({
 
         {/* Navigation Links Preserving Groups & Permissions */}
         <div className="sidebar-links">
-          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={active} query={query} renderIcon={getNavIcon} renderItem={(item, nested, selectedOverride) => (
+          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={active} query={query} onExpandSidebar={toggleCollapse} renderIcon={getNavIcon} renderItem={(item, nested, selectedOverride) => (
                   <Link
                     key={item.key}
                     href={item.href}
                     onClick={() => setIsMobileDrawerOpen(false)}
                     aria-current={active === item.key ? "page" : undefined}
+                    aria-label={item.label}
                     title={isCollapsed ? item.label : undefined}
                     className={`sidebar-link ${nested ? "sidebar-link-nested" : ""} ${active === item.key || selectedOverride ? "selected" : ""}`}
                   >
