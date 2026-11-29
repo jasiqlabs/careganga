@@ -16,6 +16,7 @@ import type {
 } from "./registration-approvals-types";
 
 import "./registration-approvals.css";
+import {readApprovalRoute} from "./approval-route-summary";
 
 import {
   IconRefresh,
@@ -220,8 +221,7 @@ export function ProposalWorkspace({
       if (
         !Array.isArray(records.cases) ||
         !records.cases.every(validCase) ||
-        !route ||
-        typeof route.version !== "number"
+        !readApprovalRoute(route)
       ) {
         throw Error("UNAVAILABLE");
       }
@@ -775,7 +775,7 @@ export function ProposalWorkspace({
           >
             <IconLayers size={17} className="tab-icon" />
             <span>Version Process</span>
-            <span className="cg-ra-segment-badge">{process?.version ?? 3}</span>
+            <span className="cg-ra-segment-badge">{process?.version ?? "—"}</span>
           </button>
         </div>
 
