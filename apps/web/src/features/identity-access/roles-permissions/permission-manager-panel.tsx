@@ -153,15 +153,15 @@ export function PermissionManagerPanel({
 
   // Tab 3 handler
   const handleTab3Apply = async () => {
-    if (!selectedRole || !selectedRole.active || selectedRole.protected || !canManage || !tab3CapabilityKey || saving) return;
+    if (!selectedRole || !selectedRole.active || selectedRole.protected || !canManage || !tab3CapabilityKey || saving || hasUnsavedChanges) return;
     const capability=allCapabilities.find(c=>c.key===tab3CapabilityKey);
     if(!capability||(!capability.assignable&&capability.key!=="roles.manage"))return;
-    const isGranted = localActionKeys.includes(tab3CapabilityKey);
+    const isGranted = selectedRole.actionKeys.includes(tab3CapabilityKey);
     let next: string[];
     if (tab3GrantChoice && !isGranted) {
-      next = [...localActionKeys, tab3CapabilityKey];
+      next = [...selectedRole.actionKeys, tab3CapabilityKey];
     } else if (!tab3GrantChoice && isGranted) {
-      next = localActionKeys.filter((k) => k !== tab3CapabilityKey);
+      next = selectedRole.actionKeys.filter((k) => k !== tab3CapabilityKey);
     } else {
       return; // Already in desired state
     }
@@ -632,7 +632,7 @@ export function PermissionManagerPanel({
                   >
                     {tab3GroupCapabilities.map((c) => (
                       <option key={c.key} value={c.key}>
-                        {c.businessLabel} ({c.key})
+                        {c.businessLabel}
                       </option>
                     ))}
                   </select>
@@ -643,22 +643,19 @@ export function PermissionManagerPanel({
               {(() => {
                 const cap = allCapabilities.find((c) => c.key === tab3CapabilityKey);
                 const isGranted = Boolean(selectedRole && localActionKeys.includes(tab3CapabilityKey));
-                const canEdit = isRoleEditable && Boolean(cap && (cap.assignable || cap.key === "roles.manage"));
+                const canEdit = isRoleEditable && !hasUnsavedChanges && Boolean(cap && (cap.assignable || cap.key === "roles.manage"));
 
                 return (
                   <div className="cg-rp-current-status-box">
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "#0F172A" }}>
-                          {cap?.businessLabel ?? tab3CapabilityKey}
+                          {cap?.businessLabel ?? "Select a permission"}
                         </span>
                         <span className={`cg-rp-badge ${isGranted ? "active" : "retired"}`}>
                           {isGranted ? "Currently Granted" : "Currently Revoked / Not Granted"}
                         </span>
                       </div>
-                      <span style={{ fontSize: "0.725rem", color: "#64748B", fontFamily: "monospace" }}>
-                        {tab3CapabilityKey}
-                      </span>
                       {!canEdit && (
                         <span style={{ fontSize: "0.7rem", color: "#DC2626", marginTop: "0.2rem" }}>
                           {selectedRole?.protected
@@ -696,11 +693,12 @@ export function PermissionManagerPanel({
               })()}
 
               {/* Apply Button */}
+              {hasUnsavedChanges&&<p role="status">Save or discard your matrix changes before applying a single permission.</p>}
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
                   type="button"
                   className="cg-rp-btn cg-rp-btn-primary"
-                  disabled={!isRoleEditable || saving}
+                  disabled={!isRoleEditable || saving || hasUnsavedChanges || !allCapabilities.some(c=>c.key===tab3CapabilityKey&&(c.assignable||c.key==="roles.manage"))}
                   onClick={() => void handleTab3Apply()}
                 >
                   {saving && <IconSpinner size={13} />}
