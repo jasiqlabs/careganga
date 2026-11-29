@@ -744,6 +744,33 @@ describe("CG-01 US-002: Custom Roles & Permissions (11 Canonical QA Cases)", () 
     });
 
     test("US-002-QA08: Roles options and search filters match backend schema contract", async () => {
+      const created=await ctx.rolesController.create(root.bearer,{
+        name:"Reference Filter QA Role",description:"Synthetic creator/date fixture",
+        actionKeys:["roles.view"],requestKey:randomUUID()
+      },{cgRequestId:randomUUID()} as any);
+      const source=await ctx.pool.query<{creator:string;day:string}>(`
+        SELECT rc.actor_account_id::text AS creator,
+         (r.created_at AT TIME ZONE 'Asia/Kolkata')::date::text AS day
+        FROM role r JOIN role_command rc ON rc.role_id=r.id
+        WHERE r.realm_id=$1 AND r.id=$2 AND rc.action='CREATE'
+         AND rc.result_revision IS NOT NULL`,[root.realmId,created.roleRef]);
+      assert.equal(source.rowCount,1);
+      const {creator,day}=source.rows[0];
+      const filtered=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role","1","0","active","custom",creator,day,"true");
+      assert.equal(filtered.total,1);
+      assert.equal(filtered.roles[0]?.roleRef,created.roleRef);
+      assert.ok(filtered.creators.some(x=>x.value===creator&&x.label.length>0));
+      const recorded=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,"recorded",day);
+      assert.equal(recorded.total,1);
+      const unrecorded=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,"unrecorded",day);
+      assert.equal(unrecorded.total,0);
+      const absent=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,randomUUID(),day);
+      assert.equal(absent.total,0);
+      const previous=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,creator,"2000-01-01");
+      assert.equal(previous.total,0);
+      await assert.rejects(()=>ctx.rolesController.list(root.bearer,undefined,undefined,undefined,undefined,undefined,"all","2026-02-29"),BadRequestException);
+      await assert.rejects(()=>ctx.rolesController.list(root.bearer,undefined,undefined,undefined,undefined,undefined,"invalid-creator"),BadRequestException);
+
       const opts = await ctx.rolesController.options(root.bearer, "");
       assert.ok(Array.isArray(opts.options));
       for (const opt of opts.options) {
