@@ -22,6 +22,8 @@ const PUBLIC_MEDIA_SECTION_ALLOWED=
  "(a.role IN('HERO','MOBILE_HERO') AND sec.section_kind='HERO' "+
  "AND sec.order_no=a.sort_order "+
  "AND sec.structured_fields->>'visible' IS DISTINCT FROM 'false') OR "+
+ "(a.role IN('HERO','ABOUT') AND sec.section_kind='COMPLIANCE_FACTS' AND sec.order_no=a.sort_order "+
+ "AND (sec.structured_fields->>'verification'<>'VERIFIED' OR sec.structured_fields->>'validUntil'>=to_char(current_date,'YYYY-MM-DD'))) OR "+
  "(a.role='ABOUT' AND sec.section_kind='RICH_TEXT' "+
  "AND sec.order_no=a.sort_order AND sec.structured_fields->>'variant'='SPLIT') OR "+
  "(a.role='PROMO' AND sec.section_kind='CTA' AND sec.order_no=a.sort_order) OR "+
