@@ -10,6 +10,7 @@ export class HrIssuedDocumentController{
  @Get("document-templates/assets/:upload") templateAssetStatus(@Headers("authorization")t:string,@Param("upload")upload:string){return this.documents.templateAssetStatus(t,upload);}
  @Post("document-templates/assets/:upload/confirm") templateAssetConfirm(@Headers("authorization")t:string,@Param("upload")upload:string){return this.documents.confirmTemplateAsset(t,upload);}
  @Post("document-templates/approve") template(@Headers("authorization")t:string,@Body()body:unknown){return this.documents.approveTemplate(t,body);}
+ @Get("document-requests/:ref") detail(@Headers("authorization")t:string,@Param("ref")ref:string){return this.documents.detail(t,ref);}
  @Get("document-requests/:ref/preview")
  @Header("X-Content-Type-Options","nosniff") @Header("X-Robots-Tag","noindex, nofollow")
  async preview(@Headers("authorization")t:string,@Param("ref")ref:string){return new StreamableFile(await this.documents.preview(t,ref),{type:"application/pdf",disposition:'inline; filename="CareGanga-draft-not-valid.pdf"'});}
