@@ -4,7 +4,7 @@ import {HealthPublicRequestThrottleService} from "../../cg-14-healthcare-network
 @Controller("api/hr")
 export class HrIssuedDocumentController{
  constructor(private readonly documents:HrIssuedDocumentService){}
- @Get("document-requests") list(@Headers("authorization")t:string,@Query("offset")offset?:string){return this.documents.list(t,false,offset);}
+ @Get("document-requests") list(@Headers("authorization")t:string,@Query("offset")offset?:string,@Query()query:Record<string,unknown>={}){return this.documents.list(t,false,offset,query);}
  @Get("document-templates") templates(@Headers("authorization")t:string){return this.documents.templates(t);}
  @Post("document-templates/assets") templateAssetUpload(@Headers("authorization")t:string,@Body()body:unknown){return this.documents.initiateTemplateAsset(t,body);}
  @Get("document-templates/assets/:upload") templateAssetStatus(@Headers("authorization")t:string,@Param("upload")upload:string){return this.documents.templateAssetStatus(t,upload);}
