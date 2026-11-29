@@ -71,15 +71,15 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
           } else if (!needle) setOverrides(old => ({active,values:{...(old.active===active?old.values:{}),[key]:!expanded}}));
         };
         return <div key={key}>
-          <button type="button" className={`sidebar-link${selected ? " selected" : ""}`} aria-expanded={expanded}
+          <button type="button" className={`sidebar-link sidebar-menu-disclosure${selected ? " selected" : ""}`} aria-expanded={expanded}
             aria-label={label} title={collapsed?label:undefined}
             style={{width:"100%",border:0,background:"transparent",cursor:needle&&!collapsed?"default":"pointer",textAlign:"left",minHeight:0}}
             onClick={activate}>
             <span className="sidebar-link-icon">{renderIcon(key)}</span>
             {!collapsed && <><span className="sidebar-link-text">{label}</span>
-            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" style={{marginLeft:"auto",flexShrink:0}}><path d={expanded?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg></>}
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="sidebar-menu-chevron"><path d={expanded?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg></>}
           </button>
-          {expanded && <div style={{borderLeft:"1px solid rgba(187,203,230,.16)",marginLeft:13,paddingLeft:12,display:"grid",gap:2}}>
+          {expanded && <div className="sidebar-menu-children">
             {children.map(child => <Fragment key={child.key}>{renderItem(child,true)}</Fragment>)}
           </div>}
         </div>;

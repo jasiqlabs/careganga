@@ -8,7 +8,7 @@ export function validRoleDate(value:string):boolean{
  const date=new Date(value+"T00:00:00Z");
  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
 }
-export function roleOriginParams(filter:RoleOriginFilter){
+export function roleOriginParams(filter:RoleOriginFilter):Record<string,string>{
  return {createdBy:filter.createdBy,includeCreators:"true",...(filter.createdDate?{createdDate:filter.createdDate}:{})};
 }
 export function explicitReadKeys(actions:readonly {key:string;assignable:boolean}[]):string[]{

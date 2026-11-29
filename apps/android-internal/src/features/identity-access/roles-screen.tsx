@@ -169,7 +169,7 @@ export function RolesScreen({
   const [historyOpen, setHistoryOpen] = useState(false);
 
   // Effective permissions
-  const canEdit = allowed.includes("roles.manage");
+  const canEdit = allowed.includes("roles.manage")&&allowed.includes("roles.view");
   const canAudit = allowed.includes("access.audit.view");
   const canViewRoles = allowed.includes("roles.view");
   const canViewNotifications = allowed.includes("communications.notifications.view");
@@ -209,6 +209,7 @@ export function RolesScreen({
         }
 
         setRoles(a.roles);
+        setDetailsRole(previous=>previous?a.roles.find(role=>role.roleRef===previous.roleRef)??null:null);
         setCreators(Array.isArray(a.creators)?a.creators.filter(x=>x&&typeof x.value==="string"&&typeof x.label==="string"):[]);
         setCreatorsTruncated(a.creatorsTruncated===true);
         setGroups(c.groups);
