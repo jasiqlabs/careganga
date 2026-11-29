@@ -117,6 +117,7 @@ function getNavIcon(key: string) {
           <rect x="3" y="16" width="7" height="5" rx="1" />
         </svg>
       );
+    case "accounts":
     case "account":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -144,7 +145,6 @@ function getNavIcon(key: string) {
         <path d="M3 21V7l9-4 9 4v14M3 13h18M9 10v7m6-7v7M7 21h10"/>
       </svg>;
     case "members":
-    case "accounts":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -183,8 +183,9 @@ function getNavIcon(key: string) {
         </svg>
       );
     case "fieldVisits":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 9c0 5-7 10-7 10S5 14 5 9a7 7 0 0 1 14 0Z"/><circle cx="12" cy="9" r="2.5"/><path d="M5 17c-2 1-3 2-2 3s5 2 9 2 8-1 9-2-1-2-2-3"/></svg>;
     case "activities":
-      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h3M13 17h3"/></svg>;
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="16" cy="4" r="2"/><path d="m5 11 4-4 4 2 3 5h5M12 10l-3 5 4 3 1 4M9 15l-4 6H2"/></svg>;
     case "tasks":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 12l3 3 5-6"/></svg>;
     case "referrals":
@@ -193,9 +194,11 @@ function getNavIcon(key: string) {
     case "donations":
     case "campaigns":
     case "payroll":
-    case "beneficiaries":
-    case "projects":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18v15H3zM8 6V3h8v3M3 11h18"/></svg>;
+    case "projects":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>;
+    case "beneficiaries":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9 8 5a3 3 0 0 1 4-4 3 3 0 0 1 4 4ZM2 15h4l3-3h5a2 2 0 0 1 0 4h-4m4 0 5-3a2 2 0 0 1 2 3l-7 5H7l-3-2H2Z"/></svg>;
     case "volunteers":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-3c0-6 12-6 12 0v3M15 15c4 0 7 2 7 6"/></svg>;
     case "membership":
@@ -951,7 +954,7 @@ export function FoundationAdminNav({
                   exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, width: 0 }}
                   transition={{ duration: 0.18, ease: "easeOut" }}
                 >
-                  <strong>CareGanga</strong>
+                  <strong>CAREGANGA</strong>
                   <span>FOUNDATION</span>
                 </motion.div>
               )}
@@ -1030,14 +1033,14 @@ export function FoundationAdminNav({
 
         {/* Navigation Links Preserving Groups & Permissions */}
         <div className="sidebar-links">
-          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={active} query={query} renderIcon={getNavIcon} renderItem={item => (
+          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={active} query={query} renderIcon={getNavIcon} renderItem={(item, nested, selectedOverride) => (
                   <Link
                     key={item.key}
                     href={item.href}
                     onClick={() => setIsMobileDrawerOpen(false)}
                     aria-current={active === item.key ? "page" : undefined}
                     title={isCollapsed ? item.label : undefined}
-                    className={`sidebar-link ${active === item.key ? "selected" : ""}`}
+                    className={`sidebar-link ${nested ? "sidebar-link-nested" : ""} ${active === item.key || selectedOverride ? "selected" : ""}`}
                   >
                     <span className="sidebar-link-icon">{getNavIcon(item.key)}</span>
                     <AnimatePresence initial={false}>
@@ -1081,14 +1084,9 @@ export function FoundationAdminNav({
                 transition={{ duration: 0.18, ease: "easeOut" }}
               >
                 <span className="sidebar-footer-role" title={roleName?.trim() || "Staff Member"}>
-                  {roleName?.trim() || "Super Admin"}
+                  {roleName?.trim() || "Staff Member"}
                 </span>
-                <span className="sidebar-footer-sub">System Administrator</span>
-                {displayName && (
-                  <span className="sidebar-footer-user" title={displayName}>
-                    {displayName}
-                  </span>
-                )}
+                <span className="sidebar-footer-sub" title={displayName || roleName}>{roleName?.trim() || "Staff Member"}</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1348,7 +1346,7 @@ export function FoundationAdminNav({
               </div>
               <div className="topbar-profile-meta">
                 <span className="topbar-profile-name">{displayName || "System Administrator"}</span>
-                <span className="topbar-profile-role">{roleName || "Super Admin"}</span>
+                <span className="topbar-profile-role">{roleName || "Staff Member"}</span>
               </div>
               <svg
                 className={`topbar-chevron-icon ${profileDropdownOpen ? "is-open" : ""}`}
@@ -1382,7 +1380,7 @@ export function FoundationAdminNav({
                   <div className="dropdown-identity-header">
                     <strong className="dropdown-identity-name">{displayName || "System Administrator"}</strong>
                     <span className="dropdown-identity-email">admin@careganga.org</span>
-                    <span className="dropdown-role-tag">{roleName || "Super Admin"}</span>
+                    <span className="dropdown-role-tag">{roleName || "Staff Member"}</span>
                   </div>
 
                   <div className="dropdown-divider" role="separator" />

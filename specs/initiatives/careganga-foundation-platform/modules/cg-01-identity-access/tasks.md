@@ -256,3 +256,6 @@ CGP-001: client U02/A01/B09/B20 grouping restored incrementally; existing permis
 
 ### 29 November — client parity recovery: expandable navigation
 CGP-001, 007–009: source and isolated actual menu component browser checks 4/4 widths with fixture adapters. Existing route capability predicates retained; no direct create access without view/manage. Original US-004-QA07 remains open for full authenticated render and integration; independent pending. See canonical recovery register.
+
+### 29 November — reference shell rendered with actual source
+CGP-001: exact source/component/dependency recovery succeeded; U02 actual shared shell comparison led to navy palette, wordmark, readable long labels, role badge without hardcoded administrator assumption, distinct icons and compact active-parent correction. Offline Chromium 5/5 viewport cases (320/390/768/1280/1440), no JS errors or overflow, actual source with isolated Next/API fixture adapters and extracted production CSS. Original US-004-QA07 remains open: full authenticated route and permission/integration trace, exact reference nesting and independent review NOT_RUN. Canonical register records evidence and remaining gaps; no status promotion.

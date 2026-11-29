@@ -24,7 +24,7 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
   collapsed: boolean;
   active: string;
   query?: string;
-  renderItem: (item: T, nested?: boolean) => ReactNode;
+  renderItem: (item: T, nested?: boolean, selectedOverride?: boolean) => ReactNode;
   renderIcon: (key: string) => ReactNode;
 }) {
   const [overrides, setOverrides] = useState<{ active: string; values: Record<string, boolean> }>({ active, values: {} });
@@ -46,8 +46,8 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
     {ordered.map(group => <div key={group.keys[0]} className="sidebar-group">
       {group.heading !== false && (collapsed ? <div className="sidebar-collapsed-divider" aria-hidden="true" /> : <p className="sidebar-section">{group.name}</p>)}
       {group.items.map(({item, children}) => {
-        if (!children.length || collapsed) return <Fragment key={item.key}>{renderItem(item)}</Fragment>;
         const selected = active === item.key || children.some(child => child.key === active);
+        if (!children.length || collapsed) return <Fragment key={item.key}>{renderItem(item, false, selected)}</Fragment>;
         const expanded = !!needle || ((overrides.active === active ? overrides.values[item.key] : undefined) ?? selected);
         return <div key={item.key}>
           <button type="button" className={`sidebar-link${selected ? " selected" : ""}`} aria-expanded={expanded}
