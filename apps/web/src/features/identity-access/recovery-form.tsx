@@ -28,7 +28,7 @@ export function RecoveryForm({ onReturnToSignIn }: RecoveryFormProps) {
   const [globalError, setGlobalError] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
 
-  const requestKey = useRef("");
+  const requestKey = useRef<{ identifier: string; channel: "email" | "sms"; key: string } | null>(null);
 
   // Format validation
   const isMobile = (val: string) => /^[6-9][0-9]{9}$/.test(val.trim());
@@ -56,7 +56,7 @@ export function RecoveryForm({ onReturnToSignIn }: RecoveryFormProps) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || (step === "confirm" && uncertain)) return;
 
     // Reset error feedback
     setIdentifierError("");
@@ -79,8 +79,9 @@ export function RecoveryForm({ onReturnToSignIn }: RecoveryFormProps) {
 
       if (hasError) return;
 
-      if (!requestKey.current) {
-        requestKey.current = crypto.randomUUID();
+      const normalized = trimmed.toLowerCase();
+      if (!requestKey.current || requestKey.current.identifier !== normalized || requestKey.current.channel !== channel) {
+        requestKey.current = { identifier: normalized, channel, key: crypto.randomUUID() };
       }
 
       setLoading(true);
@@ -92,7 +93,7 @@ export function RecoveryForm({ onReturnToSignIn }: RecoveryFormProps) {
           body: JSON.stringify({
             identifier: trimmed,
             channel,
-            requestKey: requestKey.current
+            requestKey: requestKey.current.key
           })
         });
 
@@ -119,7 +120,7 @@ export function RecoveryForm({ onReturnToSignIn }: RecoveryFormProps) {
         setLoading(false);
         setStep("confirm");
         setInfoMessage(
-          "If this account exists, a 6-digit verification code will be sent to its registered contact. Codes expire in 10 minutes."
+          "If this account is eligible, a 6-digit verification code may be sent to its registered contact. Delivery cannot be confirmed here. Codes expire in 10 minutes."
         );
       } catch {
         setLoading(false);
@@ -458,7 +459,8 @@ export function RecoveryForm({ onReturnToSignIn }: RecoveryFormProps) {
             setStep("request");
             setOtp("");
             setNewPassword("");
-            requestKey.current = "";
+            requestKey.current = null;
+            setUncertain(false);setGlobalError("");setOtpError("");setPasswordError("");
             setInfoMessage("You can request another verification code after the resend cooldown.");
           }}
         >
