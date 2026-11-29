@@ -84,25 +84,33 @@ export class MembershipRosterService{
  }
  private async overview(tx:PoolClient,a:Actor){
   const scope=await this.branches.projectBranchScope(tx,a);
-  const q=await tx.query<{status:string;category:string;total:number}>([
-   "SELECT state.status,v.category,count(*)::integer AS total FROM member m",
+  // One consistent, permission-scoped population for status, category and tier-name counts.
+  // Return a bounded set of tier labels; totals must never be derived from a truncated tier set.
+  const q=await tx.query<{bucket:"status"|"plan";status:string|null;category:string|null;plan:string|null;total:number}>([
+   "WITH scoped AS (SELECT state.status,v.category,v.name AS plan FROM member m",
    "JOIN LATERAL (SELECT t.* FROM membership_term t WHERE t.root_realm_id=m.root_realm_id AND t.member_id=m.id",
    "AND t.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY t.starts_on DESC,t.id DESC LIMIT 1) term ON true",
    "JOIN membership_tier_version v ON v.root_realm_id=term.root_realm_id AND v.id=term.tier_version_id",
    "CROSS JOIN LATERAL (SELECT CASE WHEN m.status<>'ACTIVE' THEN m.status",
    "WHEN term.expires_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date THEN 'EXPIRED' ELSE 'ACTIVE' END AS status) state",
-   "WHERE m.root_realm_id=$1 AND ($2::boolean OR m.branch_ref=ANY($3::uuid[]))",
-   "GROUP BY state.status,v.category LIMIT 30"
+   "WHERE m.root_realm_id=$1 AND ($2::boolean OR m.branch_ref=ANY($3::uuid[])))",
+   "SELECT 'status' AS bucket,status,category,NULL::text AS plan,count(*)::integer AS total FROM scoped GROUP BY status,category",
+   "UNION ALL SELECT 'plan',NULL,NULL,plan,total FROM (SELECT plan,count(*)::integer AS total FROM scoped GROUP BY plan ORDER BY total DESC,plan LIMIT 21) ranked"
   ].join(" "),[a.realmId,scope.all,scope.branches.map(x=>x.value)]);
   const byCategory:Record<string,number>={};
+  const plans:{name:string;count:number}[]=[];
   let total=0,active=0,expired=0,cancelled=0,suspended=0;
-  for(const item of q.rows){const n=Number(item.total);total+=n;byCategory[item.category]=(byCategory[item.category]??0)+n;
+  for(const item of q.rows){const n=Number(item.total);
+   if(item.bucket==="plan"){if(item.plan!==null)plans.push({name:item.plan,count:n});continue;}
+   if(item.category===null)continue;
+   total+=n;byCategory[item.category]=(byCategory[item.category]??0)+n;
    if(item.status==="ACTIVE")active+=n;
    else if(item.status==="EXPIRED")expired+=n;
    else if(item.status==="CANCELLED")cancelled+=n;
    else if(item.status==="SUSPENDED")suspended+=n;
   }
-  return {total,active,expired,cancelled,suspended,byCategory};
+  plans.sort((x,y)=>y.count-x.count||x.name.localeCompare(y.name,"en-IN"));
+  return {total,active,expired,cancelled,suspended,byCategory,byPlan:plans.slice(0,20),byPlanTruncated:plans.length>20};
  }
  /** MIS scope comes from the owner, not finance or an arbitrary request UUID. */
  async misOptions(token:string){
