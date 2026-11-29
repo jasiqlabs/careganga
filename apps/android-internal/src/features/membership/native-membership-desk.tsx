@@ -19,7 +19,7 @@ export function NativeMembershipDesk({token,canViewMembers,canExportMembers,canR
  return <View style={styles.container}>
   {(canViewMembers||canIssueDocs)&&canReview&&<View accessibilityRole="tablist" style={styles.tabs}>{choice("members","Member directory")}{choice("reviews","Application reviews")}{canViewMembers&&choice("intake","Add / import")}</View>}
   <View style={styles.content}>{visible==="intake"?<ScrollView contentContainerStyle={{padding:16}}><NativeMemberStaffIntake token={token} onExpired={onExpired}/></ScrollView>:visible==="members"&&(canViewMembers||canIssueDocs)?
-   canViewMembers?<NativeMemberRoster token={token} canExport={canExportMembers} canIssueDocs={canIssueDocs} onExpired={onExpired}/>:<NativeMemberDocuments token={token} onExpired={onExpired}/>:
+   canViewMembers?<NativeMemberRoster token={token} canExport={canExportMembers} canIssueDocs={canIssueDocs} canLifecycle={canReview} onExpired={onExpired}/>:<NativeMemberDocuments token={token} onExpired={onExpired}/>:
    canReview?<NativeMemberReview token={token} canConfigure={canConfigure} onExpired={onExpired}/>:null}</View>
  </View>;
 }

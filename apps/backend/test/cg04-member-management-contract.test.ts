@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseMemberLifecycle,nextMemberStatus} from "../src/modules/cg-04-membership-volunteers/domain/member-lifecycle-input";
+import {parseMemberStaffIntake} from "../src/modules/cg-04-membership-volunteers/domain/member-staff-intake-input";
+const ref="11111111-1111-4111-8111-111111111111";
+test("lifecycle requires bounded unique versioned members and password",()=>{const body={requestKey:ref,members:[{ref,expectedVersion:1}],action:"SUSPEND",reason:"Review required",currentPassword:"example-password"};assert.equal(parseMemberLifecycle(body).members.length,1);for(const x of [{members:[]},{members:[...body.members,...body.members]},{action:"DELETE"},{currentPassword:"short"},{reason:"x"},{status:"ACTIVE"}])assert.throws(()=>parseMemberLifecycle({...body,...x}));assert.equal(nextMemberStatus("ACTIVE","SUSPEND"),"SUSPENDED");assert.equal(nextMemberStatus("SUSPENDED","RESUME"),"ACTIVE");assert.equal(nextMemberStatus("CANCELLED","RESUME"),null);});
+test("staff candidate import cannot create active identity or duplicate phones",()=>{const row={firstName:"Example",lastName:"Member",mobile:"9876543210",city:"Pune"};assert.equal(parseMemberStaffIntake({rows:[row]})[0].mobile,"+919876543210");assert.throws(()=>parseMemberStaffIntake({rows:[row,{...row,mobile:"+919876543210"}]}));assert.throws(()=>parseMemberStaffIntake({rows:[{...row,status:"ACTIVE"}]}));});

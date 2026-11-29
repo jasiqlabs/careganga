@@ -24,7 +24,7 @@ export async function GET(req:NextRequest,ctx:Ctx){
 
 async function intakeProxy(req:NextRequest,parts:string[],method:"GET"|"POST"){
  const route=parts.join("/");
- if(method==="GET"?route!=="intake/drafts":!["intake","intake/preview"].includes(route))return reply({message:"Membership action unavailable."},404);
+ if(method==="GET"?route!=="intake/drafts":!["intake","intake/preview","lifecycle"].includes(route))return reply({message:"Membership action unavailable."},404);
  if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Submit through the Foundation staff panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
@@ -35,7 +35,7 @@ async function intakeProxy(req:NextRequest,parts:string[],method:"GET"|"POST"){
   const res=await fetch(new URL("/api/v1/membership/members/"+route,base),{method,body,headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},cache:"no-store",signal:AbortSignal.timeout(16000)});
   if(res.ok)return reply(await res.json());
   const status=[400,401,403,404,409,429].includes(res.status)?res.status:503;
-  return reply({message:status===400?"Check name, mobile, CSV format and row limits.":status===403?"Foundation-wide member intake authority is required.":status===401?"Sign in again.":status===409?"The original import changed. Check existing drafts.":"Member intake could not be confirmed."},status);
+  return reply({message:status===400?"Check the selected membership action or intake fields.":status===403?"Foundation-wide member intake authority is required.":status===401?"Sign in again.":status===409?"The original request changed. Refresh and check current records.":"Member intake could not be confirmed."},status);
  }catch{return reply({message:"Member intake could not be confirmed."},503);}
 }
 export async function POST(req:NextRequest,ctx:Ctx){return intakeProxy(req,(await ctx.params).parts??[],"POST");}

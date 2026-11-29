@@ -7,10 +7,11 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {object,plain,uuid} from "../domain/tier-input";
+import {parseMemberLifecycle,nextMemberStatus} from "../domain/member-lifecycle-input";
 import {parseMemberStaffIntake} from "../domain/member-staff-intake-input";
 import {rosterCsvCell} from "../domain/roster-csv-cell";
 type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;tier:string;state:string;at:string|null;id:string|null};
-type Row={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
+type Row={version:number;ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
 const statuses=["ALL","ACTIVE","EXPIRED","SUSPENDED","CANCELLED"];
 const feeClasses=["ALL","GENERAL","PAID"];
@@ -39,7 +40,7 @@ function read(raw:unknown):Filter{
  return {q:plain(x.q??"",0,100,"member search").toLowerCase(),status,category,feeClass,joinedFrom,joinedTo,branch:x.branch?uuid(x.branch):null,tier:plain(x.tier??"",0,100,"membership tier"),state:plain(x.state??"",0,200,"state"),at,id};
 }
 const cols=[
- 'm.id AS ref,m.member_no AS "memberNumber",m.display_name AS name',
+ 'm.version,m.id AS ref,m.member_no AS "memberNumber",m.display_name AS name',
  'a.contact_email AS email,a.contact_mobile AS mobile,v.name AS plan,v.category',
  "((m.created_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS \"joinedOn\",t.expires_on::text AS \"expiresOn\"",
  "CASE WHEN m.status<>'ACTIVE' THEN m.status WHEN t.expires_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date THEN 'EXPIRED' ELSE 'ACTIVE' END AS status",
@@ -251,6 +252,27 @@ export class MembershipRosterService{
   },true);
  }
 
+ async lifecycle(token:string,raw:unknown){
+  const d=parseMemberLifecycle(raw),actor=await this.sessions.requireAction(token,"membership.applications.review");
+  await this.sessions.limitFoundationRootProof(actor);
+  const digest=createHash("sha256").update(JSON.stringify([d.action,d.reason,d.members])).digest("hex");
+  return this.run(token,"membership.applications.review",async(tx,a)=>{
+   await this.intakeAuthority(tx,a);
+   await this.sessions.requireFreshFoundationRootProof(tx,a,d.currentPassword);
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:MEMBER_LIFECYCLE:"+a.realmId+":"+d.requestKey]);
+   const prior=(await tx.query<{actor_ref:string;payload_digest:string;row_count:number}>("SELECT actor_ref,payload_digest,row_count FROM member_lifecycle_batch WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,d.requestKey])).rows[0];
+   if(prior){if(prior.actor_ref!==a.accountId||prior.payload_digest!==digest)throw new ConflictException("This action changed. Refresh and check the original request.");return {confirmed:true,replayed:true,updated:prior.row_count};}
+   const rows=(await tx.query<{id:string;account_ref:string;status:string;version:number}>("SELECT id,account_ref,status,version FROM member WHERE root_realm_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE",[a.realmId,d.members.map(m=>m.ref)])).rows;
+   if(rows.length!==d.members.length||rows.some(row=>row.account_ref===a.accountId||row.version!==d.members.find(m=>m.ref===row.id)?.expectedVersion||!nextMemberStatus(row.status,d.action)))throw new ConflictException("One or more selected memberships changed or cannot use this action. Refresh the list.");
+   await tx.query("INSERT INTO member_lifecycle_batch(root_realm_id,request_key,actor_ref,payload_digest,action,reason,row_count) VALUES($1,$2,$3,$4,$5,$6,$7)",[a.realmId,d.requestKey,a.accountId,digest,d.action,d.reason,rows.length]);
+   for(const row of rows){
+    const next=nextMemberStatus(row.status,d.action)!;
+    await tx.query("INSERT INTO member_lifecycle_event(root_realm_id,member_id,request_key,prior_version,result_version,prior_status,next_status) VALUES($1,$2,$3,$4,$5,$6,$7)",[a.realmId,row.id,d.requestKey,row.version,row.version+1,row.status,next]);
+    await tx.query("UPDATE member SET status=$3,version=version+1 WHERE root_realm_id=$1 AND id=$2 AND version=$4",[a.realmId,row.id,next,row.version]);
+   }
+   return {confirmed:true,replayed:false,updated:rows.length};
+  },false);
+ }
  async export(token:string,raw:unknown){
   const filter=read(raw);if(filter.at)throw new BadRequestException("Export the filtered roster without a page cursor.");
   await this.sessions.requireAction(token,"membership.members.view");

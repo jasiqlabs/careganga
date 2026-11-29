@@ -14,10 +14,13 @@ const statuses=[["ALL","All"],["ACTIVE","Active"],["EXPIRED","Expired"],["SUSPEN
 const categories=[["ALL","All tiers"],["ANNUAL","Annual"],["LIFETIME","Lifetime"],["HONORARY","Honorary"],["STUDENT","Student"],["OTHER","Other"]];
 const feeClasses=[["ALL","All members"],["GENERAL","General · no fee"],["PAID","Paid"]];
 const human=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{token:string;canExport:boolean;canIssueDocs:boolean;onExpired:()=>void}){
+export function NativeMemberRoster({token,canExport,canIssueDocs,canLifecycle=false,onExpired}:{token:string;canExport:boolean;canIssueDocs:boolean;canLifecycle?:boolean;onExpired:()=>void}){
  const [draft,setDraft]=useState<Filter>(empty),[filter,setFilter]=useState<Filter>(empty),[cursor,setCursor]=useState(""),[history,setHistory]=useState<string[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0),exporting=useRef(false),foreground=useRef(true);
+ const [selection,setSelection]=useState<string[]>([]),[operation,setOperation]=useState("SUSPEND"),[reason,setReason]=useState(""),[password,setPassword]=useState("");
+ const pending=useRef<{requestKey:string;members:{ref:string;expectedVersion:number}[];action:string;reason:string}|null>(null);
+ async function lifecycle(){if(busy||password.length<8)return;const members=page?.items.filter(m=>selection.includes(m.ref)&&Number.isSafeInteger(m.version)).map(m=>({ref:m.ref,expectedVersion:m.version!}))??[];if(!pending.current&&(!members.length||reason.trim().length<3))return;const cmd=pending.current??{requestKey:Crypto.randomUUID(),members,action:operation,reason:reason.trim()};pending.current=cmd;setBusy(true);setError("");try{const res=await identityRequest("/api/v1/membership/members/lifecycle",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({...cmd,currentPassword:password}),cache:"no-store"});if(res.status===401){onExpired();throw Error("Sign in again.");}if(!res.ok){if([400,403,409].includes(res.status))pending.current=null;throw Error("Membership action could not be confirmed. Check your authority and current records.");}const result=await res.json();if(!result.confirmed)throw Error("Membership action uncertain.");pending.current=null;if(foreground.current){setSelection([]);setReason("");setNotice(result.updated+" memberships updated.");setEpoch(x=>x+1);}}catch(e){if(foreground.current)setError(e instanceof Error?e.message:"Membership action uncertain.");}finally{setPassword("");setBusy(false);}}
  const [detail,setDetail]=useState<CG04MemberDetail|null>(null),[detailError,setDetailError]=useState("");
  useEffect(()=>{let current=true;setDetail(null);setDetailError("");if(selectedRef&&foreground.current)void request<CG04MemberDetail>("/api/v1/membership/members/"+encodeURIComponent(selectedRef)).then(value=>{if(current&&foreground.current&&value.ref===selectedRef&&typeof value.feeMinor==="string"&&/^\d{1,15}$/.test(value.feeMinor))setDetail(value);}).catch(e=>{if(current&&foreground.current)setDetailError(e instanceof Error?e.message:"Member details unavailable.");});return()=>{current=false;};},[token,selectedRef,epoch]);
  async function request<T>(url:string):Promise<T>{
@@ -28,14 +31,14 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
  }
  useEffect(()=>{const sub=AppState.addEventListener("change",s=>{
   foreground.current=s==="active";
-  if(s!=="active"){seq.current++;setPage(null);setSelectedRef(null);setDetail(null);setDetailError("");setLoading(true);}
+  if(s!=="active"){seq.current++;setPage(null);setSelectedRef(null);setDetail(null);setDetailError("");setSelection([]);setPassword("");setReason("");setLoading(true);}
   else setEpoch(x=>x+1);
  });return()=>sub.remove();},[]);
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
   const params=new URLSearchParams({...filter,cursor});
   void request<CG04RosterPage>("/api/v1/membership/members?"+params.toString()).then(result=>{
-   if(n===seq.current&&foreground.current){setPage(result);setSelectedRef(ref=>result.items.some(m=>m.ref===ref)?ref:null);}
+   if(n===seq.current&&foreground.current){setPage(result);setSelectedRef(ref=>result.items.some(m=>m.ref===ref)?ref:null);setSelection([]);}
   }).catch(e=>{if(n===seq.current&&foreground.current)setError(e instanceof Error?e.message:"Membership records unavailable.");})
   .finally(()=>{if(n===seq.current&&foreground.current)setLoading(false);});
   return()=>{seq.current++;};
@@ -110,8 +113,9 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
    <View style={styles.card}><Text style={styles.title}>Recent activities</Text><Text style={styles.muted}>Confirmed activations and renewals in your permitted member scope.</Text>{page.recentActivity?.length?page.recentActivity.map((event,i)=><View key={event.memberNumber+":"+event.occurredAt+":"+i}><Text>{event.kind==="ACTIVATE"?"Member activated":"Membership renewed"} · {event.name}</Text><Text style={styles.muted}>{event.memberNumber} · {new Date(event.occurredAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</Text></View>):<Text style={styles.muted}>No confirmed recent membership activities available.</Text>}</View>
    <Text style={styles.muted}>Showing {page.items.length} approved member records on this page.</Text>
    {!page.items.length&&<Text style={styles.muted}>No approved members match these filters.</Text>}
+   {canLifecycle&&<View style={styles.card}><Text style={styles.title}>Membership status actions</Text><Text style={styles.muted}>Select members below. Cancellation is permanent. No payment or approval is changed.</Text><View style={styles.buttons}>{["SUSPEND","RESUME","CANCEL"].map(v=><React.Fragment key={v}>{chip(human(v),()=>setOperation(v),operation===v,busy||!!pending.current)}</React.Fragment>)}</View><TextInput accessibilityLabel="Reason" value={reason} onChangeText={setReason} maxLength={500} editable={!busy&&!pending.current} style={styles.input}/><TextInput accessibilityLabel="Current password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input}/>{chip(pending.current?"Retry original action":"Confirm for "+selection.length+" selected",()=>void lifecycle(),false,busy||password.length<8||(!pending.current&&(!selection.length||reason.trim().length<3)))}</View>}
    {page.items.map(m=><View key={m.ref} style={styles.card}>
-    <Text style={styles.title}>{m.name}</Text><Text style={styles.muted}>{m.memberNumber} · {human(m.status)}</Text>
+    {canLifecycle&&chip(selection.includes(m.ref)?"Selected for status action":"Select for status action",()=>setSelection(x=>x.includes(m.ref)?x.filter(v=>v!==m.ref):[...x,m.ref]),selection.includes(m.ref),busy||!!pending.current||!m.version||m.status==="CANCELLED")}<Text style={styles.title}>{m.name}</Text><Text style={styles.muted}>{m.memberNumber} · {human(m.status)}</Text>
     <Text>Plan: {m.plan} ({human(m.category)})</Text>
     <Text>Joined: {m.joinedOn} · Valid until: {m.expiresOn??"Lifetime"}</Text>
     <Text>Location: {m.city}, {m.district}{m.state?", "+m.state:""} · {m.branch??"Foundation"}</Text>
