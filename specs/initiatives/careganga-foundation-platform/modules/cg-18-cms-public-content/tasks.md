@@ -896,3 +896,5 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 - 29 November CGP-006: compliance editor proof ordering and per-row upload consent reset fixed in fee8d7eac937ec0cd470722943a8c0fd0221a120; 15 synthetic placement checks passed; full editor, publication integration and original QA remain NOT_RUN. See canonical recovery register.
 
 - 29 November CGP-006: 745350d87f2ef74f4323eb91d628634b75bfbb84 restores NGO Reset, clears stale transient state, and fails closed on page-detail errors; 10 source assertions, full editor/browser/integrated verification NOT_RUN. Canonical recovery tracker remains open.
+
+- 29 November CGP-006: original Admin archive and offline runtime recovered with exact SHA-256, original U30 reopened; full real editor render and exact cards/fields/publication remain open. See canonical register.
