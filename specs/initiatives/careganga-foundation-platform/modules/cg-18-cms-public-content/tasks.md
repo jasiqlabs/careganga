@@ -904,3 +904,5 @@ CGP-005/006 source candidate: original organization menu labels route to existin
 
 
 - 29 November CGP-006 U30 media recovery: existing HERO/ABOUT images scoped to the exact compliance section order, Web and both Android clients wired, existing CG19 scan/rights/effective-publication guards preserved. 64/64 extracted placement/selector/source checks; real uploads/DB/provider/publication, full build/device/visual and independent review NOT_RUN. See canonical recovery tracker for exact commits and remaining cases.
+
+- 29 Nov CGP-005/006: existing impact/NGO route mapping executed for all seven original entry views; CMS view grant and separate extended destination retained. No CMS redevelopment. Narrow navigation source confirmed; existing actual CMS workflow/visual and independent QA remains pending.
