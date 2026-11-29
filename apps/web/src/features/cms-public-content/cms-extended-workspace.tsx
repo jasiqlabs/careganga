@@ -158,6 +158,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
  const [closePrompt,setClosePrompt]=useState(false);
  const [selected,setSelected]=useState<Detail|null>(null);
  const [draft,setDraft]=useState<Draft>(initial(sectionKind??"IMPACT"));
+ const editorBaseline=useRef<Draft|null>(null);
  const [busy,setBusy]=useState(false),[preview,setPreview]=useState(false);
  const [previewMediaScope,setPreviewMediaScope]=useState<"PHOTO"|"VIDEO"|"PUBLICATION">("PHOTO");
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -187,6 +188,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   if(editorOpen&&dirty&&!window.confirm("Discard unsaved changes?"))return;
   setEditorOpen(true);setClosePrompt(false);setLoadingDetail(true);
   setSelected(null);setBusy(true);setError("");setNotice("");
+  editorBaseline.current=null;setPreview(false);setPublishWhen("");setWithdrawReason("");
   setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   try{
    const detail=await api<Detail>("pages/"+p.pageRef);
@@ -213,11 +215,17 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      };
     })}};
    });
-   setDraft({kind:detail.kind,slug:detail.slug,title:detail.title,
+   const loaded:Draft={kind:detail.kind,slug:detail.slug,title:detail.title,
     seoTitle:detail.seoTitle,seoDescription:detail.seoDescription,
-    sections:normalizedSections,assets:detail.assets});
+    sections:normalizedSections,assets:detail.assets};
+   editorBaseline.current=loaded;setDraft(loaded);
    setPreview(!canManage);setPending(null);
-  }catch(e){setError(e instanceof Error?e.message:"Page could not be loaded.")}
+  }catch(e){
+   // A failed read must not turn the previous page into a new create form.
+   editorBaseline.current=null;setSelected(null);setEditorOpen(false);
+   setDraft(initial(sectionKind??"IMPACT"));setPreview(false);
+   setError(e instanceof Error?e.message:"Page could not be loaded.");
+  }
   finally{setBusy(false);setLoadingDetail(false);}
  };
  const begin=(k:Kind)=>{
@@ -227,7 +235,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
    return;
   }
   if(editorOpen&&dirty&&!window.confirm("Discard unsaved changes?"))return;
-  setKind(k);setSelected(null);setDraft(initial(k));setPreview(false);
+  const fresh=initial(k);editorBaseline.current=fresh;
+  setKind(k);setSelected(null);setDraft(fresh);setPreview(false);
+  setPublishWhen("");setWithdrawReason("");
   setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);
   setEditorOpen(true);setClosePrompt(false);
   setPending(null);setError("");setNotice("");
@@ -305,15 +315,18 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     if(ref){
      const detail=await api<Detail>("pages/"+ref);
      setSelected(detail);
-     setDraft({kind:detail.kind,slug:detail.slug,title:detail.title,
+     const refreshed:Draft={kind:detail.kind,slug:detail.slug,title:detail.title,
       seoTitle:detail.seoTitle,seoDescription:detail.seoDescription,
-      sections:detail.sections,assets:detail.assets});
+      sections:detail.sections,assets:detail.assets};
+     editorBaseline.current=refreshed;setDraft(refreshed);
+     setDocRights({});setDocAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+     setPublishWhen("");setWithdrawReason("");
     }
    }catch{
     // Do not leave an old CREATE/EDIT drawer active after a confirmed write.
     // Without the current revision the same text could be submitted again
     // under a different request key, despite the original action succeeding.
-    setSelected(null);setEditorOpen(false);setClosePrompt(false);
+    editorBaseline.current=null;setSelected(null);setEditorOpen(false);setClosePrompt(false);
     setError("Your original CMS action was CONFIRMED, but its latest page "+
      "could not be refreshed. Refresh the list before editing again.");
    }
@@ -527,6 +540,13 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
  });
  const dirty=selected?Boolean(unsaved):
   JSON.stringify(draft)!==JSON.stringify(initial(draft.kind));
+ const resetNgoEdits=()=>{
+  if(!ngoView||!canManage||busy||pending||mediaAttempt.current||!editorBaseline.current)return;
+  if(!window.confirm("Discard unsaved edits and restore the loaded draft? The public website will not change."))return;
+  setDraft(editorBaseline.current);setDocRights({});setDocAlt({});
+  setRights(false);setUploadAlt("");setUploadOrder(0);
+  setPublishWhen("");setWithdrawReason("");setError("");setNotice("Unsaved edits reset. Nothing was published or saved.");
+ };
  const visible=pages.filter(p=>
   (listKind==="ALL"||p.kind===listKind)&&
   (listStatus==="ALL"||
@@ -734,7 +754,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      No actual editorial pages match. Change the filters or create a new page.</p>}
    </div>
   </div>}
-  {editorOpen&&(canManage||selected)&&<>
+  {editorOpen&&(loadingDetail||canManage||selected)&&<>
    {!ngoView&&<button type="button" className="cg-cms-drawer-backdrop" disabled={busy}
     aria-label="Close editorial drawer" onClick={close}/>}
    <section className={`cg-cms-card cg-cms-drawer${preview?" cg-cms-drawer-preview":""}${ngoView?" cg-cms-inline-editor":""}`} role={ngoView?"region":"dialog"} aria-modal={ngoView?undefined:true}
@@ -778,7 +798,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
     <div style={{height:"2.5rem",width:"100%",borderRadius:"8px",background:"#F1F5F9",border:"1px solid #E2E8F0"}}/>
     <div style={{height:"7rem",width:"100%",borderRadius:"10px",background:"#F1F5F9",border:"1px solid #E2E8F0"}}/>
     <p style={{margin:0,fontSize:"0.82rem",color:"#64748B",fontWeight:600}}>Loading latest draft from server…</p>
-   </div>:preview?privatePreview:<CmsNgoEditorLayout preview={ngoView?privatePreview:undefined}><div className="cg-cms-form">
+   </div>:preview?privatePreview:<CmsNgoEditorLayout preview={ngoView?privatePreview:undefined}><div className="cg-cms-form" inert={busy||!!pending}>
     {ngoHeading&&<section aria-label="Selected NGO editor" className="cg-cms-notice"><strong>{ngoHeading}</strong><p>Editing the existing approved content owner. All required fields, documents and independent publication review remain available.</p>{draft.kind==="COMPLIANCE"&&<button type="button" className="cg-cms-admin-btn" onClick={()=>document.getElementById(ngoView==="PAN"?"cg-ngo-identifiers":documentFocus?"cg-ngo-documents":"cg-ngo-main")?.scrollIntoView({block:"start"})}>Go to {ngoHeading} fields</button>}</section>}
     {draft.kind==="IMPACT"&&<section className="cg-cms-impact-facts"
      aria-label="Original U23 Page Facts, from current unsaved editorial draft">
@@ -1382,7 +1402,8 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
    </div></CmsNgoEditorLayout>}
    {!!error&&<div className="cg-cms-admin-inline-error" role="alert"><AlertCircle size={16}/> {error}</div>}
    <div className="cg-cms-actions">
-    {!selected&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
+    {ngoView&&canManage&&!loadingDetail&&<button type="button" className="cg-cms-admin-btn" disabled={!dirty||busy||!!pending||!!mediaAttempt.current} onClick={resetNgoEdits}>Reset unsaved changes</button>}
+    {!loadingDetail&&!selected&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
      onClick={()=>act("pages","POST",{content:content(draft)})}>Create draft</button>}
     {selected?.status==="DRAFT"&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
      onClick={()=>act("pages/"+selected.pageRef+"/draft","PUT",{
