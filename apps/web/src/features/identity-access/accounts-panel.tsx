@@ -93,6 +93,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const exportLock = useRef(false);
+  const createLock = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
@@ -337,7 +338,9 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canCreate || busy || uncertain || !roleRef) return;
+    if (!canCreate || busy || createLock.current || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef)) return;
+    if (fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8) return;
+    createLock.current = true;
     setBusy(true);
     setNotice(null);
     try {
@@ -351,7 +354,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
       });
       setEditor(null);
       setNewPassword("");
-      setNotice({ kind: "success", text: "Staff account created. Any configured area assignment must be completed before sign-in." });
+      setNotice({ kind: "success", text: "Staff account created. Complete the role’s area assignment before sign-in if required." });
       requestKey.current = "";
       await load(applied, 0, filter);
     } catch (e) {
@@ -369,6 +372,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false }: { 
         });
       }
     } finally {
+      createLock.current = false;
       setBusy(false);
     }
   }

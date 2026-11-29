@@ -3385,3 +3385,47 @@
 /* Original U02: six primary and six secondary fields per desktop row. */
 @media(min-width:1280px){.cg-um-filter-grid,.cg-um-filter-grid.secondary{grid-template-columns:repeat(6,minmax(0,1fr));gap:1rem}.cg-um-search-title h2{color:#1744e8}.cg-um-search-actions{border-top:0;padding-top:0}.cg-um-workspace{gap:1rem}}
 .cg-um-owner-filter-note{font-size:.72rem;line-height:1.4;color:#64748b;margin:0}
+
+/* Original U03/U04 staff account drawer; leave other drawers unchanged. */
+.cg-um-drawer.cg-um-add-drawer {
+  width: min(100%, clamp(34rem, 30.5vw, 54rem));
+  border-left: 0;
+  border-top: 3px solid #10B981;
+  border-radius: 18px 0 0 18px;
+}
+.cg-um-add-drawer .cg-um-drawer-header {
+  background: linear-gradient(100deg, #FFFFFF 48%, #ECFDF5);
+}
+.cg-um-add-drawer .cg-um-drawer-banner.green {
+  margin: 1rem 1.5rem 0;
+  border: 1px solid #D1FAE5;
+  border-radius: 12px;
+  background: #F0FDF7;
+  color: #475569;
+}
+.cg-um-add-drawer .cg-um-drawer-body { gap: .85rem; }
+.cg-um-add-drawer .cg-um-staff-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .85rem;
+}
+.cg-um-add-drawer .cg-um-field input,
+.cg-um-add-drawer .cg-um-field select {
+  min-height: 40px;
+  border-radius: 12px;
+  border-color: #E2E8F0;
+}
+.cg-um-add-drawer .cg-um-field input:focus,
+.cg-um-add-drawer .cg-um-field select:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 2px rgba(16,185,129,.16);
+}
+.cg-um-add-drawer .cg-um-role-finder { order: 3; font-size: .75rem; color: #475569; }
+.cg-um-add-drawer .cg-um-role-finder summary { cursor: pointer; }
+.cg-um-add-drawer .cg-um-role-finder .cg-um-role-search-bar { margin-top: .4rem; }
+@media (max-width: 600px) {
+  .cg-um-drawer.cg-um-add-drawer { width: 100%; border-radius: 0; }
+  .cg-um-add-drawer .cg-um-staff-contact-grid { grid-template-columns: minmax(0,1fr); }
+  .cg-um-add-drawer .cg-um-drawer-banner.green { margin: .75rem 1rem 0; }
+  .cg-um-add-drawer .cg-um-drawer-title-row { flex-wrap: wrap; gap: .2rem .5rem; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   XIcon,
@@ -62,7 +62,9 @@ export function AddStaffDrawer({
 }: AddStaffDrawerProps) {
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => { if (!isOpen) setShowPassword(false); }, [isOpen]);
   if (!isOpen) return null;
+  const selectedArea = requiredAreaLabel(roles.find(r => r.value === roleRef));
 
   return (
     <div className="cg-um-drawer-backdrop" role="presentation" onClick={e => {
@@ -137,8 +139,9 @@ export function AddStaffDrawer({
                 ROLE <span className="req">*</span>
               </label>
 
-              {/* Role filter bar */}
-              <div className="cg-um-role-search-bar">
+              <details className="cg-um-role-finder">
+                <summary>Find another eligible role</summary>
+                <div className="cg-um-role-search-bar">
                 <div className="cg-um-input-with-icon">
                   <SearchIcon size={14} className="cg-um-input-icon" />
                   <input
@@ -163,7 +166,8 @@ export function AddStaffDrawer({
                 >
                   Find
                 </button>
-              </div>
+                </div>
+              </details>
 
               {/* Role select */}
               <select
@@ -187,9 +191,10 @@ export function AddStaffDrawer({
                   </option>
                 ))}
               </select>
-              {requiredAreaLabel(roles.find(r=>r.value===roleRef))&&<p className="cg-um-field-hint" role="status">Assign the required {requiredAreaLabel(roles.find(r=>r.value===roleRef))} area in Branches / Locations → Staff Access before this account can sign in.</p>}
+              {selectedArea&&<p className="cg-um-field-hint" role="status">Assign the required {selectedArea} area in Branches / Locations → Staff Access before this account can sign in.</p>}
             </div>
 
+            <div className="cg-um-staff-contact-grid">
             {/* Work Email */}
             <div className="cg-um-field">
               <label htmlFor="um-new-email">WORK EMAIL</label>
@@ -226,6 +231,8 @@ export function AddStaffDrawer({
               <span className="cg-um-field-hint">Used as username for mobile staff sign-in</span>
             </div>
 
+            </div>
+
             {/* Temporary Initial Password */}
             <div className="cg-um-field">
               <label htmlFor="um-new-password">
@@ -257,12 +264,6 @@ export function AddStaffDrawer({
               </div>
             </div>
 
-            {/* Scope / Info note */}
-            <div className="cg-um-scope-note">
-              <p>Applies to: <strong>Entire foundation</strong></p>
-              <p className="cg-um-note-muted">Account is active immediately after creation.</p>
-            </div>
-
             {/* Error / Notice Display */}
             {notice && (
               <div className={`cg-um-notice-box ${notice.kind}`} role={notice.kind === "success" ? "status" : "alert"}>
@@ -290,7 +291,7 @@ export function AddStaffDrawer({
             <button
               type="submit"
               className="cg-um-btn cg-um-btn-green"
-              disabled={busy || uncertain || !roleRef || phone.length !== 10 || newPassword.length < 8}
+              disabled={busy || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef) || fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8}
             >
               <UserPlusIcon size={16} />
               <span>{busy ? "Saving…" : "Create Staff Account"}</span>
