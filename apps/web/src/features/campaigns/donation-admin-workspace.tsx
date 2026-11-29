@@ -217,7 +217,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     style={input} required><option value="">Choose {title.toLowerCase()}</option>
    {xs.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;
  return <section className={styles.workspace}>
-  <header className={styles.titleRow}><div><h1>Donations & Cash Verification</h1>
+  <header className={styles.titleRow}><div><h1>Donations</h1>
    <p>Original CareGanga donation records. A request or voucher is not received money.</p></div>
    <button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></header>
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
