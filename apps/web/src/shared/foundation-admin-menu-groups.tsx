@@ -9,7 +9,7 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
   { name: "DONATIONS & FINANCE", keys: ["campaigns", "donations", "financeVouchers", "financeReviews", "finance", "financeReports", "financeInvoices", "financeInvoiceReviews", "financeClaims", "financeClaimReviews", "financeBudgets", "financeBudgetReviews", "csr", "csrFunds", "membership", "referrals", "rewards", "mis"] },
   { name: "HEALTHCARE", keys: ["healthNetwork", "healthCenter", "healthDoctors", "healthDiagnostics", "healthLabPricing", "healthLabOrders", "healthLabEquipment", "healthAssistancePolicies", "healthLiabilities", "healthSettlements", "healthSchedules", "healthPatientIntake", "healthVisitQueue", "healthClinicianActivity", "healthPatientAdmin"] },
   { name: "", heading: false, keys: ["inventory"] },
-  { name: "HUMAN RESOURCE", keys: ["hr", "hrAttendance", "hrLeave", "hrPerformance", "hrRegistration", "hrApprovals", "hrDirectory", "hrIdManagement", "hrLetters", "hrIdGenerator", "hrTransfer", "hrExit", "hrProfile"] },
+  { name: "HUMAN RESOURCE", keys: ["hr", "hrAttendance", "hrLeave", "hrPerformance", "hrRegistration", "hrApprovals", "hrVerification", "hrDirectory", "hrIdManagement", "hrRoleAssignment", "hrLetters", "hrIdGenerator", "hrPayrollSetup", "hrTransfer", "hrExit", "hrProfile"] },
   { name: "PAYROLL & SALARY", keys: ["payroll"] },
   { name: "PLATFORM & COMMUNICATIONS", keys: ["cms", "documents", "communications", "support", "account", "policy", "settings", "audit", "recovery"] },
 ];

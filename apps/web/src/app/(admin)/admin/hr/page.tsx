@@ -56,6 +56,7 @@ export default async function FoundationHrPage({searchParams}:{searchParams:Prom
     canManage={view==="registration"&&has("hr.applications.manage")} canViewEmployees={view==="directory"&&has("hr.employees.view")}
     canSelectAccounts={view==="registration"&&has("accounts.select")} canSelectRoles={view==="registration"&&has("roles.select")}
     canViewPrivate={has("hr.employees.private.view")} canManagePrivate={has("hr.employees.private.manage")}/>
+   :view==="verification"?<HrEnrollmentWorkspace key="verification" verificationOnly canViewApps={has("hr.applications.view")} canManage={has("hr.applications.manage")} canViewEmployees={false} canSelectAccounts={false} canSelectRoles={false} canViewPrivate={has("hr.employees.private.view")} canManagePrivate={false}/>
    :view==="approvals"?<HrEnrollmentReviews canConfigure={has("approvals.process.manage")}/>
    :view==="performance"?<><HrMyAppraisals/>{has("hr.appraisals.manage")&&<HrAppraisalWorkspace/>}</>
    :view==="id-management"||view==="letters"||view==="id-generator"?<div key={view} style={{display:"grid",gap:18,minWidth:0}}>

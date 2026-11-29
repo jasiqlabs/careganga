@@ -270,3 +270,5 @@ CGP-014: original B20 HR Dashboard, Attendance Management, Leave Management, Per
 CGP-014: separate document family and ID generator views plus transfer/promotion and resignation/exit family views, using existing CG10 components and server role checks. Actual nav fixture checks 5/5 plus four restricted roles. No claim of destination visual or business/integration acceptance. Employee verification, role assignment and payroll setup still open. Original CG10 QA unchanged.
 
 - CGP-014 source-review fix: preserve string-valued state typing for existing document and employment-change family controls. Full destination/build acceptance pending.
+
+- 29 November CGP-014 third slice: Employee Verification source view, role assignment and payroll setup entry points restored; 5/5 responsive isolated actual shell and four restricted-role cases. B34/B43 actual page layouts and B43 lower/letter children remain open; no original QA promotion.

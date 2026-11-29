@@ -38,10 +38,11 @@ function isChoices(x:unknown):x is {items:Choice[]} {
  return x!==null&&typeof x==="object"&&"items" in x&&
   Array.isArray((x as {items:unknown}).items);
 }
-export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,canSelectAccounts,canSelectRoles,canViewPrivate,canManagePrivate}:{
+export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,canSelectAccounts,canSelectRoles,canViewPrivate,canManagePrivate,verificationOnly=false}:{
   canViewApps:boolean;canManage:boolean;canViewEmployees:boolean;canSelectAccounts:boolean;
-  canSelectRoles:boolean;canViewPrivate:boolean;canManagePrivate:boolean}){
+  canSelectRoles:boolean;canViewPrivate:boolean;canManagePrivate:boolean;verificationOnly?:boolean}){
  const [apps,setApps]=useState<Application[]>([]);
+ const visibleApps=verificationOnly?apps.filter(app=>["SUBMITTED","IN_REVIEW","FINAL_APPROVED_PENDING_ACTIVATION"].includes(app.status)):apps;
  const [branches,setBranches]=useState<Choice[]>([]);
  const [departments,setDepartments]=useState<Choice[]>([]);
  const [managers,setManagers]=useState<Choice[]>([]);
@@ -323,7 +324,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
    color:status.error?"#991B1B":"#166534",padding:".85rem 1rem",margin:0}}>
    {status.message}{status.error&&attempt?" Retry the original save before changing details if its result is uncertain.":""}
   </p>}
-  {canViewApps&&canManage&&<form onSubmit={e=>void save(e)} style={{border:"1px solid var(--cg-border)",
+  {canViewApps&&canManage&&!verificationOnly&&<form onSubmit={e=>void save(e)} style={{border:"1px solid var(--cg-border)",
    borderRadius:16,padding:"1.1rem",display:"grid",gap:15,background:"#fff"}}>
    <header><h2 style={{margin:0,fontSize:"1.15rem"}}>{selected?"Edit employee registration":"Employee Registration"}</h2>
     <p style={{color:"var(--cg-muted)",margin:"5px 0 0"}}>Registration → Protected details and documents → Independent approval → Activation. Actual review stages are governed by the configured approval process.</p></header>
@@ -391,14 +392,14 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   {canViewApps&&<section aria-label="Employee draft list" style={{background:"#fff",
    border:"1px solid var(--cg-border)",borderRadius:16,padding:"1rem"}}>
    <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
-    <h2 style={{margin:0,fontSize:"1.15rem"}}>Current applications</h2>
+    <h2 style={{margin:0,fontSize:"1.15rem"}}>{verificationOnly?"Applications awaiting verification or activation":"Current applications"}</h2>
     <button type="button" onClick={()=>void load(offset)} disabled={loading}
      style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>Refresh</button>
    </header>
    {loading?<p role="status">Checking current HR records…</p>:
-    apps.length===0?<p>No applications found in your permitted branches.</p>:
+    visibleApps.length===0?<p>{verificationOnly?"No applications awaiting verification on this page. Use Next if more records are available.":"No applications found in your permitted branches."}</p>:
     <ul style={{padding:0,listStyle:"none",display:"grid",gap:9}}>
-     {apps.map(app=><li key={app.applicationRef}
+     {visibleApps.map(app=><li key={app.applicationRef}
       style={{border:"1px solid var(--cg-border)",padding:13,borderRadius:10}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
        <span><strong>{app.name}</strong> · {app.designation}
@@ -410,7 +411,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
         background:"#EEF4FF",color:"var(--cg-accent)"}}>
         {["DRAFT","RETURNED"].includes(app.status)?"Manage private evidence":"Review status"}
        </button>}
-      {canManage&&["DRAFT","RETURNED"].includes(app.status)&&
+      {canManage&&!verificationOnly&&["DRAFT","RETURNED"].includes(app.status)&&
        <button type="button" disabled={busy||uncertain} onClick={()=>beginEdit(app)}
         style={{marginTop:8,...buttonStyle,padding:".45rem .7rem"}}>Edit draft</button>}
      </li>)}
@@ -436,7 +437,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
      canManage={canManagePrivate&&["DRAFT","RETURNED"].includes(fileApplication.status)}/>}
    {caseStatus&&<p role="status">Review state: {caseStatus.status.replaceAll("_"," ")}
     {caseStatus.reference?" · "+caseStatus.reference:""}</p>}
-   {["DRAFT","RETURNED"].includes(fileApplication.status)&&<>
+   {!verificationOnly&&["DRAFT","RETURNED"].includes(fileApplication.status)&&<>
     <HrEvidenceUploader applicationRef={fileApplication.applicationRef}
       revision={fileApplication.revision} canManage={canManage}/>
     <button type="button" onClick={()=>void submit(fileApplication)} disabled={busy||enrollmentLoading||!fileApplication.summary||!caseStatus}

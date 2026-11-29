@@ -36,6 +36,9 @@ export type FoundationAdminNavProps = {
     | "hrIdGenerator"
     | "hrTransfer"
     | "hrExit"
+    | "hrVerification"
+    | "hrRoleAssignment"
+    | "hrPayrollSetup"
     | "hrProfile"
     | "projects"
     | "payroll"
@@ -243,6 +246,12 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 8h17l-4-4m4 12H3l4 4"/></svg>;
     case "hrExit":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m3-9h9m-4-4 4 4-4 4"/></svg>;
+    case "hrVerification":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 8-8 10-4-2-8-6-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg>;
+    case "hrRoleAssignment":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M5 16c0-4 6-4 6 0m3-6h4m-4 4h4"/></svg>;
+    case "hrPayrollSetup":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M8 6V3h8v3M3 12h18m-11 0v3h4v-3"/></svg>;
     case "hrApprovals":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 4V2h8v2m-8 8 3 3 5-6"/></svg>;
     case "inventory":
@@ -957,6 +966,9 @@ export function FoundationAdminNav({
     hrIdGenerator: "ID Card Generator",
     hrTransfer: "Transfer / Promotion",
     hrExit: "Resignation / Exit",
+    hrVerification: "Employee Verification",
+    hrRoleAssignment: "Role Assignment",
+    hrPayrollSetup: "Salary & Payroll Setup",
     hrProfile: "My employment"
   };
 

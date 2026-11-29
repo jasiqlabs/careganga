@@ -6,7 +6,8 @@ import { AccountsPanel } from "../../../../features/identity-access/accounts-pan
 import { AccessDeniedView } from "../../../../shared/access-denied-view";
 import { AccessVerificationView } from "../../../../shared/access-verification-view";
 export const dynamic="force-dynamic";
-export default async function FoundationAccounts(){
+export default async function FoundationAccounts({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+  const roleAssignment=(await searchParams).view==="role-assignment";
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)redirect("/admin/login");
   const backend=process.env.BACKEND_URL;
@@ -33,10 +34,11 @@ export default async function FoundationAccounts(){
       x!==null&&typeof x==="object"&&"key" in x&&typeof (x as {key:unknown}).key==="string").map(x=>x.key);
     const canViewAccounts=keys.includes("accounts.view");
     const canCreateOnly=!canViewAccounts&&keys.includes("accounts.create")&&keys.includes("roles.assign");
+    if(roleAssignment&&(!canViewAccounts||!keys.includes("roles.assign")))return <AccessDeniedView reason="Your role cannot assign staff roles." />;
     if(!canViewAccounts&&!canCreateOnly)
       return <AccessDeniedView reason="You cannot view staff accounts." />;
     return <div className="shell">
-      <FoundationAdminNav initialActions={Array.from(keys)} canViewFinance={keys.includes("finance.accounts.view")} canViewVouchers={keys.includes("finance.vouchers.view")} active="accounts" displayName={actor.displayName}
+      <FoundationAdminNav initialActions={Array.from(keys)} canViewFinance={keys.includes("finance.accounts.view")} canViewVouchers={keys.includes("finance.vouchers.view")} active={roleAssignment?"hrRoleAssignment":"accounts"} displayName={actor.displayName}
         roleName={actor.roleName} canViewRoles={keys.includes("roles.view")}
         canViewAccounts={canViewAccounts||canCreateOnly}
         canManageSecurityPolicy={keys.includes("identity.security-policy.manage")}
@@ -49,7 +51,7 @@ export default async function FoundationAccounts(){
           keys.includes("communications.notices.manage")||
           keys.includes("communications.delivery.view")}
         canViewSupport={keys.includes("support.cases.view")||keys.includes("support.faq.manage")}/>
-      <main className="workspace"><AccountsPanel createOnly={canCreateOnly}/></main>
+      <main className="workspace"><AccountsPanel key={roleAssignment?"role-assignment":"accounts"} createOnly={canCreateOnly} roleAssignment={roleAssignment}/></main>
     </div>;
   }catch(error){
     if(error&&typeof error==="object"&&"digest" in error&&

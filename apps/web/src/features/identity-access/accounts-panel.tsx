@@ -69,7 +69,7 @@ async function change(path: string, method: string, payload: object): Promise<un
   }
 }
 
-export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) {
+export function AccountsPanel({ createOnly = false, roleAssignment = false }: { createOnly?: boolean; roleAssignment?: boolean }) {
   const [list, setList] = useState<CG01AccountList | null>(null);
   const [actions, setActions] = useState<string[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
@@ -200,9 +200,10 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
     return () => window.removeEventListener("focus", onFocus);
   }, [load, applied, offset, filter]);
 
-  const canCreate = actions.includes("accounts.create") && actions.includes("roles.assign");
+  const canCreate = !roleAssignment && actions.includes("accounts.create") && actions.includes("roles.assign");
   const canAssign = actions.includes("roles.assign");
-  const canStatus = actions.includes("accounts.status.manage");
+  const canStatus = !roleAssignment && actions.includes("accounts.status.manage");
+  const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
   async function roleSearch(value: string) {
     const request = ++roleRead.current;
@@ -485,7 +486,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
   return (
     <div className="cg-um-workspace">
       {/* Page Title & Subtitle Header */}
-      <UsersManagementHeader />
+      {roleAssignment?<header><h1>Role Assignment</h1><p>Review current staff roles and assign permitted roles through the protected access workflow.</p></header>:<UsersManagementHeader />}
 
       {/* Notice Banner */}
       {notice && (
@@ -550,7 +551,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
               offset={offset}
               limit={limit}
               loading={loading}
-              actions={actions}
+              actions={visibleActions}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
               density={density}
@@ -571,7 +572,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
               offset={offset}
               limit={limit}
               loading={loading}
-              actions={actions}
+              actions={visibleActions}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
               density={density}
@@ -619,7 +620,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
         isOpen={editor === "detail"}
         onClose={() => setEditor(null)}
         account={target}
-        actions={actions}
+        actions={visibleActions}
         history={history}
         onLoadHistory={loadAccountHistory}
         onEditProfile={openEdit}
