@@ -179,7 +179,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
    {detailTab==="PERSONAL"&&<View style={styles.item}>
     <Text style={styles.title}>Personal information</Text>
     <Text>{detail.source.name} · {detail.source.mobile}</Text>
-    <Text>{detail.source.email??"No email provided"}</Text>
+    <Text>{detail.source.email??"No email provided"}</Text><Text>Date of birth: {detail.source.dateOfBirth??"Not provided"}</Text><Text>Gender: {detail.source.gender?label(detail.source.gender):"Not provided"}</Text><Text>Blood group: {detail.source.bloodGroup??"Not provided"}</Text>{!!detail.source.blockMunicipality&&<Text>Block / Municipality: {detail.source.blockMunicipality}</Text>}
     <Text>{detail.source.address}, {detail.source.city} · {detail.source.pinCode}</Text>
     <Text>{detail.source.district??"District unavailable"}, {detail.source.state??"State unavailable"}</Text>
     <Text style={styles.label}>Consent</Text>

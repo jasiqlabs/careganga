@@ -136,14 +136,14 @@ export function MemberReviewPanel({canConfigure=false,initialCaseRef,initialStat
  </nav>
  <div role="tabpanel" className="cg04-review-tab-panel">
  {detailTab==="OVERVIEW"&&<div className="cg04-review-details">
-  <div><strong>Personal Information</strong><p>{detail.source.name}</p><p>{detail.source.mobile}</p><p>{detail.source.email??"No email provided"}</p><p>{detail.source.address}</p></div>
+  <div><strong>Personal Information</strong><p>{detail.source.name}</p><p>{detail.source.mobile}</p><p>{detail.source.email??"No email provided"}</p><p>{detail.source.dateOfBirth?"Date of birth: "+detail.source.dateOfBirth:"Date of birth not provided"}</p><p>{detail.source.gender?"Gender: "+readable(detail.source.gender):"Gender not provided"}</p><p>{detail.source.address}</p></div>
   <div><strong>Membership</strong><p>{detail.source.plan}</p><p>{readable(detail.source.category)} · {detail.source.branch??"Foundation"}</p></div>
   <div><strong>Original approval</strong><p>{readable(detail.status)}</p><p>Documents verified: {detail.files.filter(f=>f.verified).length} of {detail.files.length}</p></div>
   <div><strong>Verified payment state</strong><p>{readable(detail.fee.paymentStatus)}</p><p>Accepted joining fee: {detail.source.currency} {money(detail.source.feeMinor)}</p></div>
  </div>}
  {detailTab==="PERSONAL"&&<div className="cg04-review-details">
   <div><strong>Contact</strong><p>{detail.source.name}</p><p>{detail.source.mobile}</p><p>{detail.source.email??"No email provided"}</p></div>
-  <div><strong>Registered address</strong><p>{detail.source.address}</p><p>{detail.source.city} · {detail.source.pinCode}</p><p>{detail.source.district??"District not available"}, {detail.source.state??"State not available"}</p></div>
+  <div><strong>Personal details</strong><p>Date of birth: {detail.source.dateOfBirth??"Not provided"}</p><p>Gender: {detail.source.gender?readable(detail.source.gender):"Not provided"}</p><p>Blood group: {detail.source.bloodGroup??"Not provided"}</p></div><div><strong>Registered address</strong><p>{detail.source.address}</p>{detail.source.blockMunicipality&&<p>{detail.source.blockMunicipality}</p>}<p>{detail.source.city} · {detail.source.pinCode}</p><p>{detail.source.district??"District not available"}, {detail.source.state??"State not available"}</p></div>
   <div><strong>Consent</strong><p>Policy: {detail.source.consentVersion}</p><p>Recorded: {new Date(detail.source.consentedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></div>
   <div><strong>Referral</strong><p>{detail.source.referral||"No referral entered"}</p></div>
  </div>}
