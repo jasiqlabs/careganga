@@ -256,3 +256,5 @@ CG06 integration: A05 Beneficiaries contextual tab now renders real permitted di
 
 ### 29 November — parity recovery Activities menu/title
 CGP-007 restored exact original A10 Activities heading and sidebar label; existing route guard projects.activities.view and CRUD/API/DB contracts unchanged. Original Activities QA retained, full rendered page/permission/device verification NOT_RUN. See canonical recovery register.
+
+- 29 Nov CGP-007: current source has original Activities label and existing projects.activities.view destination guard. No redevelopment needed; narrow source candidate confirmed. Full workflow/visual and independent gates pending, see recovery tracker.
