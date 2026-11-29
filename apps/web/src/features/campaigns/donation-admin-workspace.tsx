@@ -37,9 +37,9 @@ const panel={border:"1px solid var(--cg-border)",borderRadius:12,
  padding:18,background:"var(--cg-surface)",display:"grid",gap:12} as const;
 const button={padding:"10px 14px",background:"#0a9f69",color:"white",
  border:0,borderRadius:8,minHeight:44,cursor:"pointer"} as const;
-export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof}:{
+export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof=""}:{
  canView:boolean;canRecord:boolean;canReview:boolean;canIssue:boolean;canExport:boolean;
- canAttachProof:boolean;canViewProof:boolean;canBank:boolean}){
+ canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string}){
  const [data,setData]=useState<Report|null>(null),[queue,setQueue]=useState<QueueItem[]>([]);
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
@@ -47,7 +47,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  const [cursor,setCursor]=useState(""),[cursorTrail,setCursorTrail]=useState<string[]>([]);
  const [method,setMethod]=useState("ALL"),[minAmount,setMinAmount]=useState(""),[maxAmount,setMaxAmount]=useState(""),
   [dateFrom,setDateFrom]=useState(""),[dateTo,setDateTo]=useState(""),[campaign,setCampaign]=useState("");
- const [proof,setProof]=useState(""),[options,setOptions]=useState<Options|null>(null);
+ const [proof,setProof]=useState(initialProof),[options,setOptions]=useState<Options|null>(null);
  const [cash,setCash]=useState(""),[income,setIncome]=useState(""),[year,setYear]=useState("");
  const [voucher,setVoucher]=useState(""),[postingDate,setPostingDate]=useState("");
  const [privateFile,setPrivateFile]=useState<File|null>(null),[privateFileStatus,setPrivateFileStatus]=useState("");
@@ -219,7 +219,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  return <section className={styles.workspace}>
   <header className={styles.titleRow}><div><h1>Donations</h1>
    <p>Original CareGanga donation records. A request or voucher is not received money.</p></div>
-   <button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></header>
+   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canRecord&&<a href="/admin/donations?view=create" style={button}>Add Donation &amp; Payment Link</a>}<button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></div></header>
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
   {error&&<p role="alert" className={styles.note}>{error}</p>}
   {canView&&<><div className={styles.statGrid}>

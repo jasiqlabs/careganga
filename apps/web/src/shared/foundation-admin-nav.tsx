@@ -56,6 +56,7 @@ export type FoundationAdminNavProps = {
     | "campaigns"
     | "campaignCreate"
     | "donations"
+    | "donationCreate"
     | "csr"
     | "csrFunds"
     | "referrals"
@@ -239,6 +240,8 @@ function getNavIcon(key: string) {
     case "csr":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V8h5v13M10 21V3h6v18m0-11h3v11M7 11h1m-1 4h1m4-8h2m-2 4h2m-2 4h2"/></svg>;
     case "campaignCreate":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>;
+    case "donationCreate":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>;
     case "donations":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="15" rx="3"/><path d="M4 8V6l10-3v3m0 6h7v5h-7a2.5 2.5 0 0 1 0-5Z"/></svg>;
@@ -903,6 +906,7 @@ export function FoundationAdminNav({
     ...((allowed("campaigns.view",false)||allowed("campaigns.review",false)&&allowed("approvals.review",false))?[{key:"campaigns" as const,label:"Campaigns",href:"/admin/campaigns"}]:[]),
     ...(allowed("campaigns.view",false)&&allowed("campaigns.manage",false)?[{key:"campaignCreate" as const,label:"Create Campaign",href:"/admin/campaigns?view=create"}]:[]),
     ...(allowed("finance.reports.view",false)||allowed("finance.journals.post",false)?[{key:"donations" as const,label:"Donations",href:"/admin/donations"}]:[]),
+    ...(allowed("finance.journals.post",false)?[{key:"donationCreate" as const,label:"Add Donation & Payment Link",href:"/admin/donations?view=create"}]:[]),
     ...((allowed("csr.partners.view",false)||(allowed("csr.partners.review",false)&&allowed("approvals.review",false)))?[{key:"csr" as const,label:"CSR Corporate Partners",href:"/admin/csr?view=partners"},{key:"csrFunds" as const,label:"Fund Management",href:"/admin/csr?view=funds"}]:[]),
     ...(allowed("referrals.programmes.view",false)?[{key:"referrals" as const,label:"Referral Programme",href:"/admin/referrals?view=programme"}]:[]),
     ...(allowed("rewards.catalog.view",false)?[{key:"rewards" as const,label:"Rewards Store",href:"/admin/referrals?view=rewards"}]:[]),
@@ -1033,6 +1037,7 @@ export function FoundationAdminNav({
     campaigns: "Campaigns",
     campaignCreate: "Create Campaign",
     donations: "Donations",
+    donationCreate: "Add Donation",
     csr: "CSR Corporate Partners",
     csrFunds: "Fund Management",
     referrals: "Referral Programme",

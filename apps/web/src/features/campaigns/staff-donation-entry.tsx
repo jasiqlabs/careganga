@@ -1,0 +1,157 @@
+"use client";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import styles from "./staff-donation-entry.module.css";
+
+type Choice={value:string;label:string};
+type Options={generalAllowed:boolean;campaigns:Choice[];onlineReady:boolean};
+type Draft={status:string;amountMinor:string;currency:string;statusToken:string;expiresAt:string;donationNumber:string;replayed:boolean};
+type Payment={status:string;checkoutUrl:string|null;expiresAt?:string;message?:string};
+const statuses=["REQUESTED","LINK_READY","PAYMENT_PENDING","VERIFIED_EXTERNAL","RECONCILIATION_PENDING","RECEIVED_POSTED","FAILED","EXPIRED"];
+export function staffDonationMinor(value:string):string|null{
+ if(!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(value))return null;
+ const [whole,fraction=""]=value.split(".");
+ const amount=BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"));
+ return amount>=100n&&amount<=99999999999999n?amount.toString():null;
+}
+export function staffDonationLink(value:unknown):string|null{
+ if(typeof value!=="string"||value.length>500)return null;
+ try{const url=new URL(value);return url.protocol==="https:"&&url.hostname==="rzp.io"&&!url.username&&!url.password&&!url.port&&!url.hash&&url.pathname.length>1?url.toString():null;}catch{return null;}
+}
+async function request<T>(path:string,body?:object):Promise<T>{
+ const response=await fetch("/api/donations/staff/"+path,{method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",
+  headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(19000)});
+ const data:unknown=await response.json().catch(()=>null);
+ if(!response.ok||!data||typeof data!=="object")throw Error(data&&typeof data==="object"&&"message" in data&&typeof data.message==="string"?data.message:"Donation request could not be confirmed.");
+ return data as T;
+}
+const fmt=(amount:string|null)=>amount===null?"—":"₹"+(BigInt(amount)/100n).toLocaleString("en-IN")+"."+(BigInt(amount)%100n).toString().padStart(2,"0");
+export function StaffDonationEntry({onManual}:{onManual:(proof:string)=>void}){
+ const [options,setOptions]=useState<Options|null>(null),[optionError,setOptionError]=useState("");
+ const [donor,setDonor]=useState({name:"",mobile:"",email:"",pan:"",address:"",city:"",state:"",pin:"",remarks:"",recurringIntent:false});
+ const [amount,setAmount]=useState(""),[kind,setKind]=useState<"GENERAL"|"CAMPAIGN">("GENERAL"),[campaign,setCampaign]=useState("");
+ const [method,setMethod]=useState<"ONLINE"|"OFFLINE">("ONLINE"),[consent,setConsent]=useState(false);
+ const [draft,setDraft]=useState<Draft|null>(null),[checkout,setCheckout]=useState(""),[linkState,setLinkState]=useState("");
+ const [busy,setBusy]=useState(false),[locked,setLocked]=useState(false),[linkAttempted,setLinkAttempted]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const pending=useRef<{requestKey:string;payload:object;minor:string}|null>(null),linkKey=useRef<string|null>(null),inFlight=useRef(false);
+ const load=async()=>{
+  setOptionError("");setOptions(null);
+  try{
+   const value=await request<Options>("options");
+   if(typeof value.generalAllowed!=="boolean"||typeof value.onlineReady!=="boolean"||!Array.isArray(value.campaigns)||
+    value.campaigns.some(x=>!x||typeof x.value!=="string"||!/^cg-camp-[0-9]{8}$/.test(x.value)||typeof x.label!=="string"))throw Error("Permitted donation options cannot be verified.");
+   setOptions(value);
+   if(!value.generalAllowed)setKind("CAMPAIGN");
+   if(!value.onlineReady)setMethod("OFFLINE");
+  }catch(e){setOptionError(e instanceof Error?e.message:"Donation options unavailable.");}
+ };
+ useEffect(()=>{void load();},[]);
+ useEffect(()=>{
+  if(!locked)return;
+  const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};
+  window.addEventListener("beforeunload",warn);
+  return()=>window.removeEventListener("beforeunload",warn);
+ },[locked]);
+ const update=(key:keyof typeof donor,value:string|boolean)=>setDonor(old=>({...old,[key]:value}));
+ const valid=!!options&&consent&&!!donor.name.trim()&&/^[+]?[0-9]{8,15}$/.test(donor.mobile.trim())&&
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donor.email.trim())&&!!donor.address.trim()&&
+  (!donor.pan||/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(donor.pan.trim()))&&(!donor.pin||/^[0-9]{6}$/.test(donor.pin))&&
+  staffDonationMinor(amount)!==null&&(kind==="GENERAL"?options.generalAllowed:options.campaigns.some(c=>c.value===campaign));
+ async function saveDraft(){
+  if(draft)return draft;
+  if(!valid&&!pending.current)throw Error("Complete donor name, mobile, email, address, valid amount and consent.");
+  if(!pending.current){
+   const requestKey=crypto.randomUUID(),minor=staffDonationMinor(amount)!;
+   pending.current={requestKey,minor,payload:{requestKey,campaignSlug:kind==="CAMPAIGN"?campaign:null,amount,consent:true,
+    donor:{name:donor.name,mobile:donor.mobile,email:donor.email,pan:donor.pan,address:donor.address,
+     geography:[donor.city,donor.state,donor.pin].filter(Boolean).join(", "),remarks:donor.remarks,recurringIntent:donor.recurringIntent}}};
+  }
+  setLocked(true);
+  const result=await request<Draft>("draft",pending.current.payload);
+  if(typeof result.donationNumber!=="string"||!/^CG-DON-[0-9]{8}$/.test(result.donationNumber)||
+   !/^[A-Za-z0-9_-]{43}$/.test(result.statusToken)||!statuses.includes(result.status)||result.currency!=="INR"||
+   result.amountMinor!==pending.current.minor||!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())
+    throw Error("Original donation request cannot be confirmed. Keep the same request.");
+  setDraft(result);setNotice("Donation "+result.donationNumber+" saved. No payment or receipt has been confirmed.");
+  return result;
+ }
+ async function execute(online:boolean){
+  if(inFlight.current||busy||(!valid&&!pending.current&&!draft))return;
+  if(online&&(!options?.onlineReady||method!=="ONLINE"))return;
+  inFlight.current=true;setBusy(true);setError("");setNotice("");
+  try{
+   const original=await saveDraft();
+   if(!online)return;
+   if(!["REQUESTED","LINK_READY"].includes(original.status))throw Error("This donation is not eligible for a new payment link. Review its original status.");
+   if(!linkKey.current)linkKey.current=crypto.randomUUID();
+   setLinkAttempted(true);setCheckout("");
+   const result=await request<Payment>("payment-link",{statusToken:original.statusToken,requestKey:linkKey.current});
+   setLinkState(result.status);
+   const url=staffDonationLink(result.checkoutUrl);
+   if(result.status!=="LINK_READY"||!url)throw Error(result.message??"Payment link is not confirmed. Retry the original request only.");
+   setCheckout(url);setNotice("Payment link confirmed by the provider. Receipt remains unissued until verified finance posting.");
+  }catch(e){setError((e instanceof Error?e.message:"Donation outcome uncertain.")+" Keep the original details and retry the same action.");}
+  finally{inFlight.current=false;setBusy(false);}
+ }
+ async function copy(value:string,message:string){try{await navigator.clipboard.writeText(value);setNotice(message);}catch{setError("Copy is unavailable on this device. Use the displayed link.");}}
+ const cancel=(event:FormEvent)=>{if(locked&&!window.confirm("Leave this recorded or uncertain donation? Check the existing record before creating another."))event.preventDefault();};
+ const minor=staffDonationMinor(amount),activeCampaign=options?.campaigns.find(c=>c.value===campaign)?.label;
+ const manualAllowed=draft?.status==="REQUESTED"&&!linkAttempted;
+ return <section className={styles.workspace}>
+  <header className={styles.heading}><div><h1>Add Donation</h1><p>Donor details, donation request and payment information</p></div><a href="/admin/donations" onClick={cancel}>All Donations</a></header>
+  {optionError&&<p role="alert">{optionError} <button type="button" onClick={()=>void load()}>Retry</button></p>}
+  {!options&&!optionError&&<p role="status">Checking permitted donation options…</p>}
+  {options&&!options.generalAllowed&&!options.campaigns.length&&<p role="alert">No eligible donation campaign is assigned to your current scope.</p>}
+  {error&&<p role="alert" className={styles.error}>{error}</p>}{notice&&<p role="status" className={styles.notice}>{notice}</p>}
+  <div className={styles.layout}>
+   <form onSubmit={e=>{e.preventDefault();void execute(false);}} className={styles.form}>
+    <fieldset disabled={busy||locked||!options} className={styles.section}>
+     <legend><span>1</span> Donor Personal &amp; Tax Information</legend>
+     <div className={styles.grid}>
+      <label>Full Name *<input required maxLength={120} value={donor.name} onChange={e=>update("name",e.target.value)}/></label>
+      <label>Mobile Number *<input required type="tel" maxLength={20} value={donor.mobile} onChange={e=>update("mobile",e.target.value)}/></label>
+      <label>Email ID *<input required type="email" maxLength={254} value={donor.email} onChange={e=>update("email",e.target.value)}/></label>
+      <label>PAN Number (for 80G Benefit)<input maxLength={10} value={donor.pan} placeholder="ABCDE1234F" onChange={e=>update("pan",e.target.value.toUpperCase())}/></label>
+      <label className={styles.wide}>Address *<input required maxLength={300} value={donor.address} placeholder="House, street, locality" onChange={e=>update("address",e.target.value)}/></label>
+      <label>City<input maxLength={40} value={donor.city} onChange={e=>update("city",e.target.value)}/></label>
+      <label>State<input maxLength={40} value={donor.state} onChange={e=>update("state",e.target.value)}/></label>
+      <label>PIN Code<input inputMode="numeric" maxLength={6} value={donor.pin} onChange={e=>update("pin",e.target.value)}/></label>
+     </div>
+     <p className={styles.hint}>PAN information must match the donor's actual legal name. Tax eligibility and receipt issuance require independent verification.</p>
+     <label className={styles.check}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>The donor has authorized recording their information and this donation request.</label>
+    </fieldset>
+    <fieldset disabled={busy||locked||!options} className={styles.section}>
+     <legend><span>2</span> Donation Details</legend>
+     <div className={styles.radios}><label><input type="radio" name="kind" checked={kind==="GENERAL"} disabled={!options?.generalAllowed} onChange={()=>{setKind("GENERAL");setCampaign("");}}/>General Donation</label>
+      <label><input type="radio" name="kind" checked={kind==="CAMPAIGN"} disabled={!options?.campaigns.length} onChange={()=>setKind("CAMPAIGN")}/>Specific Campaign</label></div>
+     <div className={styles.grid}>
+      <label>Campaign *<select disabled={kind!=="CAMPAIGN"} required={kind==="CAMPAIGN"} value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">{kind==="GENERAL"?"General (no campaign)":"Select campaign"}</option>{options?.campaigns.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+      <label>Donation Amount (₹) *<input required inputMode="decimal" maxLength={15} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+      <label className={styles.check}><input type="checkbox" checked={donor.recurringIntent} onChange={e=>update("recurringIntent",e.target.checked)}/>Recurring donation interest (no automatic charge)</label>
+      <label className={styles.full}>Purpose / Remarks<textarea maxLength={300} value={donor.remarks} onChange={e=>update("remarks",e.target.value)}/></label>
+     </div>
+    </fieldset>
+    <section className={styles.section}><h2><span>3</span> Payment Information</h2>
+     <div className={styles.radios}><label><input type="radio" name="method" checked={method==="OFFLINE"} disabled={busy||linkAttempted} onChange={()=>setMethod("OFFLINE")}/>Manual Entry (Offline)</label>
+      <label><input type="radio" name="method" checked={method==="ONLINE"} disabled={busy||linkAttempted||!options?.onlineReady} onChange={()=>setMethod("ONLINE")}/>Online Payment (Payment Link)</label></div>
+     {method==="ONLINE"?<div className={styles.payment}>
+      <div><strong>Razorpay Payment Gateway</strong><p>Generate a secure payment link for this request. This does not confirm a payment.</p>
+       <button type="button" className={styles.green} disabled={busy||!options?.onlineReady||(!valid&&!pending.current&&!draft)||!!checkout} onClick={()=>void execute(true)}>{linkAttempted?"Retry Original Payment Link":"Generate Payment Link"}</button>
+      </div><div><strong>Payment Link Details</strong>{checkout?<><input readOnly aria-label="Confirmed payment link" value={checkout}/><button type="button" onClick={()=>void copy(checkout,"Payment link copied.")}>Copy Link</button></>:<p>{linkState?linkState.replaceAll("_"," "):"Link will appear after generation"}</p>}</div>
+      <div><strong>Share &amp; Send Link</strong>{checkout&&donor.email?<a href={"mailto:"+encodeURIComponent(donor.email.trim())+"?subject="+encodeURIComponent("CareGanga donation payment link")+"&body="+encodeURIComponent("Please use this CareGanga payment link: "+checkout)}>Open Email</a>:<p>Email available after link confirmation</p>}{checkout&&/^[+]?[0-9]{10,15}$/.test(donor.mobile.trim())?<a href={"https://wa.me/"+(donor.mobile.trim().replace(/^\+/,"").length===10?"91":"")+donor.mobile.trim().replace(/^\+/,"")+"?text="+encodeURIComponent("CareGanga donation payment link: "+checkout)} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>:<p>WhatsApp available after link confirmation</p>}</div>
+     </div>:<p className={styles.hint}>Save the request first, then use the existing protected cash or bank voucher workflow. A different authorized reviewer must verify receipt of money.</p>}
+     {!options?.onlineReady&&<p className={styles.hint}>Online payment provider is not confirmed ready for this Foundation.</p>}
+    </section>
+    <div className={styles.actions}>
+     <button type="submit" disabled={busy||!!draft||(!valid&&!pending.current)}>{busy?"Processing…":"Save as Draft"}</button>
+     {manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} onClick={()=>onManual(draft.statusToken)}>Continue to Manual Payment Verification</button>}
+     <a href="/admin/donations" onClick={cancel}>Cancel / All Donations</a>
+    </div>
+   </form>
+   <aside className={styles.rail}>
+    <section className={styles.summary}><h3>Live Summary</h3><dl><dt>Donor Name</dt><dd>{donor.name||"—"}</dd><dt>Campaign</dt><dd>{kind==="GENERAL"?"General":activeCampaign||"—"}</dd><dt>Donation Type</dt><dd>{kind==="GENERAL"?"General Donation":"Specific Campaign"}</dd><dt>Amount</dt><dd>{fmt(minor)}</dd><dt>Payment Method</dt><dd>{method==="ONLINE"?"Online Payment (Payment Link)":"Manual Entry (Offline)"}</dd><dt>Receipt</dt><dd>Not issued</dd>{draft&&<><dt>Donation Number</dt><dd>{draft.donationNumber}</dd><dt>Request Status</dt><dd>{(linkState||draft.status).replaceAll("_"," ")}</dd></>}</dl></section>
+    <section className={styles.preview}><h3>Receipt Preview</h3><p className={styles.watermark}>DRAFT — NOT A TAX RECEIPT</p><strong>CareGanga Foundation</strong><p>Donation request summary</p><div className={styles.amount}>{fmt(minor)}</div><p>{donor.name||"Donor not entered"}</p><p>{donor.address||"Address not entered"}</p><p>{donor.pan?"PAN supplied — verification required":"PAN not supplied"}</p><p>Official receipt and tax wording become available only after the existing verified finance and document issuance process.</p></section>
+    {draft&&<section className={styles.summary}><h3>Private donation proof</h3><p>Give the original private proof only to the donor or authorized finance operator. Never post it publicly.</p><button type="button" onClick={()=>void copy(draft.statusToken,"Private donation proof copied.")}>Copy private proof</button></section>}
+   </aside>
+  </div>
+ </section>;
+}
