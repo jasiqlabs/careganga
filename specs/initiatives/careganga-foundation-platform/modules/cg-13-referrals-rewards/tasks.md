@@ -406,3 +406,5 @@ Dependencies: US-001, US-002
 
 ### 29 November — reference parity referral and rewards entry points
 CGP-012/013: separate exact original labels with respective view rights and explicit server-side destination guard, existing workspace initial section and same source contracts; legacy combined URL still supported. Five responsive shell and restricted-role fixture checks; real destination and original CG13 QA remain open. See canonical register.
+
+- 29 Nov CGP-012/013: existing distinct programme/reward menu, fixedSection destination and permission gates verified from current source, no redevelopment or new permission. Full workflow/visual and independent gates deferred to consolidated verification, see recovery tracker.
