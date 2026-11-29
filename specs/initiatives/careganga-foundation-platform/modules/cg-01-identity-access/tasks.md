@@ -284,3 +284,7 @@ CGP-014 second slice: five original B20 entries with existing capabilities; 5/5 
 
 
 - 29 November Batch 1 parity recovery, CGP-001/017/024 / original CG01 US-002 QA08: shared navigation preserves permitted child-only links, accessible compact disclosure, search and existing grants (60/60 actual component fixture Chromium cases, strict isolated tsc). Original U05 Creator/Date controls connected to real CG01 role and completed CREATE/COPY records, IST day, scope and accounts.view-gated named creator choices (23/23 extracted committed list method checks using synthetic adapters). Atomic source commit bb70309242cccccd766ca0526adefd2cbe90e87d; extended original QA08 DB test 7948c4b49d6b7741f6b4693d4933440f3e9c86d7 NOT_RUN. Exact whole-shell/role UI/native, live API/DB, full build and independent verification NOT_RUN. See canonical recovery tracker; original QA not promoted.
+
+### Additional CG01 parity execution — 2026-11-29
+
+- Batch 1 continued: commit 24230f5e9a49b0566e94d4981a0df507b7d256fc revalidates effective menu actions on focus/visibility/pageshow with abort and generation guards, fails closed on malformed action payloads, preserves final sidebar resize width and removes listeners, binds permission drafts to role identity/revision, guards unassignable/saving toggles and immediate double login submission. Actual action parser 9/9 targeted executable synthetic assertions passed. Integrated login/role/native and whole-shell reference visual QA still NOT_RUN; no grant policy changes.
