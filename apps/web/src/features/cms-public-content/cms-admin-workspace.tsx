@@ -259,8 +259,8 @@ export function useCmsPageList(){
  if(!value)throw Error("CMS page list provider is missing.");
  return value;
 }
-export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=null}:{
- canManage:boolean;canPublish:boolean;canReview:boolean;navigation?:PublicCmsNavigation|null}){
+export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=null,initialTab="OVERVIEW",editorEntry}:{
+ canManage:boolean;canPublish:boolean;canReview:boolean;navigation?:PublicCmsNavigation|null;initialTab?:"OVERVIEW"|"PAGES"|"BLOG"|"MEDIA"|"MENUS"|"SLIDERS"|"BANNERS"|"SETTINGS"|"APPROVALS";editorEntry?:"TEAM"|"PROJECTS"}){
  const {pages:allPages,available:listAvailable,error:listError,refresh:refreshShared}=useCmsPageList();
  const [projectChoices,setProjectChoices]=useState<ProjectSource[]>([]),[projectError,setProjectError]=useState("");
  const [projectLoaded,setProjectLoaded]=useState(false);
@@ -282,7 +282,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   if(el){el.scrollIntoView({behavior:"smooth",block:"start"});}
  };
  const routeFor=(p:PageItem)=>p.kind==="HOME"?"/":p.kind==="COMPLIANCE"?"/ngo-information":p.kind==="ARTICLE"?"/blog/"+p.slug:p.kind==="POLICY"?"/policies/"+p.slug:"/"+p.slug;
- const [activeWorkspaceTab,setActiveWorkspaceTab]=useState<"OVERVIEW"|"PAGES"|"BLOG"|"MEDIA"|"MENUS"|"SLIDERS"|"BANNERS"|"SETTINGS"|"APPROVALS">("OVERVIEW");
+ const [activeWorkspaceTab,setActiveWorkspaceTab]=useState<"OVERVIEW"|"PAGES"|"BLOG"|"MEDIA"|"MENUS"|"SLIDERS"|"BANNERS"|"SETTINGS"|"APPROVALS">(initialTab);
  const [formSectionStep,setFormSectionStep]=useState<"BASIC"|"BANNERS"|"STORY"|"SOURCES"|"CARDS"|"FOOTER">("BASIC");
  const [searchQuery,setSearchQuery]=useState("");
  const [campaignChoices,setCampaignChoices]=useState<CampaignSource[]>([]),[campaignError,setCampaignError]=useState("");
@@ -318,7 +318,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
  const refresh=useCallback(async()=>{
   try{await refreshShared();}catch(e){setError(e instanceof Error?e.message:"Could not load website pages.");}
  },[refreshShared]);
- async function open(ref:string){
+ async function open(ref:string,step:typeof formSectionStep="BASIC"){
   if(busy)return;
   if(pending||mediaAttempt.current){
    setError("An earlier CMS request may have committed. Retry the original "+
@@ -327,7 +327,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   }
   if(!canLeaveDraft())return;
   setBusy(true);setError("");setNotice("");
-  try{const x=await read<PageDetail>("pages/"+ref);setSelected(x);setCreating(false);setFormSectionStep("BASIC");setDraft(fromPage(x));
+  try{const x=await read<PageDetail>("pages/"+ref);setSelected(x);setCreating(false);setFormSectionStep(step);setDraft(fromPage(x));
    setReviewing(false);setReview(null);setPreview(false);setPublishWhen("");}
   catch(e){setError(e instanceof Error?e.message:"Page detail unavailable.");}
   finally{setBusy(false);}
@@ -1464,7 +1464,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
       <span className="cg-cms-admin-card-title">Homepage Hero Sliders &amp; Banners</span>
       <p style={{fontSize:"0.8rem",color:"#64748B",margin:"0.2rem 0 0 0"}}>Manage hero carousel slides, headlines, buttons, and CG-19 verified banner images.</p>
      </div>
-     {pages.find(p=>p.kind==="HOME")&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){void openPage(home.pageRef);setActiveWorkspaceTab("PAGES");}}}>
+     {pages.find(p=>p.kind==="HOME")&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){void openPage(home.pageRef,"BANNERS");setActiveWorkspaceTab("PAGES");}}}>
       <Sliders size={14}/> Open Homepage Banner Editor
      </button>}
     </div>
@@ -1490,6 +1490,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
    </section>}
 
    {activeWorkspaceTab==="PAGES"&&<>
+   {editorEntry&&<section className="cg-cms-admin-card" aria-label={editorEntry==="TEAM"?"Team Members":"Upcoming Projects"}><div className="cg-cms-admin-card-header"><div><span className="cg-cms-admin-card-title">{editorEntry==="TEAM"?"Team Members":"Upcoming Projects"}</span><p style={{margin:0,color:"#64748B",fontSize:13}}>{editorEntry==="TEAM"?"Select existing consented staff profiles for publication.":"Select independently approved project sources for publication. Project records remain in Projects."}</p></div></div><div className="cg-cms-actions">{pages.map(p=><button type="button" key={p.pageRef} className="cg-cms-admin-btn" disabled={busy||!!pending} onClick={()=>void openPage(p.pageRef,"SOURCES")}>{canManage?"Edit ":"View "}{p.title}</button>)}{pages.length===0&&<p>No Home or About page is available.</p>}</div></section>}
    <div className="cg-cms-admin-search-wrapper" style={{marginBottom:"0.75rem"}}>
     <Search size={16} className="cg-cms-admin-search-icon" aria-hidden="true"/>
     <input type="search" className="cg-cms-admin-search-input"
@@ -1870,7 +1871,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
        value={draft.footerNewsletterText}
        onChange={e=>edit("footerNewsletterText",e.target.value)}/></label>
      </fieldset>:<p style={{color:"#64748B",fontSize:"0.875rem",padding:"0.75rem",background:"#F8FAFC",borderRadius:"8px",border:"1px solid #E2E8F0"}}>Site-wide footer contact info is managed on Homepage. Review status below and save your About page.</p>)}
-    {formSectionStep==="SOURCES"&&<fieldset><legend>Public team directory</legend>
+    {formSectionStep==="SOURCES"&&<><fieldset><legend>Public team directory</legend>
       <p>Only the current CG-10 self-consented name and designation may be selected. Photos, biography and location are not covered by that consent.</p>
       <label>Section heading<input disabled={!canManage||busy||!!pending} value={draft.teamHeading}
        onChange={e=>edit("teamHeading",e.target.value)}/></label>
@@ -1882,7 +1883,19 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
        <button type="button" disabled={!canManage||busy||!!pending} onClick={()=>removeIndexedContent("TEAM",i)}>Remove profile</button></div>)}
       {teamChoices.filter(p=>!draft.team.some(x=>x.sourceRef===p.sourceRef)).map(p=><button type="button" key={p.sourceRef}
        disabled={!canManage||busy||!!pending||draft.team.length>=15} onClick={()=>edit("team",[...draft.team,p])}>Add {p.name} · {p.designation}</button>)}
-     </fieldset>}
+     </fieldset>
+     <fieldset><legend>Upcoming Projects — approved public sources</legend>
+      <p>Choose up to 12 independently approved, current project sources. Publication still requires the original CMS approval.</p>
+      <label>Section heading<input maxLength={160} disabled={!canManage||busy||!!pending} value={draft.projectHeading} onChange={e=>edit("projectHeading",e.target.value)}/></label>
+      <label><input type="checkbox" checked={draft.projectEnabled||draft.projectSources.length>0} disabled={!canManage||busy||!!pending} onChange={e=>setDraft(v=>({...v,projectEnabled:e.target.checked,projectSources:e.target.checked?v.projectSources:[]}))}/> Show approved projects on this page after publication</label>
+      <button type="button" className="cg-cms-admin-btn" disabled={!canManage||busy||!!pending} onClick={refreshProjects}>Refresh approved project sources</button>
+      {projectError&&<p role="alert">{projectError}</p>}
+      {canManage&&!projectLoaded&&!projectError&&<p role="status">Loading approved sources…</p>}
+      <p>{draft.projectSources.length} of 12 selected</p>
+      {draft.projectSources.filter(ref=>!projectChoices.some(p=>p.sourceRef===ref)).map((ref,i)=><div key={ref}><span>Previously selected project {i+1} — current source not confirmed.</span> <button type="button" disabled={!canManage||busy||!!pending} onClick={()=>edit("projectSources",draft.projectSources.filter(v=>v!==ref))}>Remove selection</button></div>)}
+      {projectChoices.map(p=><label key={p.sourceRef} style={{display:"flex",gap:8,alignItems:"start"}}><input type="checkbox" checked={draft.projectSources.includes(p.sourceRef)} disabled={!canManage||busy||!!pending||(!draft.projectSources.includes(p.sourceRef)&&draft.projectSources.length>=12)} onChange={e=>setDraft(v=>({...v,projectEnabled:e.target.checked||v.projectEnabled,projectSources:e.target.checked?(v.projectSources.includes(p.sourceRef)||v.projectSources.length>=12?v.projectSources:[...v.projectSources,p.sourceRef]):v.projectSources.filter(ref=>ref!==p.sourceRef)}))}/><span><strong>{p.title}</strong> · {p.category} · {p.status}{p.launch?" · "+p.launch:""}<br/>{p.area}</span></label>)}
+      {projectLoaded&&!projectChoices.length&&<p>No currently approved project sources are available.</p>}
+     </fieldset></>}
     </div>}
     {canManage&&draftIssue&&<p className={stepIdx===5||draft.title.trim().length>0?"cg-cms-error":"cg-cms-notice"} role="status">{draftIssue}</p>}
     {selected?.status==="DRAFT"&&unsaved&&<p role="status">

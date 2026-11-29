@@ -80,6 +80,12 @@ export type FoundationAdminNavProps = {
     | "cms"
     | "cmsImpact"
     | "cmsNgo"
+    | "cmsHero"
+    | "cmsTeam"
+    | "cmsProjects"
+    | "cmsGallery"
+    | "cmsMedia"
+    | "cmsBlog"
     | "healthNetwork"
     | "healthCenter"
     | "healthDoctors"
@@ -286,6 +292,16 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16v-4m4 4V8m4 8v-6"/></svg>;
     case "cmsNgo":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>;
+    case "cmsHero":
+    case "cmsGallery":
+    case "cmsMedia":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 17 5-5 4 4 3-4 5 5"/></svg>;
+    case "cmsTeam":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><circle cx="18" cy="9" r="2.5"/><path d="M2 20v-2a7 7 0 0 1 14 0v2m1-6a5 5 0 0 1 5 5v1"/></svg>;
+    case "cmsProjects":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h5"/></svg>;
+    case "cmsBlog":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>;
     case "cms":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -869,6 +885,12 @@ export function FoundationAdminNav({
       { key: "cms" as const, label: "Website CMS", href: "/admin/website" },
       { key: "cmsImpact" as const, label: "Our Impact Page", href: "/admin/website?view=impact" },
       { key: "cmsNgo" as const, label: "NGO Information", href: "/admin/website?view=ngo" },
+      { key: "cmsHero" as const, label: "Hero Banners", href: "/admin/website?view=hero" },
+      { key: "cmsTeam" as const, label: "Team Members", href: "/admin/website?view=team" },
+      { key: "cmsProjects" as const, label: "Upcoming Projects", href: "/admin/website?view=upcoming-projects" },
+      { key: "cmsGallery" as const, label: "Website Gallery", href: "/admin/website?view=gallery" },
+      { key: "cmsMedia" as const, label: "Media Library", href: "/admin/website?view=media" },
+      { key: "cmsBlog" as const, label: "Blog Management", href: "/admin/website?view=blog" },
     ] : []),
     ...(healthNetworkAccess || healthReviewerAccess || healthPublisherAccess
       ? [{ key: "healthNetwork" as const,
@@ -929,6 +951,12 @@ export function FoundationAdminNav({
     cms: "Website CMS",
     cmsImpact: "Our Impact Page",
     cmsNgo: "NGO Information",
+    cmsHero: "Hero Banners",
+    cmsTeam: "Team Members",
+    cmsProjects: "Upcoming Projects",
+    cmsGallery: "Website Gallery",
+    cmsMedia: "Media Library",
+    cmsBlog: "Blog Management",
     healthNetwork: "Healthcare Providers",
     healthCenter: "My Healthcare Center",
     healthDoctors: "Doctor Registrations",

@@ -140,7 +140,7 @@ function NumberField({name,value,onChange,max}:{name:string;value:unknown;
  * These are separate editorial forms for US-002–US-004, NOT a second CMS.
  */
 export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,sectionKind}:{
- canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean;sectionKind?:"IMPACT"|"COMPLIANCE"}){
+ canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean;sectionKind?:"IMPACT"|"COMPLIANCE"|"GALLERY"|"ARTICLE"}){
  const [kind,setKind]=useState<Kind>(sectionKind??"IMPACT");
  const {pages:allPages,error:listError,available:listAvailable,refresh}=useCmsPageList();
  const pages=allPages.filter(p=>kinds.includes(p.kind as Kind)&&(!sectionKind||p.kind===sectionKind));
@@ -543,7 +543,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   <div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
    <div className="cg-cms-admin-visibility-header">
     <div>
-     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":"Impact, media & healthcare content"}</h2>
+     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":sectionKind==="GALLERY"?"Website Gallery":sectionKind==="ARTICLE"?"Blog Management":"Impact, media & healthcare content"}</h2>
      <p style={{fontSize:"0.8125rem",color:"#64748B",margin:"0.25rem 0 0 0"}}>
       Editable original content. One private draft, independent review and public publication.
      </p>

@@ -884,3 +884,5 @@ Baseline from current Web route inventory and earlier local QA evidence. This is
 
 ### 29 November — client parity recovery: original impact/NGO entries
 CGP-005/006 source candidate: original organization menu labels route to existing CMS owner and filtered IMPACT/COMPLIANCE view; existing cms.content.view/manage/publish and approval boundaries retained, no new content master. Actual shared shell 5/5 offline fixture checks; CMS editor render, real API/CG19/DB and original US-002 QA acceptance NOT_RUN. Original NGO child hierarchy and exact editor visual still open. See canonical recovery register.
+
+- 29 November CGP-016: C20–C38 dedicated CMS entry points use existing editor tabs and authorized sources; existing project teaser source selection restored against existing eligibility and maximum 12 reference validation. Shared shell actual component 5/5 responsive and 3/3 permission cases. Exact C25/C27/C34 content layout and full destination/API/DB/build/independent QA NOT_RUN. Original CG18 QA remains open. See canonical register.

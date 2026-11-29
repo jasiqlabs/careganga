@@ -12,7 +12,10 @@ export const dynamic="force-dynamic";
  */
 export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
  const requested=(await searchParams).view;
- const sectionKind=requested==="impact"?"IMPACT":requested==="ngo"?"COMPLIANCE":undefined;
+ const sectionKind=requested==="impact"?"IMPACT":requested==="ngo"?"COMPLIANCE":requested==="gallery"||requested==="media"?"GALLERY":requested==="blog"?"ARTICLE":undefined;
+ const active=requested==="impact"?"cmsImpact":requested==="ngo"?"cmsNgo":requested==="hero"?"cmsHero":requested==="team"?"cmsTeam":requested==="upcoming-projects"?"cmsProjects":requested==="gallery"?"cmsGallery":requested==="media"?"cmsMedia":requested==="blog"?"cmsBlog":"cms";
+ const initialTab=requested==="hero"?"BANNERS":requested==="media"?"MEDIA":requested==="blog"?"BLOG":requested==="team"||requested==="upcoming-projects"?"PAGES":"OVERVIEW";
+ const editorEntry=requested==="team"?"TEAM":requested==="upcoming-projects"?"PROJECTS":undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const api=process.env.BACKEND_URL;
@@ -36,7 +39,7 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
    return <AccessDeniedView reason="Your Foundation role cannot view or edit website content." />;
   const navigation=await publishedCmsNavigation();
   return <div className="shell">
-   <FoundationAdminNav initialActions={Array.from(actions)} active={sectionKind==="IMPACT"?"cmsImpact":sectionKind==="COMPLIANCE"?"cmsNgo":"cms"} displayName={actor.displayName}
+   <FoundationAdminNav initialActions={Array.from(actions)} active={active} displayName={actor.displayName}
     roleName={actor.roleName} canViewRoles={actions.has("roles.view")}
     canViewAccounts={actions.has("accounts.view")} canViewCms
     canViewSettings={actions.has("platform.settings.view")}
@@ -47,7 +50,7 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
     canViewFoundation={actions.has("foundation.profile.view")}
     canViewFinance={actions.has("finance.accounts.view")}
     canViewVouchers={actions.has("finance.vouchers.view")}/>
-   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{!sectionKind&&<CmsAdminWorkspace
+   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{requested!=="impact"&&requested!=="ngo"&&requested!=="gallery"&&<CmsAdminWorkspace key={active} initialTab={initialTab} editorEntry={editorEntry}
     canManage={actions.has("cms.content.manage")}
     canPublish={actions.has("cms.content.publish")}
     canReview={actions.has("approvals.review")} navigation={navigation}/>}
