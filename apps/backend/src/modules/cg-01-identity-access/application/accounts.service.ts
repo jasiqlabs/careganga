@@ -51,39 +51,46 @@ export class AccountsService {
     const conditions=String.raw`a.realm_id=$1 AND ($2='' OR lower(a.display_name) LIKE $2 OR a.normalized_email LIKE $2 OR a.normalized_mobile LIKE $2)
       AND ($3='all' OR a.status=$3)
       AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM account_role xr
-         WHERE xr.account_id=a.id AND xr.role_id=$4::uuid AND xr.revoked_at IS NULL))`;
+         WHERE xr.account_id=a.id AND xr.realm_id=a.realm_id AND xr.role_id=$4::uuid AND xr.revoked_at IS NULL))`;
     const params=[actor.realmId,term,status,roleRef||null];
     const records=await this.db.query<{
       id:string;display_name:string;normalized_email:string|null;contact_phone:string|null;status:string;revision:number;
-      role_id:string|null;role_name:string|null;is_protected:boolean|null;assigned_at:Date|null;
+      role_id:string|null;role_name:string|null;is_protected:boolean|null;assigned_at:Date|null;created_at:Date;
     }>(String.raw`
       SELECT a.id,a.display_name,a.normalized_email,a.contact_phone,a.status,a.revision,
-        ar.role_id,r.name AS role_name,r.is_protected,ar.assigned_at
+        ar.role_id,r.name AS role_name,r.is_protected,ar.assigned_at,a.created_at
        FROM account a
       LEFT JOIN LATERAL(
         SELECT role_id,assigned_at FROM account_role
         WHERE account_id=a.id AND realm_id=a.realm_id AND revoked_at IS NULL
         LIMIT 1) ar ON true
-      LEFT JOIN role r ON r.id=ar.role_id
+      LEFT JOIN role r ON r.id=ar.role_id AND r.realm_id=a.realm_id
       WHERE ${conditions}
       ORDER BY a.display_name,a.id LIMIT $5 OFFSET $6`,[...params,limit,offset]);
     const count=await this.db.query<{n:string}>(String.raw`
       SELECT count(*)::text AS n FROM account a WHERE ${conditions} `,params);
-    const summary=await this.db.query<{total:string;active:string;suspended:string;deactivated:string;assigned:string}>(String.raw`
+    const summary=await this.db.query<{total:string;active:string;suspended:string;deactivated:string;assigned:string;new_this_month:string}>(String.raw`
       SELECT count(*)::text total,
        count(*) FILTER(WHERE status='ACTIVE')::text active,
        count(*) FILTER(WHERE status='SUSPENDED')::text suspended,
        count(*) FILTER(WHERE status='DEACTIVATED')::text deactivated,
+       count(*) FILTER(WHERE created_at>= (date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
+         AND created_at< ((date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata')+interval '1 month') AT TIME ZONE 'Asia/Kolkata'))::text new_this_month,
        (SELECT count(*)::text FROM account_role ar WHERE ar.realm_id=$1 AND ar.revoked_at IS NULL) assigned
       FROM account WHERE realm_id=$1`,[actor.realmId]);
+    // Read-only assigned-role choices are separate from mutation role selectors.
+    const roleChoices=await this.db.query<{id:string;name:string}>(`SELECT r.id,r.name FROM role r WHERE r.realm_id=$1
+      AND EXISTS(SELECT 1 FROM account_role ar JOIN account a ON a.id=ar.account_id AND a.realm_id=ar.realm_id
+        WHERE ar.realm_id=r.realm_id AND ar.role_id=r.id AND ar.revoked_at IS NULL)
+      ORDER BY r.name,r.id LIMIT 201`,[actor.realmId]);
     const m=summary.rows[0];
-    return {accounts:records.rows.map(r=>({
+    return {filterRoles:roleChoices.rows.slice(0,200).map(x=>({value:x.id,label:x.name})),filterRolesTruncated:roleChoices.rows.length>200,accounts:records.rows.map(r=>({
       accountRef:r.id,displayName:r.display_name,email:r.normalized_email,phone:r.contact_phone,
       status:r.status,revision:Number(r.revision),
-      roleRef:r.role_id,roleName:r.role_name,roleProtected:Boolean(r.is_protected),assignedAt:r.assigned_at?.toISOString()??null
+      roleRef:r.role_id,roleName:r.role_name,roleProtected:Boolean(r.is_protected),assignedAt:r.assigned_at?.toISOString()??null,createdAt:r.created_at.toISOString()
     })),total:Number(count.rows[0].n),offset,limit,summary:{
       total:Number(m.total),active:Number(m.active),
-      suspended:Number(m.suspended),deactivated:Number(m.deactivated),assigned:Number(m.assigned)
+      suspended:Number(m.suspended),deactivated:Number(m.deactivated),assigned:Number(m.assigned),newThisMonth:Number(m.new_this_month)
     }};
   }
   async options(bearer:string,search=""){

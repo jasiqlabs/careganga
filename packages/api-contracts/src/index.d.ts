@@ -27,11 +27,12 @@ export interface CG01AuditEvent {
 export type CG01AccountStatus="ACTIVE"|"SUSPENDED"|"DEACTIVATED";
 export interface CG01AccountView {
   accountRef:string;displayName:string;email:string|null;phone:string|null;status:CG01AccountStatus;
-  revision:number;roleName:string|null;roleRef:string|null;roleProtected:boolean;assignedAt:string|null;
+  revision:number;roleName:string|null;roleRef:string|null;roleProtected:boolean;assignedAt:string|null;createdAt?:string;
 }
 export interface CG01AccountList {
   accounts:CG01AccountView[];total:number;offset:number;limit:number;
-  summary:{total:number;active:number;suspended:number;deactivated:number;assigned:number};
+  summary:{total:number;active:number;suspended:number;deactivated:number;assigned:number;newThisMonth?:number};
+  filterRoles?:{value:string;label:string}[];filterRolesTruncated?:boolean;
 }
 export interface CG01AccountOption {value:string;label:string;context:"Foundation";areaLevel?:CG01RoleAreaLevel}
 export interface CG01AccountChangeOutcome {accountRef:string;revision:number;status:string;message:string}
