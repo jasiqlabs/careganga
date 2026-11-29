@@ -384,3 +384,5 @@ CG20 MisReportRunService and ScheduleWorker now capture exact originally authori
 - 29 November CGP-019 second increment: seven-card dashboard data contract uses existing owner-scoped aggregate sources and CG07 aggregate-only campaign projection. Ten local pure projection assertions and actual presentation 5/5 responsive plus 6/6 restricted/data cases passed. Full Nest DI, API/DB integration and original QA remain open; see canonical tracker.
 
 - 29 November CGP-019/020: dashboard donation donut, expense/income ratio, compact protected shortcuts and published status badge actual isolated component checks passed 5/5 widths + 7/7 restricted/data cases; live CG07 query integration, original category and approval hierarchy, exact U01 and original QA remain open.
+
+- 29 November CGP-019: protected dashboard approval route sourced from existing CG03 process endpoint, no invented counts or hierarchy. Shared route projection 10 cases passed; full runtime and exact U01 parity remain open. See canonical register.
