@@ -212,7 +212,7 @@ export class HrDocumentSourceFacade{
    SELECT * FROM family WHERE ($8::text='' OR source_snapshot->>'department'=$8)
     AND ($9::date IS NULL OR issue_date >= $9) AND ($10::date IS NULL OR issue_date <= $10)
     AND ($11::text='ALL' OR ($11='DISPATCHED' AND document_state='ISSUED' AND dispatched) OR status=$11 OR document_state=$11 OR receipt_state=$11)
-    AND ($12::text='' OR position(lower($12) in lower(concat_ws(' ',reference,replace(kind,'_',' '),source_snapshot->>'recipient',source_snapshot->>'department',source_snapshot->>'branch'))) > 0)
+    AND ($12::text='' OR position(lower($12) in lower(concat_ws(' ',reference,replace(kind,'_',' '),source_snapshot #>> '{letterDetails,subject}',source_snapshot->>'recipient',source_snapshot->>'department',source_snapshot->>'branch'))) > 0)
   )`;
   const args=[...params,options.family,options.kind,options.department,options.from,options.to,options.status,options.search,options.limit];
   const q=await tx.query<{rows:HrDocumentRow[];summary:{total:number;pending:number;issued:number;awaiting:number;received:number;this_month:number;filtered:number;departments:string[]}}>(base+`, totals AS (
