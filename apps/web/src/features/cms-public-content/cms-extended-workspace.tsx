@@ -62,6 +62,7 @@ function initial(kind:Kind):Draft{
  const sections:Section[]=kind==="IMPACT"?groups.map(group):
   kind==="COMPLIANCE"?[{kind:"COMPLIANCE_FACTS",order:0,fields:{
    heading:"",summary:"",badgeText:"",subtitle:"",importantNote:"",
+   donateTitle:"",donateDescription:"",donateButtonText:"",importantTitle:"",
    issuer:"",pan:"",registrationNumber:"",
    approvalNumber:"",validFrom:"",validUntil:"",verifiedAsOf:today(),
    source:"",verification:"NOT_VERIFIED",
@@ -978,6 +979,12 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
          <Field name="Official verification source" value={f.source} onChange={v=>change("source",v)}/>
         </NgoEditorGrid>
        </NgoEditorCard>
+       <NgoEditorCard title="Donate Card">
+        <Field name="Title" value={f.donateTitle} onChange={v=>change("donateTitle",v)}/>
+        <Field name="Description" value={f.donateDescription} onChange={v=>change("donateDescription",v)}/>
+        <Field name="Button text" value={f.donateButtonText} onChange={v=>change("donateButtonText",v)}/>
+        <p className="cg-cms-muted">The existing Foundation contact destination is retained. Tax benefit wording is shown publicly only with approved valid proof.</p>
+       </NgoEditorCard>
        <NgoEditorCard title="Documents Section" id="cg-ngo-documents">
        <p>Verified 80G claims require a current approved 80G document in the first position.
         Registration certificates and annual reports may be added as separate scanned documents.</p>
@@ -1038,6 +1045,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
          title:"",asOfDate:today()})}>{documentFocus?"Add "+ngoHeading+" document":"Add 80G / report document"}</button>}
        </NgoEditorCard>
        <NgoEditorCard title="Important Section">
+        <Field name="Title" value={f.importantTitle} onChange={v=>change("importantTitle",v)}/>
         <Field name="Important note (subject to legal review)" large value={f.importantNote} onChange={v=>change("importantNote",v)}/>
         <Field name="Required disclaimer" value={f.disclaimer} large onChange={v=>change("disclaimer",v)}/>
        </NgoEditorCard>
