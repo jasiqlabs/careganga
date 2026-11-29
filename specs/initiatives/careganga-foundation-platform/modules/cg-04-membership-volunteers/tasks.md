@@ -135,7 +135,7 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-11 | Individual/bulk lifecycle | SOURCE_AUTHORED: selected 1–25 members, suspend/resume/permanent cancellation, root password proof and immutable lifecycle audit; Web/Internal Android; runtime gate open |
 | CG-MEM-12 | Export and reports | PARTIAL: existing audited filtered CSV reused |
 | CG-MEM-13 | Member detail route/header | PARTIAL: scoped approved-member detail API, dedicated Web member and protected application routes, reference header/status and existing native detail action; unified record routing and further fields open |
-| CG-MEM-14 | Profile fields and editing | PARTIAL: additive applicant DOB/gender/optional blood group/locality, own Web/native draft entry and protected review projection; staff edits and approved profile presentation open |
+| CG-MEM-14 | Profile fields and editing | PARTIAL: additive applicant DOB/gender/optional blood group/locality, own Web/native draft entry and protected review projection; approved current-term profile shown only to protected Foundation managers; staff editing remains open |
 | CG-MEM-15 | Membership/referrals/QR | OPEN |
 | CG-MEM-16 | Account/password management | OPEN |
 | CG-MEM-17 | Uploaded proof previews/decisions | OPEN |
@@ -143,7 +143,7 @@ Branch: `feature/careganga-members-membership-reference-alignment-20261129`; bas
 | CG-MEM-19 | Receipt and finance details | OPEN |
 | CG-MEM-20 | Staged approval | OPEN |
 | CG-MEM-21 | Communication/resend | OPEN |
-| CG-MEM-22 | Notes/activity | PARTIAL: read-only committed member activation/renewal activity and existing protected case timeline; staff notes open |
+| CG-MEM-22 | Notes/activity | PARTIAL: committed lifecycle/activation/renewal timeline and append-only protected staff notes on Web; native readback, native note write remains open |
 | CG-MEM-23 | Tier dashboard/statistics | PARTIAL: reference three-column cards, real scoped member counts by stable tier ref, existing plan metrics retained; runtime visual comparison open |
 | CG-MEM-24 | Tier create/edit UX | SOURCE_AUTHORED: dedicated create/edit routes, existing versioned write and retry, live preview and drag ordering with accessible buttons; independent/runtime visual gate open |
 | CG-MEM-25 | Public landing/card alignment | PARTIAL: CTA, actual benefit preview and correct lifetime label; original hero asset and native visual alignment open |
@@ -585,3 +585,5 @@ Original US002-QA05/11/20 and US003-QA05/10: native membership and volunteer now
 - 29-Nov member intake slice: reuse the volunteer draft-only pattern for membership; require existing member view + membership review + approval authority and Foundation-wide branch scope. Forward migration 3222; strict bounded CSV, deduplication, original self-registration/consent linkage, no account/role/approval/payment or member identity creation. Web/Internal Android actual endpoints and screens; no DB/build/device/visual run. Staff intake is intentionally unverified, not direct activation. Original source approval and finance guards retained.
 
 - 29-Nov lifecycle slice: migration 3223 replaces member immutability guard only for versioned status changes backed by original immutable event and protected actor; existing identity, term, original approval and fee unchanged. Root password reauthentication and idempotent all-or-none bounded bulk, single via one row. Cancel is terminal, resume restores suspended status only (expiry remains computed). Web/Internal Android consumers; no auto-refund or account mutation. Tests authored; DB, compile, browser and Android runtime NOT_RUN.
+
+- 29-Nov member-detail history and notes: versioned lifecycle and original term history, protected current application profile (not the public roster), append-only actor-bound notes via migration 3224. Server-derived canManage requires current review/view + Foundation-wide scope + protected role and gates UI status mutations. No historical approval changes. Web notes write, Internal Android profile/history/note readback; native write and runtime gates open.

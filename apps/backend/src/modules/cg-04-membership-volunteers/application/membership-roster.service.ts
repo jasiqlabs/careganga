@@ -149,6 +149,13 @@ export class MembershipRosterService{
   },true);
  }
  async summary(token:string){return this.run(token,"membership.members.view",(tx,a)=>this.overview(tx,a),true);}
+ private async canManage(tx:PoolClient,a:Actor){
+  try{
+   await this.identity.assertCurrent(tx,a,"membership.applications.review");
+   await this.intakeAuthority(tx,a);
+   return !!(await tx.query("SELECT 1 FROM account_role ar JOIN role r ON r.realm_id=ar.realm_id AND r.id=ar.role_id AND r.active AND r.is_protected WHERE ar.realm_id=$1 AND ar.account_id=$2 AND ar.revoked_at IS NULL",[a.realmId,a.accountId])).rowCount;
+  }catch(e){if(e instanceof ForbiddenException)return false;throw e;}
+ }
  async detail(token:string,rawRef:string){
   const ref=uuid(rawRef);
   return this.run(token,"membership.members.view",async(tx,a)=>{
@@ -160,7 +167,28 @@ export class MembershipRosterService{
     [a.realmId,scope.all,scope.branches.map(x=>x.value),ref])).rows[0];
    if(!row)throw new NotFoundException("Member record unavailable.");
    const {createdAt,...detail}=row;
-   return detail;
+   const canManage=await this.canManage(tx,a);
+   const [terms,activity]=await Promise.all([
+    tx.query(`SELECT v.name AS plan,v.category,t.fee_minor::text AS "feeMinor",t.currency,t.starts_on::text AS "startsOn",t.expires_on::text AS "expiresOn",app.application_ref AS "applicationNumber",t.created_at AS "recordedAt"
+     FROM membership_term t JOIN membership_tier_version v ON v.root_realm_id=t.root_realm_id AND v.id=t.tier_version_id
+     JOIN membership_application app ON app.root_realm_id=t.root_realm_id AND app.id=t.original_application_id
+     WHERE t.root_realm_id=$1 AND t.member_id=$2 ORDER BY t.starts_on DESC,t.id DESC LIMIT 26`,[a.realmId,ref]),
+    tx.query(`SELECT kind,"occurredAt" FROM (
+      SELECT effect_kind AS kind,applied_at AS "occurredAt" FROM membership_application_effect WHERE root_realm_id=$1 AND member_id=$2
+      UNION ALL SELECT batch.action,batch.created_at FROM member_lifecycle_event e JOIN member_lifecycle_batch batch ON batch.root_realm_id=e.root_realm_id AND batch.request_key=e.request_key
+      WHERE e.root_realm_id=$1 AND e.member_id=$2
+     ) history ORDER BY "occurredAt" DESC LIMIT 25`,[a.realmId,ref])
+   ]);
+   let profile:null|{dateOfBirth:string|null;gender:string|null;bloodGroup:string|null;address:string;pinCode:string;blockMunicipality:string|null}=null;
+   let notes:{ref:string;note:string;author:string;createdAt:string}[]=[];
+   if(canManage){
+    profile=(await tx.query<{dateOfBirth:string|null;gender:string|null;bloodGroup:string|null;address:string;pinCode:string;blockMunicipality:string|null}>(`SELECT app.date_of_birth::text AS "dateOfBirth",app.gender,app.blood_group AS "bloodGroup",app.address_text AS address,app.pin_code AS "pinCode",app.block_municipality AS "blockMunicipality"
+     FROM membership_term term JOIN membership_application app ON app.root_realm_id=term.root_realm_id AND app.id=term.original_application_id
+     WHERE term.root_realm_id=$1 AND term.member_id=$2 AND term.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY term.starts_on DESC,term.id DESC LIMIT 1`,[a.realmId,ref])).rows[0]??null;
+    notes=(await tx.query<{ref:string;note:string;author:string;createdAt:string}>(`SELECT n.id AS ref,n.note,acc.display_name AS author,n.created_at AS "createdAt" FROM member_staff_note n JOIN account acc ON acc.realm_id=n.root_realm_id AND acc.id=n.actor_ref
+     WHERE n.root_realm_id=$1 AND n.member_id=$2 ORDER BY n.created_at DESC,n.id DESC LIMIT 25`,[a.realmId,ref])).rows;
+   }
+   return {...detail,canManage,profile,notes,terms:terms.rows.slice(0,25),termsHasMore:terms.rows.length>25,activity:activity.rows};
   },true);
  }
  private async recentActivity(tx:PoolClient,a:Actor){
@@ -177,7 +205,7 @@ export class MembershipRosterService{
   const filter=read(raw);
   return this.run(token,"membership.members.view",async(tx,a)=>{
    const page=await this.rows(tx,a,filter,false);
-   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a),recentActivity:await this.recentActivity(tx,a)};
+   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a),recentActivity:await this.recentActivity(tx,a),canManage:await this.canManage(tx,a)};
   },true);
  }
  private async intakeAuthority(tx:PoolClient,a:Actor){
@@ -252,6 +280,16 @@ export class MembershipRosterService{
   },true);
  }
 
+ async addNote(token:string,raw:unknown){
+  const x=object(raw,["memberRef","requestKey","note"]),memberRef=uuid(x.memberRef),key=uuid(x.requestKey),note=plain(x.note,3,500,"staff note");
+  return this.run(token,"membership.applications.review",async(tx,a)=>{
+   if(!await this.canManage(tx,a))throw new ForbiddenException("Protected Foundation member authority required.");
+   if(!(await tx.query("SELECT 1 FROM member WHERE root_realm_id=$1 AND id=$2 AND account_ref<>$3 FOR SHARE",[a.realmId,memberRef,a.accountId])).rowCount)throw new NotFoundException("Member record unavailable.");
+   const inserted=await tx.query("INSERT INTO member_staff_note(root_realm_id,member_id,actor_ref,request_key,note) VALUES($1,$2,$3,$4,$5) ON CONFLICT(root_realm_id,actor_ref,request_key) DO NOTHING RETURNING id",[a.realmId,memberRef,a.accountId,key,note]);
+   if(!inserted.rowCount){const previous=(await tx.query<{member_id:string;note:string}>("SELECT member_id,note FROM member_staff_note WHERE root_realm_id=$1 AND actor_ref=$2 AND request_key=$3",[a.realmId,a.accountId,key])).rows[0];if(previous?.member_id!==memberRef||previous.note!==note)throw new ConflictException("The original note request changed. Refresh before retrying.");}
+   return {confirmed:true,replayed:!inserted.rowCount};
+  },false);
+ }
  async lifecycle(token:string,raw:unknown){
   const d=parseMemberLifecycle(raw),actor=await this.sessions.requireAction(token,"membership.applications.review");
   await this.sessions.limitFoundationRootProof(actor);

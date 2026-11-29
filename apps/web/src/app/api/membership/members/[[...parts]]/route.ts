@@ -24,7 +24,7 @@ export async function GET(req:NextRequest,ctx:Ctx){
 
 async function intakeProxy(req:NextRequest,parts:string[],method:"GET"|"POST"){
  const route=parts.join("/");
- if(method==="GET"?route!=="intake/drafts":!["intake","intake/preview","lifecycle"].includes(route))return reply({message:"Membership action unavailable."},404);
+ if(method==="GET"?route!=="intake/drafts":!["intake","intake/preview","lifecycle","notes"].includes(route))return reply({message:"Membership action unavailable."},404);
  if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Submit through the Foundation staff panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
