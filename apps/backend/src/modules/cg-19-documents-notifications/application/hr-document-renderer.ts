@@ -117,12 +117,19 @@ export async function renderHrDocument(input:{snapshot:Record<string,unknown>;ti
   const newLetterPage=()=>{const p=pdf.addPage([595,842]);p.drawRectangle({x:0,y:816,width:595,height:26,color:rgb(.055,.16,.31)});p.drawRectangle({x:0,y:810,width:595,height:6,color:rgb(.08,.43,.32)});p.drawText("CareGanga Foundation",{x:45,y:774,size:20,font,color:blue});p.drawLine({start:{x:45,y:755},end:{x:550,y:755},thickness:1.5,color:rgb(.08,.43,.32)});return p;};
   let page=newLetterPage();
   let y=735;y=print(page,input.title,45,y,16,505);y-=8;
+  const details=v.letterDetails&&typeof v.letterDetails==="object"&&!Array.isArray(v.letterDetails)?v.letterDetails as Record<string,unknown>:null;
+  const detail=(key:string)=>typeof details?.[key]==="string"?String(details[key]):"";
+  const printFact=(label:string,value:string)=>{if(!value)return;for(const line of wrap(label+": "+value,font,11,505)){if(y<65){page=newLetterPage();y=735;}if(line)page.drawText(line,{x:45,y,size:11,font,color:grey});y-=16;}};
+
   for(const [label,key] of [["Recipient","recipient"],["Designation","designation"],["Branch","branch"],["Department","department"],["Joining date","hireDate"],["Issue date","issueDate"],...(v.kind==="RELIEVING"?[["Last working date","lastWorkingDate"]]:[])]){
-   y=print(page,label+": "+fact(key),45,y,11,505);
+   printFact(label,fact(key));
   }
+  if(details)for(const [label,key] of [["Block / area","area"],["District","district"],["State","state"],["Correspondence address","address"],["Effective from","effectiveFrom"],["Valid until","validUntil"],["Subject","subject"]])printFact(label,detail(key));
   y-=12;
   let listNumber=0;
-  for(const block of hrLetterBlocks(input.body)){
+  const blocks=hrLetterBlocks(input.body);
+  if(detail("terms"))blocks.push({kind:"heading",text:"Terms & Conditions"},...hrLetterBlocks(detail("terms")));
+  for(const block of blocks){
    if(block.kind==="numbered")listNumber++;else listNumber=0;
    const size=block.kind==="heading"?14:11,x=block.kind==="bullet"||block.kind==="numbered"?65:45,width=550-x;
    const lines=wrap(block.text,font,size,width);
