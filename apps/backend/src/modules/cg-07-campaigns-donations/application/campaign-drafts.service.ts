@@ -413,6 +413,20 @@ export class CampaignDraftsService{
     [a.realmId,c.id])).rows[0];
   },true);
  }
+ /** Aggregate-only projection with the same campaign-list owner scope. */
+ async misCounts(token:string){
+  return this.run(token,"campaigns.view",async(tx,a)=>{
+   const scope=await this.branches.projectBranchScope(tx,a);
+   const counts=(await tx.query<{total:number;active:number}>(`
+    SELECT count(*)::integer AS total,
+      count(*) FILTER (WHERE source_status='APPROVED')::integer AS active
+    FROM campaign WHERE root_realm_id=$1
+     AND ($2::boolean OR branch_ref=ANY($3::uuid[]))`,
+     [a.realmId,scope.all,scope.branches.map(b=>b.value)])).rows[0];
+   if(!counts||!Number.isSafeInteger(counts.total)||!Number.isSafeInteger(counts.active)||counts.active<0||counts.total<counts.active)throw Error("Campaign aggregate unavailable");
+   return {...counts,sourceAsOf:(await tx.query<{at:Date}>("SELECT transaction_timestamp() AS at")).rows[0].at.toISOString()};
+  },true);
+ }
  async list(token:string,query:Record<string,unknown>){
   const offset=query.offset===undefined?0:Number(query.offset);
   const q=typeof query.q==="string"?query.q.trim().toLowerCase():"";

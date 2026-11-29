@@ -1,6 +1,11 @@
 import {BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException} from "@nestjs/common";
 import {OperationsSummaryService} from "../../cg-05-projects-field-operations/application/operations-summary.service";
 import {DonationAdminService} from "../../cg-07-campaigns-donations/application/donation-admin.service";
+import {CampaignDraftsService} from "../../cg-07-campaigns-donations/application/campaign-drafts.service";
+import {MembershipRosterService} from "../../cg-04-membership-volunteers/application/membership-roster.service";
+import {VolunteerRosterService} from "../../cg-04-membership-volunteers/application/volunteer-roster.service";
+import {BeneficiaryReportService} from "../../cg-06-beneficiaries-assistance/application/beneficiary-report.service";
+import {rosterDashboardMetrics,beneficiaryDashboardMetrics,campaignDashboardMetrics} from "./dashboard-count-source";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {FinanceReportsService} from "../../cg-09-finance-accounting/application/finance-reports.service";
 import {DiagnosticsCatalogService} from "../../cg-16-healthcare-diagnostics/application/diagnostics-catalog.service";
@@ -29,7 +34,11 @@ export class MisDashboardService{
   private readonly diagnostics:DiagnosticsCatalogService,
   private readonly patients:PatientAdminOverviewService,
   private readonly operations:OperationsSummaryService,
-  private readonly donations:DonationAdminService){}
+  private readonly donations:DonationAdminService,
+  private readonly members:MembershipRosterService,
+  private readonly volunteers:VolunteerRosterService,
+  private readonly beneficiaries:BeneficiaryReportService,
+  private readonly campaigns:CampaignDraftsService){}
 
  async options(bearer:string){
   await this.sessions.requireAction(bearer,"mis.dashboard.view");
@@ -249,7 +258,27 @@ export class MisDashboardService{
     return {sourceKey:"CG07_DONATION_RECONCILIATION",sourceLabel:"Foundation Donations",state:"FAILED" as const,metrics:[],
      explanation:"Donation source unavailable or requires reconciliation. No unverified amounts displayed."};
    });
-  const results=await Promise.all([financeSource,diagnosticSource,patientSource,projectSource,donationSource]);
+  // Each aggregate is owned by its original module and retains its scope and privacy checks.
+  const aggregate=async(sourceKey:string,sourceLabel:string,load:()=>Promise<{state:Source["state"];metrics:Metric[];sourceAsOf:string}>):Promise<Source|null>=>{
+   if(view!=="OVERVIEW")return null;
+   try{return {sourceKey,sourceLabel,...await load(),readAt:new Date().toISOString(),cutoffKind:"OWNER_TRANSACTION_SNAPSHOT",explanation:"Current permitted owner scope; small groups hidden where required."};}
+   catch(error){if(error instanceof UnauthorizedException||error instanceof BadRequestException)throw error;
+    if(error instanceof ForbiddenException)return null;
+    failures++;return {sourceKey,sourceLabel,state:"FAILED",metrics:[]};}
+  };
+  const memberSource=aggregate("CG04_MEMBERSHIP_ROSTER","Foundation Membership · Current roster",async()=>{
+   const v=await this.members.misCounts(bearer);return {...rosterDashboardMetrics(v,true),sourceAsOf:v.sourceAsOf};
+  });
+  const volunteerSource=aggregate("CG04_VOLUNTEER_ROSTER","Foundation Volunteers · Current roster",async()=>{
+   const v=await this.volunteers.misCounts(bearer);return {...rosterDashboardMetrics(v,false),sourceAsOf:v.sourceAsOf};
+  });
+  const beneficiarySource=aggregate("CG06_BENEFICIARY_SUMMARY","Foundation Beneficiaries · Consented records",async()=>{
+   const v=await this.beneficiaries.misSummary(bearer);return {...beneficiaryDashboardMetrics(v),sourceAsOf:v.sourceAsOf};
+  });
+  const campaignSource=aggregate("CG07_CAMPAIGN_SUMMARY","Foundation Campaigns · Current operations",async()=>{
+   const v=await this.campaigns.misCounts(bearer);return {...campaignDashboardMetrics(v),sourceAsOf:v.sourceAsOf};
+  });
+  const results=await Promise.all([financeSource,diagnosticSource,patientSource,projectSource,donationSource,memberSource,volunteerSource,beneficiarySource,campaignSource]);
   const sources:Source[]=results.filter((x):x is Source=>x!==null);
   const available=sources.filter(s=>s.state==="AVAILABLE").length;
   const empty=sources.filter(s=>s.state==="EMPTY").length;
