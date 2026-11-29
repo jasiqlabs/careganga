@@ -42,6 +42,7 @@ export interface ScreenCreateRoleWizardProps {
   sourceRole?: Role;
   groups: Group[];
   saving: boolean;
+  uncertain?:boolean;
   error?: string;
   initialName?: string;
   initialDescription?: string;
@@ -56,6 +57,7 @@ export interface ScreenCreateRoleWizardProps {
     description: string;
     colorKey: string;
     actionKeys: string[];
+    copySource?:Role|null;
   }) => void;
   onCancel: () => void;
 }
@@ -72,6 +74,7 @@ export function ScreenCreateRoleWizard({
   sourceRole,
   groups,
   saving,
+  uncertain=false,
   error,
   initialName = "",
   initialDescription = "",
@@ -195,7 +198,8 @@ export function ScreenCreateRoleWizard({
       name: name.trim(),
       description: description.trim(),
       colorKey,
-      actionKeys: selectedActions
+      actionKeys: selectedActions,
+      copySource: mode==="edit"?undefined:selectedCopyRole
     });
   };
 
@@ -350,9 +354,9 @@ export function ScreenCreateRoleWizard({
 
             {/* Scope Information Card */}
             <View style={styles.scopeCard}>
-              <Text style={styles.scopeCardTitle}>Scope: Entire Foundation</Text>
+              <Text style={styles.scopeCardTitle}>Scope: Foundation role template</Text>
               <Text style={styles.scopeCardText}>
-                Roles apply Foundation-wide with strict default-deny boundary enforcement across accounts and centers.
+                Role permissions do not grant geographic access. Authorized staff-area and branch assignments are managed separately in Foundation structure.
               </Text>
             </View>
 

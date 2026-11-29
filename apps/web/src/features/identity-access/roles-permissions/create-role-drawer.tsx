@@ -366,8 +366,9 @@ export function CreateRoleDrawer({
                 </label>
                 <div className="cg-rp-scope-display">
                   <IconBuilding size={15} />
-                  <span>Entire foundation</span>
+                  <span>Foundation role template</span>
                 </div>
+                <small>Role permissions do not grant geographic access. Staff area and branch access are assigned separately in Foundation structure.</small>
               </div>
             </div>
 

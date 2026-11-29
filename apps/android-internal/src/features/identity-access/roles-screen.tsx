@@ -10,6 +10,7 @@ import {
 import * as Crypto from "expo-crypto";
 import type { CG01SessionView } from "@careganga/api-contracts";
 import { identityRequest } from "./http-client";
+import {roleEditorCommand,roleCommandFingerprint,confirmedRoleOutcome} from "./roles-permissions/role-editor-command";
 import {emptyRoleOrigin,roleOriginParams,explicitReadKeys,type RoleOriginFilter,type CreatorChoice} from "./roles-permissions/role-filter-query";
 import { AuthenticatedScreenHeader } from "../dashboard/authenticated-screen-header";
 import {
@@ -157,6 +158,8 @@ export function RolesScreen({
   const [creators,setCreators]=useState<CreatorChoice[]>([]);
   const [creatorsTruncated,setCreatorsTruncated]=useState(false);
   const requestGeneration=useRef(0),mutating=useRef(false);
+  const pendingEditor=useRef<{fingerprint:string;requestKey:string}|null>(null);
+  const [editorUncertain,setEditorUncertain]=useState(false);
 
   // Create / Edit wizard modal state
   const [editor, setEditor] = useState<{ mode: FormMode; source?: Role } | null>(null);
@@ -261,6 +264,7 @@ export function RolesScreen({
         setIsDrawerOpen(false);
         return true;
       }
+      if(editor&&(saving||editorUncertain))return true;
       if (editor && !saving) {
         setEditor(null);
         return true;
@@ -283,7 +287,7 @@ export function RolesScreen({
 
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => sub.remove();
-  }, [isDrawerOpen, editor, saving, detailsRole, historyOpen, activeTab, onExit]);
+  }, [isDrawerOpen, editor, saving, editorUncertain, detailsRole, historyOpen, activeTab, onExit]);
 
   // Search candidate roles to copy permissions from
   const findCopySources = async (query: string) => {
@@ -321,7 +325,8 @@ export function RolesScreen({
 
   // Open Create/Edit/Copy Wizard
   const openEditor = (mode: FormMode, source?: Role) => {
-    if (!canEdit || source?.protected) return;
+    if (!canEdit || source?.protected || mutating.current || pendingEditor.current) return;
+    setEditorUncertain(false);
     setEditor({ mode, source });
     setError("");
     if (mode !== "edit") {
@@ -335,62 +340,37 @@ export function RolesScreen({
     description: string;
     colorKey: string;
     actionKeys: string[];
+    copySource?:Role|null;
   }) => {
-    if (!editor || saving || data.name.trim().length < 2) return;
-    setSaving(true);
-    setError("");
-
-    const source = editor.source;
-    const url =
-      editor.mode === "create"
-        ? "roles"
-        : editor.mode === "copy" && source
-        ? "roles/" + source.roleRef + "/copy"
-        : "roles/" + source?.roleRef;
-    const method = editor.mode === "edit" ? "PATCH" : "POST";
-
-    try {
-      await call(token, url, method, {
-        name: data.name.trim(),
-        description: data.description.trim(),
-        colorKey: data.colorKey,
-        actionKeys: data.actionKeys,
-        requestKey: Crypto.randomUUID(),
-        ...(editor.mode !== "create" && source
-          ? { expectedRevision: source.revision }
-          : {})
-      });
-      setEditor(null);
-      await load(search, offset, status, roleKind,origin);
-      Alert.alert("Success", "Role successfully saved.");
-    } catch (e) {
-      if (e instanceof Error && e.message === "SESSION_EXPIRED") {
-        onExpired();
-        return;
-      }
-      if (e instanceof Error && e.message === "PERMISSION_DENIED") {
-        setRoles([]);
-        setGroups([]);
-        setAllowed([]);
-        setHistory(null);
-        setEditor(null);
-      }
-      const msg =
-        e instanceof Error && e.message === "DUPLICATE_ROLE"
-          ? "A role with this name already exists. Choose another name."
-          : e instanceof Error && e.message === "REPLAY_CONFLICT"
-          ? "This request reference was already used. Refresh before retrying."
-          : e instanceof Error &&
-            ["STALE_ROLE", "ROLE_RETIRED", "CONFLICT"].includes(e.message)
-          ? "This role changed elsewhere. Refresh before saving."
-          : e instanceof Error && e.message === "PERMISSION_DENIED"
-          ? "You don't have permission for this change."
-          : "Check the role details and try again.";
-      setError(msg);
-      Alert.alert("Error", msg);
-    } finally {
-      setSaving(false);
+    if (!editor || !canEdit || saving || mutating.current || data.name.trim().length < 2) return;
+    const command=roleEditorCommand(editor,data);
+    if(!command){setError("Choose an active, permitted source role again.");return;}
+    const fingerprint=roleCommandFingerprint(command);
+    if(pendingEditor.current&&pendingEditor.current.fingerprint!==fingerprint){
+      setError("The previous save is unconfirmed. Retry the original role details without changing them.");return;
     }
+    if(!pendingEditor.current)pendingEditor.current={fingerprint,requestKey:Crypto.randomUUID()};
+    const requestKey=pendingEditor.current.requestKey;
+    mutating.current=true;setSaving(true);setError("");
+    try {
+      const result=await call(token,command.url,command.method,{...command.body,requestKey});
+      if(!confirmedRoleOutcome(result))throw new Error("UNKNOWN");
+      pendingEditor.current=null;setEditorUncertain(false);setEditor(null);
+      await load(search,offset,status,roleKind,origin);
+      Alert.alert("Success","Role successfully saved.");
+    }catch(e){
+      const code=e instanceof Error?e.message:"UNKNOWN";
+      if(code==="SESSION_EXPIRED"){pendingEditor.current=null;setEditorUncertain(false);onExpired();return;}
+      if(code==="PERMISSION_DENIED"){pendingEditor.current=null;setEditorUncertain(false);setRoles([]);setGroups([]);setAllowed([]);setHistory(null);setEditor(null);}
+      const uncertain=!["INVALID","DUPLICATE_ROLE","STALE_ROLE","ROLE_RETIRED","CONFLICT","REPLAY_CONFLICT","PERMISSION_DENIED"].includes(code);
+      if(!uncertain)pendingEditor.current=null;
+      setEditorUncertain(uncertain);
+      const msg=uncertain?"Role save could not be confirmed. Retry the original save with the same details."
+        :code==="DUPLICATE_ROLE"?"A role with this name already exists."
+        :code==="PERMISSION_DENIED"?"You don't have permission for this change."
+        :"The role or permissions may have changed. Check the original details before saving.";
+      setError(msg);Alert.alert("Role save",msg);
+    }finally{mutating.current=false;setSaving(false);}
   };
 
   // Retire Role
@@ -740,7 +720,7 @@ export function RolesScreen({
         animationType="slide"
         transparent={false}
         onRequestClose={() => {
-          if (!saving) setEditor(null);
+          if (!saving&&!editorUncertain) setEditor(null);
         }}
       >
         {editor && (
@@ -750,6 +730,7 @@ export function RolesScreen({
             sourceRole={editor.source}
             groups={groups}
             saving={saving}
+            uncertain={editorUncertain}
             error={error}
             initialName={
               editor.mode === "copy"
@@ -773,7 +754,7 @@ export function RolesScreen({
             }}
             onSubmit={handleWizardSubmit}
             onCancel={() => {
-              if (!saving) setEditor(null);
+              if (!saving&&!editorUncertain) setEditor(null);
             }}
           />
         )}
