@@ -20,23 +20,23 @@ For each item: open exact original and inspect current source; establish current
 | ID | Priority | Area | Finding / verification need | Acceptance | Status |
 |---|---|---|---|---|---|
 | CGP-001 | P0 | Sidebar hierarchy | Nested expandable navigation vs flat groups | Restore parent/child hierarchy, order and permission filtering | IN_PROGRESS |
-| CGP-002 | P0 | Members | Membership moved/renamed | Restore Members location and original labels | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-003 | P0 | Volunteers | Separate group instead of original location | Restore original hierarchy | SOURCE_CANDIDATE_SHELL_QA_ONLY |
+| CGP-002 | P0 | Members | Membership moved/renamed | Restore Members location and original labels | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-003 | P0 | Volunteers | Separate group instead of original location | Restore original hierarchy | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
 | CGP-004 | P0 | Departments / Committees | Foundation Structure label | Match original label and route | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-005 | P0 | Our Impact Page | No dedicated sidebar entry | Route to existing authorized CMS owner | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-006 | P0 | NGO Information | No dedicated sidebar entry | Route to existing authorized CMS owner | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-007 | P1 | Activities | Activities & Events | Restore exact original label | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-008 | P0 | Campaigns | All Campaigns / Create Campaign collapsed into one link | Restore submenu using existing workflows | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-009 | P0 | Donations | Existing route absent from shared menu | Expose only to authorized actors | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-010 | P0 | CSR | CSR Partner Network / Fund Management consolidated | Restore separate navigation, reuse owner | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-011 | P1 | Membership Program | Membership title | Restore context-specific exact terminology | SOURCE_CANDIDATE_COMPONENT_QA_ONLY |
-| CGP-012 | P0 | Referral Programme | Combined with rewards | Separate navigation | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-013 | P0 | Rewards Store | No separate menu | Expose existing catalog workspace | SOURCE_CANDIDATE_SHELL_QA_ONLY |
+| CGP-005 | P0 | Our Impact Page | No dedicated sidebar entry | Route to existing authorized CMS owner | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-006 | P0 | NGO Information | No dedicated sidebar entry | Route to existing authorized CMS owner | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-007 | P1 | Activities | Activities & Events | Restore exact original label | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-008 | P0 | Campaigns | All Campaigns / Create Campaign collapsed into one link | Restore submenu using existing workflows | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-009 | P0 | Donations | Existing route absent from shared menu | Expose only to authorized actors | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-010 | P0 | CSR | CSR Partner Network / Fund Management consolidated | Restore separate navigation, reuse owner | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-011 | P1 | Membership Program | Membership title | Restore context-specific exact terminology | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-012 | P0 | Referral Programme | Combined with rewards | Separate navigation | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-013 | P0 | Rewards Store | No separate menu | Expose existing catalog workspace | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
 | CGP-014 | P0 | HR | Original children replaced by internal buttons | Restore original workflow menu hierarchy | IN_PROGRESS |
-| CGP-015 | P0 | Voucher Entry & Approval | Voucher Drafts / Reviews split labels | Restore original navigation without merging authority | SOURCE_CANDIDATE_SHELL_QA_ONLY |
-| CGP-016 | P0 | CMS | Children consolidated into tabs | Restore original links and authorized state routing | SOURCE_CANDIDATE_SHELL_QA_ONLY |
+| CGP-015 | P0 | Voucher Entry & Approval | Voucher Drafts / Reviews split labels | Restore original navigation without merging authority | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
+| CGP-016 | P0 | CMS | Children consolidated into tabs | Restore original links and authorized state routing | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
 | CGP-017 | P1 | Icons | Generic repeated SVGs | Map original icon forms, states and accessible names | IN_PROGRESS |
-| CGP-018 | P1 | Dashboard heading | Foundation Dashboard vs Dashboard | Match client title/subtitle | SOURCE_CANDIDATE_COMPONENT_QA_ONLY |
+| CGP-018 | P1 | Dashboard heading | Foundation Dashboard vs Dashboard | Match client title/subtitle | SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING |
 | CGP-019 | P0 | Dashboard composition | Role/scope/session cards dominate instead of original operational dashboard | Restore data-driven original KPI/charts/actions | SOURCE_CANDIDATE_COMPONENT_QA_ONLY |
 | CGP-020 | P0 | Website visibility controls | Placed in CMS instead of dashboard | Reuse protected settings controls in original context | SOURCE_CANDIDATE_COMPONENT_QA_ONLY |
 | CGP-021 | P0 | My Consultations | Defined permitted link omitted from group rendering | Expose existing clinical route to allowed role | SOURCE_CANDIDATE_SHELL_QA_ONLY |
@@ -335,3 +335,22 @@ Source descriptions copied from existing audit, not fresh per-screen replacement
 - 2026-11-29 CGP-004 source fix: original U21 (Screenshot 2026-11-09 103252.png) inspected directly. Sidebar label/route were already restored, but actual FoundationStructurePanel defaulted to Foundation Profile for actors with all three view grants. f6069a308d98de22a7e3b81f2417b7c7f6e372b2 now selects Departments / Committees when authorized, uses its exact content/tab label, and retains profile/geography access and fallback for their permitted actors. 7/7 nonempty permission combinations executed from the exact changed initializer with a useState substitute; no new permission, API, data or workflow. CGP-004 narrow label/destination source defect resolved; full actual rendered destination/independent gate remains pending, U21/U22 form and responsive acceptance remain separate. No repeated CGP-011 tests.
 
 - 2026-11-29 advanced source completion batch CGP-005/006/007/008/009/010/012/013: original A12/A16/A17/B03/B11 inspected; existing CG18 impact and all six NGO child mappings retained, activities exact heading, campaign list/create and separate CSR/referral/reward destinations verified against their existing guards. Original CSR topbar was CSR Corporate Partners (body CSR Partner Network); restored b2a0030604c8734e39e61977245bccf959e89f3e. Original Donations body heading restored 4d63800e9f125a77629fa54afe3bad8f9963616a; donation-to-campaign crosslink now requires actual campaign destination grants, 2fb7a39db83d1f7f611e04be3359af8c9633042c. Executed exact fetched mapping/permission expressions: 7,187 assertions including all 1,024 combinations of 10 applicable grants; no mismatch. Narrow source navigation/label fixes are complete; do not reopen those changes absent regression. Full browser, integrated database/role and independent acceptance deferred once. IMPORTANT distinct gap under A17/CGP-026/CG07 US-002-QA06: original separate Add Donation & Payment Link form is not supplied by current staff cash verification workspace. Existing public donor intent/payment-link pipeline is real, body-proof protected and independent of staff auth; do not create a fake submenu, bypass donor proof/consent, or issue receipts for unpaid requests. This needs existing owner integration before A17 acceptance. No CMS redevelopment. No final status promotion.
+
+### 2026-11-29 — Explicit source-defect closure accounting (not acceptance)
+Owner requested immediate closure without weakening exact client-reference requirements. 14 narrow development defects are now recorded as SOURCE_DEFECT_RESOLVED_FINAL_QA_PENDING, based on the actual source fixes, prior recorded isolated shell/component evidence, original reference inspection and subsequent route checks already documented above. This closes only the listed development discrepancy, not the recovery item's remaining applicable visual, source-flow, original story, integrated, native or independent QA gates. Never interpret the status as fully accepted, SOURCE_COMPLETE for the original owner story, or permission to merge. No repeated redevelopment unless a new defect or failed acceptance check requires it.
+- CGP-002: Members placement and label restored; route permission fixtures verified.
+- CGP-003: Volunteers placement and label restored; exact review guard corrected and tested.
+- CGP-005: Our Impact entry and authorized IMPACT destination restored.
+- CGP-006: NGO Information entry and six authorized child routes restored; actual editor fidelity remains separate.
+- CGP-007: Activities exact menu and destination heading restored.
+- CGP-008: Campaigns parent, All Campaigns and permitted Create Campaign child restored.
+- CGP-009: Existing Donations route exposed only to the current authorized actors; A17 staff intake remains open under 026.
+- CGP-010: CSR partner and fund destinations separated; original topbar wording restored.
+- CGP-011: Membership topbar and Membership Program body terminology restored.
+- CGP-012: Referral Programme separate authorized destination restored.
+- CGP-013: Rewards Store separate authorized destination restored.
+- CGP-015: Voucher Entry & Approval parent and separate permitted owner routes restored.
+- CGP-016: Six CMS entry links and corresponding existing state routing restored; owner screen fidelity remains separate.
+- CGP-018: Dashboard and Complete Command Center & Control Panel wording matches U01.
+- CGP-021 new confirmed source defect: overlapping clinician-summary requests could replace the selected center/day with stale counts, and an assignment fetch failure was shown as confirmed empty. Fixed in 4ff336ef4d6a3e9b85aeb1023ae1fe36ac00b863, actual TSX blob e38e97d3322872fc5f84a384771b4e2a579d20eb. Exact local git hash verified; strict isolated TypeScript and esbuild succeeded. Actual component in-memory Chromium 12/12 scenarios at 390/768/1440: delayed previous-center response cannot overwrite current center, invalid date clears old count and disables refresh, confirmed empty, denied distinct from empty, malformed/negative summary rejected. Synthetic fetch deliberately ignores abort so stale-response guard is exercised. Existing CG15 ownClinicianAssignments/ownClinicianSummary require current action, center and own clinician identity, unchanged; no actual backend/DB/native or exact visual acceptance. No authentic original blood-bank screenshot used to invent clinical design. This is behavioral fixture evidence (no production CSS or screenshot parity assertion). Evidence private cg-current/clinician/results.json. CGP-021 remains source candidate pending visual/integrated gate.
+- Overall: 14/32 narrow source defects resolved, 5 other limited source candidates, 7 active, 6 not started; 0/32 fully accepted. All 167 original screen matrix acceptance gates remain unchanged. Do not repeatedly rework resolved narrow defects; only retest affected paths during consolidated final verification.
