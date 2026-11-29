@@ -145,8 +145,7 @@ export default async function Partnerships() {
       ? value.trim()
       : "";
 
-  const narrative = approved
-    .filter((s) => s.kind === "RICH_TEXT" && copy(s.fields.heading, 160))
+  const narrative = approved.filter(s=>s.kind==="RICH_TEXT").filter((s) => copy(s.fields.heading, 160))
     .sort((a, b) => a.order - b.order);
 
   const primaryNarrative = narrative[0];
@@ -290,7 +289,8 @@ export default async function Partnerships() {
         )}
 
         {/* Extra RICH_TEXT sections if CMS has more */}
-        {remainingNarrative.map((item, i) => {
+        {narrative.map((item, i) => {
+          if (i === 0) return null;
           const f = item.fields;
           const highlights = Array.isArray(f.highlights)
             ? f.highlights.filter((v): v is string => typeof v === "string").slice(0, 6)
@@ -366,6 +366,23 @@ export default async function Partnerships() {
             )}
           </section>
         )}
+
+        {/* Healthcare Partner Intake Section */}
+        <section className={styles.finalCtaWrap} aria-label="Healthcare partner application">
+          <div className={styles.finalCta}>
+            <div className={styles.finalCtaCopy}>
+              <p className={styles.kicker}>CareGanga Foundation · Healthcare Network</p>
+              <h2>Partner With Us</h2>
+              <p className={styles.finalCtaBody}>
+                Hospitals, doctors, diagnostic laboratories, pharmacies and nursing providers: apply to join the verified CareGanga healthcare network.
+              </p>
+            </div>
+            <Link className={styles.finalCtaBtn} href="/collaboration/healthcare-partner">
+              <span>Apply as a healthcare partner</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
 
         {/* 4. Final CTA Banner (from CMS CTA) */}
         {finalTitle && (

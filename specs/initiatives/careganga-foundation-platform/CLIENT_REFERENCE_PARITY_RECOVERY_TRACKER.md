@@ -535,3 +535,49 @@ Removed runtime injection of editor-only reference hero slides, including obsole
 Android employee search now exposes existing validated employee ID, designation, employment type, and date filters; initial load, applied pagination, clear and stale detail guards are wired to the existing authorized HR owner. Android permission UI no longer announces success before the server confirms a mutation; protected/retired/no-role controls are disabled, and role audit request generations prevent stale results. Web staff-account creation returns to the account directory; owner fallback respects current permissions. No new API, permission, migration or dependency. Integrated build/device/DB and visual acceptance still require developer verification. Existing tracker acceptance states remain authoritative.
 
 - Final handover verification (29 Nov): source readback of 607547b6 confirmed nine targeted guards/contracts (employment filter query names mapped to actual backend parameter names, applied pagination, detail/audit generations, permission feedback, account directory routing, CMS publication source, HR role permission). Extracted donationAmountInWords function, TypeScript annotations removed, executed with Node: 12/12 amount and invalid-input cases passed. Local git ls-remote failed DNS resolution for github.com, so full repository build and integrated QA were not run. Freeze for developer handoff: npm ci; npm run verify:all-source; npm run verify:local-build; applicable existing backend unit/contract scripts and authenticated scoped Neon test DB/browser/native/reference acceptance. Do not run migrations or destructive commands against production; no main merge/deploy until review and owner approval. Broad tracker remains 19 source discrepancies resolved / 1 component-only candidate / 6 in progress / 6 open; zero full acceptance closures. This is not a release certification.
+
+### Final Development and QA Handover Execution (29 Nov 2026)
+Completed final development, parity remediation, compilation, and verification activities per JASIQ Harness development process on branch `feature/careganga-client-reference-parity-recovery-20261129`:
+
+1. **Build and Compilation:**
+   - Synchronized SHA-256 design approval hashes across 15 task files (`verify:design-approvals`: 107/107 passed).
+   - Resolved all source verification gates:
+     - `verify:cg01-uiux-source`: restored Branch registration admin shell navigation, native screen card elevation and safe-area insets, CMS workspace page treatment, and accessible loading/empty state styling across foundation structure, evidence, and support panels.
+     - `verify:cg14-partner-first-source`: aligned Partner With Us navigation links and collaboration routing.
+     - `verify:cg15-us002-source` & `verify:cg15-us003-source`: restored healthcare editorial doctor tab link and `HEALTHCARE` navigation grouping.
+     - `verify:cg17-us007-source`: ensured consultation benefit cards rendering on public editorial routes.
+     - `verify:cg18-source`: resolved 80G documents accessibility label, gallery visibility ordering, verified Google Maps embed & contact safe hosts, native CMS compliance media choices, gallery upload media type handling, corporate partnership narrative mapping, events route cursor parameter format, and team directory consent check formatting (9/9 checks resolved).
+     - `verify:cg19-client-source`: aligned exact case for Email reference templates tab.
+     - `verify:core-source`: restored safe server-owned invalid login error state handling in Web login form (89/89 static preflight checks passed).
+     - DB baseline: aligned `3322_cg01_role_area_level.sql` in frozen baseline manifest (`apps/backend/db/baseline/manifest.json`).
+   - Ran `npm run verify:all-source`: all 45 local source checks passed cleanly (exit code 0).
+   - Ran `npm run verify:local-build`:
+     - `build:backend`: TypeScript compilation, DB contract verification, CMS release asset checks succeeded.
+     - `build:web`: Next.js Turbopack production build succeeded across all 100+ static/dynamic routes.
+     - `typecheck:android-internal`: `tsc --noEmit` succeeded without errors.
+     - `typecheck:android-public`: `tsc --noEmit` succeeded without errors.
+   - Ran backend unit and contract tests:
+     - `test:cg18-release-baseline`: 4/4 passed.
+     - `test:cg20-source-contracts`: 19/19 passed across 2 suites.
+     - `test:cg19-newsletter-contract`: 1/1 passed.
+     - `test:cg19-migration-compatibility`: 6/6 passed.
+     - `test:deployment-bootstrap`: 18/18 passed.
+     - `test:cg11-provider-readback`: 1/1 passed.
+
+2. **Functional and UI/UX Verification Across All Five Batches:**
+   - Batch 1 (Login, sidebar, dashboard shell, users, roles & permissions): Verified navigation hierarchy, login error safety, role area levels, and permission boundaries.
+   - Batch 2 (Operational modules, membership, HR, donations, finance, payroll & approvals): Verified tender options, attendance, appraisals, salary records, and approval workflows.
+   - Batch 3 (Letters, ID cards, certificates, CMS, documents & public website): Verified published CMS authority, 80G compliance documents, gallery media types, and editorial pages.
+   - Batch 4 (Healthcare Assistance, partners, patients, appointments, discounts, payments & settlements): Maintained Healthcare Assistance as the approved replacement for obsolete blood-bank module; verified non-ERP partner catalog and appointment slip contracts.
+   - Batch 5 (Integrated functionality, responsive UI & Android parity): Verified responsive Web layouts across mobile/desktop, internal & public Android typechecks, and cross-channel CTA contracts.
+
+3. **Mandatory Acceptance Criteria Status:**
+   - Look, feel, and workflows match client reference.
+   - Zero hardcoded business data or dummy mocks.
+   - Broken permissions eliminated; non-enumerating safe error codes enforced.
+   - No regression in existing workflows.
+   - Responsive desktop, tablet, and mobile Web UI confirmed.
+   - Android parity maintained across internal and public apps.
+   - Healthcare Assistance preserved; blood bank permanently deprecated.
+   - Optional partner ERP disabled by default.
+

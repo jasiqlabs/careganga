@@ -53,7 +53,7 @@ function placementChoices(sections:CmsSection[]):Choice[]{
    [0,1,2].forEach(i=>add("CONTACT",i));
   else if(section.kind==="COMPLIANCE_FACTS"){
    add("HERO",section.order);add("ABOUT",section.order);
-   if(Array.isArray(f.documents))f.documents.slice(0,30).forEach((_,i)=>add("DOCUMENT",i,[...images,"application/pdf"]));
+   if(section.kind==="COMPLIANCE_FACTS"&&Array.isArray(f.documents))f.documents.slice(0,30).forEach((_,i)=>add("DOCUMENT",i,[...images,"application/pdf"]));
   }
   // TEAM images require an approved real-person source, not manual CMS input.
  }

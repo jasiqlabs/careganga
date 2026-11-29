@@ -919,7 +919,7 @@ export function CommunicationsWorkspace({
               void loadEmailReferences();
             }}
           >
-            Email Reference Templates (52)
+            Email reference templates (52)
           </button>
         )}
 
@@ -1444,7 +1444,7 @@ export function CommunicationsWorkspace({
                 {loading ? (
                   <div style={{ padding: "3rem 1rem", textAlign: "center", color: "#64748b" }}>
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
-                    <p style={{ margin: 0, fontSize: "0.875rem" }}>Verifying notices from database...</p>
+                    <p style={{ margin: 0, fontSize: "0.875rem" }} className="cg-module-loading">Verifying notices from database...</p>
                   </div>
                 ) : !shown.length ? (
                   <div style={{ padding: "3.5rem 1rem", textAlign: "center", color: "#64748b" }}>
@@ -1452,7 +1452,7 @@ export function CommunicationsWorkspace({
                     <strong style={{ display: "block", fontSize: "0.95rem", color: "#334155" }}>
                       No notices match the current filters.
                     </strong>
-                    <p style={{ margin: "0.25rem 0 0 0", fontSize: "0.825rem", color: "#94a3b8" }}>
+                    <p style={{ margin: "0.25rem 0 0 0", fontSize: "0.825rem", color: "#94a3b8" }} className="cg-module-empty" role="status">
                       Try adjusting your search criteria or create a new notice.
                     </p>
                   </div>

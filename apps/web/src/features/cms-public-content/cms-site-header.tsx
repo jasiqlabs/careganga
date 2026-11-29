@@ -256,6 +256,9 @@ export function CmsSiteHeader({
        if(node.key==="campaigns"){
         return <Link href="/campaigns" key="campaigns" className={inSection(pathname,"/campaigns")?"cg-site-active":undefined} aria-current={pathname==="/campaigns"?"page":undefined}>{node.label}</Link>;
        }
+       if(node.key==="partnerships"){
+        return <Link key="partnerships" href="/collaboration" className={inSection(pathname,"/collaboration")?"cg-site-active":undefined} aria-current={pathname==="/collaboration"?"page":undefined}>{node.label}</Link>;
+       }
        if(node.key==="events"){
         return <Link key="events" href="/events" className={inSection(pathname,"/events")?"cg-site-active":undefined} aria-current={pathname==="/events"?"page":undefined}>{node.label}</Link>;
        }

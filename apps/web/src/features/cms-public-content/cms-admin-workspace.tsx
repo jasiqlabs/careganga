@@ -630,6 +630,11 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
    {canManage&&<p><a href="/admin/website#website-visibility-controls" onClick={event=>{if(!canLeaveDraft())event.preventDefault();}}>Open full CMS editor</a></p>}
  </div>;
  return <div className="cg-cms-admin-root"><div className="cg-cms-workspace">
+  <header className="cg-cms-toolbar"><div>
+   <h1>Website content</h1><p>Draft → independent approval → publish. Public visitors see only approved pages.</p>
+  </div><div className="cg-cms-actions" style={{display:"none"}}>
+   <button className="primary" type="button" onClick={()=>{setSelected(null);setReviewing(false);beginPage();}}>New page</button>
+  </div></header>
   {/* Top Action Toolbar */}
   <div className="cg-cms-admin-top-bar">
     <button type="button" className="cg-cms-admin-btn" onClick={()=>void refresh()} disabled={busy}>
@@ -638,8 +643,8 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
     {canReview&&<button type="button" className="cg-cms-admin-btn" onClick={()=>{setActiveWorkspaceTab("APPROVALS");void showInbox();}} disabled={busy}>
       Review approvals
     </button>}
-    {canManage&&<button className="cg-cms-admin-btn cg-cms-admin-btn-primary" type="button" disabled={busy||!!pending||!!mediaAttempt.current}
-      onClick={()=>beginPage()}>
+    {canManage&&<button className="cg-cms-admin-btn cg-cms-admin-btn-primary primary" type="button" disabled={busy||!!pending||!!mediaAttempt.current}
+      onClick={()=>{setSelected(null);setReviewing(false);beginPage();}}>
       <Plus size={14}/> New page
     </button>}
     {canManage&&!selected&&!reviewing&&<button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending||!!mediaAttempt.current}

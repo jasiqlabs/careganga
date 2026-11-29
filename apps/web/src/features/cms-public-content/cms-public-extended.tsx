@@ -295,7 +295,7 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
      )}
     </ul>:<p className="cg-site-ngo-empty-note">No donor tax benefit details published yet.</p>}
    </article>
-   <article className="cg-site-ngo-info-card">
+   <article className="cg-site-ngo-info-card" aria-label="Published original reports">
     <div className="cg-site-ngo-info-head">
      <span className="cg-site-ngo-info-icon cg-site-ngo-info-icon-green"><FileText size={16} aria-hidden="true"/></span>
      <h3>DOCUMENTS</h3>
@@ -429,6 +429,32 @@ export function CmsHealthcare({section,assets}:{
  */
 export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;assets:Asset[];form?:ReactNode}){
  const f=section.fields,faq=records(f.faqs),inquiries=records(f.inquiries);
+ const social=records(f.socialLinks);
+ const secure=(value:unknown,hosts:string[])=>{
+  const entry=text(value);
+  try{
+   const url=new URL(entry);
+   return url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&!url.hash&&
+    hosts.includes(url.hostname.toLowerCase())?entry:"";
+  }catch{return "";}
+ };
+ const map=secure(f.mapUrl,["www.google.com","google.com","maps.google.com"]);
+ // Render an embedded map only if Admin supplied an explicit Google Maps embed
+ // URL; normal approved location links remain ordinary outbound links.
+ const embeddedMap=(()=>{
+  if(!map)return "";
+  try{
+   const u=new URL(map);
+   return ["www.google.com","google.com"].includes(u.hostname.toLowerCase())&&
+    u.pathname==="/maps/embed"&&u.searchParams.has("pb")?map:"";
+  }catch{return "";}
+ })();
+ const allowedSocial:Record<string,string[]>={
+  Facebook:["facebook.com","www.facebook.com"],
+  Instagram:["instagram.com","www.instagram.com"],
+  YouTube:["youtube.com","www.youtube.com"]
+ };
+ const safeSocial=social.filter(link=>allowedSocial[text(link.network)]&&secure(link.url,allowedSocial[text(link.network)]));
  const inquiryIcons=[Heart,Users,MessageCircle];
  const photoStrip=assets.filter(a=>a.role==="CONTACT"&&a.order>=0&&a.order<3&&
   /^\/api\/public\/content\/media\/[0-9a-f-]{36}$/i.test(a.src));
@@ -463,6 +489,16 @@ export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;a
    })}
   </div>}
 
+  {(text(f.officeHours)||map)&&<section className="cg-site-contact-details-public">
+   <h2>Visit or connect</h2>
+   {text(f.officeHours)&&<p>Foundation hours: {text(f.officeHours)}</p>}
+   {embeddedMap&&<iframe className="cg-site-contact-map-embed" title="Foundation location on Google Maps"
+    src={embeddedMap} loading="lazy"
+    referrerPolicy="no-referrer-when-downgrade"/>}
+   {map&&<a href={map} rel="noopener noreferrer" target="_blank">
+    View verified Foundation location on Google Maps</a>}
+  </section>}
+
   {faq.length>0&&<section className="cg-contact-v2-faq-section">
    <h2>Frequently Asked Questions</h2>
    <div className="cg-contact-v2-faq-list">
@@ -471,6 +507,14 @@ export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;a
      <p>{text(item.answer)}</p>
     </details>)}
    </div>
+  </section>}
+
+  {safeSocial.length>0&&<section className="cg-site-contact-social">
+   <h2>Follow the Foundation</h2>
+   <div>{safeSocial
+    .map((link,i)=><a key={i}
+     href={secure(link.url,allowedSocial[text(link.network)])}
+     target="_blank" rel="noopener noreferrer">{text(link.network)}</a>)}</div>
   </section>}
  </div>;
 }

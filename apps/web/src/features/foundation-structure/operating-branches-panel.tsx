@@ -1692,7 +1692,7 @@ export function OperatingBranchesPanel({
                 Checking current approved branches...
               </div>
             ) : filteredRows.length === 0 ? (
-              <div className="cg-empty-card-state">
+              <div className="cg-empty-card-state cg-module-empty">
                 No operating branches match the selected filters.
               </div>
             ) : (

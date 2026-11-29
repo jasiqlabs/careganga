@@ -572,9 +572,9 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
 
       {/* Status & Alerts */}
       {loading && (
-        <div className="cg-alert-banner cg-alert-notice cg-module-loading" role="status">
+        <div className="cg-alert-banner cg-alert-notice" role="status">
           <RefreshCw size={16} className="animate-spin" />
-          <span>Checking current Foundation records…</span>
+          <span className="cg-module-loading">Checking current Foundation records…</span>
         </div>
       )}
       {notice && (
@@ -916,7 +916,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
             </div>
 
             {visibleAreas.length === 0 && (
-              <p className="cg-empty-state cg-module-empty" role="status">
+              <p className="cg-module-empty" role="status">
                 No recorded areas match the loaded filter.
               </p>
             )}
@@ -1257,7 +1257,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
             </div>
 
             {visibleDepartments.length === 0 && (
-              <p className="cg-empty-state cg-module-empty" role="status">
+              <p className="cg-module-empty" role="status">
                 No recorded departments match the loaded filter.
               </p>
             )}

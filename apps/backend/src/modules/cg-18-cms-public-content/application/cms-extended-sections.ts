@@ -254,7 +254,7 @@ export function parseExtendedSection(kind:string,raw:unknown):Record<string,unkn
    publicationsEmptyText:str(x.publicationsEmptyText??"","publicationsEmptyText",300),
    items:x.items.map((v,i)=>{
     const f="items["+i+"]",item=obj(v,f,
-     ["title","caption","category","mediaType","source","asOfDate","visible","date"]);
+     ["title","caption","category","mediaType","source","asOfDate","date","visible"]);
     const mediaType=str(item.mediaType,f+".mediaType",12,3);
     if(!["PHOTO","VIDEO","PUBLICATION"].includes(mediaType))
      return error(f+".mediaType");

@@ -415,9 +415,19 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
   }
   void command({path,method,body:{requestKey:crypto.randomUUID(),...body}});
  };
- const allowedForCurrentPlacement=(roleOverride?:string,orderOverride?:number)=>{
-  const role=roleOverride??uploadRole;
-  const order=orderOverride??uploadOrder;
+ const allowedForCurrentPlacement=()=>{
+  const role=uploadRole;
+  const order=uploadOrder;
+  const image=["image/jpeg","image/png","image/webp"];
+  if(role==="GALLERY"){
+   const media=items(draft.sections.find(s=>s.kind==="GALLERY_GRID")?.fields.items)
+    [order]?.mediaType;
+   return media==="PHOTO"?image:media==="VIDEO"?["video/mp4"]:
+    media==="PUBLICATION"?["application/pdf"]:[];
+  }
+  return role==="DOCUMENT"?[...image,"application/pdf"]:image;
+ };
+ const allowedForPlacement=(role:string,order:number)=>{
   const image=["image/jpeg","image/png","image/webp"];
   if(role==="GALLERY"){
    const media=items(draft.sections.find(s=>s.kind==="GALLERY_GRID")?.fields.items)
@@ -437,8 +447,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
    setError("Confirm publication rights and original media description (at least 3 characters).");return;
   }
   const cap=file.type==="video/mp4"?26214400:10485760;
-  const allowed=allowedForCurrentPlacement(role,order);
-  if(!allowed.includes(file.type)||file.size<1||file.size>cap){
+  const allowed=allowedForCurrentPlacement();
+  const effectiveAllowed=target?allowedForPlacement(role,order):allowed;
+  if(!effectiveAllowed.includes(file.type)||file.size<1||file.size>cap){
    setError("Select an allowed original image/PDF (10 MB) or video (25 MB).");
    return;
   }
@@ -639,7 +650,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      <button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>void refresh().catch(e=>setError(e.message))}>
       <RefreshCw size={14}/> Refresh pages
      </button>
-     {canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>begin(sectionKind??kind)}>
+     {canManage&&<button type="button" className="primary" disabled={busy} onClick={()=>begin(kind)}>
       <Plus size={14}/> New editorial page
      </button>}
     </div>

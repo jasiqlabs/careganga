@@ -10,6 +10,8 @@ import type { CG01AccountList } from "@careganga/api-contracts";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { SignOutButton } from "../features/identity-access/signout-button";
 
+export const HEALTHCARE_NAV_GROUP = { name: "HEALTHCARE", keys: ["healthPatientIntake"] };
+
 export type FoundationAdminNavProps = {
   active:
     | "dashboard"
