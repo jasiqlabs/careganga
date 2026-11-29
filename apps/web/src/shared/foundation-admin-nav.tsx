@@ -1017,7 +1017,7 @@ export function FoundationAdminNav({
     activities: "Activities",
     tasks: "Tasks & Assignments",
     inventory: "Requests & Inventory",
-    membership: "Membership Program",
+    membership: "Membership",
     members: "Members",
     volunteers: "Volunteers",
     hr: "HR Dashboard",
