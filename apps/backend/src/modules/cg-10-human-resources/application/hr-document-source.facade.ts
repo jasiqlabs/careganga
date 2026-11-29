@@ -8,8 +8,24 @@ import {leaveDate,leaveId} from "./hr-leave-source.facade";
 const KINDS=["APPOINTMENT","OFFER","JOINING","EXPERIENCE","RELIEVING","MEMO","EMPLOYEE_ID"] as const;
 export type HrDocumentKind=typeof KINDS[number];
 const sha=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
+/** Letter-specific correspondence metadata, not a change to the employee, assignment or access role.
+ * Canonical field order is required when reconstructing a digest from JSONB. */
+export function parseHrLetterDetails(raw:unknown,kind:HrDocumentKind){
+ if(raw===undefined)return undefined;
+ if(kind==="EMPLOYEE_ID"||!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["subject","area","district","state","address","effectiveFrom","validUntil","terms"].includes(k)))throw new BadRequestException("Check the letter information");
+ const x=raw as Record<string,unknown>;
+ const plain=(key:string,max:number,required=false,multiline=false)=>{
+  const v=x[key]??"";
+  if(typeof v!=="string"||v.length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v)||(!multiline&&/[\r\n]/.test(v))||/<[\s/]*[a-z][^>]*>/i.test(v)||v.split(/\r?\n/).some(line=>line.startsWith("[card-fields] ")))throw new BadRequestException("Check the "+key+" in the letter");
+  return v.trim();
+ };
+ const effectiveFrom=x.effectiveFrom===undefined||x.effectiveFrom===null||x.effectiveFrom===""?null:leaveDate(x.effectiveFrom);
+ const validUntil=x.validUntil===undefined||x.validUntil===null||x.validUntil===""?null:leaveDate(x.validUntil);
+ if(validUntil&&(!effectiveFrom||validUntil<effectiveFrom))throw new BadRequestException("Choose valid letter effective and end dates");
+ return {subject:plain("subject",160,true),area:plain("area",100),district:plain("district",100),state:plain("state",100),address:plain("address",300,false,true),effectiveFrom,validUntil,terms:plain("terms",1200,false,true)};
+}
 export function parseHrDocumentDraft(raw:unknown){
- if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["kind","subjectReference","templateId","templateVersion","issueDate","expiryDate","requestKey","letterBody"].includes(k)))
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["kind","subjectReference","templateId","templateVersion","issueDate","expiryDate","requestKey","letterBody","letterDetails"].includes(k)))
   throw new BadRequestException("Check the document request");
  const x=raw as Record<string,unknown>;
  if(typeof x.kind!=="string"||!KINDS.some(k=>k===x.kind)||typeof x.subjectReference!=="string"||!Number.isSafeInteger(x.templateVersion)||Number(x.templateVersion)<1)
@@ -20,7 +36,8 @@ export function parseHrDocumentDraft(raw:unknown){
  if(kind==="EMPLOYEE_ID"?(!expiryDate||expiryDate<=issueDate):expiryDate!==null)throw new BadRequestException("Check the ID card expiry date");
  const letterBody=x.letterBody;
  if(letterBody!==undefined&&(kind==="EMPLOYEE_ID"||typeof letterBody!=="string"||letterBody.trim().length<20||letterBody.length>1200||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(letterBody)||letterBody.split(/\r?\n/).some(line=>line.startsWith("[card-fields] "))))throw new BadRequestException("Check the letter body and terms");
- return {kind,subjectReference:reference,templateId:leaveId(x.templateId),templateVersion:Number(x.templateVersion),issueDate,expiryDate,requestKey:leaveId(x.requestKey),...(typeof letterBody==="string"?{letterBody}:{})};
+ const letterDetails=parseHrLetterDetails(x.letterDetails,kind);
+ return {kind,subjectReference:reference,templateId:leaveId(x.templateId),templateVersion:Number(x.templateVersion),issueDate,expiryDate,requestKey:leaveId(x.requestKey),...(typeof letterBody==="string"?{letterBody}:{}),...(letterDetails?{letterDetails}:{})};
 }
 type Input=ReturnType<typeof parseHrDocumentDraft>;
 export type HrRegisterQuery={offset:number;limit:number;family:string;kind:string;department:string;from:string|null;to:string|null;status:string;search:string};
@@ -70,20 +87,22 @@ export class HrDocumentSourceFacade{
   if(typeof kindInput!=="string"||!KINDS.some(k=>k===kindInput)||typeof searchInput!=="string"||searchInput.length>80)throw new BadRequestException("Choose a supported document kind and employee search");
   const kind=kindInput as HrDocumentKind,search=searchInput.trim().toLowerCase();
   const permitted=await this.branches.currentStaffBranchRefs(tx,actor.realmId,actor.accountId);
-  const q=kind==="OFFER"?await tx.query<{reference:string;label:string;designation:string;branch:string}>(`
-   SELECT a.application_no AS reference,a.legal_name AS label,a.designation,b.name AS branch
+  const q=kind==="OFFER"?await tx.query<{reference:string;label:string;designation:string;branch:string;department:string|null;hireDate:string}>(`
+   SELECT a.application_no AS reference,a.legal_name AS label,a.designation,b.name AS branch,d.name AS department,to_char(a.hire_date,'YYYY-MM-DD') AS "hireDate"
    FROM hr_employee_application a JOIN hr_application_revision v ON v.root_realm_id=a.root_realm_id AND v.application_id=a.id AND v.revision_no=a.revision_no AND v.source_digest=a.submitted_digest
    JOIN cg03_case c ON c.realm_id=a.root_realm_id AND c.id=a.cg03_case_ref AND c.hr_application_id=a.id AND c.hr_revision_id=v.id
    JOIN branch b ON b.id=a.proposed_branch_ref AND b.root_realm_id=a.root_realm_id AND b.status='ACTIVE'
+   LEFT JOIN department d ON d.id=a.department_ref AND d.root_realm_id=a.root_realm_id
    WHERE a.root_realm_id=$1 AND a.state IN('SUBMITTED','IN_REVIEW') AND c.status IN('SUBMITTED','IN_REVIEW')
    AND NOT EXISTS(SELECT 1 FROM hr_employee e WHERE e.root_realm_id=a.root_realm_id AND e.application_id=a.id) AND ${scope(4)}
    AND ($3='' OR strpos(lower(a.legal_name),$3)>0 OR strpos(lower(a.application_no),$3)>0)
    ORDER BY a.legal_name,a.id LIMIT 51`,[actor.realmId,actor.accountId,search,permitted]):
-   await tx.query<{reference:string;label:string;designation:string;branch:string}>(`
-   SELECT e.employee_code AS reference,app.legal_name AS label,a.designation,b.name AS branch
+   await tx.query<{reference:string;label:string;designation:string;branch:string;department:string|null;hireDate:string}>(`
+   SELECT e.employee_code AS reference,app.legal_name AS label,a.designation,b.name AS branch,d.name AS department,to_char(app.hire_date,'YYYY-MM-DD') AS "hireDate"
    FROM hr_employee e JOIN hr_employee_application app ON app.id=e.application_id AND app.root_realm_id=e.root_realm_id
    JOIN hr_employment_assignment a ON a.employee_id=e.id AND a.root_realm_id=e.root_realm_id
    JOIN branch b ON b.id=a.branch_ref AND b.root_realm_id=e.root_realm_id
+   LEFT JOIN department d ON d.id=a.department_ref AND d.root_realm_id=e.root_realm_id
    WHERE e.root_realm_id=$1 AND ${scope(5)}
     AND (($4='RELIEVING' AND e.status='EXITED' AND EXISTS(SELECT 1 FROM hr_employment_change h WHERE h.root_realm_id=e.root_realm_id AND h.employee_id=e.id AND h.prior_assignment_id=a.id AND h.kind IN('RESIGNATION','EXIT') AND h.status='APPLIED' AND h.decision_ref IS NOT NULL AND h.effective_date=a.valid_to))
     OR ($4<>'RELIEVING' AND e.status IN('ACTIVE','PROBATION') AND a.valid_from<=CURRENT_DATE AND a.valid_to IS NULL AND b.status='ACTIVE'))
@@ -122,7 +141,7 @@ export class HrDocumentSourceFacade{
   const portrait=x.kind==="EMPLOYEE_ID"?await this.cardPortrait(tx,actor.realmId,s.employee_id!):null;
   const snapshot={kind:x.kind,subjectReference:x.subjectReference,recipient:s.recipient,designation:s.designation,branch:s.branch,department:s.department,
    hireDate:s.hire_date,lastWorkingDate:s.last_working_date,issueDate:x.issueDate,expiryDate:x.expiryDate,templateVersion:t.version,templateHash:t.content_sha256,
-   salaryStatus:"NOT_APPLICABLE",sourceVersion:s.employee_version??s.application_revision_no,assignmentVersion:s.assignment_version,...(portrait?{portraitSha256:portrait.sha256}:{}),...(x.letterBody!==undefined?{letterBody:x.letterBody}:{})};
+   salaryStatus:"NOT_APPLICABLE",sourceVersion:s.employee_version??s.application_revision_no,assignmentVersion:s.assignment_version,...(portrait?{portraitSha256:portrait.sha256}:{}),...(x.letterBody!==undefined?{letterBody:x.letterBody}:{}),...(x.letterDetails?{letterDetails:x.letterDetails}:{})};
   const sourceDigest=sha([s.employee_id,s.application_id,s.application_revision_id,s.assignment_id,s.exit_change_id,t.id,snapshot]);
   const q=await tx.query<HrDocumentRow>(`INSERT INTO hr_document_request(root_realm_id,kind,employee_id,application_id,application_revision_id,application_revision_no,application_source_digest,
    assignment_id,assignment_version,employee_version,exit_change_id,source_branch_ref,template_id,template_version,issue_date,expiry_date,source_snapshot,source_digest,request_key,request_digest,created_by)
@@ -216,6 +235,8 @@ SELECT
  }
  async verifyCurrent(tx:PoolClient,actor:VerifiedFoundationActor,row:HrDocumentRow){
   const snapshot=row.source_snapshot;
+  let letterDetails:ReturnType<typeof parseHrLetterDetails>;
+  try{letterDetails=parseHrLetterDetails(snapshot.letterDetails,row.kind);}catch{throw new ConflictException("Original letter information is invalid");}
   if(snapshot.letterBody!==undefined&&(row.kind==="EMPLOYEE_ID"||typeof snapshot.letterBody!=="string"||snapshot.letterBody.length>1200||snapshot.letterBody.trim().length<20||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(snapshot.letterBody)||snapshot.letterBody.split(/\r?\n/).some(line=>line.startsWith("[card-fields] "))))throw new ConflictException("Original letter content is invalid");
   if(typeof snapshot.subjectReference!=="string")throw new ConflictException("Original document subject unavailable");
   const s=await this.subject(tx,actor,row.kind,snapshot.subjectReference);
@@ -226,7 +247,7 @@ SELECT
    sha([s.employee_id,s.application_id,s.application_revision_id,s.assignment_id,s.exit_change_id,t.id,{
     kind:row.kind,subjectReference:snapshot.subjectReference,recipient:s.recipient,designation:s.designation,branch:s.branch,department:s.department,
     hireDate:s.hire_date,lastWorkingDate:s.last_working_date,issueDate:snapshot.issueDate,expiryDate:snapshot.expiryDate,templateVersion:t.version,templateHash:t.content_sha256,
-    salaryStatus:"NOT_APPLICABLE",sourceVersion:s.employee_version??s.application_revision_no,assignmentVersion:s.assignment_version,...(portrait?{portraitSha256:portrait.sha256}:{}),...(typeof snapshot.letterBody==="string"?{letterBody:snapshot.letterBody}:{})}])!==row.source_digest)
+    salaryStatus:"NOT_APPLICABLE",sourceVersion:s.employee_version??s.application_revision_no,assignmentVersion:s.assignment_version,...(portrait?{portraitSha256:portrait.sha256}:{}),...(typeof snapshot.letterBody==="string"?{letterBody:snapshot.letterBody}:{}),...(letterDetails?{letterDetails}:{})}])!==row.source_digest)
    throw new ConflictException("The original employee, assignment or approved template changed");
   return s;
  }
