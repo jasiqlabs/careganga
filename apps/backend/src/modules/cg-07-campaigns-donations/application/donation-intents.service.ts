@@ -5,7 +5,7 @@ import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {publicCampaignSources} from "./campaign-public-source";
 import {DonationOnlineService} from "./donation-online.service";
-import {parseDonationIntent} from "../domain/donation-input";
+import {parseDonationIntent,parseStaffDonationIntent} from "../domain/donation-input";
 import type {StaffDonationContext} from "./staff-donation-context";
 import {verifiedDonationPeer} from "../domain/public-donation-ingress";
 type DonationRow={id:string;request_digest:string;source_status:string;amount_minor:string;
@@ -64,7 +64,7 @@ export class DonationIntentsService{
   return this.createIntent(v);
  }
  async createForStaff(raw:unknown,staff:StaffDonationContext){
-  const v=parseDonationIntent(raw);
+  const v=parseStaffDonationIntent(raw);
   await this.limitPeer("staff:"+staff.actor.accountId,"create");
   return this.createIntent(v,staff);
  }

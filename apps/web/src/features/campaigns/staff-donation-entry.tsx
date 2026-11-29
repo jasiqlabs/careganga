@@ -68,7 +68,7 @@ export function StaffDonationEntry({onManual}:{onManual:(proof:string)=>void}){
   setLocked(true);
   const result=await request<Draft>("draft",pending.current.payload);
   if(typeof result.donationNumber!=="string"||!/^CG-DON-[0-9]{8}$/.test(result.donationNumber)||
-   !/^[A-Za-z0-9_-]{43}$/.test(result.statusToken)||!statuses.includes(result.status)||result.currency!=="INR"||
+   typeof result.statusToken!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(result.statusToken)||!statuses.includes(result.status)||result.currency!=="INR"||typeof result.replayed!=="boolean"||
    result.amountMinor!==pending.current.minor||!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())
     throw Error("Original donation request cannot be confirmed. Keep the same request.");
   setDraft(result);setNotice("Donation "+result.donationNumber+" saved. No payment or receipt has been confirmed.");
@@ -143,7 +143,7 @@ export function StaffDonationEntry({onManual}:{onManual:(proof:string)=>void}){
     </section>
     <div className={styles.actions}>
      <button type="submit" disabled={busy||!!draft||(!valid&&!pending.current)}>{busy?"Processing…":"Save as Draft"}</button>
-     {manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} onClick={()=>onManual(draft.statusToken)}>Continue to Manual Payment Verification</button>}
+     {draft&&manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} onClick={()=>onManual(draft.statusToken)}>Continue to Manual Payment Verification</button>}
      <a href="/admin/donations" onClick={cancel}>Cancel / All Donations</a>
     </div>
    </form>

@@ -19,7 +19,9 @@ const labels:Readonly<Record<string,string>>={
   "identity.account.assign_approved":"Protected staff role approved and assigned",
   "identity.account.revoke":"Staff role revoked",
   "identity.account.status":"Account status changed",
-  "identity.security-policy.update":"Security policy updated"
+  "identity.security-policy.update":"Security policy updated",
+  "cg07.donation.staff.create":"Staff donation request recorded",
+  "cg07.donation.staff.link":"Staff payment link requested"
 };
 function cursorKey():Buffer{
   const b=Buffer.from(process.env.IDENTITY_ENCRYPTION_KEY??"","base64");

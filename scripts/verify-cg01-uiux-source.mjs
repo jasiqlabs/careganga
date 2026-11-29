@@ -311,7 +311,8 @@ const financePageTitles=[
 ];
 for(const [path,title] of financePageTitles){
  const code=read("apps/web/src/features/finance-accounting/"+path);
- check(code.includes("<h1>"+title+"</h1>")||code.includes('<h1>{allowanceMode?"My Allowance Requests":"'+title+'"}</h1>'),
+ const entryHeading=path==="finance-reports-workspace.tsx"&&code.includes("<h1>{entryTitle}</h1>")&&code.includes('entryTitle="Financial Statements & Ledger"')&&read("apps/web/src/features/finance-accounting/finance-report-entry.ts").includes('title:"Ledger"')&&read("apps/web/src/features/finance-accounting/finance-report-entry.ts").includes('title:"Finance Dashboard"');
+ check(entryHeading||code.includes("<h1>"+title+"</h1>")||code.includes('<h1>{allowanceMode?"My Allowance Requests":"'+title+'"}</h1>'),
   path+" lost the CG-01 standalone Finance page heading");
 }
 const mainStateOwners=[
@@ -438,3 +439,6 @@ console.log("CG-01 UI SOURCE CHECK only: "+web.length+" Web routes ("+
  protectedCount+" protected; "+navCount+" nav + "+healthcareCount+
  " healthcare shell), "+native.length+" native screen inset checks, "+keys.length+
  " protected native navigation routes. No runtime/pixel/device PASS implied.");
+
+check(nav.includes('window.addEventListener("focus",resume)')&&nav.includes("request===generation")&&nav.includes("verifiedActionKeys"),
+ "shared navigation must reject stale and malformed effective access responses");
