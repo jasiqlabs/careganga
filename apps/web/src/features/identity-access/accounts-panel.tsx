@@ -216,7 +216,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const canAssign = actions.includes("roles.assign");
   const canStatus = !roleAssignment && actions.includes("accounts.status.manage");
   const ownerDirectories=[{key:"accounts" as const,label:"Staff accounts",allowed:actions.includes("accounts.view")},{key:"employees" as const,label:"Employees",allowed:actions.includes("hr.employees.view")},{key:"members" as const,label:"Members",allowed:actions.includes("membership.members.view")},{key:"volunteers" as const,label:"Volunteers",allowed:actions.includes("volunteers.view")}].filter(x=>x.allowed);
-  const activeDirectory=roleAssignment||createOnly||!ownerDirectories.some(x=>x.key===directory)?"accounts":directory;
+  const activeDirectory=roleAssignment||createOnly?"accounts":ownerDirectories.some(x=>x.key===directory)?directory:(ownerDirectories[0]?.key??"accounts");
   const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
   async function roleSearch(value: string) {
@@ -361,6 +361,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
       });
       setEditor(null);
       setNewPassword("");
+      setDirectory("accounts");
       setNotice({ kind: "success", text: "Staff account created. Complete the role’s area assignment before sign-in if required." });
       requestKey.current = "";
       await load(applied, 0, filter);

@@ -203,7 +203,7 @@ export function ScreenPermissionMatrix({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Apply quick action"
-            disabled={!canEdit || activeRole?.protected}
+            disabled={!canEdit || !activeRole?.active || activeRole.protected}
             onPress={() => {
               if (activeRole && onQuickActionApply) {
                 onQuickActionApply(activeRole, selectedQuickAction);
@@ -211,7 +211,7 @@ export function ScreenPermissionMatrix({
             }}
             style={[
               styles.applyBtn,
-              (!canEdit || activeRole?.protected) && styles.applyBtnDisabled
+              (!canEdit || !activeRole?.active || activeRole.protected) && styles.applyBtnDisabled
             ]}
           >
             <Text style={styles.applyBtnText}>Apply</Text>
@@ -326,7 +326,7 @@ export function ScreenPermissionMatrix({
                 {groupActions.map(action => {
                   const isGranted = Boolean(activeRole?.protected||activeRole?.actionKeys.includes(action.key));
                   const isAssignable = action.assignable || action.key === "roles.manage";
-                  const canModify = canEdit && !activeRole?.protected && isAssignable;
+                  const canModify = canEdit && Boolean(activeRole?.active && !activeRole.protected) && isAssignable;
 
                   // Determine which column matches this action
                   const keyLower = action.key.toLowerCase();

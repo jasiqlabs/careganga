@@ -76,7 +76,7 @@ export function NativeHrEnrollment({token,canView,canManage,canReview,canViewEmp
  const [pendingLink,setPendingLink]=useState<{pending:boolean;applicationRef?:string;
   name?:string;designation?:string}|null>(null);
  const [staff,setStaff]=useState<Array<{reference:string;name:string;designation:string;
-  branch:string;status:string;department?:string|null;employmentType?:string;hireDate?:string}>>([]);
+  branch:string;status:string;department?:string|null;employmentType?:string;hireDate?:string;state?:string|null;district?:string|null;roleName?:string|null;roleAreaLevel?:string|null}>>([]);
  const [staffError,setStaffError]=useState("");
  const staffRead=useRef(0);const [staffLoading,setStaffLoading]=useState(false);
  const [employeeDetail,setEmployeeDetail]=useState<{reference:string;name:string;
@@ -95,7 +95,10 @@ export function NativeHrEnrollment({token,canView,canManage,canReview,canViewEmp
  const [headcounts,setHeadcounts]=useState<{total:number;statuses:Record<string,number>;newJoinersThisMonth:number;departments:{label:string;count:number}[];joiners:{month:string;count:number}[];anniversaries?:{name:string;date:string;years:number}[];attendance:{onApprovedLeaveToday:number;employeesWithPendingLeave:number;daily?:{label:string;count:number}[];monthly?:{recordedWorkingDays:number;presentDays:number;absentDays:number;leaveDays:number;recordedAttendanceRate:number|null}|null}|null}|null>(null);
  const [empBranches,setEmpBranches]=useState<Option[]>([]);
  const [empDepartments,setEmpDepartments]=useState<Option[]>([]);
- const [empFilter,setEmpFilter]=useState({q:"",status:"ALL",branch:"",department:"",state:"",district:"",role:""});
+ const emptyEmployeeFilter={q:"",status:"ALL",branch:"",department:"",state:"",district:"",role:"",employeeCode:"",designation:"",employmentType:"",joinedFrom:"",joinedTo:""};
+ const [empFilter,setEmpFilter]=useState(emptyEmployeeFilter);
+ const [appliedEmployeeFilter,setAppliedEmployeeFilter]=useState(emptyEmployeeFilter);
+ const detailRead=useRef(0);
  const [empOffset,setEmpOffset]=useState(0);
  const [empMore,setEmpMore]=useState(false);
  const enrollKeys=useRef(new Map<string,string>());
@@ -305,15 +308,16 @@ export function NativeHrEnrollment({token,canView,canManage,canReview,canViewEmp
  };
  const viewEmployee=async(reference:string)=>{
   if(detailBusy)return;
+  const generation=++detailRead.current;
   setDetailBusy(true);setStaffError("");setEmployeeDetail(null);
   try{
    const value=await api(token,"employees/"+encodeURIComponent(reference));
    if(!value||typeof value!=="object"||!("reference" in value)||
      !("name" in value)||typeof value.name!=="string")
     throw Error("Original employee details cannot be verified.");
-   setEmployeeDetail(value as NonNullable<typeof employeeDetail>);
-  }catch(e){failure(e);}
-  finally{setDetailBusy(false);}
+   if(generation===detailRead.current&&value.reference===reference)setEmployeeDetail(value as NonNullable<typeof employeeDetail>);
+  }catch(e){if(generation===detailRead.current)failure(e);}
+  finally{if(generation===detailRead.current)setDetailBusy(false);}
  };
  const loadHeadcounts=async()=>{
   if(!canViewEmployees)return;
@@ -330,26 +334,25 @@ export function NativeHrEnrollment({token,canView,canManage,canReview,canViewEmp
   finally{if(read===summarySequence.current)setSummaryBusy(false);}
  };
  useEffect(()=>{if(canViewEmployees&&(active==="overview"||active==="employees"))void loadHeadcounts();else{setHeadcounts(null);setSummaryBusy(false);setSummaryError("");}return()=>{summarySequence.current++;};},[token,canViewEmployees,active]);
- const loadStaff=async(page=0)=>{
+ const loadStaff=async(page=0,filters=appliedEmployeeFilter)=>{
   if(!canViewEmployees)return;
-  const seq=++staffRead.current;setStaffError("");setStaffLoading(true);setStaff([]);setEmpMore(false);setEmployeeDetail(null);
+  const seq=++staffRead.current;++detailRead.current;setDetailBusy(false);setStaffError("");setStaffLoading(true);setStaff([]);setEmpMore(false);setEmployeeDetail(null);
   try{
-   const opts=new URLSearchParams({offset:String(page),status:empFilter.status,
-     q:empFilter.q.trim()});
-   if(empFilter.branch)opts.set("branch",empFilter.branch);
-   if(empFilter.department)opts.set("department",empFilter.department);
-   if(empFilter.state)opts.set("state",empFilter.state);if(empFilter.district)opts.set("district",empFilter.district);if(canSelectRoles&&empFilter.role.trim())opts.set("role",empFilter.role.trim());
+   const opts=new URLSearchParams({offset:String(page),status:filters.status,q:filters.q.trim()});
+   for(const key of ["branch","department","state","district","employeeCode","designation","employmentType","joinedFrom","joinedTo"] as const){if(filters[key].trim())opts.set(key,filters[key].trim());}
+   if(canSelectRoles&&filters.role.trim())opts.set("role",filters.role.trim());
    const data=await api(token,"employees?"+opts.toString());
    if(!data||typeof data!=="object"||!("items" in data)||
     !Array.isArray(data.items))throw Error("Original employee directory cannot be verified.");
    if(seq!==staffRead.current)return;
-   setStaff(data.items as typeof staff);
+   setStaff(data.items as typeof staff);setAppliedEmployeeFilter(filters);
    setEmpMore("hasMore" in data&&data.hasMore===true);setEmpOffset(page);
   }catch(e){if(seq!==staffRead.current)return;setStaff([]);setEmpMore(false);
-   setStaffError(e instanceof Error?e.message:"Employee directory unavailable.");}
+   setStaffError(e instanceof Error?e.message:"Employee directory unavailable.");if(e&&typeof e==="object"&&"status" in e&&e.status===401)onExpired();}
   finally{if(seq===staffRead.current)setStaffLoading(false);}
  };
 
+ useEffect(()=>{if(canViewEmployees&&active==="employees"){setEmpFilter(emptyEmployeeFilter);void loadStaff(0,emptyEmployeeFilter);}else{setStaff([]);setEmployeeDetail(null);setStaffLoading(false);setDetailBusy(false);}return()=>{++staffRead.current;++detailRead.current;};},[token,canViewEmployees,canSelectRoles,active]);
  useEffect(()=>{
   if(!canViewEmployees)return;
   let active=true;
@@ -610,7 +613,12 @@ export function NativeHrEnrollment({token,canView,canManage,canReview,canViewEmp
       <Text style={styles.muted}>Employees with pending leave: {headcounts.attendance.employeesWithPendingLeave}</Text></>}
     </View>}
     {field("Search employees",empFilter.q,
-      v=>setEmpFilter(x=>({...x,q:v.slice(0,80)})),"Name or designation")}
+      v=>setEmpFilter(x=>({...x,q:v.slice(0,80)})),"Name, employee ID or designation")}
+    {field("Employee ID",empFilter.employeeCode,v=>setEmpFilter(x=>({...x,employeeCode:v.slice(0,100)})),"Employee ID")}
+    {field("Designation",empFilter.designation,v=>setEmpFilter(x=>({...x,designation:v.slice(0,100)})),"Designation")}
+    <Text style={styles.label}>Employment type</Text><View style={styles.choices}>{["","FULL_TIME","PART_TIME","CONTRACT","VOLUNTEER_STAFF"].map(v=><Pressable key={v||"all"} accessibilityRole="button" accessibilityState={{selected:empFilter.employmentType===v}} style={[styles.chip,empFilter.employmentType===v&&styles.selected]} onPress={()=>setEmpFilter(x=>({...x,employmentType:v}))}><Text style={empFilter.employmentType===v?styles.selectedText:styles.chipText}>{v?title(v):"All types"}</Text></Pressable>)}</View>
+    {field("Joined from",empFilter.joinedFrom,v=>setEmpFilter(x=>({...x,joinedFrom:v.slice(0,10)})),"YYYY-MM-DD")}
+    {field("Joined to",empFilter.joinedTo,v=>setEmpFilter(x=>({...x,joinedTo:v.slice(0,10)})),"YYYY-MM-DD")}
     <Text style={styles.label}>Employee status</Text>
     <View style={styles.choices}>
      {["ALL","ACTIVE","PROBATION","ON_HOLD","PENDING_ACCESS","EXITED"].map(v=>
@@ -649,14 +657,15 @@ export function NativeHrEnrollment({token,canView,canManage,canReview,canViewEmp
        <Text style={empFilter.department===v.departmentRef?styles.selectedText:styles.chipText}>
         {v.label}</Text></Pressable>)}</View></>}
     <Pressable accessibilityRole="button" style={styles.primary}
-      onPress={()=>void loadStaff(0)}>
+      disabled={staffLoading} onPress={()=>void loadStaff(0,empFilter)}>
       <Text style={styles.primaryText}>Apply employee filters</Text>
     </Pressable>
+    <Pressable accessibilityRole="button" disabled={staffLoading} style={styles.outline} onPress={()=>{setEmpFilter(emptyEmployeeFilter);void loadStaff(0,emptyEmployeeFilter);}}><Text style={styles.outlineText}>Clear all filters</Text></Pressable>
     {!!staffError&&<Text accessibilityRole="alert" style={styles.error}>{staffError}</Text>}
     {staffLoading&&<ActivityIndicator accessibilityLabel="Loading employee directory"/>}{!staffLoading&&!staffError&&!staff.length&&<Text style={styles.muted}>No employees match the filters.</Text>}
     {staff.map(item=><View key={item.reference} style={styles.item}>
       <Text style={styles.label}>{item.name} — {item.designation}</Text>
-      <Text style={styles.muted}>{item.reference} · {item.branch} · {title(item.status)}</Text><Text style={styles.muted}>Department: {item.department??"Not assigned"} · Joined: {item.hireDate??"Not available"}</Text>
+      <Text style={styles.muted}>{item.reference} · {item.branch} · {title(item.status)}</Text><Text style={styles.muted}>Department: {item.department??"Not assigned"} · Joined: {item.hireDate??"Not available"}</Text><Text style={styles.muted}>{[item.district,item.state,item.employmentType?title(item.employmentType):null].filter(Boolean).join(" · ")}</Text>{item.roleName&&<Text style={styles.muted}>{item.roleName}{item.roleAreaLevel?" · "+title(item.roleAreaLevel):""}</Text>}
       <Pressable accessibilityRole="button" style={styles.outline}
         disabled={detailBusy} onPress={()=>void viewEmployee(item.reference)}>
         <Text style={styles.outlineText}>View employment</Text>

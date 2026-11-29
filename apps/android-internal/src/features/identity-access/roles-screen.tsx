@@ -171,12 +171,15 @@ export function RolesScreen({
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyRole,setHistoryRole]=useState<Role|null>(null);
+  const auditRead=useRef(0);
+  const [auditBusy,setAuditBusy]=useState(false);
   const [assignedUsers,setAssignedUsers]=useState<{roleRef:string;accounts:CG01AccountList['accounts'];error?:boolean}|null>(null);
 
   // Effective permissions
   const canEdit = allowed.includes("roles.manage")&&allowed.includes("roles.view");
   const canAudit = allowed.includes("access.audit.view");
   const canViewRoles = allowed.includes("roles.view");
+  useEffect(()=>{if(!canAudit){++auditRead.current;setHistory(null);setHistoryCursor(null);setHistoryRole(null);setAuditBusy(false);setHistoryOpen(false);}return()=>{++auditRead.current;};},[token,canAudit]);
   const canViewNotifications = allowed.includes("communications.notifications.view");
   const canViewAssigned=allowed.includes("accounts.view")&&canViewRoles;
   useEffect(()=>{
@@ -485,8 +488,9 @@ export function RolesScreen({
   // Load audit history
   const loadHistory = async (role:Role|null=null) => {
     if(!canAudit)return;
+    const generation=++auditRead.current;
     setHistoryRole(role);setHistory(null);setHistoryCursor(null);
-    setBusy(true);
+    setAuditBusy(true);
     setError("");
     try {
       const result = (await call(token, "audit?limit=30"+(role?"&roleRef="+encodeURIComponent(role.roleRef):""))) as {
@@ -494,6 +498,7 @@ export function RolesScreen({
         nextCursor: string | null;
       };
       if (!Array.isArray(result.events)) throw new Error("INVALID");
+      if(generation!==auditRead.current)return;
       setHistory(result.events);
       setHistoryCursor(result.nextCursor);
     } catch (e) {
@@ -501,21 +506,23 @@ export function RolesScreen({
         onExpired();
         return;
       }
-      setError("Security history is unavailable.");
+      if(generation===auditRead.current)setError("Security history is unavailable.");
     } finally {
-      setBusy(false);
+      if(generation===auditRead.current)setAuditBusy(false);
     }
   };
 
   const moreHistory = async () => {
-    if (!historyCursor || busy) return;
-    setBusy(true);
+    if (!canAudit || !historyCursor || auditBusy) return;
+    const generation=++auditRead.current;
+    setAuditBusy(true);
     try {
       const data = (await call(
         token,
         "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)+(historyRole?"&roleRef="+encodeURIComponent(historyRole.roleRef):"")
       )) as { events: AuditEvent[]; nextCursor: string | null };
       if (!Array.isArray(data.events)) throw new Error("INVALID");
+      if(generation!==auditRead.current)return;
       setHistory(old => [...(old ?? []), ...data.events]);
       setHistoryCursor(data.nextCursor);
     } catch (e) {
@@ -523,9 +530,9 @@ export function RolesScreen({
         onExpired();
         return;
       }
-      setError("Additional history could not be confirmed.");
+      if(generation===auditRead.current)setError("Additional history could not be confirmed.");
     } finally {
-      setBusy(false);
+      if(generation===auditRead.current)setAuditBusy(false);
     }
   };
 
@@ -665,7 +672,7 @@ export function RolesScreen({
             roleName={historyRole?.name}
             history={history}
             historyCursor={historyCursor}
-            busy={busy}
+            busy={auditBusy}
             error={error}
             onClose={() => setActiveTab("overview")}
             onLoadMore={() => void moreHistory()}
@@ -781,7 +788,7 @@ export function RolesScreen({
       {/* SCREEN 10: STANDALONE ACCESS HISTORY MODAL (IF TRIGGERED)     */}
       {/* ------------------------------------------------------------- */}
       <Modal
-        visible={historyOpen}
+        visible={historyOpen&&canAudit}
         animationType="slide"
         transparent={false}
         onRequestClose={() => setHistoryOpen(false)}
@@ -790,7 +797,7 @@ export function RolesScreen({
             roleName={historyRole?.name}
           history={history}
           historyCursor={historyCursor}
-          busy={busy}
+          busy={auditBusy}
           error={error}
           onClose={() => setHistoryOpen(false)}
           onLoadMore={() => void moreHistory()}
