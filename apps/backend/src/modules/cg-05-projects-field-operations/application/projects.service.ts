@@ -7,9 +7,9 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
 import {projectBudgetProjection} from "../../cg-09-finance-accounting/application/finance-project-budget-projection";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
-import {canTransition,choice,clean,date,invalid,optionalRef,parseBranch,parseCreate,parseEdit,parseStatus,priorities,ref,stale,statuses,type ProjectStatus} from "../domain/project-input";
+import {canTransition,choice,clean,date,invalid,optionalRef,parseBranch,parseCreate,parseEdit,parseStatus,parseDepartmentChange,priorities,ref,stale,statuses,type ProjectStatus} from "../domain/project-input";
 
-type ProjectRow={id:string;root_realm_id:string;branch_ref:string|null;owner_account_ref:string;status:ProjectStatus;version:number};
+type ProjectRow={id:string;root_realm_id:string;department_ref:string|null;branch_ref:string|null;owner_account_ref:string;status:ProjectStatus;version:number};
 type Scope={all:boolean;branches:{value:string;label:string;managerRef:string}[]};
 const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const csvCell=(v:unknown)=>{let s=String(v??"").replace(/[\u0000-\u001f\u007f]/g," ");if(/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
@@ -23,11 +23,11 @@ export class ProjectsService{
   try{await tx.query(read?"BEGIN ISOLATION LEVEL REPEATABLE READ":"BEGIN");await this.identity.assertCurrent(tx,a,action);const v=await work(tx,a);await tx.query("COMMIT");return v;}
   catch(e){try{await tx.query("ROLLBACK");}catch{/* Do not replace the original transaction failure. */}if(e&&typeof e==="object"&&"code" in e&&e.code==="23505")throw new ConflictException({code:"CG05_DUPLICATE",message:"A matching record or request already exists. Refresh and review it."});if(e&&typeof e==="object"&&"code" in e&&["40001","40P01","55P03","23503","23514"].includes(String(e.code)))throw stale();throw e;}finally{tx.release();}
  }
- private async budgetOverview(tx:PoolClient,a:VerifiedFoundationActor,s:Scope,mine:boolean,target:string|null){
+ private async budgetOverview(tx:PoolClient,a:VerifiedFoundationActor,s:Scope,mine:boolean,target:string|null,department:string|null=null,projectRefs:string[]=[]){
   await tx.query("SAVEPOINT cg05_budget_read");
   try{
    await this.identity.assertCurrent(tx,a,"finance.budgets.view");
-   const result=await projectBudgetProjection(tx,a,{all:s.all,branchRefs:s.branches.map(b=>b.value)},mine,target);
+   const result=await projectBudgetProjection(tx,a,{all:s.all,branchRefs:s.branches.map(b=>b.value)},mine,target,department,projectRefs);
    await tx.query("RELEASE SAVEPOINT cg05_budget_read");
    return {status:result.linked?"LINKED":"NOT_LINKED",...result};
   }catch(e){await tx.query("ROLLBACK TO SAVEPOINT cg05_budget_read");await tx.query("RELEASE SAVEPOINT cg05_budget_read");return {status:e instanceof ForbiddenException?"RESTRICTED":"UNAVAILABLE",linked:null,approved:null,ceilingMinor:null,allocatedMinor:null,utilizedMinor:null};}
@@ -39,7 +39,7 @@ export class ProjectsService{
   return this.identity.eligibleOfficeholder(tx,a,owner);
  }
  private async row(tx:PoolClient,a:VerifiedFoundationActor,key:string,write=false){
-  const r=(await tx.query<ProjectRow>("SELECT id,root_realm_id,branch_ref,owner_account_ref,status,version FROM project WHERE root_realm_id=$1 AND id=$2 "+(write?"FOR UPDATE":"FOR SHARE"),[a.realmId,ref(key)])).rows[0];
+  const r=(await tx.query<ProjectRow>("SELECT id,root_realm_id,department_ref,branch_ref,owner_account_ref,status,version FROM project WHERE root_realm_id=$1 AND id=$2 "+(write?"FOR UPDATE":"FOR SHARE"),[a.realmId,ref(key)])).rows[0];
   if(!r)throw new NotFoundException("Project unavailable");
   if(write)await this.branches.projectBranch(tx,a,r.branch_ref);
   else{
@@ -131,6 +131,57 @@ export class ProjectsService{
    await tx.query("INSERT INTO project_branch_history(root_realm_id,project_id,branch_ref,valid_from,change_key,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[a.realmId,target,v.branch,at,v.key,a.accountId]);
    const next=(await tx.query<ProjectRow>("UPDATE project SET branch_ref=$3,scope_kind=$4,owner_account_ref=$5,version=version+1,updated_at=$6 WHERE root_realm_id=$1 AND id=$2 AND version=$7 RETURNING *",[a.realmId,target,v.branch,v.branch?"BRANCH":"FOUNDATION",v.owner,at,v.expected])).rows[0];
    if(!next)throw stale();return this.audit(tx,a,next,v.key,hash,"BRANCH_MOVE",r.status,v.reason);
+  });
+ }
+ async departmentProjects(token:string,departmentInput:unknown,query:Record<string,unknown>){
+  const department=ref(departmentInput),search=clean(query.q??"",0,80).toLowerCase(),offset=Number(query.offset??0);
+  if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw invalid();
+  return this.run(token,"projects.view",async(tx,a)=>{
+   await this.identity.assertCurrent(tx,a,"foundation.departments.view");
+   const d=(await tx.query<{active:boolean}>("SELECT active FROM department WHERE root_realm_id=$1 AND id=$2 AND scope_kind='FOUNDATION'",[a.realmId,department])).rows[0];
+   if(!d)throw new NotFoundException("Department unavailable");
+   const s=await this.branches.projectBranchScope(tx,a);
+   let canManage=false;
+   try{await this.identity.assertCurrent(tx,a,"projects.manage");await this.identity.assertCurrent(tx,a,"foundation.departments.manage");canManage=true;}
+   catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   const params=[...this.scopeParams(a,s),department,canManage&&d.active,search,offset];
+   const rows=await tx.query<{ref:string;code:string;title:string;status:ProjectStatus;branch:string|null;branchRef:string|null;version:number;linked:boolean;plannedStart:string|null;plannedEnd:string|null;plannedBudgetMinor:string|null}>(`
+    SELECT p.id AS ref,p.code_norm AS code,p.title,p.status,b.name AS branch,p.branch_ref AS "branchRef",p.version,
+      (p.department_ref=$5)::boolean AS linked,p.planned_start::text AS "plannedStart",p.planned_end::text AS "plannedEnd",
+      p.planned_budget_minor::text AS "plannedBudgetMinor"
+    FROM project p LEFT JOIN branch b ON b.id=p.branch_ref AND b.root_realm_id=p.root_realm_id
+    WHERE ${this.whereScope} AND (p.department_ref=$5 OR ($6::boolean AND p.department_ref IS NULL
+       AND p.status NOT IN('COMPLETED','CANCELLED') AND (p.branch_ref IS NOT NULL OR $2::boolean)))
+      AND ($7='' OR strpos(lower(p.title),$7)>0 OR strpos(lower(p.code_norm),$7)>0)
+    ORDER BY (p.department_ref=$5) DESC NULLS LAST,p.title,p.id LIMIT 26 OFFSET $8
+   `,params);
+   const items=rows.rows.slice(0,25).map(p=>({...p,linked:p.linked===true,canChange:canManage&&(p.branchRef!==null||s.all)&&!["COMPLETED","CANCELLED"].includes(p.status)}));
+   const counts=(await tx.query<{total:number;active:number;planned:number;completed:number}>(`
+    SELECT count(*)::int AS total,count(*) FILTER(WHERE p.status='ACTIVE')::int AS active,
+      count(*) FILTER(WHERE p.status IN('DRAFT','PLANNED','ON_HOLD'))::int AS planned,
+      count(*) FILTER(WHERE p.status='COMPLETED')::int AS completed
+    FROM project p LEFT JOIN branch b ON b.id=p.branch_ref AND b.root_realm_id=p.root_realm_id
+    WHERE ${this.whereScope} AND p.department_ref=$5
+   `,[...this.scopeParams(a,s),department])).rows[0];
+   const finance=await this.budgetOverview(tx,a,s,false,null,department,items.filter(p=>p.linked).map(p=>p.ref));
+   return {items,counts,finance,nextOffset:rows.rows.length>25&&offset<10000?offset+25:null};
+  },true);
+ }
+ async departmentChange(token:string,projectInput:unknown,raw:unknown){
+  const target=ref(projectInput),v=parseDepartmentChange(raw),hash=digest([target,v]);
+  return this.run(token,"projects.manage",async(tx,a)=>{
+   await this.identity.assertCurrent(tx,a,"projects.view");
+   await this.identity.assertCurrent(tx,a,"foundation.departments.view");
+   await this.identity.assertCurrent(tx,a,"foundation.departments.manage");
+   const old=await this.replay(tx,a,v.key,hash,"DEPARTMENT_CHANGE",target);if(old)return old;
+   const p=await this.row(tx,a,target,true);
+   if(p.version!==v.expected||p.department_ref!==v.prior||["COMPLETED","CANCELLED"].includes(p.status))throw stale();
+   const d=(await tx.query<{department_code:string;name:string;active:boolean}>("SELECT department_code,name,active FROM department WHERE root_realm_id=$1 AND id=$2 AND scope_kind='FOUNDATION' FOR SHARE",[a.realmId,v.department??v.prior])).rows[0];
+   if(!d||v.department&&!d.active)throw stale();
+   const next=(await tx.query<ProjectRow>("UPDATE project SET department_ref=$3,version=version+1,updated_at=clock_timestamp() WHERE root_realm_id=$1 AND id=$2 AND version=$4 RETURNING *",[a.realmId,target,v.department,v.expected])).rows[0];
+   if(!next)throw stale();
+   await tx.query("INSERT INTO project_event(root_realm_id,project_id,actor_ref,request_key,payload_digest,action,result_version,prior_status,resulting_status,reason,prior_department_ref,resulting_department_ref) VALUES($1,$2,$3,$4,$5,'DEPARTMENT_CHANGE',$6,$7,$7,$8,$9,$10)",[a.realmId,target,a.accountId,v.key,hash,next.version,p.status,(v.department?"Linked to ":"Unlinked from ")+d.department_code+" · "+d.name,v.prior,v.department]);
+   return {ref:next.id,version:next.version,replayed:false};
   });
  }
  async misOptions(token:string){

@@ -91,6 +91,11 @@ type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;s
 type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean};
 type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
 
+type DepartmentProject={ref:string;code:string;title:string;status:string;branch:string|null;branchRef:string|null;version:number;linked:boolean;canChange:boolean;plannedStart:string|null;plannedEnd:string|null;plannedBudgetMinor:string|null};
+type ProjectBudgetRow={projectRef:string;linked:number;approved:number;ceilingMinor:string;allocatedMinor:string;utilizedMinor:string};
+type DepartmentProjectPage={items:DepartmentProject[];counts:{total:number;active:number;planned:number;completed:number};finance:{status:string;linked:number|null;approved:number|null;ceilingMinor:string|null;allocatedMinor:string|null;utilizedMinor:string|null;projectRows?:ProjectBudgetRow[]};nextOffset:number|null};
+const departmentMoney=(minor:string|null|undefined)=>{if(minor==null)return "—";try{const n=BigInt(minor);return "₹"+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0");}catch{return "Unavailable";}};
+
 type DeptSummary = {
   total: number;
   active: number;
@@ -274,9 +279,10 @@ export function FoundationStructureScreen({
     async <T,>(
       path: string,
       method: "GET" | "POST" | "PATCH" = "GET",
-      body?: Record<string, unknown>
+      body?: Record<string, unknown>,
+      base="/api/foundation-structure/"
     ): Promise<T> => {
-      const response = await identityRequest("/api/foundation-structure/" + path, {
+      const response = await identityRequest(base + path, {
         method,
         headers: {
           authorization: `Bearer ${token}`,
@@ -422,7 +428,7 @@ export function FoundationStructureScreen({
     if (!pending || busy) return;
     // Branch command replay is scoped by its owner; it does not use the
     // Foundation profile/department command lookup endpoint.
-    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"){
+    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"){
       await send(pending);return;
     }
     setBusy(true);
@@ -473,7 +479,7 @@ export function FoundationStructureScreen({
     setError("");
     setPending(write);
     try {
-      await api<{ status: string }>(write.url, write.method, write.body);
+      await api<{ status: string }>(write.url, write.method, write.body,write.action==="PROJECT_DEPARTMENT_CHANGE"?"/api/v1/projects/":"/api/foundation-structure/");
       setPending(null);
       setNotice("Change confirmed successfully.");
       if (write.action === "AREA_CREATE" || write.action === "AREA_UPDATE") {
@@ -1787,6 +1793,7 @@ export function FoundationStructureScreen({
                     <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>{setParticipantRevision(x=>x+1);void reload();}}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
                   </View>
                 </View>}
+                {focusedDept&&can("projects.view")&&<NativeDepartmentProjects key={focusedDept.departmentRef} department={focusedDept} blocked={busy||Boolean(pending)} api={api} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/>}
                 {focusedDept&&<View style={styles.card}>
                   <Text style={styles.cardTitle}>Branches &amp; Units</Text><Text style={styles.formLabel}>Sub-departments</Text>
                   {departmentChildren.length===0?<Text style={styles.emptyText}>No sub-departments mapped.</Text>:departmentChildren.map(child=><Pressable key={child.departmentRef} accessibilityRole="button" style={styles.secondaryButton} disabled={busy||Boolean(pending)} onPress={()=>{setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDeptRef(child.departmentRef);}}><Text style={styles.secondaryButtonText}>{child.name} · {child.active?"Active":"Inactive"}</Text></Pressable>)}
@@ -2554,5 +2561,27 @@ function NativeDepartmentQr({matrix,code}:{matrix:boolean[][];code?:string}){
   return <View style={{alignItems:"flex-start",gap:8,marginVertical:8}}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.secondaryButton} onPress={()=>setExpanded(x=>!x)}><Text style={styles.secondaryButtonText}>{expanded?"Hide QR code":"View QR code"}</Text></Pressable>
     {expanded&&<View accessible accessibilityLabel={"QR code containing "+code} style={{backgroundColor:"#fff",padding:16}}>{matrix.map((row,y)=><View key={y} style={{flexDirection:"row",height:4}}>{row.map((black,x)=><View key={x} style={{width:4,height:4,backgroundColor:black?"#000":"#fff"}}/>)}</View>)}</View>}
+  </View>;
+}
+
+function NativeDepartmentProjects({department,blocked,api,saveProject}:{department:Dept;blocked:boolean;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>,base?:string)=>Promise<T>;saveProject:(path:string,body:Record<string,unknown>)=>void}){
+  const [data,setData]=useState<DepartmentProjectPage|null>(null),[search,setSearch]=useState(""),[applied,setApplied]=useState(""),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  useEffect(()=>{let live=true;setLoading(true);setData(null);setError("");
+    void api<DepartmentProjectPage>("department/"+encodeURIComponent(department.departmentRef)+"?offset="+offset+"&q="+encodeURIComponent(applied),"GET",undefined,"/api/v1/projects/").then(result=>{if(live)setData(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Projects unavailable.");}).finally(()=>{if(live)setLoading(false);});
+    return()=>{live=false;};
+  },[department.departmentRef,offset,applied,revision,api]);
+  function change(p:DepartmentProject){
+    if(blocked||loading||!p.canChange||!p.linked&&!department.active)return;
+    const submit=()=>saveProject(encodeURIComponent(p.ref)+"/department-change",{expectedVersion:p.version,expectedDepartmentRef:p.linked?department.departmentRef:null,departmentRef:p.linked?null:department.departmentRef});
+    if(p.linked)Alert.alert("Unmap project","Project and financial history will remain.",[{text:"Cancel",style:"cancel"},{text:"Unmap",style:"destructive",onPress:submit}]);else submit();
+  }
+  const verified=data?.finance.status==="LINKED"||data?.finance.status==="NOT_LINKED";
+  return <View style={[styles.card,{gap:8}]}><Text style={styles.cardTitle}>Projects &amp; Budget</Text>
+    {loading&&<ActivityIndicator/>}{error!==""&&<Text style={styles.errorText}>{error}</Text>}
+    {data&&<View style={{gap:4}}><Text style={styles.formLabel}>Projects Overview</Text><Text style={styles.listItemMetaText}>Total: {data.counts.total} · Active: {data.counts.active} · Planned/on hold: {data.counts.planned} · Completed: {data.counts.completed}</Text><Text style={styles.formLabel}>Budget Overview</Text>{verified?<><Text>Approved ceiling: {departmentMoney(data.finance.ceilingMinor)}</Text><Text>Allocated: {departmentMoney(data.finance.allocatedMinor)}</Text><Text>Utilized: {departmentMoney(data.finance.utilizedMinor)}</Text></>:<Text style={styles.listItemMetaText}>{data.finance.status==="RESTRICTED"?"Finance access restricted.":"Verified financial information unavailable."}</Text>}<Text style={styles.listItemMetaText}>Current mapped project budgets, not cash received or payments.</Text></View>}
+    <View style={styles.searchBox}><TextInput accessibilityLabel="Search projects" style={styles.searchInput} value={search} maxLength={80} placeholder="Search mapped or eligible project" editable={!blocked} onChangeText={setSearch}/></View><Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>{setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><Text style={styles.secondaryButtonText}>Search projects</Text></Pressable>
+    {data&&data.items.length===0&&<Text style={styles.emptyText}>No mapped or eligible projects in your scope.</Text>}
+    {data?.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <View key={p.ref} style={styles.listItemCard}><Text style={styles.listItemName}>{p.title}</Text><Text style={styles.listItemMetaText}>{p.code} · {p.branch??"Foundation"} · {p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</Text><Text style={styles.listItemMetaText}>Planned period: {p.plannedStart??"—"} – {p.plannedEnd??"—"}</Text><Text style={styles.listItemMetaText}>Planned amount: {departmentMoney(p.plannedBudgetMinor)}</Text><Text style={styles.listItemMetaText}>Allocated: {p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"} · Utilized: {p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</Text>{p.canChange&&(p.linked||department.active)&&<Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>change(p)}><Text style={styles.secondaryButtonText}>{p.linked?"Unmap":"Map project"}</Text></Pressable>}</View>;})}
+    <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}><Pressable style={styles.secondaryButton} disabled={blocked||loading||offset===0} onPress={()=>setOffset(Math.max(0,offset-25))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading||data?.nextOffset==null} onPress={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
   </View>;
 }

@@ -71,6 +71,11 @@ type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;s
 type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean};
 type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
 
+type DepartmentProject={ref:string;code:string;title:string;status:string;branch:string|null;branchRef:string|null;version:number;linked:boolean;canChange:boolean;plannedStart:string|null;plannedEnd:string|null;plannedBudgetMinor:string|null};
+type ProjectBudgetRow={projectRef:string;linked:number;approved:number;ceilingMinor:string;allocatedMinor:string;utilizedMinor:string};
+type DepartmentProjectPage={items:DepartmentProject[];counts:{total:number;active:number;planned:number;completed:number};finance:{status:string;linked:number|null;approved:number|null;ceilingMinor:string|null;allocatedMinor:string|null;utilizedMinor:string|null;projectRows?:ProjectBudgetRow[]};nextOffset:number|null};
+const departmentMoney=(minor:string|null|undefined)=>{if(minor==null)return "—";try{const n=BigInt(minor);return "₹"+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0");}catch{return "Unavailable";}};
+
 type DeptSummary = {
   total: number;
   active: number;
@@ -104,8 +109,8 @@ type Tab = "profile" | "geography" | "departments";
 
 const endpoint = "/api/foundation";
 
-async function json<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(endpoint + path, { cache: "no-store", ...options });
+async function json<T>(path: string, options?: RequestInit, base=endpoint): Promise<T> {
+  const response = await fetch(base + path, { cache: "no-store", ...options });
   const raw: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     if (raw && typeof raw === "object" && "message" in raw && typeof raw.message === "string")
@@ -397,7 +402,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
         method: write.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(write.body),
-      });
+      },write.action==="PROJECT_DEPARTMENT_CHANGE"?"/api/projects":endpoint);
       setPending(null);
       setNotice("Change confirmed.");
       if (write.action === "AREA_CREATE" || write.action === "AREA_UPDATE") resetArea();
@@ -426,7 +431,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     if (!pending || busy) return;
     // Branch command replay is scoped by its owner; it does not use the
     // Foundation profile/department command lookup endpoint.
-    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"){
+    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"){
       await send(pending);return;
     }
     setBusy(true);
@@ -1497,6 +1502,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
               <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
             </div>
+            {can("projects.view")&&<DepartmentProjects key={selectedDept.departmentRef} department={selectedDept} blocked={busy||Boolean(pending)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/>}
             <section className="cg-reference-dept-card"><h2><Network size={16}/> Branches &amp; Units</h2>
               <div className="cg-reference-dept-detail-grid">
                 <div><h3>Sub-departments</h3>{departmentChildren.length===0?<p>No sub-departments mapped.</p>:departmentChildren.map(child=><div className="cg-reference-dept-ranking" key={child.departmentRef}><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>{if(departmentRoute)router.push("/admin/departments/"+encodeURIComponent(child.departmentRef));else openDepartment(child.departmentRef);}}>{child.name}</button><span>{child.active?"Active":"Inactive"}</span></div>)}{moreDepartmentChildren&&<p>First 100 sub-departments shown. Use directory parent filter for additional records.</p>}</div>
@@ -1757,4 +1763,29 @@ function DepartmentQr({matrix,code}:{matrix:boolean[][];code?:string}){
   if(!code||matrix.length!==29||matrix.some(row=>row.length!==29))return null;
   const path=matrix.flatMap((row,y)=>row.flatMap((black,x)=>black?["M"+(x+4)+" "+(y+4)+"h1v1h-1z"]:[])).join("");
   return <figure className="cg-dept-qr"><small>Department Code</small><strong>{code}</strong><svg role="img" aria-label={"QR code containing "+code} viewBox="0 0 37 37" shapeRendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path d={path} fill="#111827"/></svg><figcaption>Scan department code</figcaption></figure>;
+}
+
+function DepartmentProjects({department,blocked,canViewBudgets,canManageBudgets,saveProject}:{department:Dept;blocked:boolean;canViewBudgets:boolean;canManageBudgets:boolean;saveProject:(path:string,body:Record<string,unknown>)=>void}){
+  const [data,setData]=useState<DepartmentProjectPage|null>(null),[search,setSearch]=useState(""),[applied,setApplied]=useState(""),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  useEffect(()=>{let live=true;setLoading(true);setData(null);setError("");
+    void json<DepartmentProjectPage>("/department/"+encodeURIComponent(department.departmentRef)+"?offset="+offset+"&q="+encodeURIComponent(applied),undefined,"/api/projects").then(result=>{if(live)setData(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Projects unavailable.");}).finally(()=>{if(live)setLoading(false);});
+    return()=>{live=false;};
+  },[department.departmentRef,offset,applied,revision]);
+  function change(p:DepartmentProject){
+    if(blocked||loading||!p.canChange||!p.linked&&!department.active)return;
+    if(p.linked&&!window.confirm("Unlink "+p.title+"? Project and financial history will remain."))return;
+    saveProject("/"+encodeURIComponent(p.ref)+"/department-change",{expectedVersion:p.version,expectedDepartmentRef:p.linked?department.departmentRef:null,departmentRef:p.linked?null:department.departmentRef});
+  }
+  const verified=data?.finance.status==="LINKED"||data?.finance.status==="NOT_LINKED";
+  return <section className="cg-reference-dept-card"><div className="cg-reference-dept-heading"><h2><Layers size={16}/> Projects &amp; Budget</h2>{canViewBudgets&&<a className="cg-btn-secondary" href="/admin/finance/budgets">Open budget ledger</a>}</div>
+    {loading&&<p role="status">Checking projects and budget records…</p>}{error&&<p role="alert">{error}</p>}
+    {data&&<div className="cg-reference-dept-detail-grid">
+      <div><h3>Projects Overview</h3><p>Total: {data.counts.total} · Active: {data.counts.active} · Planned/on hold: {data.counts.planned} · Completed: {data.counts.completed}</p></div>
+      <div><h3>Budget Overview</h3>{verified?<><p>Approved ceiling: {departmentMoney(data.finance.ceilingMinor)}</p><p>Allocated: {departmentMoney(data.finance.allocatedMinor)}</p><p>Utilized: {departmentMoney(data.finance.utilizedMinor)}</p></>:<p>{data.finance.status==="RESTRICTED"?"Finance access restricted.":"Verified financial information unavailable."}</p>}<small>Current mapped project budgets only; not cash received or payments.</small></div>
+    </div>}
+    <form className="cg-reference-dept-actions" onSubmit={e=>{e.preventDefault();setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><input aria-label="Search projects" className="cg-f-input no-icon" placeholder="Search mapped or eligible project" maxLength={80} value={search} disabled={blocked} onChange={e=>setSearch(e.target.value)}/><button type="submit" disabled={blocked||loading} className="cg-btn-secondary">Search</button></form>
+    {data&&data.items.length===0&&<p>No mapped or eligible projects in your scope.</p>}
+    {data&&data.items.length>0&&<div className="cg-table-container"><table className="cg-data-table role-table"><thead><tr><th>Project / program</th><th>Planned amount</th><th>Allocated (verified)</th><th>Utilized (verified)</th><th>Planned period</th><th>Status</th><th>Action</th></tr></thead><tbody>{data.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <tr key={p.ref}><td><strong>{p.title}</strong><small> {p.code} · {p.branch??"Foundation"}</small></td><td>{departmentMoney(p.plannedBudgetMinor)}</td><td>{p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"}</td><td>{p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</td><td>{p.plannedStart??"—"} – {p.plannedEnd??"—"}</td><td>{p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</td><td><div className="cg-reference-dept-actions">{p.canChange&&(p.linked||department.active)&&<button type="button" className="cg-btn-secondary" disabled={blocked||loading} onClick={()=>change(p)}>{p.linked?"Unmap":"Map project"}</button>}{p.linked&&canViewBudgets&&canManageBudgets&&<a className="cg-btn-secondary" href={"/admin/finance/budgets?projectRef="+encodeURIComponent(p.ref)}>Set budget</a>}</div></td></tr>;})}</tbody></table></div>}
+    <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={blocked||loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-25))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={blocked||loading||data?.nextOffset==null} onClick={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}>Next</button><button type="button" className="cg-btn-secondary" disabled={blocked||loading} onClick={()=>setRevision(x=>x+1)}>Refresh</button></div>
+  </section>;
 }

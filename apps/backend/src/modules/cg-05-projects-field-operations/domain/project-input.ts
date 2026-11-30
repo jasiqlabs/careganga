@@ -25,3 +25,14 @@ export function parseEdit(raw:unknown){const x=fields(raw,[...baseKeys,"expected
 export function parseStatus(raw:unknown){const x=fields(raw,["requestKey","expectedVersion","status","reason"]);return {key:ref(x.requestKey),expected:version(x.expectedVersion),status:choice(x.status,statuses),reason:clean(x.reason,3,500)};}
 export function parseBranch(raw:unknown){const x=fields(raw,["requestKey","expectedVersion","branchRef","ownerRef","reason"]);return {key:ref(x.requestKey),expected:version(x.expectedVersion),branch:optionalRef(x.branchRef),owner:ref(x.ownerRef),reason:clean(x.reason,3,500)};}
 export function canTransition(from:ProjectStatus,to:ProjectStatus){const graph:Record<ProjectStatus,readonly ProjectStatus[]>={DRAFT:["PLANNED","ACTIVE","CANCELLED"],PLANNED:["DRAFT","ACTIVE","CANCELLED"],ACTIVE:["ON_HOLD","COMPLETED","CANCELLED"],ON_HOLD:["ACTIVE","COMPLETED","CANCELLED"],COMPLETED:[],CANCELLED:[]};return graph[from].includes(to);}
+
+/** A project may have one current Foundation department. Moving between
+ * departments requires an explicit unlink then link; never silently reassign. */
+export function parseDepartmentChange(raw:unknown){
+ const x=fields(raw,["requestKey","expectedVersion","departmentRef","expectedDepartmentRef"]);
+ if(!Object.prototype.hasOwnProperty.call(x,"departmentRef")||!Object.prototype.hasOwnProperty.call(x,"expectedDepartmentRef"))throw invalid();
+ if(x.departmentRef!==null&&typeof x.departmentRef!=="string"||x.expectedDepartmentRef!==null&&typeof x.expectedDepartmentRef!=="string")throw invalid();
+ const department=x.departmentRef===null?null:ref(x.departmentRef),prior=x.expectedDepartmentRef===null?null:ref(x.expectedDepartmentRef);
+ if((department===null)===(prior===null))throw invalid();
+ return {key:ref(x.requestKey),expected:version(x.expectedVersion),department,prior};
+}
