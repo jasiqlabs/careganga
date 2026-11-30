@@ -5,6 +5,7 @@ import fontkit from "@pdf-lib/fontkit";
 import sharp from "sharp";
 import {ServiceUnavailableException} from "@nestjs/common";
 import {opaqueAppointmentQr} from "./cg19-appointment-qr";
+import {drawReferencePack} from "./reference-pack-layout";
 
 export type MemberDocumentKind="CARD"|"CERTIFICATE"|"WELCOME";
 export type MemberPackSource={
@@ -57,7 +58,7 @@ async function documentFont(){
  throw new ServiceUnavailableException("PDF font unavailable. Configure CG19_PDF_FONT_PATH on the backend.");
 }
 export async function renderMemberPackDocument(input:{
- kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";
+ kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";referenceLayout?:true;
  portrait?:{bytes:Buffer;mime:string};token:string;packRef:string;sourceDigest:string;issueRevision:number;createdAt:Date
 }):Promise<Buffer>{
  if(!/^CGV-[A-F0-9]{24}$/.test(input.token))throw new ServiceUnavailableException("Private member verification is unavailable");
@@ -81,7 +82,15 @@ export async function renderMemberPackDocument(input:{
  const rect=(p:PDFPage,x:number,y:number,width:number,height:number,color:ReturnType<typeof rgb>)=>p.drawRectangle({x,y,width,height,color});
  const center=(p:PDFPage,value:string,x:number,y:number,size:number,width:number,color=navy)=>{const v=fit(font,value,size,width);p.drawText(v.text,{x:x+(width-font.widthOfTextAtSize(v.text,v.size))/2,y,size:v.size,font,color});};
  const detail=(p:PDFPage,label:string,value:string,x:number,y:number,width:number)=>{line(p,font,label,x,y,9,width*.42,grey);line(p,font,value,x+width*.43,y,10,width*.57,navy);};
- if(input.kind==="CARD"){
+ if(input.referenceLayout){
+  let portrait:PDFImage|undefined;
+  if(input.portrait){
+   if(input.portrait.bytes.length>10485760||!["image/png","image/jpeg","image/webp"].includes(input.portrait.mime))throw new ServiceUnavailableException("Document portrait must be a verified image.");
+   const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(512,512,{fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
+   portrait=await pdf.embedJpg(normalized);
+  }
+  drawReferencePack({pdf,font,logo,signature,seal,portrait,kind:input.kind,source:s,brand,volunteer,issueDate,joinedDate,validity,cardValidity,drawQr:(page,x,y,size)=>qr(page,input.token,x,y,size)});
+ }else if(input.kind==="CARD"){
   const p=pdf.addPage([842,595]),w=380,h=535,y=30;
   for(const x of [32,430]){p.drawRectangle({x,y,width:w,height:h,color:white,borderColor:green,borderWidth:1});p.drawSvgPath("M0 0 H380 V46 C288 90 239 22 151 38 C82 51 37 37 0 43 Z",{x,y:y+h,color:green});p.drawSvgPath("M0 0 H380 V40 C288 84 239 16 151 32 C82 45 37 31 0 37 Z",{x,y:y+h,color:navy});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 61 H0 Z",{x,y:y+61,color:green});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 56 H0 Z",{x,y:y+56,color:navy});p.drawRectangle({x:x+155,y:y+h-29,width:70,height:11,color:white});image(p,logo,x+15,y+h-147,62,62);line(p,font,brand.displayName,x+89,y+h-113,19,w-103,navy);line(p,font,"Care Today, Empower Tomorrow",x+89,y+h-131,10,w-103,green);center(p,"CAREGANGA FOUNDATION",x+10,y+34,10,w-20,white);center(p,"www.careganga.com",x+10,y+16,9,w-20,white);}
   const x=32;

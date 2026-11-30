@@ -16,7 +16,7 @@ const hash=(input:string|Buffer)=>createHash("sha256").update(input).digest("hex
 const kinds=["CARD","CERTIFICATE","WELCOME"] as const;
 const changed=()=>new ConflictException("The original membership eligibility or approved documents changed. Refresh before continuing.");
 type PortraitProof={fileId:string;revision:number;sha256:string;objectKey:string;objectVersion:string;mime:string;sizeBytes:number};
-type MemberSource=MemberPackSource&{memberId:string;termId:string;memberVersion:number;realmId:string;layoutVersion?:2|3;portrait?:PortraitProof|null};
+type MemberSource=MemberPackSource&{memberId:string;termId:string;memberVersion:number;realmId:string;layoutVersion?:2|3|4;portrait?:PortraitProof|null};
 type IssueActor={realmId:string;accountId:string};
 type Pack={id:string;root_realm_id:string;member_id:string;term_id:string;brand_version:number;issue_revision:number;issue_key:string;issued_by:string;source_snapshot:MemberSource;source_digest:string;qr_token_digest:string;state:string;claim_token:string|null;claim_expires_at:Date|null;attempt_count:number;created_at:Date;issued_at:Date|null};
 type Document={kind:MemberDocumentKind;object_key:string;object_version:string|null;content_sha256:string|null;state:string};
@@ -51,7 +51,7 @@ export class MemberPackService{
   if(!(await tx.query("SELECT 1 FROM access_realm WHERE id=$1 AND realm_key='FOUNDATION_ROOT'",[a.realmId])).rowCount)
    throw new ForbiddenException("Authorized Foundation documents are not available.");
  }
- private async source(tx:PoolClient,realm:string,memberId:string,layout:0|2|3=3):Promise<MemberSource>{
+ private async source(tx:PoolClient,realm:string,memberId:string,layout:0|2|3|4=4):Promise<MemberSource>{
   const row=(await tx.query<{
    memberId:string;termId:string;memberVersion:number;memberNumber:string;name:string;
    branch:string|null;plan:string;category:string;feeMinor:string;currency:"INR";
@@ -88,7 +88,7 @@ export class MemberPackService{
    JOIN cg19_membership_private_file d ON d.realm_id=f.root_realm_id AND d.id=f.file_id AND d.application_id=f.application_id
    JOIN cg19_membership_file_intent i ON i.realm_id=d.realm_id AND i.id=d.intent_id
    WHERE e.root_realm_id=$1 AND e.term_id=$2 AND e.member_id=$3 AND c.status='OWNER_COMPLETED' AND d.classification='MEMBER_PORTRAIT' AND d.revoked_at IS NULL AND d.scan_status='CLEAN_VERIFIED' AND d.revision=f.file_version AND d.sha256=f.sha256 AND i.status='VALIDATED'`,[realm,row.termId,memberId])).rows[0]??null;
-  return {...legacy,layoutVersion:3,...location,portrait};
+  return {...legacy,layoutVersion:layout,...location,portrait};
  }
  private async brand(tx:PoolClient,realm:string):Promise<BrandProof>{
   const b=(await tx.query<BrandConfig>(
@@ -132,7 +132,7 @@ export class MemberPackService{
    const existing=(await tx.query<Pack>(
     "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",
     [a.realmId,a.accountId,key])).rows[0];
-   if(existing){const original=existing.source_snapshot.layoutVersion===3?member:await this.source(tx,a.realmId,id,existing.source_snapshot.layoutVersion??0);if(existing.member_id!==id||existing.source_digest!==hash(JSON.stringify([original,brand.config.version])))throw changed();return existing;}
+   if(existing){const original=existing.source_snapshot.layoutVersion===4?member:await this.source(tx,a.realmId,id,existing.source_snapshot.layoutVersion??0);if(existing.member_id!==id||existing.source_digest!==hash(JSON.stringify([original,brand.config.version])))throw changed();return existing;}
    const previous=(await tx.query<Pack>(
     "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 AND term_id=$3 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",
     [a.realmId,id,member.termId])).rows[0];
@@ -353,7 +353,7 @@ export class MemberPackService{
      verified=prior;
     }catch(e){if(e instanceof ConflictException)throw e;}
     if(!verified){
-     const bytes=await renderMemberPackDocument({kind,source:visible,brand,portrait,token:tokenQr,packRef:p.id,sourceDigest:p.source_digest,issueRevision:p.issue_revision,createdAt:p.created_at});
+     const bytes=await renderMemberPackDocument({kind,source:visible,brand,portrait,...(source.layoutVersion===4?{referenceLayout:true as const}:{}),token:tokenQr,packRef:p.id,sourceDigest:p.source_digest,issueRevision:p.issue_revision,createdAt:p.created_at});
      const digest=hash(bytes);
      try{const written=await this.objects.writeVerifiedPrivateDocument({objectKey:doc.object_key,bytes,sha256:digest});
       if(written.sha256!==digest||!written.objectVersion)throw changed();
