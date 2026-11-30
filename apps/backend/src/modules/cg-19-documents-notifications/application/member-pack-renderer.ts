@@ -141,15 +141,15 @@ function amountWords(value:bigint):string{
  while(value>0n){const group=Number(value%1000n);if(group)parts.unshift(below(group)+(names[i]?" "+names[i]:""));value/=1000n;i++;}
  return parts.join(" ");
 }
-export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,brand:Pick<VerifiedMemberBrand,"displayName"|"logo">):Promise<Buffer>{
- if(!/^\d{1,15}$/.test(s.feeMinor)||!s.applicationNumber||!s.name||!s.plan||!s.legalName||!s.postalAddress)throw new ServiceUnavailableException("Verified membership payment slip details are incomplete.");
+export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,brand:Pick<VerifiedMemberBrand,"displayName">&Partial<Pick<VerifiedMemberBrand,"logo">>):Promise<Buffer>{
+ if(!/^\d{1,15}$/.test(s.feeMinor)||!s.applicationNumber||!s.name||!s.plan||!s.legalName)throw new ServiceUnavailableException("Verified membership payment slip details are incomplete.");
  const minor=BigInt(s.feeMinor),whole=minor/100n,paise=minor%100n;
  if(minor>0n&&!s.bankReference)throw new ServiceUnavailableException("Verified payment reference is unavailable.");
  const path=process.env.CG19_PDF_FONT_PATH;
  if(!path?.startsWith("/")||path.includes(".."))throw new ServiceUnavailableException("Approved document font is not configured.");
  const bytes=await readFile(path);if(bytes.length<1000||bytes.length>10485760)throw new ServiceUnavailableException("Approved document font unavailable.");
  const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit);
- const font=await pdf.embedFont(bytes,{subset:true}),logo=await embed(pdf,brand.logo);
+ const font=await pdf.embedFont(bytes,{subset:true}),logo=brand.logo?await embed(pdf,brand.logo):null;
  const W=842,H=595,p=pdf.addPage([W,H]),red=rgb(.78,.13,.26),pink=rgb(.93,.73,.78),cream=rgb(.99,.97,.91);
  const date=new Date(s.paymentDate+"T00:00:00.000Z");if(!Number.isFinite(date.getTime()))throw new ServiceUnavailableException("Membership payment date unavailable.");
  pdf.setTitle("CareGanga membership payment slip");pdf.setCreationDate(date);pdf.setModificationDate(date);
@@ -165,13 +165,13 @@ export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,
   text(short||"Not provided",x+80,y,9,width-80,grey);
  };
  p.drawRectangle({x:12,y:12,width:W-24,height:H-24,borderColor:red,borderWidth:1.5});
- image(p,logo,36,457,118,112);
+ if(logo)image(p,logo,36,457,118,112);else{text(brand.displayName,36,513,15,126,navy);text("Payment acknowledgement",36,490,9,126,grey);}
  text(brand.displayName,184,548,28,460,navy);
  text("MEMBERSHIP PAYMENT SLIP",184,523,13,440,red);
  p.drawRectangle({x:182,y:451,width:445,height:60,color:cream});
  text("Registered address",193,495,10,420,navy);
- field("Address",s.postalAddress,193,479,422);
- field("Contact",s.officialContact,193,464,422);
+ field("Address",s.postalAddress||"Not configured",193,479,422);
+ field("Contact",s.officialContact||"Not configured",193,464,422);
  box("Application / receipt reference",642,500,172,62);text(s.applicationNumber,652,519,12,152);
  box("Date",642,451,172,43);text(s.paymentDate,652,462,12,152);
  box("Membership fee",28,394,786,47);
