@@ -24,7 +24,7 @@ export default async function DocumentSettingsPage(){
   if(typeof actor?.displayName!=="string"||typeof actor?.roleName!=="string"||!Array.isArray(access?.actions))throw Error("Unavailable");
   const actions=(access.actions as unknown[]).filter((x):x is {key:string}=>!!x&&typeof x==="object"&&"key" in x&&typeof x.key==="string").map(x=>x.key);
   if(!actions.includes("membership.documents.issue"))return <AccessDeniedView reason="Document settings require authorized Foundation document access."/>;
-  return <div className="shell"><FoundationAdminNav active="documentSettings" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}/>
+  return <div className="shell"><FoundationAdminNav active="documentSettings" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName} canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")||(actions.includes("accounts.create")&&actions.includes("roles.assign"))}/>
    <main className="workspace"><div className="cg04-admin" style={{maxWidth:"none",width:"100%"}}><MemberDocumentManager mode="settings"/></div></main>
   </div>;
  }catch(error){
