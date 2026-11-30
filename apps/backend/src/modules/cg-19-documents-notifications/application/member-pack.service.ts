@@ -409,6 +409,31 @@ export class MemberPackService{
    return outward(updated);
   });
  }
+ /** Internal delivery projection; never exposed as an unauthenticated endpoint.
+  * Attach only to the original applicant's currently verified email. */
+ async notificationPack(realm:string,caseId:string,email:string|null){
+  const proof=()=>this.transaction(async tx=>{
+   const row=(await tx.query<Pack&{email_verified:boolean}>(`SELECT p.*,COALESCE(a.email_verified_at IS NOT NULL AND lower(a.normalized_email)=lower($3),false) AS email_verified
+    FROM membership_application_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+    JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id AND m.account_ref=c.proposer_id
+    JOIN account a ON a.realm_id=m.root_realm_id AND a.id=m.account_ref AND a.status='ACTIVE'
+    JOIN cg19_member_pack p ON p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id AND p.state='ISSUED'
+    WHERE e.root_realm_id=$1 AND e.case_id=$2 ORDER BY p.issue_revision DESC LIMIT 1`,[realm,caseId,email])).rows[0];
+   if(!row)return null;
+   await this.checkCurrent(tx,row);
+   const files=(await tx.query<Document>("SELECT kind,object_key,object_version,content_sha256,state FROM cg19_member_pack_document WHERE root_realm_id=$1 AND pack_id=$2 AND state='ISSUED' ORDER BY kind",[realm,row.id])).rows;
+   if(files.length!==3||kinds.some(k=>!files.some(f=>f.kind===k&&f.object_version&&f.content_sha256)))return null;
+   return {row,files};
+  });
+  const first=await proof();if(!first)return null;
+  const attachments:{filename:string;content:Buffer;contentType:string}[]=[];
+  if(first.row.email_verified&&email){
+   for(const f of first.files){const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version!,maxBytes:10485760});if(hash(bytes)!==f.content_sha256)throw changed();attachments.push({filename:"CareGanga-Membership-"+f.kind.toLowerCase()+".pdf",content:bytes,contentType:"application/pdf"});}
+   const after=await proof();if(!after?.row.email_verified||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw changed();
+  }
+  const row=first.row;
+  return {memberNumber:row.source_snapshot.memberNumber,issueDate:row.issued_at??row.created_at,startsOn:row.source_snapshot.startsOn,expiresOn:row.source_snapshot.expiresOn,attachments};
+ }
  async download(token:string,ref:string,rawKind:string){
   const id=uuid(ref);
   if(!kinds.includes(rawKind as MemberDocumentKind))throw new NotFoundException("Official document unavailable.");
