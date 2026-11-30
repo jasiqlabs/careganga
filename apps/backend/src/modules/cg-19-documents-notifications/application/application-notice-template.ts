@@ -1,5 +1,5 @@
 export type ApplicationEvent="SUBMITTED"|"APPROVED"|"REJECTED"|"DOCUMENTS_READY"|"PAYMENT_CONFIRMED";
-export type ApplicationNotice={kind:"MEMBER"|"VOLUNTEER";event:ApplicationEvent;name:string;applicationNumber:string;plan:string;submittedAt:Date;trackingUrl:string;status:string;memberNumber?:string;issueDate?:string;validity?:string;expiryDate?:string;approvalDate?:string;amount?:string;paymentReference?:string;attachments?:string[]};
+export type ApplicationNotice={kind:"MEMBER"|"VOLUNTEER";event:ApplicationEvent;name:string;applicationNumber:string;plan:string;submittedAt:Date;trackingUrl:string;status:string;memberNumber?:string;issueDate?:string;validity?:string;expiryDate?:string;approvalDate?:string;amount?:string;paymentReference?:string;paymentDate?:string;attachments?:string[]};
 const escape=(v:string)=>v.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 export const applicationDate=(v:Date|string)=>new Date(v).toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Kolkata"});
 export function applicationNotice(n:ApplicationNotice){
@@ -12,7 +12,7 @@ export function applicationNotice(n:ApplicationNotice){
  if(member)details.splice(2,0,["Membership type",n.plan]);
  if(n.memberNumber)details.push([member?"Member ID":"Volunteer ID",n.memberNumber]);
  if(n.issueDate)details.push(["Issue date",n.issueDate]);if(n.validity)details.push(["Validity",n.validity]);if(n.expiryDate)details.push(["Expiry date",n.expiryDate]);if(n.approvalDate)details.push(["Approval date",n.approvalDate]);
- if(n.amount)details.push(["Amount",n.amount]);if(n.paymentReference)details.push(["Transaction/reference number",n.paymentReference]);
+ if(n.amount)details.push(["Amount",n.amount]);if(n.paymentReference)details.push(["Transaction/reference number",n.paymentReference]);if(n.paymentDate)details.push(["Payment date",n.paymentDate]);
  const note=rejected?"You are welcome to apply again when eligible. Contact the Foundation for assistance.":submitted&&!member?"Volunteer registration is free. We will notify you when your application status changes.":docs?"Please check your official ID card, welcome letter and certificate. Contact the Foundation if a correction is required.":paid?"Please retain your payment acknowledgement. Membership activation is a separate process.":"Track your application for the latest status.";
  const attachmentText=n.attachments?.length?"Attached documents: "+n.attachments.join(", "):docs?"Open your private application to view and download the approved documents.":paid?"Open your private application to download the payment slip.":"";
  const text=["CareGanga Foundation","Dear "+n.name+",",intro,...details.map(([k,v])=>k+": "+v),note,attachmentText,"Track application: "+n.trackingUrl,"Regards,",team,"CareGanga Foundation"].filter(Boolean).join("\n");
