@@ -346,6 +346,30 @@ export class VolunteerCardService{
    return outward(done);
   });
  }
+ async notificationPack(realm:string,caseId:string,email:string|null){
+  const proof=()=>this.run(async tx=>{
+   const row=(await tx.query<Card&{email_verified:boolean}>(`SELECT card.*,COALESCE(a.email_verified_at IS NOT NULL AND lower(a.normalized_email)=lower($3),false) AS email_verified
+    FROM volunteer_approval_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+    JOIN volunteer v ON v.root_realm_id=e.root_realm_id AND v.id=e.volunteer_id AND v.account_ref=c.proposer_id
+    JOIN account a ON a.realm_id=v.root_realm_id AND a.id=v.account_ref AND a.status='ACTIVE'
+    JOIN cg19_volunteer_card card ON card.root_realm_id=v.root_realm_id AND card.volunteer_id=v.id AND card.state='ISSUED'
+    WHERE e.root_realm_id=$1 AND e.case_id=$2 ORDER BY card.issue_revision DESC LIMIT 1`,[realm,caseId,email])).rows[0];
+   if(!row||!row.object_version||!row.content_sha256)return null;
+   await this.check(tx,row);
+   const companions=(await tx.query<DocumentProof>("SELECT kind,object_key,object_version,content_sha256 FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 ORDER BY kind",[realm,row.id])).rows;
+   if(kinds.some(k=>!companions.some(f=>f.kind===k)))return null;
+   const files=[{kind:"CARD",object_key:row.object_key,object_version:row.object_version,content_sha256:row.content_sha256},...companions];
+   return {row,files};
+  });
+  const first=await proof();if(!first)return null;
+  const attachments:{filename:string;content:Buffer;contentType:string}[]=[];
+  if(first.row.email_verified&&email){
+   for(const f of first.files){const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:10485760});if(hash(bytes)!==f.content_sha256)throw conflict();attachments.push({filename:"CareGanga-Volunteer-"+f.kind.toLowerCase()+".pdf",content:bytes,contentType:"application/pdf"});}
+   const after=await proof();if(!after?.row.email_verified||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw conflict();
+  }
+  const row=first.row;
+  return {memberNumber:row.source_snapshot.volunteerNumber,issueDate:row.issued_at??row.created_at,startsOn:row.source_snapshot.joinedOn,expiresOn:row.source_snapshot.layoutVersion?volunteerValidity(row.created_at):null,attachments};
+ }
  async download(token:string,ref:string,kind:string="CARD"){
   if(!["CARD",...kinds].includes(kind))throw new NotFoundException("Official volunteer document unavailable.");
   const actor=await this.sessions.verifySession(token),id=uuid(ref);
