@@ -42,7 +42,7 @@ export function donationAmountInWords(minor:string):string {
  const amount=BigInt(minor),rupees=amount/100n,paise=amount%100n;
  return spell(rupees)+(rupees===1n?" Rupee":" Rupees")+(paise?" and "+spell(paise)+(paise===1n?" Paisa":" Paise"):"")+" Only";
 }
-export function StaffDonationEntry({onManual,canBank=false}:{onManual:(proof:string,method:StaffManualMethod)=>void;canBank?:boolean}){
+export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(proof:string,method:StaffManualMethod)=>void;canBank?:boolean;actor?:{displayName:string;roleName:string}}){
  const [options,setOptions]=useState<Options|null>(null),[optionError,setOptionError]=useState("");
  const [donor,setDonor]=useState({name:"",mobile:"",email:"",pan:"",address:"",city:"",state:"",pin:"",remarks:"",recurringIntent:false});
  const [amount,setAmount]=useState(""),[kind,setKind]=useState<"GENERAL"|"CAMPAIGN">("GENERAL"),[campaign,setCampaign]=useState("");
@@ -172,6 +172,7 @@ export function StaffDonationEntry({onManual,canBank=false}:{onManual:(proof:str
     </div>
    </form>
    <aside className={styles.rail}>
+    {actor&&<section className={styles.summary}><h3>Logged-in Employee <small>(Donation is created by)</small></h3><div className={styles.employee}><span aria-hidden="true">{actor.displayName.trim().split(/\s+/).slice(0,2).map(x=>x[0]??"").join("").toUpperCase()}</span><div><strong>{actor.displayName}</strong><p>{actor.roleName}</p></div></div><p className={styles.hint}>The current authenticated Foundation operator is recorded by the backend.</p></section>}
     <section className={styles.summary}><h3>Live Summary</h3><dl><dt>Donor Name</dt><dd>{donor.name||"—"}</dd><dt>Campaign</dt><dd>{kind==="GENERAL"?"General":activeCampaign||"—"}</dd><dt>Donation Type</dt><dd>{kind==="GENERAL"?"General Donation":"Specific Campaign"}</dd><dt>Amount</dt><dd>{fmt(minor)}</dd><dt>Payment Method</dt><dd>{method==="ONLINE"?"Online Payment (Payment Link)":methodLabels[manualMethod]}</dd><dt>Receipt</dt><dd>Not issued</dd>{draft&&<><dt>Donation Number</dt><dd>{draft.donationNumber}</dd><dt>Request Status</dt><dd>{(linkState||draft.status).replaceAll("_"," ")}</dd></>}</dl></section>
     <section className={styles.preview}><h3>Receipt Preview</h3><p className={styles.watermark}>DRAFT — NOT A TAX RECEIPT</p><strong>CareGanga Foundation</strong><p>Donation request summary</p><div className={styles.amount}>{fmt(minor)}</div>{minor&&<p>{donationAmountInWords(minor)}</p>}<p>{donor.name||"Donor not entered"}</p><p>{donor.address||"Address not entered"}</p><p>{donor.pan?"PAN supplied — verification required":"PAN not supplied"}</p><p>Official receipt and tax wording become available only after the existing verified finance and document issuance process.</p></section>
     {draft&&<section className={styles.summary}><h3>Private donation proof</h3><p>Give the original private proof only to the donor or authorized finance operator. Never post it publicly.</p><button type="button" onClick={()=>void copy(draft.statusToken,"Private donation proof copied.")}>Copy private proof</button></section>}

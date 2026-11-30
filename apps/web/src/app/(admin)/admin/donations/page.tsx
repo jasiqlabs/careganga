@@ -39,7 +39,7 @@ export default async function DonationsPage({searchParams}:{searchParams:Promise
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace">
     {(actions.includes("campaigns.view")||(actions.includes("campaigns.review")&&actions.includes("approvals.review")))&&<p><Link href="/admin/campaigns">Campaign management</Link></p>}
-    <DonationAdminEntry key={create?"create":"list"} initialCreate={create} canView={canView} canRecord={canRecord}
+    <DonationAdminEntry key={create?"create":"list"} initialCreate={create} actor={{displayName:actor.displayName,roleName:actor.roleName}} canView={canView} canRecord={canRecord}
      canReview={canRecord&&actions.includes("approvals.review")}
      canIssue={canRecord&&actions.includes("documents.files.manage")}
      canExport={canView&&actions.includes("documents.files.view")}

@@ -34,7 +34,7 @@ async function api<T>(route:string,value:object):Promise<T>{
  return response as T;
 }
 /** Never treat link creation as receipt; private status proof stays in POST body. */
-export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|null}){
+export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug?:string|null;policies?:{label:string;href:string}[]}){
  const [amount,setAmount]=useState("1000"),[name,setName]=useState(""),[mobile,setMobile]=useState(""),
   [email,setEmail]=useState(""),[pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
@@ -224,7 +224,7 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
    <section className="cg-donate-card cg-donate-consent"><label style={{display:"flex",gap:9,alignItems:"flex-start",fontSize:14}}>
     <input type="checkbox" checked={consent} disabled={!!intentKey.current} required
      onChange={e=>setConsent(e.target.checked)}/>
-    I agree to the donation request and the Foundation's processing of supplied payment-contact information.</label></section>
+    I confirm that I am voluntarily making this donation and agree to the Foundation's processing of supplied payment-contact information.{policies.length>0&&" I have read and agree to the published policies linked below."}</label>{policies.length>0&&<nav className="cg-donate-policies" aria-label="Published donation policies">{policies.map(p=><a key={p.href} href={p.href} target="_blank" rel="noopener noreferrer">{p.label}</a>)}</nav>}</section>
    <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof}>
     {busy?"Checking donation…":"Continue to secure payment"}</button></section>
   </form>
