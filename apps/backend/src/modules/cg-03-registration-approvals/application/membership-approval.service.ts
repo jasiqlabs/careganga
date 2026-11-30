@@ -112,6 +112,7 @@ export class MembershipApprovalService{
     "WHEN EXISTS(SELECT 1 FROM finance_membership_refund_posting f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'REFUND_AWAITING_BANK_VERIFICATION'",
     "WHEN EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'REFUND_PENDING'",
     "WHEN EXISTS(SELECT 1 FROM finance_membership_verified_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'VERIFIED'",
+    "WHEN EXISTS(SELECT 1 FROM membership_online_attempt g WHERE g.root_realm_id=app.root_realm_id AND g.application_id=app.id AND g.status='CAPTURED' AND g.amount_minor=app.accepted_fee_minor AND g.source_digest=app.submitted_digest) THEN 'GATEWAY_CAPTURED'",
     "WHEN EXISTS(SELECT 1 FROM finance_membership_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'AWAITING_BANK_VERIFICATION'",
     "ELSE 'PENDING' END AS status) pay",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'",
