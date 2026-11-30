@@ -53,7 +53,7 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
  });
  const updateTemplate=()=>void act(async current=>{
   if(!card||card.status!=="ISSUED"||(card.layoutVersion??0)>=5||password.length<8)throw Error("Refresh the official document state and enter your current Foundation password.");
-  if(!window.confirm("Generate all three documents using the latest client design? The previous verification code will be revoked and the new document pack will become the official record. Previously issued PDFs remain in history."))return;
+  if(!window.confirm("Generate all three documents using the latest client design? The previous verification code will be revoked and the new document pack will become the official record. If generation needs a retry, documents may be temporarily unavailable. Previously issued PDFs remain in history."))return;
   if(!pending.current||pending.current.ref!==volunteerRef)pending.current={ref:volunteerRef,requestKey:crypto.randomUUID()};
   const result=await api<CG19VolunteerCardStatus>("/volunteers/"+volunteerRef+"/issue",{requestKey:pending.current.requestKey,currentPassword:password,replaceCardRef:card.cardRef});
   if(current()){pending.current=null;setCard(result);setNote(result.status==="ISSUED"?"Updated client-reference document pack issued.":"New revision reserved; check current status to complete verification.");}

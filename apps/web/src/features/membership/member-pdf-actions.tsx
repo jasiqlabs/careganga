@@ -32,14 +32,14 @@ export function MemberPdfCard({href,title,description,status,fileName,volunteerC
 /** Same issued PDF, three actual views; all downloads and print use the verified original. */
 function VolunteerIdCardPreview({href,original,fileName,number,layoutVersion,close}:{href:string;original:{blob:Blob;url:string};fileName:string;number:string;layoutVersion:number;close:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),[mode,setMode]=useState<"both"|"front"|"back">("both"),[views,setViews]=useState<{front:string;back:string}|null>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);
- useEffect(()=>{dialog.current?.showModal();},[]);
+ useEffect(()=>{if(dialog.current&&!dialog.current.open)dialog.current.showModal();},[]);
  useEffect(()=>{
   let active=true;const abort=new AbortController(),urls:string[]=[];setViews(null);setError("");
   const side=(s:string)=>getPdf(href.replace(/\/download$/,"/sides/"+s),abort.signal);
   void Promise.all([side("front"),side("back")]).then(([f,b])=>{if(!active)return;const front=URL.createObjectURL(f),back=URL.createObjectURL(b);urls.push(front,back);setViews({front,back});}).catch(e=>{if(active)setError(e instanceof Error?e.message:"Card preview unavailable.");});
   return()=>{active=false;abort.abort();urls.forEach(u=>URL.revokeObjectURL(u));};
  },[href,retry]);
- const openPrint=()=>{const win=window.open(original.url+"#view=Fit","_blank");if(win){try{win.opener=null;}catch{}}else setError("Allow pop-ups to open the print-ready PDF.");};
+ const openPrint=()=>{const url=URL.createObjectURL(original.blob),win=window.open(url+"#view=Fit","_blank");if(win){try{win.opener=null;}catch{}window.setTimeout(()=>URL.revokeObjectURL(url),60000);}else{URL.revokeObjectURL(url);setError("Allow pop-ups to open the print-ready PDF.");}};
  const sides=mode==="both"?["front","back"] as const:[mode] as const;
  return <dialog ref={dialog} className={styles.idCardDialog} aria-label="Official Volunteer Photo ID Card" onCancel={e=>{e.preventDefault();close();}}>
   <header className={styles.idCardHeader}>
