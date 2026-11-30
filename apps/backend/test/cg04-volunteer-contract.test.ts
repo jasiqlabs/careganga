@@ -286,3 +286,22 @@ test("Guest intake is scoped to volunteer submission and checks duplicate submis
  const ui=readRoot("apps/web/src/features/volunteers/volunteer-registration.tsx");
  assert.match(ui,/applications\/guest-registration/);assert.match(ui,/Set Up Account Access \(Optional\)/);
 });
+
+
+test("Staff-assisted volunteer form accepts the reference identity type without fabricating public profile details",()=>{
+ const draft={...input(),profile:{identityType:"Voter ID Card"}};
+ const parsed=parseVolunteerDraft(draft,false,true);
+ assert.equal(parsed.profile?.identityType,"Voter ID Card");
+ assert.equal(parsed.profile?.occupation,"");
+ assert.throws(()=>parseVolunteerDraft(draft));
+ assert.throws(()=>parseVolunteerDraft({...draft,consent:false},false,true));
+ assert.throws(()=>parseVolunteerDraft({...draft,profile:{identityType:"Invalid"}},false,true));
+});
+test("Staff-assisted volunteer submission retains staff scope and independent review",()=>{
+ const session=readRoot("apps/backend/src/modules/cg-01-identity-access/application/session.service.ts");
+ const approval=readRoot("apps/backend/src/modules/cg-03-registration-approvals/application/volunteer-approval.service.ts");
+ const migration=readRoot("apps/backend/db/upgrades/10003_cg04_volunteer_staff_registration.sql");
+ assert.match(session,/volunteerIntakeStaff/);assert.match(session,/intake.created_by=\$2/);
+ assert.match(approval,/assertIndependentIntake/);assert.match(approval,/!a.volunteerStaff/);
+ assert.match(migration,/cg04_volunteer_staff_decision_guard/);assert.match(migration,/cg04_volunteer_staff_document_guard/);
+});

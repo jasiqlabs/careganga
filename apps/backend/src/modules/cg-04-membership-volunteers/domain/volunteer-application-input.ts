@@ -2,7 +2,7 @@ import {invalid,int,object,pick,plain,uuid} from "./tier-input";
 export const volunteerAvailabilities=["FULL_TIME","PART_TIME","WEEKENDS","FLEXIBLE"] as const;
 export const volunteerBloodGroups=["A+","A-","B+","B-","AB+","AB-","O+","O-"] as const;
 /** Existing U15-U17 original form only. Applicant identity/contact is CG01-derived. */
-export function parseVolunteerDraft(raw:unknown,editing=false){
+export function parseVolunteerDraft(raw:unknown,editing=false,staffAssisted=false){
  const x=object(raw,["requestKey","expectedVersion","firstName","lastName","dateOfBirth","gender","bloodGroup",
   "address","city","village","pinCode","stateRef","districtRef","branchRef","departmentRef",
   "availability","skills","experience","referral","consent","profile"]);
@@ -18,7 +18,7 @@ export function parseVolunteerDraft(raw:unknown,editing=false){
  const blood=x.bloodGroup===undefined||x.bloodGroup===null||x.bloodGroup===""?null:
   pick(x.bloodGroup,volunteerBloodGroups,"optional blood group");
  const profile=x.profile===undefined?null:object(x.profile,["blockMunicipality","education","occupation","identityType","workingLocation","workingDays","motivation"]);
- const details=profile?{blockMunicipality:plain(profile.blockMunicipality,1,120,"block / municipality"),education:plain(profile.education,1,120,"education"),occupation:plain(profile.occupation,1,120,"occupation"),identityType:plain(profile.identityType,1,50,"identity document type"),workingLocation:plain(profile.workingLocation,1,120,"preferred working location"),workingDays:plain(profile.workingDays,1,120,"preferred working days"),motivation:plain(profile.motivation,1,500,"reason for joining")}:null;
+ const details=profile&&staffAssisted?{identityType:pick(profile.identityType,["Voter ID Card","Aadhaar Card","PAN Card","Passport","Driving Licence","Ration Card","Other"] as const,"identity document type"),blockMunicipality:"",education:"",occupation:"",workingLocation:"",workingDays:"",motivation:""}:profile?{blockMunicipality:plain(profile.blockMunicipality,1,120,"block / municipality"),education:plain(profile.education,1,120,"education"),occupation:plain(profile.occupation,1,120,"occupation"),identityType:plain(profile.identityType,1,50,"identity document type"),workingLocation:plain(profile.workingLocation,1,120,"preferred working location"),workingDays:plain(profile.workingDays,1,120,"preferred working days"),motivation:plain(profile.motivation,1,500,"reason for joining")}:null;
  return {
   profile:details,
   key:uuid(x.requestKey),expected:editing?int(x.expectedVersion,1,2147483646,"application revision"):null,

@@ -36,7 +36,7 @@ export class PublicPatientSignupService{
   */
  private async volunteerClaimSource(token:string){
   const actor=await this.sessions.verifyVolunteerSession(token);
-  if(!actor.volunteerGuest)throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_INVALID",message:"Open your private volunteer application first."});
+  if(!actor.volunteerGuest||actor.volunteerStaff)throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_INVALID",message:"Open your private volunteer application first."});
   const person=(await this.db.query<{mobile:string;email:string}>(`SELECT a.contact_phone AS mobile,g.claimed_email AS email
    FROM volunteer_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id
    WHERE g.id=$1 AND g.account_id=$2 AND g.root_realm_id=$3 AND g.revoked_at IS NULL AND g.expires_at>now()

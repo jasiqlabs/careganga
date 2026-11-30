@@ -136,15 +136,17 @@ export class VolunteerApplicationsService{
     availabilities:["FULL_TIME","PART_TIME","WEEKENDS","FLEXIBLE"] as const};
   },true);
  }
- async startGuest(raw:unknown,remote:string){
+ async startGuest(raw:unknown,remote:string){return this.startRegistration(raw,remote);}
+ async startStaff(token:string,raw:unknown){const staff=await this.sessions.volunteerIntakeStaff(token);return this.startRegistration(raw,staff.accountId,staff,token);}
+ private async startRegistration(raw:unknown,remote:string,staff?:Actor,staffToken?:string){
   const body=object(raw,["contact","draft","sessionKey"]),contact=object(body.contact,["mobile","email"]);
-  const d=parseVolunteerDraft(body.draft,false),mobile=plain(contact.mobile,10,13,"mobile number").replace(/^\+91/,""),email=plain(contact.email,3,254,"email address").toLowerCase();
+  const d=parseVolunteerDraft(body.draft,false,!!staff),mobile=plain(contact.mobile,10,13,"mobile number").replace(/^\+91/,""),email=plain(contact.email,3,254,"email address").toLowerCase();
   if(!/^[6-9][0-9]{9}$/.test(mobile)||!/^([^\s@]+)@([^\s@]+\.[^\s@]+)$/.test(email)||typeof body.sessionKey!=="string"||!/^vg_[a-f0-9]{64}$/.test(body.sessionKey))
    throw new BadRequestException("Enter a valid mobile number and email address.");
   if(!d.profile)throw new BadRequestException("Complete the volunteer profile and interests.");
   const token=body.sessionKey,digest=createHash("sha256").update(token).digest("hex"),phone="+91"+mobile,name=[d.first,d.last].filter(Boolean).join(" ");
   if(name.length<2||name.length>160)throw new BadRequestException("Enter your full name within 160 characters.");
-  const bucket=hash(["CG04:VOLUNTEER_GUEST_START",remote]);
+  const bucket=hash([staff?"CG04:VOLUNTEER_STAFF_START":"CG04:VOLUNTEER_GUEST_START",remote]);
   const limit=await this.db.query<{attempt_count:number}>(`INSERT INTO auth_login_attempt(key_digest,window_started_at,attempt_count) VALUES($1,now(),1)
     ON CONFLICT(key_digest) DO UPDATE SET attempt_count=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN 1 ELSE LEAST(auth_login_attempt.attempt_count+1,2147483647) END,
     window_started_at=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN now() ELSE auth_login_attempt.window_started_at END RETURNING attempt_count`,[bucket]);
@@ -153,19 +155,25 @@ export class VolunteerApplicationsService{
   try{
    await tx.query("BEGIN");
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:VOLUNTEER_GUEST:"+digest]);
-   const existing=(await tx.query<{valid:boolean;name:string;mobile:string;email:string}>(`SELECT a.display_name AS name,a.contact_phone AS mobile,g.claimed_email AS email,
-     (g.expires_at>now() AND g.revoked_at IS NULL AND a.status='ACTIVE' AND a.volunteer_guest) AS valid
+   if(staff){for(const capability of ["volunteers.view","volunteers.applications.review","approvals.review","documents.files.view"])await this.identity.assertCurrent(tx,staff,capability);}
+   const existing=(await tx.query<{valid:boolean;name:string;mobile:string;email:string;staffId:string|null;realmId:string}>(`SELECT a.display_name AS name,a.contact_phone AS mobile,g.claimed_email AS email,
+     (g.expires_at>now() AND g.revoked_at IS NULL AND a.status='ACTIVE' AND a.volunteer_guest) AS valid, g.root_realm_id AS "realmId",(SELECT i.created_by FROM volunteer_staff_registration i WHERE i.root_realm_id=g.root_realm_id AND i.applicant_account_id=g.account_id) AS "staffId"
      FROM volunteer_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id WHERE g.token_digest=$1 FOR SHARE OF a,g`,[digest])).rows[0];
-   if(existing){if(!existing.valid||existing.name!==name||existing.mobile!==phone||existing.email!==email)throw changed();}
+   if(existing){if(!existing.valid||existing.name!==name||existing.mobile!==phone||existing.email!==email||existing.staffId!==(staff?.accountId??null)||staff&&existing.realmId!==staff.realmId)throw changed();}
    else{
     const realm=(await tx.query<{id:string}>("SELECT id FROM access_realm WHERE realm_key='FOUNDATION_ROOT' FOR SHARE")).rows[0];
-    if(!realm)throw new ConflictException("Volunteer registration is unavailable.");
+    if(!realm||staff&&realm.id!==staff.realmId)throw new ConflictException("Volunteer registration is unavailable.");
+    if(staff){
+     await this.branches.projectGeography(tx,staff,d.state,d.district);
+     await this.eligibleDepartment(tx,staff,d.department,d.branch);
+    }
     const a=(await tx.query<{id:string}>("INSERT INTO account(realm_id,display_name,contact_phone,status,volunteer_guest) VALUES($1,$2,$3,'ACTIVE',true) RETURNING id",[realm.id,name,phone])).rows[0];
     await tx.query("INSERT INTO volunteer_guest_session(root_realm_id,account_id,token_digest,claimed_email) VALUES($1,$2,$3,$4)",[realm.id,a.id,digest,email]);
+    if(staff)await tx.query("INSERT INTO volunteer_staff_registration(root_realm_id,applicant_account_id,created_by,consent_attested_at) VALUES($1,$2,$3,now())",[realm.id,a.id,staff.accountId]);
    }
    await tx.query("COMMIT");
   }catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}
-  return this.save("Bearer "+token,body.draft);
+  return this.save(staffToken?"Bearer vs_"+token+"."+staffToken.slice(7):"Bearer "+token,body.draft);
  }
  async list(token:string){
   return this.run(token,async(tx,a)=>({items:(await tx.query(
@@ -178,7 +186,7 @@ export class VolunteerApplicationsService{
  }
  async save(token:string,raw:unknown,target?:string){
   const ref=target===undefined?null:uuid(target);
-  const d=parseVolunteerDraft(raw,ref!==null),action=ref?"EDIT":"CREATE",digest=hash([ref,d]);
+  const d=parseVolunteerDraft(raw,ref!==null,typeof token==="string"&&token.startsWith("Bearer vs_")),action=ref?"EDIT":"CREATE",digest=hash([ref,d]);
   return this.run(token,async(tx,a,contact)=>{
    await this.lock(tx,a);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
@@ -192,7 +200,7 @@ export class VolunteerApplicationsService{
    await this.branches.membershipApplicantBranch(tx,a,d.branch);
    await this.branches.projectGeography(tx,a,d.state,d.district);
    await this.eligibleDepartment(tx,a,d.department,d.branch);
-   if(d.profile&&!(await tx.query("SELECT 1 FROM geography_area WHERE root_realm_id=$1 AND level='STATE' AND status='ACTIVE' AND display_name=$2",[a.realmId,d.profile.workingLocation])).rowCount)throw new BadRequestException("Select an available preferred working location.");
+   if(d.profile?.workingLocation&&!(await tx.query("SELECT 1 FROM geography_area WHERE root_realm_id=$1 AND level='STATE' AND status='ACTIVE' AND display_name=$2",[a.realmId,d.profile.workingLocation])).rowCount)throw new BadRequestException("Select an available preferred working location.");
    const values=[d.first,d.last,d.dob,d.gender,d.blood,contact.mobile,contact.email,
     d.address,d.city,d.village,d.pin,d.state,d.district,d.branch,d.department,d.availability,
     JSON.stringify(d.skills),d.experience,d.referral,d.consentVersion,JSON.stringify(d.profile)];
