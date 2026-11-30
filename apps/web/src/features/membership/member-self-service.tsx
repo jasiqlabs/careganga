@@ -248,7 +248,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
  <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. </p>{["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<p><a href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"}>Download membership payment slip PDF</a></p>}
 
- {chosen.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref}/>}
+ {chosen.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}}/>}
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
  </section>}
  {chosen&&editable&&step>3&&<div className="cg04-buttons"><button type="button" disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div>}
