@@ -10,9 +10,9 @@ export class MembershipApplicationsController{
  @Get("registration-options") @Header("Cache-Control","no-store") publicOptions(@Query()q:Record<string,unknown>){return this.applications.publicOptions(q);}
  @Get("options") @Header("Cache-Control","private, no-store") options(@Headers("authorization")token:string,@Query()q:Record<string,unknown>){return this.applications.options(token,q);}
  @Get("postal-lookup") @Header("Cache-Control","private, no-store") postal(@Headers("authorization")token:string,@Query("pin")pin:string){return this.applications.postalLookup(token,pin);}
+ @Get("guest-session") @Header("Cache-Control","private, no-store") guestStatus(@Headers("authorization")token:string){return this.applications.guestStatus(token);}
  @Get(":ref") @Header("Cache-Control","private, no-store") detail(@Headers("authorization")token:string,@Param("ref")ref:string){return this.applications.detail(token,ref);}
  @Post("guest-registration") @Header("Cache-Control","private, no-store") guestRegistration(@Body()body:unknown,@Req()req:CareGangaRequest){return this.applications.startGuest(body,req.ip??"unknown");}
- @Get("guest-session") @Header("Cache-Control","private, no-store") guestStatus(@Headers("authorization")token:string){return this.applications.guestStatus(token);}
  @Post("guest-logout") @Header("Cache-Control","private, no-store") endGuest(@Headers("authorization")token:string){return this.applications.endGuest(token);}
  @Post("registration") @Header("Cache-Control","private, no-store") registerDraft(@Headers("authorization")token:string,@Body()body:unknown){return this.applications.registerDraft(token,body);}
  @Post() @Header("Cache-Control","private, no-store") create(@Headers("authorization")token:string,@Body()body:unknown){return this.applications.save(token,body);}
