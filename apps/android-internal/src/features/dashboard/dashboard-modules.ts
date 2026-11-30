@@ -76,6 +76,7 @@ export interface ModuleActionHandlers {
   openFinancialReportsPage?: () => void;
   openWebsiteGalleryPage?: () => void;
   openHeroBannersPage?: () => void;
+  openMediaLibraryPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -648,6 +649,19 @@ export function getAuthorizedModules(
         iconBg: "#EFF6FF",
         iconColor: "#2563EB",
         onOpen: handlers.openHeroBannersPage
+      });
+    }
+    if (handlers.openMediaLibraryPage) {
+      list.push({
+        key: "foundationMediaLibrary",
+        title: "Media Library",
+        shortLabel: "Media",
+        description: "Manage photo galleries, videos, and institutional publications.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#ECFDF5",
+        iconColor: "#16A34A",
+        onOpen: handlers.openMediaLibraryPage
       });
     }
   }

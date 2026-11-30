@@ -13,6 +13,7 @@ import {NativeImpactPageEditor} from "./native-impact-editor";
 import {NativeNgoEditor} from "./native-ngo-editor";
 import {NativeGalleryEditor} from "./native-gallery-editor";
 import {NativeHeroBannersEditor} from "./native-hero-editor";
+import {NativeMediaLibraryEditor} from "./native-media-library-editor";
 type Page={pageRef:string;kind:string;slug:string;title:string;
  version:string;draftStatus:string;publicStatus:string|null};
 type Section={kind:string;order:number;fields:Record<string,unknown>};
@@ -100,7 +101,7 @@ const canonicalFor=(kind:NewKind,slug:string)=>kind==="HOME"?"/":
  "/ngo-information":kind==="ARTICLE"?"/blog/"+slug:
  kind==="POLICY"?"/policies/"+slug:"/"+slug;
 type Props={token:string;canManage:boolean;canPublish:boolean;
- canReview:boolean;initialKind?:"HOME"|"IMPACT"|"COMPLIANCE"|"FINANCIAL"|"GALLERY";
+ canReview:boolean;initialKind?:"HOME"|"IMPACT"|"COMPLIANCE"|"FINANCIAL"|"GALLERY"|"MEDIA";
  onExit:()=>void;onExpired:()=>void};
 type Command={kind:string;key:string;path:string;
  method:"PUT"|"POST";payload:Record<string,unknown>};
@@ -336,7 +337,7 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,initial
  const autoOpened=useRef(false);
  useEffect(()=>{
   if(openKind&&!autoOpened.current&&pages.length>0){
-   const targetKind=openKind==="FINANCIAL"?"GALLERY":openKind;
+   const targetKind=openKind==="FINANCIAL"||openKind==="MEDIA"?"GALLERY":openKind;
    const target=pages.find(p=>p.kind===targetKind);
    if(target){
     autoOpened.current=true;
@@ -607,7 +608,10 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,initial
    {draft&&selected&&(selected.kind==="COMPLIANCE"||(selected.kind==="GALLERY"&&openKind==="FINANCIAL"))?<NativeNgoEditor token={token} selected={selected}
     initialView={openKind==="FINANCIAL"?"FINANCIAL":"80G"} canManage={canManage} canPublish={canPublish}
     onReload={async(ref)=>{await list();await open(ref);}} onBack={()=>{setSelected(null);setDraft(null);}} onExpired={onExpired}/>:null}
-   {draft&&selected&&selected.kind==="GALLERY"&&openKind!=="FINANCIAL"?<NativeGalleryEditor token={token} selected={selected}
+   {draft&&selected&&selected.kind==="GALLERY"&&openKind==="MEDIA"?<NativeMediaLibraryEditor token={token} selected={selected}
+    canManage={canManage} canPublish={canPublish}
+    onReload={async(ref)=>{await list();await open(ref);}} onBack={()=>{setSelected(null);setDraft(null);}} onExpired={onExpired}/>:null}
+  {draft&&selected&&selected.kind==="GALLERY"&&openKind!=="FINANCIAL"&&openKind!=="MEDIA"?<NativeGalleryEditor token={token} selected={selected}
     canManage={canManage} canPublish={canPublish}
     onReload={async(ref)=>{await list();await open(ref);}} onBack={()=>{setSelected(null);setDraft(null);}} onExpired={onExpired}/>:null}
    {draft&&selected&&selected.kind==="HOME"?<NativeHeroBannersEditor token={token} selected={selected}
