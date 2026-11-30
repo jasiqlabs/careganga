@@ -73,6 +73,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const membershipRoute=route==="applications"||route.startsWith("applications/")||route==="me"||route==="me/history"||route.startsWith("documents/");
  const guestSession=membershipRoute&&typeof guest==="string"&&/^mg_[a-f0-9]{64}$/.test(guest);
  const session=guestSession?guest:jar.get("cg_community_session")?.value;
+ if(route==="applications/session"&&request.nextUrl.searchParams.get("guestOnly")==="1"&&!guestSession)return reply({message:"No active application session."},401);
  if(guestSession&&route==="applications/session"&&method==="GET")target="/api/v1/membership/applications/guest-session";
  if(guestSession&&route==="applications/session/logout"&&method==="POST")target="/api/v1/membership/applications/guest-logout";
  if(!publicRoute&&!session)return reply({message:"Sign in to manage your own membership application."},401);

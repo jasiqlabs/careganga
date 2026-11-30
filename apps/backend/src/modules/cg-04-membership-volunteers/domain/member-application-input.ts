@@ -16,7 +16,7 @@ export function parseDraftCancel(raw:unknown){const x=object(raw,["requestKey","
 export function parseRegistrationContact(raw:unknown){
  const x=object(raw,["name","mobile","email"]);
  const name=plain(x.name,2,200,"legal name").replace(/\s+/g," ");
- if(typeof x.mobile!=="string"||!/^\+91[6-9][0-9]{9}$/.test(x.mobile))return invalid("mobile","Enter a verified mobile number.");
+ if(typeof x.mobile!=="string"||!/^\+91[6-9][0-9]{9}$/.test(x.mobile))return invalid("mobile","Enter a valid mobile number.");
  if(typeof x.email!=="string"||x.email.length>254||!/^\S+@\S+\.\S+$/.test(x.email))return invalid("email","Enter your email address.");
  return {name,mobile:x.mobile,email:x.email.trim().toLowerCase()};
 }
