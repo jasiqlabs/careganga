@@ -32,13 +32,13 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  const refresh=useCallback(async(preferredRef?:string)=>{
   const n=++sequence.current;
   let phone:{verified:boolean};
-  try{phone=await api<{verified:boolean}>("/mobile/status");}catch(e){if(n===sequence.current){setSigned(false);setVerified(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}if((e as {status?:number})?.status===401)return;throw e;}
+  try{phone=await api<{verified:boolean}>("/mobile/status");}catch(e){if(n===sequence.current){setSigned(false);setVerified(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}if((e as {status?:number})?.status===401&&!preferredRef)return;throw e;}
   if(n!==sequence.current)return;
-  setSigned(true);setVerified(phone.verified);
-  if(!phone.verified){setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
+  if(!phone.verified){if(preferredRef)throw Error("Verify your mobile contact before continuing.");setSigned(true);setVerified(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
   const [list,self,terms,documents]=await Promise.all([api<{items:CG04Application[]}>("/applications"),api<{member:CG04Member|null}>("/me"),api<CG04MemberHistory>("/me/history"),api<CG19OwnMemberPacks>("/documents/me").catch(()=>null)]);
   if(n!==sequence.current)return;
-  setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
+  if(preferredRef&&!list.items.some(x=>x.ref===preferredRef))throw Error("Saved application is not available. Sign in to resume.");
+  setSigned(true);setVerified(true);setError("");setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
   setChosen(old=>list.items.find(x=>x.ref===preferredRef)??list.items.find(x=>x.ref===old?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null);
  },[]);
  useEffect(()=>{

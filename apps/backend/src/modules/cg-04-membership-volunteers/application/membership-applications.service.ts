@@ -44,8 +44,17 @@ export class MembershipApplicationsService{
  }
  async postalLookup(token:string,pin:unknown){
   if(typeof pin!=="string"||! /^[1-9][0-9]{5}$/.test(pin))throw new BadRequestException("Enter a valid six-digit PIN code.");
-  // Authenticate before calling the provider. Only the PIN leaves the application.
   await this.run(token,async()=>true,true);
+  return this.lookupPostal(pin,()=>this.run(token,async(tx,a)=>this.branches.projectGeographyOptions(tx,a,null),true),state=>this.run(token,async(tx,a)=>this.branches.projectGeographyOptions(tx,a,state),true));
+ }
+ async publicPostalLookup(pin:unknown,remote:string){
+  if(typeof pin!=="string"||! /^[1-9][0-9]{5}$/.test(pin))throw new BadRequestException("Enter a valid six-digit PIN code.");
+  // Bound anonymous provider traffic using the existing database rate-limit ledger.
+  const bucket=hash(["CG04:PUBLIC_POSTAL",remote]),count=await this.db.query<{attempt_count:number}>(`INSERT INTO auth_login_attempt(key_digest,window_started_at,attempt_count) VALUES($1,now(),1) ON CONFLICT(key_digest) DO UPDATE SET attempt_count=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 minute' THEN 1 ELSE LEAST(auth_login_attempt.attempt_count+1,2147483647) END,window_started_at=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 minute' THEN now() ELSE auth_login_attempt.window_started_at END RETURNING attempt_count`,[bucket]);
+  if((count.rows[0]?.attempt_count??121)>120)return {matches:[],status:"UNAVAILABLE"};
+  return this.lookupPostal(pin,async()=>(await this.publicOptions({})).states,async state=>(await this.publicOptions({stateRef:state})).districts);
+ }
+ private async lookupPostal(pin:string,loadStates:()=>Promise<{value:string;label:string}[]>,loadDistricts:(state:string)=>Promise<{value:string;label:string}[]>){
   let pairs:{state:string;district:string}[]=[];
   try{
    const response=await fetch("https://api.postalpincode.in/pincode/"+pin,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
@@ -60,18 +69,18 @@ export class MembershipApplicationsService{
    pairs=[...unique.values()];
    if(pairs.length>1)return {matches:[],status:"AMBIGUOUS"};
   }catch{return {matches:[],status:"UNAVAILABLE"};}
-  return this.run(token,async(tx,a)=>{
+  try{
    const matches:{stateRef:string;districtRef:string;state:string;district:string}[]=[];
-   const states=await this.branches.projectGeographyOptions(tx,a,null);
+   const states=await loadStates();
    for(const pair of pairs){
     const candidates=states.filter(x=>x.label.trim().toLowerCase()===pair.state.toLowerCase());
     if(candidates.length!==1)continue;
-    const state=candidates[0],districts=await this.branches.projectGeographyOptions(tx,a,state.value);
+    const state=candidates[0],districts=await loadDistricts(state.value);
     const ds=districts.filter(x=>x.label.trim().toLowerCase()===pair.district.toLowerCase());
     if(ds.length===1)matches.push({stateRef:state.value,districtRef:ds[0].value,state:state.label,district:ds[0].label});
    }
    return {matches,status:matches.length===1?"MATCH":matches.length>1?"AMBIGUOUS":"NO_MATCH"};
-  },true);
+  }catch{return {matches:[],status:"UNAVAILABLE"};}
  }
  async list(token:string){
   return this.run(token,async(tx,a)=>({items:(await tx.query("SELECT "+projection+joins+" WHERE m.root_realm_id=$1 AND m.applicant_account_ref=$2 ORDER BY m.created_at DESC,m.id DESC LIMIT 20",[a.realmId,a.accountId])).rows}),true);

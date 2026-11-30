@@ -34,6 +34,7 @@ function destination(parts:string[],method:string):string|null{
   return "/api/documents/volunteer/files/"+parts[3]+"/"+parts[4];
   if(route==="applications"&&["GET","POST"].includes(method))return "/api/v1/membership/applications";
  if(route==="applications/postal-lookup"&&method==="GET")return "/api/v1/membership/applications/postal-lookup";
+ if(route==="applications/registration-postal-lookup"&&method==="GET")return "/api/v1/membership/applications/registration-postal-lookup";
  if(route==="applications/registration-options"&&method==="GET")return "/api/v1/membership/applications/registration-options";
  if(route==="applications/options"&&method==="GET")return "/api/v1/membership/applications/options";
  if(parts.length===2&&parts[0]==="applications"&&UUID.test(parts[1])&&["GET","PATCH"].includes(method))
@@ -62,7 +63,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)return reply({message:"Submit this form from the CareGanga website."},403);
- const publicRoute=["signup/start","signup","login","applications/registration-options"].includes(route);
+ const publicRoute=["signup/start","signup","login","applications/registration-options","applications/registration-postal-lookup"].includes(route);
  const session=(await cookies()).get("cg_community_session")?.value;
  if(!publicRoute&&!session)return reply({message:"Sign in to manage your own membership application."},401);
  const backend=process.env.BACKEND_URL;
@@ -75,7 +76,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  }
  try{
   const url=new URL(target,backend);
-  if(route==="applications/postal-lookup")url.searchParams.set("pin",request.nextUrl.searchParams.get("pin")??"");
+  if(route==="applications/postal-lookup"||route==="applications/registration-postal-lookup")url.searchParams.set("pin",request.nextUrl.searchParams.get("pin")??"");
   if(["applications/options","applications/registration-options","volunteers/applications/options"].includes(route)){
    for(const field of ["stateRef","branchRef"])if(request.nextUrl.searchParams.has(field))
     url.searchParams.set(field,request.nextUrl.searchParams.get(field)!);

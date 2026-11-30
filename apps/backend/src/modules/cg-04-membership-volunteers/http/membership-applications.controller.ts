@@ -1,10 +1,12 @@
-import {Body,Controller,Get,Header,Headers,Param,Patch,Post,Query} from "@nestjs/common";
+import {Body,Controller,Get,Header,Headers,Param,Patch,Post,Query,Req} from "@nestjs/common";
+import type {CareGangaRequest} from "../../../core/observability/request-correlation";
 import {MembershipApprovalService} from "../../cg-03-registration-approvals/application/membership-approval.service";
 import {MembershipApplicationsService} from "../application/membership-applications.service";
 @Controller("api/v1/membership/applications")
 export class MembershipApplicationsController{
  constructor(private readonly applications:MembershipApplicationsService,private readonly reviews:MembershipApprovalService){}
  @Get() @Header("Cache-Control","private, no-store") list(@Headers("authorization")token:string){return this.applications.list(token);}
+ @Get("registration-postal-lookup") @Header("Cache-Control","no-store") publicPostal(@Query("pin")pin:string,@Req()req:CareGangaRequest){return this.applications.publicPostalLookup(pin,req.ip??"unknown");}
  @Get("registration-options") @Header("Cache-Control","no-store") publicOptions(@Query()q:Record<string,unknown>){return this.applications.publicOptions(q);}
  @Get("options") @Header("Cache-Control","private, no-store") options(@Headers("authorization")token:string,@Query()q:Record<string,unknown>){return this.applications.options(token,q);}
  @Get("postal-lookup") @Header("Cache-Control","private, no-store") postal(@Headers("authorization")token:string,@Query("pin")pin:string){return this.applications.postalLookup(token,pin);}
