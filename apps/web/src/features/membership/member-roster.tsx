@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import type {CG04RosterPage,CG04RosterExport} from "@careganga/api-contracts";
+import type {CG04RosterPage,CG04RosterExport,CG04ReviewPage} from "@careganga/api-contracts";
 import styles from "./members-reference.module.css";
+import {MemberReviewPanel} from "./member-review-panel";
 import {MemberDocumentManager} from "./member-document-manager";
 const categories={ALL:"All tiers",ANNUAL:"Annual",LIFETIME:"Lifetime",HONORARY:"Honorary",STUDENT:"Student",OTHER:"Other"};
 const statuses={ALL:"All statuses",ACTIVE:"Active",EXPIRED:"Expired",SUSPENDED:"Suspended",CANCELLED:"Cancelled"};
@@ -19,8 +20,8 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0);
  const [showFilters,setShowFilters]=useState(true);
- const [pendingCount,setPendingCount]=useState<number|null>(null);
- useEffect(()=>{if(!canReview)return;let active=true,requestNo=0;const refresh=()=>{const n=++requestNo;setPendingCount(null);if(document.visibilityState!=="visible")return;void request<{overview:{pending:number}}>("/api/membership/reviews?status=ALL&offset=0").then(v=>{if(active&&n===requestNo&&document.visibilityState==="visible"&&Number.isSafeInteger(v.overview.pending)&&v.overview.pending>=0)setPendingCount(v.overview.pending);}).catch(()=>{if(active&&n===requestNo)setPendingCount(null);});};refresh();document.addEventListener("visibilitychange",refresh);return()=>{active=false;document.removeEventListener("visibilitychange",refresh);};},[canReview,epoch]);
+ const [pendingCount,setPendingCount]=useState<number|null>(null),[pendingRows,setPendingRows]=useState<CG04ReviewPage["items"]|null>(null),[pendingOnly,setPendingOnly]=useState(false),[pendingMore,setPendingMore]=useState(false),[pendingError,setPendingError]=useState(false),[reviewRef,setReviewRef]=useState<string|null>(null);
+ useEffect(()=>{if(!canReview)return;let active=true,requestNo=0;const refresh=()=>{const n=++requestNo;setPendingCount(null);setPendingRows(null);setPendingError(false);if(document.visibilityState!=="visible")return;void Promise.all([request<CG04ReviewPage>("/api/membership/reviews?status=ALL&offset=0"),request<CG04ReviewPage>("/api/membership/reviews?status=SUBMITTED&offset=0"),request<CG04ReviewPage>("/api/membership/reviews?status=PENDING_OWNER&offset=0")]).then(([all,submitted,approved])=>{if(active&&n===requestNo&&document.visibilityState==="visible"){setPendingCount(all.overview.pending);setPendingRows([...submitted.items,...approved.items].sort((a,b)=>Date.parse(b.submittedAt)-Date.parse(a.submittedAt)));setPendingMore(submitted.hasMore||approved.hasMore);}}).catch(()=>{if(active&&n===requestNo)setPendingError(true);});};refresh();document.addEventListener("visibilitychange",refresh);return()=>{active=false;document.removeEventListener("visibilitychange",refresh);};},[canReview,epoch]);
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
   const params=new URLSearchParams({...filter,cursor});
@@ -34,7 +35,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  const apply=(e?:FormEvent)=>{e?.preventDefault();if(draft.joinedFrom&&draft.joinedTo&&draft.joinedFrom>draft.joinedTo){setError("Start date must be on or before the end date.");return;}setError("");setHistory([]);setCursor("");setFilter({...draft,q:draft.q.trim()});};
  const reset=()=>{setDraft(initial());setFilter(initial());setHistory([]);setCursor("");};
  const presets=[{key:"ALL",label:"All Members"},{key:"ACTIVE",label:"Active"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
- const preset=(key:typeof presets[number]["key"])=>{
+ const preset=(key:typeof presets[number]["key"])=>{setPendingOnly(false);
   const next:Filter={...initial(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="ACTIVE"||key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
   // The previous status must apply to expiry/cancellation, not merely the fee filter.
   if(key==="EXPIRED"||key==="CANCELLED")next.status=key;
@@ -54,6 +55,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  }
  const pct=(n:number)=>page?.overview.total?Math.min(100,Math.max(0,n/page.overview.total*100)):0;
  const stats:ReadonlyArray<readonly [string,number|null|undefined,string]> = [["Approved Members",page?.overview.total,"#5140b1"],["Active Members",page?.overview.active,"#12a150"],["Expired Members",page?.overview.expired,"#f4a000"],["Cancelled Members",page?.overview.cancelled,"#d53239"],["New This Month",page?.overview.newThisMonth,"#df6e9a"],...(canReview?[["Pending Applications",pendingCount,"#f4a000"] as const]:[])];
+ if(canReview&&reviewRef)return <MemberReviewPanel key={reviewRef} initialCaseRef={reviewRef} onBack={()=>{setReviewRef(null);setEpoch(x=>x+1);}}/>;
  if(chosen)return <section className={`cg04-roster ${styles.roster}`} aria-label="Member Details">
   <div className={styles.sectionHead}><h2>Member Details</h2><button type="button" onClick={()=>setSelectedRef(null)}>← Back to Members</button></div>
   <div className={styles.card}><h3>{chosen.name}</h3><p>Member ID: {chosen.memberNumber} · {human(chosen.status)}</p><p>{chosen.mobile} · {chosen.email??"No email provided"}</p><p>{chosen.city}, {chosen.district}{chosen.state?", "+chosen.state:""} · {chosen.branch??"Foundation"}</p></div>
@@ -84,8 +86,8 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  <label>Foundation branch<select value={draft.branch} onChange={e=>setDraft(x=>({...x,branch:e.target.value}))}><option value="">All permitted branches</option>{page?.branchOptions.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}</select></label>
  <button type="submit" disabled={busy||loading}>Apply Filters</button><button type="button" disabled={busy||loading} onClick={reset}>Reset</button>
  </form>)}</section>
- <div className={styles.card}><div className={styles.sectionHead}><nav className="cg04-roster-tabs" aria-label="Membership quick filters">{presets.map(x=><button key={x.key} type="button" disabled={busy||loading} aria-pressed={currentPreset===x.key} onClick={()=>preset(x.key)}>{x.label}{page&&x.key==="ALL"?" ("+page.overview.total+")":page&&x.key==="ACTIVE"?" ("+page.overview.active+")":page&&x.key==="EXPIRED"?" ("+page.overview.expired+")":page&&x.key==="CANCELLED"?" ("+page.overview.cancelled+")":""}</button>)}{canReview&&<a href="/admin/membership/reviews">Pending applications{pendingCount!==null?" ("+pendingCount+")":""}</a>}</nav>{canExport&&<button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Export</button>}</div>
- {loading?<p role="status">Checking currently permitted membership roster…</p>:page&&<>
+ <div className={styles.card}><div className={styles.sectionHead}><nav className="cg04-roster-tabs" aria-label="Membership quick filters">{presets.map(x=><button key={x.key} type="button" disabled={busy||loading} aria-pressed={!pendingOnly&&currentPreset===x.key} onClick={()=>preset(x.key)}>{x.label}{page&&x.key==="ALL"?" ("+page.overview.total+")":page&&x.key==="ACTIVE"?" ("+page.overview.active+")":page&&x.key==="EXPIRED"?" ("+page.overview.expired+")":page&&x.key==="CANCELLED"?" ("+page.overview.cancelled+")":""}</button>)}{canReview&&<button type="button" aria-pressed={pendingOnly} onClick={()=>setPendingOnly(true)}>Pending applications{pendingCount!==null?" ("+pendingCount+")":""}</button>}</nav>{canExport&&<button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Export</button>}</div>
+ {!pendingOnly&&(loading?<p role="status">Checking currently permitted membership roster…</p>:page&&<>
  <p className="cg04-muted">Showing {page.items.length} approved member records in your permitted scope.</p>
  <div className="cg04-roster-scroll" role="region" aria-label="Approved member records" tabIndex={0}>
  <table><thead><tr><th>Member ID</th><th>Member Details</th><th>Membership Type</th><th>Location</th><th>Status</th><th>Join Date</th><th>Expiry Date</th><th>Actions</th></tr></thead>
@@ -94,12 +96,15 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
 
  <div className="cg04-buttons"><button disabled={!history.length||busy} type="button" onClick={()=>{setCursor(history.at(-1)??"");setHistory(x=>x.slice(0,-1));}}>Previous page</button>
  <button disabled={!page.nextCursor||busy} type="button" onClick={()=>{setHistory(x=>[...x,cursor]);setCursor(page.nextCursor??"");}}>Next page</button></div>
- </>}
+ </>)}
+ {canReview&&(pendingOnly||currentPreset==="ALL")&&<section aria-label="Pending membership applications" className={styles.pendingList}><div className={styles.sectionHead}><h3>Pending Applications {pendingCount!==null?"("+pendingCount+")":""}</h3><button type="button" onClick={()=>setEpoch(x=>x+1)}>Refresh</button></div>
+ {pendingError?<p role="alert">Pending applications could not be loaded. Please refresh.</p>:pendingRows===null?<p role="status">Loading pending applications…</p>:<div className="cg04-roster-scroll" role="region" aria-label="Pending applications" tabIndex={0}><table><thead><tr><th>Application ID</th><th>Applicant</th><th>Membership Type</th><th>Payment</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead><tbody>{pendingRows.map(c=><tr key={c.caseRef}><td>{c.reference}</td><td><strong>{c.name}</strong></td><td>{c.plan}</td><td>{human(c.paymentStatus)}</td><td><span className={styles.pendingStatus}>{c.status==="PENDING_OWNER"?"Pending activation":"Pending approval"}</span></td><td>{new Date(c.submittedAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td><td><button type="button" onClick={()=>setReviewRef(c.caseRef)}>View Details</button></td></tr>)}{!pendingRows.length&&<tr><td colSpan={7}>No pending applications.</td></tr>}</tbody></table></div>}
+ {pendingMore&&<a href="/admin/membership/reviews">View all applications</a>}</section>}
  </div></div>
  <aside className={styles.side} aria-label="Membership summary and quick actions">
   <section className={styles.card}><h3>Membership Summary</h3>{page?<><div className={styles.donut} style={{background:page.overview.total===0?"#e5e7eb":`conic-gradient(#12a150 0% ${pct(page.overview.active)}%,#f4a000 ${pct(page.overview.active)}% ${pct(page.overview.active+page.overview.expired)}%,#d53239 ${pct(page.overview.active+page.overview.expired)}% ${pct(page.overview.active+page.overview.expired+page.overview.cancelled)}%,#98a2b3 ${pct(page.overview.active+page.overview.expired+page.overview.cancelled)}% 100%)`}}><div><strong>{page.overview.total}</strong><small>Approved members</small></div></div><div className={styles.legend}>{[["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled],["Suspended",page.overview.suspended]].map(([name,n])=><div key={name}><span>{name}</span><strong>{n}</strong></div>)}</div></>:<p role="status">Summary not available yet.</p>}</section>
   <section className={styles.card}><h3>Membership Types</h3>{page?.overview.byPlan?.length?page.overview.byPlan.map(p=><div className={styles.plan} key={p.name}><div><strong>{p.name}</strong><span>{Math.round(pct(p.count))}%</span></div><progress value={p.count} max={Math.max(1,page.overview.total)} aria-label={p.name}/><small>{p.count} members</small></div>):<p>No membership type totals available.</p>}{page?.overview.byPlanTruncated&&<small>Showing 20 largest plans.</small>}</section>
-  {(canReview||canExport)&&<section className={styles.card}><h3>Quick Actions</h3><div className={styles.quick}>{canReview&&<a href="/admin/membership/reviews">Review applications</a>}{canExport&&<button disabled={busy||loading} type="button" onClick={()=>void exportCsv()}>Download Report</button>}</div></section>}
+  {(canReview||canExport)&&<section className={styles.card}><h3>Quick Actions</h3><div className={styles.quick}>{canReview&&<button type="button" onClick={()=>setPendingOnly(true)}>Review applications</button>}{canExport&&<button disabled={busy||loading} type="button" onClick={()=>void exportCsv()}>Download Report</button>}</div></section>}
  </aside>
  </div>
  </section>;
