@@ -28,7 +28,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  const chosenRef=useRef(chosen);
  useEffect(()=>{chosenRef.current=chosen;},[chosen]);
  useEffect(()=>setProofType(chosen?.identityProofType??""),[chosen?.ref,chosen?.identityProofType]);
- useEffect(()=>setRequestedPlan(new URLSearchParams(window.location.search).get("plan")??""),[]);
+ useEffect(()=>{const q=new URLSearchParams(window.location.search);setRequestedPlan(q.get("plan")??"");if(q.get("track")==="1")setResume(true);},[]);
  const selectedPlan=plans.find(p=>p.planCode===requestedPlan);
  const [stepChoice,setStepChoice]=useState<{ref:string;step:1|2|3}|null>(null),[proofReady,setProofReady]=useState(false),[reviewAccepted,setReviewAccepted]=useState(false),[whatsappOptIn,setWhatsappOptIn]=useState(false);
  const editable=!!chosen&&["DRAFT","RETURNED"].includes(chosen.status);
