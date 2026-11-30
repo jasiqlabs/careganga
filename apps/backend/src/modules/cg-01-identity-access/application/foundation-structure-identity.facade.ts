@@ -128,6 +128,15 @@ export class FoundationStructureIdentityFacade {
     if(!q.rows[0])throw new ForbiddenException("Your private application session expired. Contact the Foundation to resume.");
     return q.rows[0];
   }
+  async volunteerApplicant(client:PoolClient,actor:VerifiedFoundationActor){
+    if(!actor.volunteerGuest)return this.verifiedCommunityApplicant(client,actor);
+    const row=(await client.query<{name:string;mobile:string;email:string}>(`SELECT a.display_name AS name,a.contact_phone AS mobile,g.claimed_email AS email
+      FROM volunteer_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id
+      WHERE g.id=$1 AND g.account_id=$2 AND g.root_realm_id=$3 AND g.expires_at>now() AND g.revoked_at IS NULL
+      AND a.status='ACTIVE' AND a.volunteer_guest FOR SHARE OF g,a`,[actor.activeSessionId,actor.accountId,actor.realmId])).rows[0];
+    if(!row)throw new ForbiddenException("Your private volunteer application session expired.");
+    return row;
+  }
   async verifiedCommunityApplicant(client:PoolClient,actor:VerifiedFoundationActor){
     await this.assertRootSelfSessionCurrent(client,actor);
     const q=await client.query<{display_name:string;contact_phone:string;normalized_email:string|null}>(`

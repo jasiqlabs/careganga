@@ -13,6 +13,8 @@ function destination(parts:string[],method:string):string|null{
  if(route==="mobile/status"&&method==="GET")return "/api/identity/mobile/status";
  if(route==="mobile/start"&&method==="POST")return "/api/identity/mobile/verify/start";
  if(route==="mobile/confirm"&&method==="POST")return "/api/identity/mobile/verify/confirm";
+ if(["volunteers/claim/start","volunteers/claim/complete"].includes(route)&&method==="POST")return "/api/identity/community/volunteer-claim/"+parts[2];
+ if(route==="volunteers/applications/guest-registration"&&method==="POST")return "/api/v1/volunteers/applications/guest-registration";
  if(route==="volunteers/applications"&&["GET","POST"].includes(method))return "/api/v1/volunteers/applications";
  if(route==="volunteers/applications/options"&&method==="GET")return "/api/v1/volunteers/applications/options";
  if(parts.length===3&&parts[0]==="volunteers"&&parts[1]==="applications"&&UUID.test(parts[2])&&["GET","PATCH"].includes(method))
@@ -62,21 +64,27 @@ function destination(parts:string[],method:string):string|null{
  return null;
 }
 async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
- const parts=(await ctx.params).parts;
+ const incoming=(await ctx.params).parts;
+ const guestScoped=incoming[0]==="volunteers"&&incoming[1]==="guest";
+ const parts=guestScoped?["volunteers",...incoming.slice(2)]:incoming;
+ if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files"].includes(parts[2])||parts[1]==="claim"&&["start","complete"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
+ if(!guestScoped&&(parts.join("/")==="volunteers/applications/guest-registration"||parts[1]==="claim"&&parts[0]==="volunteers"))return reply({message:"That volunteer application action is unavailable."},404);
  let target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)return reply({message:"Submit this form from the CareGanga website."},403);
- const publicRoute=["signup/start","signup","login","applications/guest-registration","applications/registration-options","applications/registration-postal-lookup"].includes(route);
+ const volunteerGuestStart=guestScoped&&route==="volunteers/applications/guest-registration";
+ const publicRoute=["signup/start","signup","login","applications/guest-registration","applications/registration-options","applications/registration-postal-lookup"].includes(route)||volunteerGuestStart;
  const jar=await cookies();
  const guest=jar.get("cg_membership_guest")?.value;
  const membershipRoute=route==="applications"||route.startsWith("applications/")||route==="me"||route==="me/history"||route.startsWith("documents/");
  const guestSession=membershipRoute&&typeof guest==="string"&&/^mg_[a-f0-9]{64}$/.test(guest);
- const session=guestSession?guest:jar.get("cg_community_session")?.value;
+ const volunteerGuest=jar.get("cg_volunteer_guest")?.value;
+ const session=guestScoped?(typeof volunteerGuest==="string"&&/^vg_[a-f0-9]{64}$/.test(volunteerGuest)?volunteerGuest:undefined):guestSession?guest:jar.get("cg_community_session")?.value;
  if(route==="applications/session"&&request.nextUrl.searchParams.get("guestOnly")==="1"&&!guestSession)return reply({message:"No active application session."},401);
  if(guestSession&&route==="applications/session"&&method==="GET")target="/api/v1/membership/applications/guest-session";
  if(guestSession&&route==="applications/session/logout"&&method==="POST")target="/api/v1/membership/applications/guest-logout";
- if(!publicRoute&&!session)return reply({message:membershipRoute?"No active membership application session. Return to your application in the original browser.":"Sign in to manage your own application."},401);
+ if(!publicRoute&&!session)return reply({message:guestScoped?"No active volunteer application session. Return to your application in the original browser.":membershipRoute?"No active membership application session. Return to your application in the original browser.":"Sign in to manage your own application."},401);
  const backend=process.env.BACKEND_URL;
  if(!backend)return reply({message:"Membership service is temporarily unavailable."},503);
  let body:string|undefined;
@@ -92,6 +100,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    for(const field of ["stateRef","branchRef"])if(request.nextUrl.searchParams.has(field))
     url.searchParams.set(field,request.nextUrl.searchParams.get(field)!);
   }
+  if(volunteerGuestStart){const x=JSON.parse(body??"{}") as Record<string,unknown>;if(typeof x.sessionKey!=="string"||!/^vg_[a-f0-9]{64}$/.test(x.sessionKey))return reply({message:"Unable to start private volunteer application."},400);}
   if(route==="applications/guest-registration"){const x=JSON.parse(body??"{}") as Record<string,unknown>;if(typeof x.sessionKey!=="string"||!/^mg_[a-f0-9]{64}$/.test(x.sessionKey))return reply({message:"Unable to start private application."},400);}
   if(route==="login"){
    const x=JSON.parse(body??"{}") as Record<string,unknown>;
@@ -106,6 +115,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    const publicMessage=typeof v.message==="string"&&v.message.length<250&&
      (/^CG04_|^CG19_|^CG01_|^CG03_/.test(String(v.code??""))||(status===409&&!v.message.includes("database")&&!v.message.includes("SQL")&&!v.message.includes("violates")&&v.message!=="This record changed concurrently. Refresh before retrying."))?v.message:null;
    const out=reply({message:publicMessage??(status===401?(guestSession?"Your private application session has expired or is unavailable. Return to membership plans or retry the original registration in this browser.":"Sign in again."):status===403?"Your account cannot perform this action.":status===404?"Your membership record is unavailable.":status===409?"This application or document changed. Refresh before continuing.":status===429?"Too many attempts. Try again later.":status===400?"Check the form and selected options.":"The outcome could not be confirmed. Refresh before retrying.")},status);
+   if(guestScoped&&!publicRoute&&status===401)out.cookies.set("cg_volunteer_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers/guest",maxAge:0});
    if(guestSession&&!publicRoute&&status===401)out.cookies.set("cg_membership_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:0});
    return out;
   }
@@ -129,6 +139,11 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
   }
   const v:unknown=await r.json();
   if(route==="applications/guest-registration"){const x=JSON.parse(body??"{}") as Record<string,unknown>,out=reply(v,r.status);out.cookies.set("cg_membership_guest",x.sessionKey as string,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:7*24*60*60});return out;}
+  if(volunteerGuestStart){const key=(JSON.parse(body??"{}") as {sessionKey?:unknown}).sessionKey;
+   if(typeof key!=="string"||!/^vg_[a-f0-9]{64}$/.test(key))return reply({message:"Volunteer session could not be confirmed."},503);
+   const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest",key,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers/guest",maxAge:604800});return out;
+  }
+  if(guestScoped&&route==="volunteers/claim/complete"){const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers/guest",maxAge:0});return out;}
   return reply(v,r.status);
  }catch{return reply({message:"The result is uncertain. Refresh the application status before trying again."},503);}
 }

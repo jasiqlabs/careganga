@@ -8,6 +8,8 @@ export type VerifiedFoundationActor = Readonly<{
   passwordAuthenticatedAt: Date;
   /** Only returned by the membership-specific guest authorizer, never standard login. */
   membershipGuest?: true;
+  /** Only returned by the volunteer-specific guest authorizer. */
+  volunteerGuest?: true;
 }>;
 export interface IdentityAuthorization {
   verifySession(bearer: string): Promise<VerifiedFoundationActor>;

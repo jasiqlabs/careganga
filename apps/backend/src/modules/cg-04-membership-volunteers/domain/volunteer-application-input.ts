@@ -5,7 +5,7 @@ export const volunteerBloodGroups=["A+","A-","B+","B-","AB+","AB-","O+","O-"] as
 export function parseVolunteerDraft(raw:unknown,editing=false){
  const x=object(raw,["requestKey","expectedVersion","firstName","lastName","dateOfBirth","gender","bloodGroup",
   "address","city","village","pinCode","stateRef","districtRef","branchRef","departmentRef",
-  "availability","skills","experience","referral","consent"]);
+  "availability","skills","experience","referral","consent","profile"]);
  const date=x.dateOfBirth;
  if(typeof date!=="string"||!/^(19|20|21)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)||
     Number.isNaN(Date.parse(date+"T00:00:00Z"))||new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date||
@@ -17,9 +17,12 @@ export function parseVolunteerDraft(raw:unknown,editing=false){
  if(new Set(skills.map(v=>v.toLowerCase())).size!==skills.length)return invalid("skills","Remove duplicate skills.");
  const blood=x.bloodGroup===undefined||x.bloodGroup===null||x.bloodGroup===""?null:
   pick(x.bloodGroup,volunteerBloodGroups,"optional blood group");
+ const profile=x.profile===undefined?null:object(x.profile,["blockMunicipality","education","occupation","identityType","workingLocation","workingDays","motivation"]);
+ const details=profile?{blockMunicipality:plain(profile.blockMunicipality,1,120,"block / municipality"),education:plain(profile.education,1,120,"education"),occupation:plain(profile.occupation,1,120,"occupation"),identityType:plain(profile.identityType,1,50,"identity document type"),workingLocation:plain(profile.workingLocation,1,120,"preferred working location"),workingDays:plain(profile.workingDays,1,120,"preferred working days"),motivation:plain(profile.motivation,1,500,"reason for joining")}:null;
  return {
+  profile:details,
   key:uuid(x.requestKey),expected:editing?int(x.expectedVersion,1,2147483646,"application revision"):null,
-  first:plain(x.firstName,1,100,"first name"),last:plain(x.lastName,1,100,"last name"),
+  first:plain(x.firstName,1,100,"first name"),last:plain(x.lastName??"",0,100,"last name"),
   dob:date,gender:plain(x.gender,2,40,"gender"),blood, address:plain(x.address,5,1000,"address"),
   city:plain(x.city,2,120,"city"),village:plain(x.village??"",0,120,"village"),
   pin:(typeof x.pinCode==="string"&&/^[1-9][0-9]{5}$/.test(x.pinCode))?x.pinCode:invalid("pinCode","Enter a six-digit Indian PIN."),

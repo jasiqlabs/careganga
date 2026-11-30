@@ -277,7 +277,7 @@ export type CG19VolunteerCardStatus={
  revision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean
 };
 export type CG19OwnVolunteerCards={items:CG19VolunteerCardStatus[];hasMore:boolean};
-export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT";
+export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT"|"VOLUNTEER_IDENTITY_BACK"|"VOLUNTEER_PAN_FRONT"|"VOLUNTEER_PAN_BACK";
 export type CG04VolunteerEvidenceFile={fileRef:string;classification:CG04VolunteerEvidenceClass;mime:string;sizeBytes:number;fileVersion:number;applicationVersion:number;createdAt:string};
 export type CG04VolunteerEvidenceList={files:CG04VolunteerEvidenceFile[];pending:{uploadRef:string;classification:CG04VolunteerEvidenceClass;status:string;expiresAt:string}[]};
 export type CG04VolunteerEvidenceStatus=CG04MembershipEvidenceStatus;
@@ -327,7 +327,7 @@ export type CG04VolunteerOptions={
 export type CG04VolunteerProfile={volunteer:{volunteerNumber:string;name:string;branch:string|null;department:string;
  availability:CG04VolunteerAvailability;skills:string[];status:"ACTIVE"|"INACTIVE"|"SUSPENDED";joinedOn:string}|null};
 export type CG04VolunteerReviewItem={caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
- department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean};
+ department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean;mobile?:string;state?:string;district?:string;reviewedAt?:string|null;volunteerNumber?:string|null};
 export type CG04VolunteerRosterItem={ref:string;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;
  department:string;availability:CG04VolunteerAvailability;joinedOn:string;status:"ACTIVE"|"INACTIVE"|"SUSPENDED";city:string;district:string;skills:string[]};
 export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boolean;offset:number;branchOptions:CG04VolunteerOption[];
@@ -335,8 +335,11 @@ export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boo
 export type CG04VolunteerRosterExport={csv:string;rows:number};
 export type CG04VolunteerReviewPolicy={configured:boolean;version:number;replayed?:boolean};
 export type CG04VolunteerReviewPage={items:CG04VolunteerReviewItem[];hasMore:boolean;offset:number;
- overview:{total:number;active:number;pending:number;rejected:number;today:number;approvalRate:number|null}};
+ stateOptions?:CG04VolunteerOption[];stateCounts?:{state:string;count:number}[];
+ overview:{total:number;active:number;pending:number;rejected:number;today:number;newThisMonth?:number;approvalRate:number|null}};
 export type CG04VolunteerReviewCase={caseRef:string;reference:string;status:string;revision:number;applicationNumber:string;department:string;branch:string|null;
- source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
+ state?:string;district?:string;volunteerRef?:string|null;volunteerNumber?:string|null;submittedAt?:string|null;guest?:boolean;
+ source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean;reviewStatus?:"PENDING"|"VERIFIED"|"REJECTED";reviewRemarks?:string;reviewer?:string|null;reviewedAt?:string|null}[];
+ notes?:{note:string;author:string;occurredAt:string}[];
  timeline:{action:string;occurredAt:string;reviewer:string}[];canDecide:boolean};
 export type CG04ReviewDecisionResult={reference:string;status:string;revision:number;replayed:boolean};
