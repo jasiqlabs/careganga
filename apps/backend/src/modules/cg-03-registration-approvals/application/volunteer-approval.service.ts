@@ -103,7 +103,7 @@ export class VolunteerApprovalService{
     department:string;availability:string;submittedAt:Date;canDecide:boolean;mobile:string;state:string;district:string;reviewedAt:Date|null;volunteerNumber:string|null
    }>(`SELECT c.id AS "caseRef",c.case_number AS reference,c.status,c.revision,
      btrim(v.first_name||' '||v.last_name) AS name,v.application_ref AS "applicationNumber",
-     d.name AS department,v.availability,v.submitted_at AS "submittedAt",v.contact_mobile AS mobile,
+     d.name AS department,v.availability,c.created_at AS "submittedAt",v.contact_mobile AS mobile,
      s.display_name AS state,g.display_name AS district,vol.volunteer_no AS "volunteerNumber",
      (SELECT max(decision.fresh_password_verified_at) FROM cg03_case_decision decision WHERE decision.realm_id=c.realm_id AND decision.case_id=c.id) AS "reviewedAt",
      (c.status='SUBMITTED' AND c.proposer_id<>$2) AS "canDecide"
@@ -125,8 +125,8 @@ export class VolunteerApprovalService{
        AND ($5::uuid IS NULL OR v.department_ref=$5)
        AND ($6='ALL' OR v.availability=$6)
        AND ($8::uuid IS NULL OR v.state_ref=$8)
-       AND ($9::date IS NULL OR (v.submitted_at AT TIME ZONE 'Asia/Kolkata')::date >=$9)
-       AND ($10::date IS NULL OR (v.submitted_at AT TIME ZONE 'Asia/Kolkata')::date <=$10)
+       AND ($9::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Kolkata')::date >=$9)
+       AND ($10::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Kolkata')::date <=$10)
      ORDER BY c.created_at DESC,c.id DESC LIMIT 26 OFFSET $7`,
     [a.realmId,a.accountId,status,keyword,department,availability,offset,state,from,to]);
    const counts=(await tx.query<{
@@ -158,18 +158,50 @@ export class VolunteerApprovalService{
    const timeline=(await tx.query<{action:string;occurredAt:Date;reviewer:string}>(`SELECT e.action,e.occurred_at AS "occurredAt",account.display_name AS reviewer
     FROM cg03_case_event e JOIN account account ON account.id=e.actor_id AND account.realm_id=e.realm_id
     WHERE e.realm_id=$1 AND e.case_id=$2 ORDER BY e.occurred_at,e.id LIMIT 100`,[a.realmId,id])).rows;
-   const names=(await tx.query<{applicationNumber:string;department:string;branch:string|null;state:string;district:string;volunteerRef:string|null;volunteerNumber:string|null;submittedAt:Date;guest:boolean}>(`SELECT app.application_ref AS "applicationNumber",department.name AS department,branch.name AS branch,state.display_name AS state,district.display_name AS district,vol.id AS "volunteerRef",vol.volunteer_no AS "volunteerNumber",app.submitted_at AS "submittedAt",owner.volunteer_guest AS guest
+   const names=(await tx.query<{applicationNumber:string;department:string;branch:string|null;state:string;district:string;volunteerRef:string|null;volunteerNumber:string|null;submittedAt:Date;guest:boolean}>(`SELECT app.application_ref AS "applicationNumber",department.name AS department,branch.name AS branch,state.display_name AS state,district.display_name AS district,vol.id AS "volunteerRef",vol.volunteer_no AS "volunteerNumber",app.submitted_at AS "submittedAt",EXISTS(SELECT 1 FROM volunteer_guest_session g WHERE g.root_realm_id=app.root_realm_id AND g.account_id=app.applicant_account_ref) AS guest
      FROM volunteer_application app JOIN department department ON department.id=app.department_ref AND department.root_realm_id=app.root_realm_id
      LEFT JOIN branch branch ON branch.id=app.branch_ref AND branch.root_realm_id=app.root_realm_id
      JOIN geography_area state ON state.root_realm_id=app.root_realm_id AND state.id=app.state_ref
      JOIN geography_area district ON district.root_realm_id=app.root_realm_id AND district.id=app.district_ref
-     JOIN account owner ON owner.realm_id=app.root_realm_id AND owner.id=app.applicant_account_ref
      LEFT JOIN volunteer vol ON vol.root_realm_id=app.root_realm_id AND vol.original_application_id=app.id
      WHERE app.root_realm_id=$1 AND app.id=$2`,[a.realmId,c.volunteer_application_id])).rows[0];
+   const reviews=(await tx.query<{fileId:string;verdict:"VERIFIED"|"REJECTED";remarks:string;reviewer:string;reviewedAt:Date}>(`SELECT DISTINCT ON (r.file_id) r.file_id AS "fileId",r.verdict,r.remarks,a.display_name AS reviewer,r.occurred_at AS "reviewedAt"
+    FROM volunteer_document_review r JOIN account a ON a.id=r.actor_ref AND a.realm_id=r.root_realm_id
+    WHERE r.root_realm_id=$1 AND r.case_id=$2 ORDER BY r.file_id,r.occurred_at DESC,r.id DESC`,[a.realmId,c.id])).rows;
+   const notes=(await tx.query<{note:string;author:string;occurredAt:Date}>(`SELECT n.note,a.display_name AS author,n.occurred_at AS "occurredAt"
+    FROM volunteer_internal_note n JOIN account a ON a.id=n.actor_ref AND a.realm_id=n.root_realm_id
+    WHERE n.root_realm_id=$1 AND n.case_id=$2 ORDER BY n.occurred_at DESC,n.id DESC LIMIT 100`,[a.realmId,c.id])).rows;
    return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,
     applicationNumber:names?.applicationNumber??"",department:names?.department??"",branch:names?.branch??null,
     state:names?.state??"",district:names?.district??"",volunteerRef:names?.volunteerRef??null,volunteerNumber:names?.volunteerNumber??null,submittedAt:names?.submittedAt??null,guest:names?.guest??false,
-    source:source.source,files:source.files,timeline,canDecide:c.status==="SUBMITTED"&&c.proposer_id!==a.accountId};
+    source:source.source,files:source.files.map(f=>{const review=reviews.find(r=>r.fileId===f.fileRef);return {...f,reviewStatus:review?.verdict??"PENDING",reviewRemarks:review?.remarks??"",reviewer:review?.reviewer??null,reviewedAt:review?.reviewedAt??null};}),timeline,notes,canDecide:c.status==="SUBMITTED"&&c.proposer_id!==a.accountId};
+  });
+ }
+ async reviewDocument(token:string,ref:string,fileRef:string,raw:unknown){
+  const a=await this.reviewer(token),id=uuid(ref),file=uuid(fileRef),x=object(raw,["requestKey","expectedRevision","verdict","remarks","currentPassword"]),key=uuid(x.requestKey),expected=int(x.expectedRevision,1,2147483646,"review revision"),
+   verdict=pick(x.verdict,["VERIFIED","REJECTED"] as const,"document verdict"),remarks=plain(x.remarks??"",verdict==="REJECTED"?3:0,500,"document remarks");
+  if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password to review documents.");
+  const password=x.currentPassword,digest=hash([id,file,expected,verdict,remarks]);await this.sessions.limitFoundationRootProof(a);
+  return this.run(a,async tx=>{
+   await this.authority(tx,a);const c=await this.case(tx,a,id,true);
+   if(c.proposer_id===a.accountId)throw new ForbiddenException("Another Foundation reviewer must verify the document.");
+   const prior=(await tx.query<{payload_digest:string;actor_ref:string}>(`SELECT payload_digest,actor_ref FROM volunteer_document_review WHERE root_realm_id=$1 AND request_key=$2`,[a.realmId,key])).rows[0];
+   if(prior){if(prior.payload_digest!==digest||prior.actor_ref!==a.accountId)throw changed();return {confirmed:true,replayed:true};}
+   if(c.status!=="SUBMITTED"||c.revision!==expected)throw changed();
+   const source=await this.exact(tx,a,c,true);
+   if(!source.files.some(f=>f.fileRef===file&&f.verified))throw unavailable();
+   await this.sessions.requireFreshFoundationRootProof(tx,a,password);
+   await tx.query("INSERT INTO volunteer_document_review(root_realm_id,case_id,snapshot_id,file_id,actor_ref,request_key,verdict,remarks,payload_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",[a.realmId,id,c.volunteer_review_ref,file,a.accountId,key,verdict,remarks,digest]);
+   return {confirmed:true,replayed:false};
+  });
+ }
+ async addNote(token:string,ref:string,raw:unknown){
+  const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["requestKey","note"]),key=uuid(x.requestKey),note=plain(x.note,1,500,"internal note");
+  return this.run(a,async tx=>{
+   await this.authority(tx,a);await this.case(tx,a,id,true);
+   const prior=(await tx.query<{case_id:string;actor_ref:string;note:string}>("SELECT case_id,actor_ref,note FROM volunteer_internal_note WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];
+   if(prior){if(prior.case_id!==id||prior.actor_ref!==a.accountId||prior.note!==note)throw changed();return {confirmed:true,replayed:true};}
+   await tx.query("INSERT INTO volunteer_internal_note(root_realm_id,case_id,actor_ref,request_key,note) VALUES($1,$2,$3,$4,$5)",[a.realmId,id,a.accountId,key,note]);return {confirmed:true,replayed:false};
   });
  }
  async approvedForActivation(tx:PoolClient,a:Actor,app:string,version:number,digest:string){
@@ -193,7 +225,10 @@ export class VolunteerApprovalService{
    const old=(await tx.query<{actor_id:string;request_digest:string;accepted_case_revision:number}>("SELECT actor_id,request_digest,accepted_case_revision FROM cg03_case_decision WHERE realm_id=$1 AND case_id=$2 AND request_key=$3",[a.realmId,id,key])).rows[0];
    if(old){if(old.actor_id!==a.accountId||old.request_digest!==digest)throw changed();return {reference:c.case_number,status:c.status,revision:c.revision,replayed:true};}
    if(c.status!=="SUBMITTED"||c.revision!==expected||!(await tx.query("SELECT 1 FROM cg03_process p JOIN cg03_process_step s ON s.process_id=p.id WHERE p.realm_id=$1 AND p.id=$2 AND p.process_kind='VOLUNTEER_APPLICATION' AND s.ordinal=1 AND s.capability_key='approvals.review' AND s.protected_root_required FOR SHARE OF p,s",[a.realmId,c.process_id])).rowCount)throw changed();
-   await this.exact(tx,a,c,true);await this.sessions.requireFreshFoundationRootProof(tx,a,password);
+   await this.exact(tx,a,c,true);
+   if(action==="APPROVE"&&(await tx.query(`SELECT 1 FROM (SELECT DISTINCT ON (file_id) verdict FROM volunteer_document_review WHERE root_realm_id=$1 AND case_id=$2 ORDER BY file_id,occurred_at DESC,id DESC) latest WHERE verdict='REJECTED' LIMIT 1`,[a.realmId,c.id])).rowCount)
+    throw new ConflictException("Resolve rejected documents or return the application for correction before approving.");
+   await this.sessions.requireFreshFoundationRootProof(tx,a,password);
    const next=action==="APPROVE"?"PENDING_OWNER":action==="RETURN"?"RETURNED":"REJECTED";
    await tx.query("UPDATE cg03_case SET status=$3,revision=revision+1,updated_at=now() WHERE realm_id=$1 AND id=$2 AND revision=$4",[a.realmId,c.id,next,expected]);
    await tx.query("INSERT INTO cg03_case_decision(realm_id,case_id,actor_id,action,step_ordinal,expected_case_revision,accepted_case_revision,request_key,request_digest,safe_remarks,fresh_password_verified_at) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,now())",[a.realmId,c.id,a.accountId,action,c.revision,c.revision+1,key,digest,remarks]);

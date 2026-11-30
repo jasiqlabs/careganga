@@ -336,6 +336,7 @@ export type CG04VolunteerReviewPage={items:CG04VolunteerReviewItem[];hasMore:boo
  overview:{total:number;active:number;pending:number;rejected:number;today:number;newThisMonth?:number;approvalRate:number|null}};
 export type CG04VolunteerReviewCase={caseRef:string;reference:string;status:string;revision:number;applicationNumber:string;department:string;branch:string|null;
  state?:string;district?:string;volunteerRef?:string|null;volunteerNumber?:string|null;submittedAt?:string|null;guest?:boolean;
- source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
+ source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean;reviewStatus?:"PENDING"|"VERIFIED"|"REJECTED";reviewRemarks?:string;reviewer?:string|null;reviewedAt?:string|null}[];
+ notes?:{note:string;author:string;occurredAt:string}[];
  timeline:{action:string;occurredAt:string;reviewer:string}[];canDecide:boolean};
 export type CG04ReviewDecisionResult={reference:string;status:string;revision:number;replayed:boolean};
