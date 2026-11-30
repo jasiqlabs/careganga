@@ -75,6 +75,7 @@ export interface ModuleActionHandlers {
   openNgoInfoPage?: () => void;
   openFinancialReportsPage?: () => void;
   openWebsiteGalleryPage?: () => void;
+  openHeroBannersPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -634,6 +635,19 @@ export function getAuthorizedModules(
         iconBg: "#EFF6FF",
         iconColor: "#0A2540",
         onOpen: handlers.openWebsiteGalleryPage
+      });
+    }
+    if (handlers.openHeroBannersPage) {
+      list.push({
+        key: "foundationHeroBanners",
+        title: "Hero Banners",
+        shortLabel: "Banners",
+        description: "Manage home page hero slider banners and typography.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#2563EB",
+        onOpen: handlers.openHeroBannersPage
       });
     }
   }
