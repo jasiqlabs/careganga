@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {MembershipFeesService} from "../src/modules/cg-09-finance-accounting/application/membership-fees.service";
-import {parseMembershipWebhook,readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
-import type {PoolClient} from "pg";
+import {parseMembershipWebhook,reconcileMembershipWebhook,readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
+import type {Pool,PoolClient} from "pg";
 const id="11111111-1111-4111-8111-111111111111",merchant={id:"rzp_test_example123",secret:"not-a-real-secret-example",ref:"membership-test"};
 const attempt:Parameters<typeof readMembershipProvider>[0]={id,root_realm_id:id,application_id:id,application_version:2,source_digest:"a".repeat(64),amount_minor:"99900",merchant_ref:merchant.ref,merchant_key_id:merchant.id,status:"RESERVED",provider_link_id:null,checkout_url:null,provider_payment_id:null,expires_at:new Date(Date.now()+30*60000)};
 const link={id:"plink_example123",reference_id:id.replaceAll("-",""),currency:"INR",amount:99900,accept_partial:false,expire_by:Math.floor(attempt.expires_at.getTime()/1000),status:"created",amount_paid:0,short_url:"https://rzp.io/example"};
@@ -53,4 +53,22 @@ test("captured membership fee is paid by gateway without pretending bank reconci
  assert.equal((await get({collection:true,verified:true})).paymentStatus,"VERIFIED");
  assert.equal((await get({refunded:true})).paymentStatus,"REFUNDED");
  assert.equal((await get({fee:"0"})).paymentStatus,"NOT_DUE");
+});
+
+test("duplicate signed paid webhook acknowledges the already captured attempt without a second write",async()=>{
+ const prior=process.env.CG04_RAZORPAY_WEBHOOK_SECRET;const secret="test-only-webhook-secret";
+ process.env.CG04_RAZORPAY_WEBHOOK_SECRET=secret;
+ const raw=Buffer.from(JSON.stringify({event:"payment_link.paid",payload:{payment_link:{entity:{id:link.id,reference_id:link.reference_id}}}}));
+ const sig=createHmac("sha256",secret).update(raw).digest("hex");
+ const captured={...attempt,created_by:id,status:"CAPTURED",provider_link_id:link.id,provider_payment_id:"pay_example123"};
+ let writes=0;
+ const tx={query:async(sql:string)=>{
+  if(sql.startsWith("SELECT id,status,version"))return {rows:[{id,status:"SUBMITTED",version:2,submitted_digest:attempt.source_digest,fee:attempt.amount_minor}]};
+  if(sql.includes("SELECT *,amount_minor::text FROM membership_online_attempt"))return {rows:[captured]};
+  if(sql.startsWith("UPDATE")||sql.startsWith("INSERT"))writes++;
+  return {rows:[]};
+ },release:()=>{}};
+ const pool={query:async()=>({rows:[captured]}),connect:async()=>tx} as unknown as Pool;
+ try{assert.deepEqual(await reconcileMembershipWebhook(pool,raw,sig),{received:true});assert.deepEqual(await reconcileMembershipWebhook(pool,raw,sig),{received:true});assert.equal(writes,0);}
+ finally{if(prior===undefined)delete process.env.CG04_RAZORPAY_WEBHOOK_SECRET;else process.env.CG04_RAZORPAY_WEBHOOK_SECRET=prior;}
 });
