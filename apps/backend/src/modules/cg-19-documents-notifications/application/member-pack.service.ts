@@ -181,17 +181,39 @@ export class MemberPackService{
   return this.reconcileAs(a,pack.id,authorize);
  }
  async automaticCandidates(){
-  if(!process.env.CG19_MEMBER_QR_KEY)return [];
+  try{qrKey();}catch{return [];}
   return (await this.db.query<{realmId:string;accountId:string;memberId:string;termId:string}>(`SELECT e.root_realm_id AS "realmId",e.actor_ref AS "accountId",e.member_id AS "memberId",e.term_id AS "termId"
    FROM membership_application_effect e JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id AND m.status='ACTIVE' AND m.account_ref=e.actor_ref
    JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (t.expires_on IS NULL OR t.expires_on>(now() AT TIME ZONE 'Asia/Kolkata')::date)
    JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
    JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED'
-   LEFT JOIN LATERAL (SELECT p.state,p.issued_by,p.attempt_count,p.claim_expires_at,p.created_at AS updated_at FROM cg19_member_pack p WHERE p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id ORDER BY p.issue_revision DESC LIMIT 1) p ON true
+   LEFT JOIN LATERAL (SELECT p.state,p.issued_by,p.attempt_count,p.claim_expires_at,COALESCE((SELECT max(ev.occurred_at) FROM cg19_member_pack_event ev WHERE ev.root_realm_id=p.root_realm_id AND ev.pack_id=p.id),p.created_at) AS updated_at FROM cg19_member_pack p WHERE p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id ORDER BY p.issue_revision DESC LIMIT 1) p ON true
    WHERE (p.state IS NULL OR (p.issued_by=e.actor_ref AND p.attempt_count<5 AND (p.state='PENDING' OR (p.state='UNKNOWN' AND p.updated_at<=now()-interval '2 minutes') OR (p.state='VERIFYING' AND p.claim_expires_at<=now()))))
    AND (t.fee_minor=0 OR EXISTS(SELECT 1 FROM finance_membership_verified_collection f WHERE f.root_realm_id=e.root_realm_id AND f.application_id=e.application_id AND f.amount_minor=t.fee_minor))
    AND NOT EXISTS(SELECT 1 FROM finance_membership_verified_refund f WHERE f.root_realm_id=e.root_realm_id AND f.application_id=e.application_id)
    ORDER BY COALESCE(p.attempt_count,0),e.term_id LIMIT 20`)).rows;
+ }
+ /** Explicit, password-confirmed replacement; a revoked credential never becomes valid again. */
+ async regenerate(token:string,ref:string,raw:unknown){
+  const a=await this.issuer(token),id=uuid(ref),x=object(raw,["requestKey","currentPassword"]),key=uuid(x.requestKey);
+  if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current Foundation password.");
+  qrKey();
+  const next=await this.transaction(async tx=>{
+   await this.authorizedIssuer(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
+   const old=await this.pack(tx,a.realmId,id);
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG19:MEMBERPACK:"+a.realmId+":"+old.member_id]);
+   const prior=await this.pack(tx,a.realmId,id,true);
+   const member=await this.source(tx,a.realmId,prior.member_id),brand=await this.brand(tx,a.realmId);
+   const replay=(await tx.query<Pack>("SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",[a.realmId,a.accountId,key])).rows[0];
+   if(replay){if(replay.member_id!==prior.member_id||replay.term_id!==prior.term_id||replay.issue_revision!==prior.issue_revision+1||replay.source_digest!==hash(JSON.stringify([member,brand.config.version])))throw changed();return replay;}
+   if(member.termId!==prior.term_id||prior.state!=="ISSUED")throw changed();
+   const latest=(await tx.query<Pack>("SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 AND term_id=$3 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",[a.realmId,member.memberId,member.termId])).rows[0];
+   if(latest?.id!==prior.id)throw changed();
+   await tx.query("UPDATE cg19_member_pack SET state='REVOKED',revoked_at=now(),claim_token=NULL,claim_expires_at=NULL WHERE root_realm_id=$1 AND id=$2",[a.realmId,prior.id]);
+   await tx.query("INSERT INTO cg19_member_pack_event(root_realm_id,pack_id,actor_ref,action) VALUES($1,$2,$3,'REVOKED')",[a.realmId,prior.id,a.accountId]);
+   return this.reservePack(tx,a,member,brand,key,prior.issue_revision);
+  });
+  return this.reconcile(token,next.id);
  }
  async info(token:string,ref:string){
   const a=await this.issuer(token);
