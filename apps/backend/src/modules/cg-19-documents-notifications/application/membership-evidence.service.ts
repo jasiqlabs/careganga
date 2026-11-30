@@ -66,7 +66,12 @@ export class MembershipEvidenceService{
    reservation=await this.objects.reservePrivateUpload({objectKey:row.object_key,requestKey:row.request_key,mime:row.mime,sizeBytes:Number(row.size_bytes),sha256:row.sha256,expiresAt:row.reserved_until.toISOString()});
    const expiry=Date.parse(reservation.expiresAt);
    if(!reservation.url.startsWith("https://")||!reservation.reservationRef||reservation.reservationRef.length>160||!Number.isFinite(expiry)||expiry<=Date.now()||expiry>row.reserved_until.getTime()||reservation.headers["Content-Type"]!==row.mime||!Object.entries(reservation.headers).every(([k,v])=>["Content-Type","x-goog-if-generation-match","x-amz-checksum-sha256","If-None-Match"].includes(k)&&typeof v==="string"&&v.length<=160))throw unavailable();
-  }catch{return {uploadRef:row.id,status:"STORAGE_UNAVAILABLE",cleanVerified:false};}
+  }catch{
+   await this.run(token,async(tx,a)=>{
+    await tx.query("UPDATE cg19_membership_file_intent SET status='REJECTED',updated_at=now() WHERE realm_id=$1 AND id=$2 AND status IN('INITIATED','UNKNOWN')",[a.realmId,row.id]);
+   }).catch(()=>{});
+   return {uploadRef:row.id,status:"STORAGE_UNAVAILABLE",cleanVerified:false};
+  }
   return this.run(token,async(tx,a)=>{
    const current=await this.intent(tx,a,row.id,true);
    if(current.status==="VALIDATED"||current.status==="REJECTED")return this.statusInTx(tx,a,current);
