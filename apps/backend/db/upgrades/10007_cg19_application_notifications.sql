@@ -34,9 +34,9 @@ BEGIN
   opt:=coalesce(current_setting('careganga.application_whatsapp_opt_in',true),'')='true';
   PERFORM cg19_enqueue_application_notice(NEW.realm_id,NEW.id,'SUBMITTED',opt);
  ELSE
-  -- A case created before this release must not unexpectedly message historical applicants.
+  -- Existing cases may receive future decisions; no retroactive submission messages.
   SELECT whatsapp_opt_in INTO opt FROM cg19_application_notification WHERE realm_id=NEW.realm_id AND case_id=NEW.id AND event='SUBMITTED' AND channel='EMAIL';
-  IF NOT FOUND THEN RETURN NEW; END IF;
+  opt:=coalesce(opt,false);
   IF NEW.status='REJECTED' THEN notice:='REJECTED';
   ELSIF NEW.status='PENDING_OWNER' THEN notice:='APPROVED';
   ELSIF NEW.status='OWNER_COMPLETED' THEN notice:='DOCUMENTS_READY';
