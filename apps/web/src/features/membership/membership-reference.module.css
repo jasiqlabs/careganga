@@ -99,3 +99,24 @@
 .proceedPaymentButton{background:#de5246!important;color:#fff!important;border:none!important;border-radius:8px!important;padding:10px 24px!important;font-size:14px!important;font-weight:600!important;cursor:pointer;transition:background .15s}
 .proceedPaymentButton:hover{background:#cb4539!important}
 .proceedPaymentButton:disabled{opacity:0.5;cursor:not-allowed}
+
+/* Step 4 Payment Card & Modal */
+.paymentCard{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,0.04);margin-top:16px}
+.paymentCardTitle{font-size:18px;font-weight:700;color:#111827;margin:0 0 16px;display:flex;align-items:center;gap:10px}
+.paymentCardTitle svg{stroke:#059669;color:#059669;flex:none}
+.paymentStatusBadge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:9999px;font-size:12px;font-weight:700;letter-spacing:0.025em;text-transform:uppercase}
+.paymentStatusPending{background:#fef3c7;color:#92400e}
+.paymentStatusPaid{background:#d1fae5;color:#065f46}
+.paymentActionRow{display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap}
+.paymentModalOverlay{position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px}
+.paymentModalCard{background:#ffffff;width:100%;max-width:480px;border-radius:16px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);overflow:hidden;display:flex;flex-direction:column;max-height:92vh}
+.paymentModalHeader{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:#00565b;color:#ffffff}
+.paymentModalBrand{display:flex;align-items:center;gap:10px}
+.paymentModalBrand strong{font-size:15px;color:#ffffff}
+.paymentModalBrand span{font-size:12px;color:#99f6e4}
+.paymentModalClose{background:transparent!important;border:none!important;color:#ffffff!important;font-size:24px!important;cursor:pointer;padding:0 6px!important;line-height:1}
+.paymentModalIframeContainer{position:relative;width:100%;height:620px;background:#f9fafb}
+.paymentModalIframe{width:100%;height:100%;border:none}
+.paymentModalFooter{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:#f3f4f6;font-size:12px;color:#6b7280}
+.paymentModalFooter a{color:#00565b;text-decoration:none;font-weight:600}
+.paymentModalFooter a:hover{text-decoration:underline}

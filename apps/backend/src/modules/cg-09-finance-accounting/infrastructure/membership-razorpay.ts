@@ -48,7 +48,7 @@ function validLink(a:Attempt,v:Record<string,unknown>){
 export async function readMembershipProvider(a:Attempt,m:Merchant,fresh=false,cancel=false){
  checkMerchant(a,m);
  try{
-  let v=fresh?await provider(m,"payment_links","POST",{amount:Number(a.amount_minor),currency:"INR",accept_partial:false,reference_id:refOf(a),description:"CareGanga Foundation membership fee",expire_by:Math.floor(a.expires_at.getTime()/1000),notify:{sms:false,email:false},reminder_enable:false}):await locate(a,m);
+  let v=fresh?await provider(m,"payment_links","POST",{amount:Number(a.amount_minor),currency:"INR",accept_partial:false,reference_id:refOf(a),description:"CareGanga Foundation membership fee",expire_by:Math.floor(a.expires_at.getTime()/1000),notify:{sms:false,email:false},reminder_enable:false,options:{checkout:{name:"CareGanga Foundation",theme:{color:"#00565b"}}}}):await locate(a,m);
   if(!v||!validLink(a,v))return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null};
   if(cancel&&v.status==="created"){await provider(m,"payment_links/"+v.id+"/cancel","POST");v=await provider(m,"payment_links/"+v.id);if(!validLink(a,v))throw unavailable();}
   if(["cancelled","expired"].includes(String(v.status))&&v.amount_paid===0)return {status:"CLOSED" as const,linkId:String(v.id),url:null,paymentId:null};
