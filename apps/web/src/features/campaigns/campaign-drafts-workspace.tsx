@@ -73,7 +73,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
   [savedDraft,setSavedDraft]=useState<Draft>(blank),
   [summary,setSummary]=useState<Summary|null>(null),[statusFilter,setStatusFilter]=useState("ALL"),
   [filters,setFilters]=useState<CampaignFilters>(emptyCampaignFilters),[appliedFilters,setAppliedFilters]=useState<CampaignFilters>(emptyCampaignFilters),
-  [filterChoices,setFilterChoices]=useState<Choices|null>(null),[filterError,setFilterError]=useState(""),
+  [filterChoices,setFilterChoices]=useState<Choices|null>(null),[filterError,setFilterError]=useState(""),[filtersVisible,setFiltersVisible]=useState(true),
   [activities,setActivities]=useState<Activity[]>([]);
  const choiceSeq=useRef(0),filterSeq=useRef(0);
  const pending=useRef<{key:string;body:Record<string,unknown>;method:"POST"|"PATCH";path:string}|null>(null);
@@ -215,8 +215,8 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     </article>)}
    </div>
    <section className={styles.filterPanel} aria-label="Advanced campaign search and filters">
-    <h2>Advanced Search &amp; Filters</h2>
-    <div className={styles.filterGrid}>
+    <div className={styles.filterHeader}><h2>Advanced Search &amp; Filters</h2><button type="button" aria-expanded={filtersVisible} onClick={()=>setFiltersVisible(v=>!v)}>{filtersVisible?"Hide Filters":"Show Filters"}</button></div>
+    <div className={styles.filterGrid} hidden={!filtersVisible} style={filtersVisible?undefined:{display:"none"}}>
      <label style={field}>Search keyword<input style={entry} value={q} onChange={e=>setQ(e.target.value)}
        placeholder="Campaign title or code" maxLength={80}/></label>
      <label style={field}>Campaign status<select style={entry} value={statusFilter}
@@ -274,7 +274,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
        onClick={()=>{reset();setEditing(true);}}>Launch New Campaign</button>}
      </div>
      {loading&&<p role="status">Verifying current campaign records…</p>}
-     {!loading&&!rows.length&&<p>No permitted campaign records match the current filters.</p>}
+     {!loading&&!rows.length&&<p className={styles.emptyCampaign}>No campaigns match the current filters.</p>}
      <div style={{display:"grid",gap:10,marginTop:12}}>
       {rows.map(row=><article key={row.ref} style={{...panel,padding:12}}>
        <div style={{...actions,justifyContent:"space-between"}}>
@@ -336,7 +336,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     {steps.map((name,i)=><button type="button" key={name} aria-current={i===step?"step":undefined}
       disabled={busy||!!pending.current||!!submitPending.current}
       onClick={()=>setStep(i)} className={styles.stepButton+(step===i?" "+styles.stepActive:"")}>
-      <span>{i+1}</span><span>{name}</span>
+      <span>{i+1}</span><span>{name}<small className={styles.stepDescription}>{["Campaign information","Select project and type","Assign campaign team","Set financial targets","Upload documents","Final check and submit"][i]}</small></span>
      </button>)}
    </nav>
    <div className={styles.wizardGrid}>
@@ -347,7 +347,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     {selected&&!editable&&<p role="status">This campaign is currently {selected.status.replaceAll("_"," ")}. Its submitted and approved information is read-only; corrections require an original returned review.</p>}
     {step===0&&<>
      {input("Campaign title (required)",draft.basic.title,v=>update("basic","title",v))}
-     <p>Type: General Foundation Campaign. A real project may be associated only after source verification.</p>
+     <label style={field}>Campaign Code<input style={entry} readOnly value={selected?.code??"Generated on save"}/></label><label style={field}>Campaign Type<input style={entry} readOnly value="General Foundation Campaign"/></label><label style={field}>Status<input style={entry} readOnly value={selected?.status.replaceAll("_"," ")??"Draft"}/></label>
      {input("Short description",draft.basic.summary,v=>update("basic","summary",v),true)}
      {input("Full campaign explanation",draft.basic.description,v=>update("basic","description",v),true)}
      {input("Tags (comma-separated)",draft.basic.tags.join(", "),v=>update("basic","tags",v.split(",").map(x=>x.trim()).filter(Boolean)))}
@@ -424,9 +424,9 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     {failure&&<p role="alert">{failure}</p>}{notice&&<p role="status">{notice}</p>}
     {pending.current&&<p role="alert">Original save outcome unknown. Retry the same request; do not change campaign fields until confirmed.</p>}
     {submitPending.current&&<p role="alert">Review submission outcome may be uncertain; retry with its original request key before changing the draft.</p>}
-    <div style={actions}>
+    <div className={styles.formFooter}>
      <button type="button" disabled={busy||step===0||!!pending.current} onClick={()=>setStep(v=>Math.max(0,v-1))}>Previous</button>
-     <button type="button" disabled={busy||step===5||!!pending.current} onClick={()=>setStep(v=>Math.min(5,v+1))}>Next</button>
+     <button type="button" data-next="true" disabled={busy||step===5||!!pending.current} onClick={()=>setStep(v=>Math.min(5,v+1))}>Next</button>
      {editable&&<button className="primary" type="submit" disabled={busy||draft.basic.title.trim().length<2}>
       {busy?"Confirming draft…":pending.current?"Retry original save":"Save as Draft"}</button>}
     </div>
@@ -443,9 +443,9 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       <p>Target: {draft.project.plannedBeneficiaries??"Not set"} beneficiaries (planned)</p>
      </section>
      <section className={styles.wizardSideCard}><h3>Quick Actions</h3>
-      <div style={{...actions,gap:6}}>
+      <div className={styles.wizardQuick}>
        <button type="button" disabled={!editable||busy||draft.basic.title.trim().length<2}
-        onClick={()=>void save()}>Save Draft</button>
+        onClick={()=>void save()}>Save Draft</button><button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>setStep(2)}>Manage Team</button><button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>setStep(4)}>Upload Documents</button>
        <button type="button" disabled={busy||!!pending.current||!!submitPending.current}
         onClick={reset}>Back to campaigns</button>
       </div>

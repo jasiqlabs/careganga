@@ -15,8 +15,8 @@ type DonationItem={donationNumber:string;donationRef:string;refundMinor:string;r
  campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string};
 type Report={items:DonationItem[];offset:number;hasMore:boolean;nextCursor:string|null;
  branchSelection:string;branchOptions:Choice[];
- summary:{total:number;received:number;pending:number;failed:number;receivedMinor:string;
- netReceivedMinor:string;verifiedRefundMinor:string;verifiedRefundCount:number};
+ summary:{total:number;received:number|null;pending:number;failed:number;receivedMinor:string|null;
+ netReceivedMinor:string|null;verifiedRefundMinor:string|null;verifiedRefundCount:number|null};
  monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];message:string};
 const rupees=(n:string)=>{
  try{const value=BigInt(n);return "₹"+(value/100n).toLocaleString("en-IN")+
@@ -45,6 +45,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
  const [branchRef,setBranchRef]=useState("ALL");
+ const [filtersVisible,setFiltersVisible]=useState(true);
  const [cursor,setCursor]=useState(""),[cursorTrail,setCursorTrail]=useState<string[]>([]);
  const [method,setMethod]=useState("ALL"),[minAmount,setMinAmount]=useState(""),[maxAmount,setMaxAmount]=useState(""),
   [dateFrom,setDateFrom]=useState(""),[dateTo,setDateTo]=useState(""),[campaign,setCampaign]=useState("");
@@ -232,28 +233,16 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     ["Confirmed refunds",data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):null],
     ["Net verified",data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):null]] as Array<[string, unknown]>).map(([name,value])=>(
      <div className={styles.statCard} key={name}>
-      <div><div className={styles.statNumber}>{String(value??"—")}</div>
+      <span className={styles.statIcon} aria-hidden="true">{name.includes("refund")?"↶":name.includes("verified")?"₹":name==="Received"?"✓":name==="Pending"?"◷":name.includes("Failed")?"×":"₹"}</span><div><div className={styles.statNumber}>{String(value??"—")}</div>
       <div className={styles.statLabel}>{name}</div></div></div>))}
   </div>
-  {canView&&!!data?.monthlyTrend?.length&&<section style={panel} aria-label="Verified monthly donations">
-   <h2>Verified monthly donation trend</h2>
-   <p>Only original CG-09 posted income and verified refund corrections are included.</p>
-   <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
-    <thead><tr>{["Month","Verified gross","Confirmed refunds","Verified net"].map(x=>
-     <th key={x} scope="col" style={{textAlign:"left",padding:9}}>{x}</th>)}</tr></thead>
-    <tbody>{data.monthlyTrend.map(x=><tr key={x.month}>
-     <td style={{padding:9}}>{x.month}</td><td style={{padding:9}}>{rupees(x.grossMinor)}</td>
-     <td style={{padding:9}}>{rupees(x.refundMinor)}</td><td style={{padding:9}}>{rupees(x.netMinor)}</td>
-    </tr>)}</tbody>
-   </table></div>
-  </section>}
-  <div style={panel}>
-    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
-     <h2>Donation records</h2>
+  <div className={styles.overviewColumns}><div className={styles.donationReport}><div style={panel}>
+    <div className={styles.filterHeader}>
+     <h2>Advanced Search &amp; Filters</h2><button type="button" aria-expanded={filtersVisible} onClick={()=>setFiltersVisible(v=>!v)}>{filtersVisible?"Less Filters":"Show Filters"}</button>
      {canExport&&<button type="button" style={button} disabled={busy} onClick={()=>void exportReport()}>
       Export protected CSV</button>}
     </div>
-   <div className={styles.filterGrid}>
+   <div className={styles.filterGrid} hidden={!filtersVisible} style={filtersVisible?undefined:{display:"none"}}>
     <label style={label}>Foundation / branch reporting scope
      <select style={input} value={branchRef} onChange={e=>{
       resetPage();setDonor(null);setPrivateProofHistory([]);setBranchRef(e.target.value);}}>
@@ -283,9 +272,10 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     <label style={label}>Campaign reference (optional)
      <input style={input} value={campaign} maxLength={16} placeholder="All campaigns"
       onChange={e=>{resetPage();setCampaign(e.target.value);}}/></label>
-   </div>
+    <button type="button" onClick={()=>{resetPage();setFilter("ALL");setSearch("");setMethod("ALL");setMinAmount("");setMaxAmount("");setDateFrom("");setDateTo("");setCampaign("");}}>Reset</button>
+   </div></div><div style={panel}><div className={styles.donationTabs}><nav className={styles.tabStrip} aria-label="Donation status filters">{[["ALL","All Donations"],["RECEIVED_POSTED","Successful"],["PAYMENT_PENDING","Payment Pending"],["FAILED","Failed"],["REFUNDED","Refunded"]].map(([key,title])=><button key={key} type="button" className={styles.tabButton+(filter===key?" "+styles.tabActive:"")} aria-pressed={filter===key} onClick={()=>{resetPage();setFilter(key);}}>{title}</button>)}</nav></div>
    {data?.items.length===0?<p>No matching donation records.</p>:
-    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+    <div style={{overflowX:"auto"}}><table className={styles.recordTable}>
      <thead><tr>{["Donation","Branch","Campaign","Amount","Method","Status","Receipt / correction","Date"].map(t=>
       <th key={t} scope="col" style={{textAlign:"left",padding:10,borderBottom:"1px solid var(--cg-border)"}}>{t}</th>)}</tr></thead>
      <tbody>{data?.items.map(x=><tr key={x.donationNumber}>
@@ -295,14 +285,31 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
        <td style={{padding:10}}>{x.branchName??"Foundation-wide"}</td>
        <td style={{padding:10}}>{x.campaignTitle??"General donation"}</td>
       <td style={{padding:10}}>{rupees(x.amountMinor)}</td><td style={{padding:10}}>{x.method??"Not selected"}</td>
-      <td style={{padding:10}}>{x.status.replaceAll("_"," ").toLowerCase()}</td>
+      <td style={{padding:10}}><span className={styles.statusPill} data-state={x.status}>{x.status.replaceAll("_"," ").toLowerCase()}</span></td>
       <td style={{padding:10}}>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}
        {x.latestCorrectionNumber&&<p>Latest correction: {x.latestCorrectionNumber}</p>}
        {x.refundMinor!=="0"&&!x.latestCorrectionNumber&&<p>Refund posted; correction pending or unavailable.</p>}
       </td>
       <td style={{padding:10}}>{new Date(x.createdAt).toLocaleDateString("en-IN")}</td>
      </tr>)}</tbody></table></div>}
-   {donor&&canExport&&<aside aria-label="Protected donor details" style={panel}>
+   <div style={{display:"flex",gap:10}}>
+    <button type="button" disabled={cursorTrail.length===0||busy}
+     onClick={()=>{setCursor(cursorTrail[cursorTrail.length-1]??"");setCursorTrail(x=>x.slice(0,-1));}}>Previous</button>
+    <button type="button" disabled={!data?.nextCursor||busy}
+     onClick={()=>{if(data?.nextCursor){setCursorTrail(x=>[...x,cursor]);setCursor(data.nextCursor);}}}>Next</button>
+   </div></div>  {canView&&!!data?.monthlyTrend?.length&&<section style={panel} aria-label="Verified monthly donations">
+   <h2>Verified monthly donation trend</h2>
+   <p>Only original CG-09 posted income and verified refund corrections are included.</p>
+   <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
+    <thead><tr>{["Month","Verified gross","Confirmed refunds","Verified net"].map(x=>
+     <th key={x} scope="col" style={{textAlign:"left",padding:9}}>{x}</th>)}</tr></thead>
+    <tbody>{data.monthlyTrend.map(x=><tr key={x.month}>
+     <td style={{padding:9}}>{x.month}</td><td style={{padding:9}}>{rupees(x.grossMinor)}</td>
+     <td style={{padding:9}}>{rupees(x.refundMinor)}</td><td style={{padding:9}}>{rupees(x.netMinor)}</td>
+    </tr>)}</tbody>
+   </table></div>
+  </section>}
+</div><aside className={styles.sideRail} aria-label="Donation overview"><section className={styles.sideCard}><h3>Donation Overview</h3>{data&&data.summary.received!==null&&data.summary.total===data.summary.received+data.summary.pending+data.summary.failed?<><div className={styles.overviewDonut} style={{background:data.summary.total>0?`conic-gradient(#10b981 0 ${data.summary.received/data.summary.total*100}%, #f59e0b 0 ${(data.summary.received+data.summary.pending)/data.summary.total*100}%, #ef4444 0 100%)`:"#e5e7eb"}}><span>Total requests<strong>{data.summary.total}</strong></span></div><div className={styles.legend}>{[{name:"Successful",count:data.summary.received,color:"#10b981"},{name:"Pending",count:data.summary.pending,color:"#f59e0b"},{name:"Failed / expired",count:data.summary.failed,color:"#ef4444"}].map(({name,count,color})=><div key={name}><span><i style={{background:color}}/>{name}</span><strong>{count}</strong></div>)}</div></>:<p>Verified status breakdown unavailable.</p>}<p>Amounts and counts cover the selected reporting scope.</p></section>   {donor&&canExport&&<aside aria-label="Protected donor details" className={styles.sideCard}>
      <strong>Donor: {donor.name}</strong>
      <span>Mobile: {donor.mobileMasked||"Not provided"}</span>
      <span>Email: {donor.emailMasked||"Not provided"}</span>
@@ -310,12 +317,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <span>Location: {donor.location}</span>
      <button type="button" onClick={()=>setDonor(null)}>Close donor details</button>
     </aside>}
-   <div style={{display:"flex",gap:10}}>
-    <button type="button" disabled={cursorTrail.length===0||busy}
-     onClick={()=>{setCursor(cursorTrail[cursorTrail.length-1]??"");setCursorTrail(x=>x.slice(0,-1));}}>Previous</button>
-    <button type="button" disabled={!data?.nextCursor||busy}
-     onClick={()=>{if(data?.nextCursor){setCursorTrail(x=>[...x,cursor]);setCursor(data.nextCursor);}}}>Next</button>
-   </div></div></>}
+<section className={styles.sideCard}><h3>Verified finance totals</h3><p>Gross received: {data?.summary.receivedMinor?rupees(data.summary.receivedMinor):"—"}</p><p>Confirmed refunds: {data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):"—"}</p><p>Net received: {data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):"—"}</p></section></aside></div></>}
   {initialProof&&initialManualMethod!=="CASH"&&canBank&&<p role="status">Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
   {canRecord&&<div style={panel}><h2>Record physical cash</h2>
    <p>Use the donor's private status proof. An independent Foundation reviewer must confirm the cash voucher before accounting records it as received.</p>

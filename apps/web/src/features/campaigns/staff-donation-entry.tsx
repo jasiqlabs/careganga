@@ -120,9 +120,10 @@ export function StaffDonationEntry({onManual,canBank=false}:{onManual:(proof:str
   {!options&&!optionError&&<p role="status">Checking permitted donation options…</p>}
   {options&&!options.generalAllowed&&!options.campaigns.length&&<p role="alert">No eligible donation campaign is assigned to your current scope.</p>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}{notice&&<p role="status" className={styles.notice}>{notice}</p>}
+  <nav aria-label="Donation entry stages" className={styles.stages}>{["Donor Information","Donation Details","Payment Information","Review & Submit"].map((name,i)=><a key={name} href={"#donation-stage-"+(i+1)}><span>{i+1}</span>{name}</a>)}</nav>
   <div className={styles.layout}>
    <form onSubmit={e=>{e.preventDefault();void execute(false);}} className={styles.form}>
-    <fieldset disabled={busy||locked||!options} className={styles.section}>
+    <fieldset id="donation-stage-1" disabled={busy||locked||!options} className={styles.section}>
      <legend><span>1</span> Donor Personal &amp; Tax Information</legend>
      <div className={styles.grid}>
       <label>Full Name *<input required maxLength={120} value={donor.name} onChange={e=>update("name",e.target.value)}/></label>
@@ -137,18 +138,18 @@ export function StaffDonationEntry({onManual,canBank=false}:{onManual:(proof:str
      <p className={styles.hint}>PAN information must match the donor's actual legal name. Tax eligibility and receipt issuance require independent verification.</p>
      <label className={styles.check}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>The donor has authorized recording their information and this donation request.</label>
     </fieldset>
-    <fieldset disabled={busy||locked||!options} className={styles.section}>
+    <fieldset id="donation-stage-2" disabled={busy||locked||!options} className={styles.section}>
      <legend><span>2</span> Donation Details</legend>
      <div className={styles.radios}><label><input type="radio" name="kind" checked={kind==="GENERAL"} disabled={!options?.generalAllowed} onChange={()=>{setKind("GENERAL");setCampaign("");}}/>General Donation</label>
       <label><input type="radio" name="kind" checked={kind==="CAMPAIGN"} disabled={!options?.campaigns.length} onChange={()=>setKind("CAMPAIGN")}/>Specific Campaign</label></div>
      <div className={styles.grid}>
       <label>Campaign *<select disabled={kind!=="CAMPAIGN"} required={kind==="CAMPAIGN"} value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">{kind==="GENERAL"?"General (no campaign)":"Select campaign"}</option>{options?.campaigns.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
       <label>Donation Amount (₹) *<input required inputMode="decimal" maxLength={15} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
-      <label className={styles.check}><input type="checkbox" checked={donor.recurringIntent} onChange={e=>update("recurringIntent",e.target.checked)}/>Recurring donation interest (no automatic charge)</label>
+      <label>Amount in Words<input readOnly value={minor?donationAmountInWords(minor):""}/></label><label className={styles.check}><input type="checkbox" checked={donor.recurringIntent} onChange={e=>update("recurringIntent",e.target.checked)}/>Recurring donation interest (no automatic charge)</label>
       <label className={styles.full}>Purpose / Remarks<textarea maxLength={300} value={donor.remarks} onChange={e=>update("remarks",e.target.value)}/></label>
      </div>
     </fieldset>
-    <section className={styles.section}><h2><span>3</span> Payment Information</h2>
+    <section id="donation-stage-3" className={styles.section}><h2><span>3</span> Payment Information</h2>
      <div className={styles.radios}><label><input type="radio" name="method" checked={method==="OFFLINE"} disabled={busy||linkAttempted} onChange={()=>setMethod("OFFLINE")}/>Manual Entry (Offline)</label>
       <label><input type="radio" name="method" checked={method==="ONLINE"} disabled={busy||linkAttempted||!options?.onlineReady} onChange={()=>setMethod("ONLINE")}/>Online Payment (Payment Link)</label></div>
      {method==="ONLINE"?<div className={styles.payment}>
@@ -164,7 +165,7 @@ export function StaffDonationEntry({onManual,canBank=false}:{onManual:(proof:str
      </div>}
      {!options?.onlineReady&&<p className={styles.hint}>Online payment provider is not confirmed ready for this Foundation.</p>}
     </section>
-    <div className={styles.actions}>
+    <div id="donation-stage-4" className={styles.actions}>
      <button type="submit" disabled={busy||!!draft||(!valid&&!pending.current)}>{busy?"Processing…":"Save as Draft"}</button>
      {draft&&manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} disabled={manualMethod!=="CASH"&&!canBank} onClick={()=>onManual(draft.statusToken,manualMethod)}>Continue to {methodLabels[manualMethod]} Verification</button>}
      <a href="/admin/donations" onClick={cancel}>Cancel / All Donations</a>
