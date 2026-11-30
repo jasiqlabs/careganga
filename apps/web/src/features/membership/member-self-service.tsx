@@ -136,7 +136,109 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  </div></details>}
  {step===1&&(!chosen||editable)&&<MemberApplicationForm application={chosen} plans={plans} guestSession={guestSession} onSaved={saveAndContinue}/>}
  {chosen&&editable&&step===2&&<><MemberEvidencePanel key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} version={chosen.version} editable onChange={()=>void refresh().catch(()=>setError("Refresh application status before continuing."))} onReady={setProofReady} proofType={proofType} savedProofType={chosen.identityProofType??""} onProofTypeChange={saveProofType} onSaveProofType={()=>saveProofType()} proofTypeBusy={busy}/><div className={styles.stepFooter}><button type="button" className={styles.backButton} onClick={()=>setStep(1)}>← Back</button><span className={styles.securedBadge}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secured by 256-bit SSL &amp; Razorpay</span><button className={`cg04-primary ${styles.continueButton}`} type="button" disabled={!proofReady||busy||!chosen.identityProofType||proofType!==chosen.identityProofType} onClick={()=>setStep(3)}>Continue to Next Step →</button></div></>}
- {chosen&&editable&&step===3&&<><section className="cg04-panel"><div className={styles.sectionHead}><div><small>Selected Plan</small><h2>{chosen.plan}</h2><strong>{priceText(chosen.feeMinor)}</strong></div><button type="button" onClick={()=>setStep(1)}>Edit</button></div></section><details className="cg04-panel"><summary>Personal Details <span>View Details ⌄</span></summary><p>{chosen.name} · {chosen.mobile} · {chosen.email??"No email provided"}</p><p>Date of birth: {chosen.dateOfBirth??"Not recorded"} · Gender: {chosen.gender??"Not recorded"}</p></details><details className="cg04-panel"><summary>Address Information <span>View Details ⌄</span></summary><p>{chosen.address}{chosen.blockMunicipality?", "+chosen.blockMunicipality:""}, {chosen.city}, {chosen.district}, {chosen.state} — {chosen.pinCode}</p></details><details className="cg04-panel"><summary>Uploaded Documents <span>View Details ⌄</span></summary><p>Identity proof: {chosen.identityProofType?.replaceAll("_"," ")??"Not recorded"}</p><MemberEvidencePanel key={chosen.ref} applicationRef={chosen.ref} version={chosen.version} editable={false} onChange={refresh} onReady={setProofReady}/></details><section className="cg04-panel"><h3>Payment Summary</h3><div className={styles.summaryLine}><span>Membership Plan</span><strong>{chosen.plan}</strong></div><div className={styles.summaryLine}><span>Amount</span><strong>{priceText(chosen.feeMinor)}</strong></div><div className={styles.totalLine}><strong>Total Payable Amount</strong><strong>{priceText(chosen.feeMinor)}</strong></div></section><section className="cg04-panel"><label className={styles.consent}><input type="checkbox" checked={reviewAccepted} onChange={e=>setReviewAccepted(e.target.checked)}/>I have read and agree to the following:</label><ul>{policies.map(p=><li key={p.slug}>{p.available?<a href={"/policies/"+p.slug} target="_blank" rel="noopener noreferrer">{p.slug.replaceAll("-"," ").replace(/\b[a-z]/g,c=>c.toUpperCase())}</a>:<span>{p.slug.replaceAll("-"," ").replace(/\b[a-z]/g,c=>c.toUpperCase())} — not currently published</span>}</li>)}</ul></section><div className={styles.stepFooter}><button type="button" className={styles.backButton} onClick={()=>setStep(2)}>← Back</button><span className={styles.securedBadge}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secured by 256-bit SSL &amp; Razorpay</span><button className={`cg04-primary ${styles.continueButton}`} disabled={busy||!!pending.current||!reviewAccepted||!proofReady} onClick={()=>action("submit")}>Proceed to Payment →</button></div></>}
+ {chosen&&editable&&step===3&&<>
+  <section className={`cg04-panel ${styles.reviewPlanCard}`}>
+   <div className={styles.sectionHead}>
+    <div>
+     <small className={styles.selectedPlanLabel}>Selected Plan</small>
+     <h2 className={styles.selectedPlanName}>{chosen.plan}</h2>
+     <strong className={styles.selectedPlanPrice}>{priceText(chosen.feeMinor)}</strong>
+    </div>
+    <button type="button" className={styles.editPlanButton} onClick={()=>setStep(1)}>
+     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+     Edit
+    </button>
+   </div>
+  </section>
+
+  <details className={styles.reviewAccordion}>
+   <summary>
+    <div className={styles.accordionTitle}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+     <strong>Personal Details</strong>
+    </div>
+    <span className={styles.viewDetailsText}>View Details ⌄</span>
+   </summary>
+   <div className={styles.accordionBody}>
+    <p><strong>Name:</strong> {chosen.name}</p>
+    <p><strong>Mobile:</strong> {chosen.mobile}</p>
+    <p><strong>Email:</strong> {chosen.email??"No email provided"}</p>
+    <p><strong>Date of birth:</strong> {chosen.dateOfBirth??"Not recorded"}</p>
+    <p><strong>Gender:</strong> {chosen.gender??"Not recorded"}</p>
+   </div>
+  </details>
+
+  <details className={styles.reviewAccordion}>
+   <summary>
+    <div className={styles.accordionTitle}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+     <strong>Address Information</strong>
+    </div>
+    <span className={styles.viewDetailsText}>View Details ⌄</span>
+   </summary>
+   <div className={styles.accordionBody}>
+    <p><strong>Address:</strong> {chosen.address}{chosen.blockMunicipality?", "+chosen.blockMunicipality:""}</p>
+    <p><strong>City / Town:</strong> {chosen.city}</p>
+    <p><strong>District:</strong> {chosen.district}</p>
+    <p><strong>State:</strong> {chosen.state}</p>
+    <p><strong>PIN Code:</strong> {chosen.pinCode}</p>
+   </div>
+  </details>
+
+  <details className={styles.reviewAccordion}>
+   <summary>
+    <div className={styles.accordionTitle}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="16" x2="13" y2="16"/></svg>
+     <strong>Uploaded Documents</strong>
+    </div>
+    <span className={styles.viewDetailsText}>View Details ⌄</span>
+   </summary>
+   <div className={styles.accordionBody}>
+    <p><strong>Identity proof:</strong> {chosen.identityProofType?.replaceAll("_"," ")??"Not recorded"}</p>
+    <MemberEvidencePanel key={chosen.ref} applicationRef={chosen.ref} version={chosen.version} editable={false} onChange={refresh} onReady={setProofReady}/>
+   </div>
+  </details>
+
+  <section className={`cg04-panel ${styles.paymentSummaryCard}`}>
+   <h3>Payment Summary</h3>
+   <div className={styles.summaryLine}><span>Membership Plan</span><strong>{chosen.plan}</strong></div>
+   <div className={styles.summaryLine}><span>Amount</span><strong>{priceText(chosen.feeMinor)}</strong></div>
+   <div className={styles.summaryLine}><span>Processing Fee</span><strong>₹0</strong></div>
+   <div className={styles.totalLine}><strong>Total Payable Amount</strong><strong className={styles.totalAmount}>{priceText(chosen.feeMinor)}</strong></div>
+  </section>
+
+  <section className={`cg04-panel ${styles.policyCard}`}>
+   <label className={styles.consentLabel}>
+    <input type="checkbox" checked={reviewAccepted} onChange={e=>setReviewAccepted(e.target.checked)}/>
+    <span>I have read and agree to the following: <b className={styles.requiredMark}>*</b></span>
+   </label>
+   <ul className={styles.policyList}>
+    {[
+     {slug:"mandatory-declaration",label:"Mandatory Declaration"},
+     {slug:"terms-and-conditions",label:"Terms & Conditions"},
+     {slug:"privacy-policy",label:"Privacy Policy"},
+     {slug:"refund-and-cancellation",label:"Refund & Cancellation Policy"},
+     {slug:"membership-policy",label:"Membership Policy"},
+    ].map(p=>(
+     <li key={p.slug}>
+      <a href={"/policies/"+p.slug} target="_blank" rel="noopener noreferrer" className={styles.policyLink}>
+       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+       {p.label}
+      </a>
+     </li>
+    ))}
+   </ul>
+  </section>
+
+  <div className={styles.stepFooter}>
+   <button type="button" className={styles.backButton} onClick={()=>setStep(2)}>← Back</button>
+   <span className={styles.securedBadge}>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    Secured by 256-bit SSL &amp; Razorpay
+   </span>
+   <button className={styles.proceedPaymentButton} disabled={busy||!!pending.current||!reviewAccepted||!proofReady} onClick={()=>action("submit")}>Proceed to Payment →</button>
+  </div>
+ </>}
  {chosen&&step===4&&<section className="cg04-panel"><h2>Payment &amp; application status</h2>{guestSession&&<p>Keep your application number. Your private browser session is available for seven days.</p>}<h3>Application {chosen.applicationNumber}</h3><p>Status: <strong>{chosen.status}</strong>. Plan: {chosen.plan}. Accepted fee: {priceText(chosen.feeMinor)}.</p>
  {chosen.reviewReference&&<p>Review {chosen.reviewReference} · {chosen.reviewStatus}</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}

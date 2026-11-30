@@ -65,3 +65,37 @@
 .securedBadge{color:#9ca3af;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
 .continueButton{background:#15483d!important;color:#fff!important;border:none!important;border-radius:8px!important;padding:9px 24px!important;font-size:14px!important;font-weight:600!important;cursor:pointer}
 .continueButton:disabled{opacity:0.5;cursor:not-allowed}
+
+/* Step 3 Review */
+.reviewPlanCard{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px}
+.selectedPlanLabel{font-size:12px;color:#6b7280;font-weight:500;display:block;margin-bottom:2px}
+.selectedPlanName{font-size:20px;font-weight:700;color:#111827;margin:0 0 4px}
+.selectedPlanPrice{font-size:16px;font-weight:700;color:#059669;display:block}
+.editPlanButton{display:inline-flex;align-items:center;gap:6px;background:#fff!important;border:1px solid #e5e7eb!important;border-radius:8px!important;padding:6px 14px!important;font-size:13px!important;font-weight:600!important;color:#059669!important;cursor:pointer;transition:all .15s}
+.editPlanButton:hover{background:#f9fafb!important;border-color:#d1d5db!important}
+
+.reviewAccordion{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px 20px;box-shadow:0 1px 2px rgba(0,0,0,0.02)}
+.reviewAccordion summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none;user-select:none}
+.reviewAccordion summary::-webkit-details-marker{display:none}
+.accordionTitle{display:flex;align-items:center;gap:10px}
+.accordionTitle svg{color:#059669;stroke:#059669;flex:none}
+.accordionTitle strong{font-size:15px;font-weight:700;color:#111827}
+.viewDetailsText{color:#059669;font-size:13px;font-weight:600}
+.accordionBody{margin-top:14px;padding-top:14px;border-top:1px solid #f3f4f6;font-size:13px;color:#374151;display:grid;gap:6px;line-height:1.5}
+
+.paymentSummaryCard{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px}
+.paymentSummaryCard h3{font-size:16px;font-weight:700;color:#111827;margin:0 0 14px}
+.totalAmount{color:#059669!important;font-size:18px!important;font-weight:700!important}
+
+.policyCard{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px}
+.consentLabel{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#111827;cursor:pointer}
+.consentLabel input{width:18px!important;height:18px;accent-color:#059669;cursor:pointer}
+.requiredMark{color:#ef4444}
+.policyList{list-style:none;margin:12px 0 0 28px;padding:0;display:grid;gap:8px}
+.policyLink{display:inline-flex;align-items:center;gap:6px;color:#0f766e;text-decoration:none;font-size:13px;font-weight:600}
+.policyLink:hover{text-decoration:underline}
+.policyLink svg{flex:none;stroke:#0f766e}
+
+.proceedPaymentButton{background:#de5246!important;color:#fff!important;border:none!important;border-radius:8px!important;padding:10px 24px!important;font-size:14px!important;font-weight:600!important;cursor:pointer;transition:background .15s}
+.proceedPaymentButton:hover{background:#cb4539!important}
+.proceedPaymentButton:disabled{opacity:0.5;cursor:not-allowed}
