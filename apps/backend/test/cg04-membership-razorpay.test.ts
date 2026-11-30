@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
+import {createHmac} from "node:crypto";
+import {MembershipFeesService} from "../src/modules/cg-09-finance-accounting/application/membership-fees.service";
+import {parseMembershipWebhook,readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
 import type {PoolClient} from "pg";
 const id="11111111-1111-4111-8111-111111111111",merchant={id:"rzp_test_example123",secret:"not-a-real-secret-example",ref:"membership-test"};
 const attempt:Parameters<typeof readMembershipProvider>[0]={id,root_realm_id:id,application_id:id,application_version:2,source_digest:"a".repeat(64),amount_minor:"99900",merchant_ref:merchant.ref,merchant_key_id:merchant.id,status:"RESERVED",provider_link_id:null,checkout_url:null,provider_payment_id:null,expires_at:new Date(Date.now()+30*60000)};
@@ -29,4 +31,26 @@ test("membership finance and rejection cannot bypass an unresolved gateway attem
  await assertMembershipOnlineTransition(tx("CAPTURED",true),id,id,"REVIEW");
  await assertMembershipOnlineTransition(tx("CAPTURED"),id,id,"FINANCE");
  await assertMembershipOnlineTransition(tx("CLOSED"),id,id,"REVIEW");
+});
+
+test("membership webhook requires exact raw-body signature and original link reference",()=>{
+ const secret="test-only-webhook-secret";
+ const raw=Buffer.from(JSON.stringify({event:"payment_link.paid",payload:{payment_link:{entity:{id:link.id,reference_id:link.reference_id}}}}));
+ const sign=(body:Buffer)=>createHmac("sha256",secret).update(body).digest("hex");
+ assert.deepEqual(parseMembershipWebhook(raw,sign(raw),secret),{linkId:link.id,attemptId:id});
+ assert.throws(()=>parseMembershipWebhook(Buffer.concat([raw,Buffer.from(" ")]),sign(raw),secret));
+ assert.throws(()=>parseMembershipWebhook(raw,"0".repeat(64),secret));
+ assert.throws(()=>parseMembershipWebhook(raw,sign(raw),undefined));
+ const unrelated=Buffer.from(JSON.stringify({event:"payment.captured"}));
+ assert.equal(parseMembershipWebhook(unrelated,sign(unrelated),secret),null);
+});
+test("captured membership fee is paid by gateway without pretending bank reconciliation occurred",async()=>{
+ const service=Object.create(MembershipFeesService.prototype) as MembershipFeesService;
+ const row={fee:"100",appStatus:"SUBMITTED",collection:false,verified:false,refundRequested:false,refundPosted:false,refunded:false,gatewayReference:"pay_example123",gatewayCapturedAt:new Date("2026-11-30T00:00:00Z")};
+ const get=(overrides:Partial<typeof row>)=>service.statusInTx({query:async()=>({rows:[{...row,...overrides}]})} as unknown as PoolClient,id,id);
+ const captured=await get({});assert.equal(captured.paymentStatus,"GATEWAY_CAPTURED");assert.equal(captured.gatewayCapturedMinor,"100");assert.equal(captured.verifiedMinor,"0");
+ assert.equal((await get({collection:true})).paymentStatus,"GATEWAY_CAPTURED");
+ assert.equal((await get({collection:true,verified:true})).paymentStatus,"VERIFIED");
+ assert.equal((await get({refunded:true})).paymentStatus,"REFUNDED");
+ assert.equal((await get({fee:"0"})).paymentStatus,"NOT_DUE");
 });
