@@ -281,9 +281,7 @@ export class FoundationStructureService {
     const recordRef=filters.recordRef===undefined?null:id(filters.recordRef);
     const from=date(filters.from),to=date(filters.to);
     if(from&&to&&from>to)throw new BadRequestException("Check department filters");
-    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&");
-    const r=await this.db.query<{
-      id:string;kind:string;name:string;description:string;active:boolean;version:number;");
+    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&");
     const r=await this.db.query<{
       id:string;kind:string;name:string;description:string;active:boolean;version:number;
       parent_department_id:string|null;geography_area_id:string|null;
