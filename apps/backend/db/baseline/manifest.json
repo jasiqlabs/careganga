@@ -943,6 +943,10 @@
       "sha256": "955d9386e3066966cc4d6930ea1e1bae5bc111c68d287d473bc527b2e875fe96"
     },
     {
+      "filename": "3223_cg04_guest_membership_session.sql",
+      "sha256": "752602cd0ac2b21123cff9e9833343c966dc2f54eba303ea8a393540be5c118a"
+    },
+    {
       "filename": "3301_cg07_campaign_draft.sql",
       "sha256": "666e54ee51fcb2dc029e8cfc954db2e0313288bfc8a1559a6a2cb49f3edbcb84"
     },
