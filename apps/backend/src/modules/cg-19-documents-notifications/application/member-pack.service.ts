@@ -248,12 +248,27 @@ export class MemberPackService{
   const id=uuid(ref);
   const a=mode==="review"?await this.sessions.requireAction(token,"approvals.review"):await this.sessions.verifyMembershipSession(token);
   if(mode==="review")await this.sessions.requireAction(token,"membership.applications.review");
-  const load=()=>this.transaction(async tx=>{
+  return this.renderPaymentSlip(a.realmId,id,a.accountId,mode,async tx=>{
    if(mode==="review"){
     await this.protectedOwner.verifyReviewer(tx,a,"approvals.review",true);
     await this.identity.assertCurrent(tx,a,"membership.applications.review");
     await this.identity.assertCurrent(tx,a,"documents.files.view");
    }else await this.identity.membershipApplicant(tx,a);
+  });
+ }
+ /** Notification only: do not attach a private slip to an unverified email. */
+ async notificationPaymentSlip(realm:string,caseId:string,email:string){
+  const verify=async(tx:PoolClient)=>{
+   const r=await tx.query(`SELECT 1 FROM cg03_case c JOIN account a ON a.realm_id=c.realm_id AND a.id=c.proposer_id
+    JOIN membership_application m ON m.root_realm_id=c.realm_id AND m.id=c.membership_application_id AND m.applicant_account_ref=a.id
+    WHERE c.realm_id=$1 AND c.id=$2 AND c.case_kind='MEMBER_APPLICATION' AND a.status='ACTIVE' AND a.email_verified_at IS NOT NULL AND lower(a.normalized_email)=lower($3) AND lower(m.contact_email)=lower($3)`,[realm,caseId,email]);
+   if(!r.rowCount)throw new ForbiddenException("Verified applicant email required.");
+  };
+  try{return await this.renderPaymentSlip(realm,caseId,caseId,"review",verify);}catch(e){if(e instanceof ForbiddenException)return null;throw e;}
+ }
+ private async renderPaymentSlip(realm:string,id:string,accountId:string,mode:"review"|"self",authorize:(tx:PoolClient)=>Promise<void>){
+  const load=()=>this.transaction(async tx=>{
+   await authorize(tx);
    const row=(await tx.query<MembershipPaymentSlipSource>(`
     SELECT m.application_ref AS "applicationNumber",m.display_name AS name,
      m.address_text AS address,m.contact_mobile AS mobile,m.contact_email AS email,v.name AS plan,
@@ -281,11 +296,11 @@ export class MemberPackService{
     WHERE m.root_realm_id=$1 AND (($4='review' AND c.id=$2) OR ($4='self' AND m.id=$2 AND m.applicant_account_ref=$3))
       AND (m.accepted_fee_minor=0 OR paid.application_id IS NOT NULL OR g.id IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=m.root_realm_id AND f.application_id=m.id)
-    LIMIT 1`,[a.realmId,id,a.accountId,mode])).rows[0];
+    LIMIT 1`,[realm,id,accountId,mode])).rows[0];
    if(!row)throw new NotFoundException("A current verified membership payment slip is unavailable.");
    // Payment acknowledgement is not a signed membership credential.
    const brand=(await tx.query<{version:number;display_name:string;logo:BrandAsset}>(
-    "SELECT c.version,c.display_name,row_to_json(l) AS logo FROM cg19_member_brand_config c JOIN cg19_member_brand_asset l ON l.root_realm_id=c.root_realm_id AND l.id=c.logo_asset_id AND l.kind='LOGO' AND l.status='VALIDATED' WHERE c.root_realm_id=$1 AND c.status='APPROVED'",[a.realmId])).rows[0]??null;
+    "SELECT c.version,c.display_name,row_to_json(l) AS logo FROM cg19_member_brand_config c JOIN cg19_member_brand_asset l ON l.root_realm_id=c.root_realm_id AND l.id=c.logo_asset_id AND l.kind='LOGO' AND l.status='VALIDATED' WHERE c.root_realm_id=$1 AND c.status='APPROVED'",[realm])).rows[0]??null;
    return {row,brand};
   });
   const first=await load();
