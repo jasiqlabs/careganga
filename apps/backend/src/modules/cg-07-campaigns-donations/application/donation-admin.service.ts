@@ -1,6 +1,6 @@
 import {BadRequestException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
 import {readPrivateDonor} from "./donation-receipt-source.facade";
-import type {Pool} from "pg";
+import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
@@ -100,6 +100,22 @@ const refundAmount=(d:string)=>`coalesce((SELECT sum(rr.amount_minor) FROM donat
  WHERE rr.root_realm_id=${d}.root_realm_id AND rr.donation_id=${d}.id AND rr.status='FINANCE_REVERSED' AND ${refundProof(d,"rr","rj")}),0)`;
 const invalidRefund=(d:string)=>`EXISTS(SELECT 1 FROM donation_refund_request rr LEFT JOIN journal rj ON rj.root_realm_id=rr.root_realm_id AND rj.id=rr.reversal_journal_ref
  WHERE rr.root_realm_id=${d}.root_realm_id AND rr.donation_id=${d}.id AND rr.status='FINANCE_REVERSED' AND ${refundProof(d,"rr","rj")} IS DISTINCT FROM true)`;
+/** Original CG09 verification; caller must enforce current campaign and finance access. */
+export async function verifiedApprovedCampaignFunding(tx:PoolClient,root:string,all:boolean,branches:string[]):Promise<string|null>{
+ const r=await tx.query<{net:string;invalid:number}>(`
+  WITH scoped AS (
+   SELECT d.amount_minor,d.currency,d.source_status,${postedProof("d")} AS posted,
+    ${refundAmount("d")} AS refunded,${invalidRefund("d")} AS invalid_refund
+   FROM donation d JOIN campaign c ON c.root_realm_id=d.root_realm_id AND c.id=d.campaign_id
+   WHERE d.root_realm_id=$1 AND c.source_status='APPROVED'
+    AND ($2::boolean OR (c.branch_ref=ANY($3::uuid[]) AND d.branch_ref=ANY($3::uuid[])))
+  )
+  SELECT coalesce(sum(amount_minor-refunded) FILTER(WHERE posted AND source_status='RECEIVED_POSTED'),0)::text AS net,
+   count(*) FILTER(WHERE currency<>'INR' OR posted IS DISTINCT FROM (source_status='RECEIVED_POSTED')
+    OR invalid_refund OR refunded>amount_minor)::int AS invalid FROM scoped`,[root,all,branches]);
+ const row=r.rows[0];
+ return row&&row.invalid===0&&/^\d+$/.test(row.net)?row.net:null;
+}
 const ownerCohort=` AND ($6::date IS NULL OR d.created_at>=($6::date::timestamp AT TIME ZONE 'Asia/Kolkata'))
  AND ($7::date IS NULL OR d.created_at<(($7::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata'))
  AND ($8::text='ALL' OR lower(c.code_norm)=$8)`;
@@ -255,6 +271,29 @@ export class DonationAdminService{
     "LEFT JOIN LATERAL (SELECT a.method FROM donation_payment_attempt a WHERE a.root_realm_id=d.root_realm_id AND a.donation_id=d.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1) m ON true "+
     where+branchSql(15)+" AND ($13::timestamptz IS NULL OR (d.created_at,d.id)<($13::timestamptz,$14::uuid)) ORDER BY d.created_at DESC,d.id DESC LIMIT 26 OFFSET $6",args);
   const summary=await this.verifiedSummary(actor.realmId,scope,f.branchRef);
+  const analytics=summary.requiresReview?null:(await this.db.query<{
+   topCampaigns:{label:string;netMinor:string}[];paymentMethods:{method:string;requestedMinor:string}[];invalid:number}>(`
+   WITH scoped AS (
+    SELECT d.amount_minor,d.currency,d.source_status,d.campaign_id,
+     coalesce(c.title,'General donation') AS title,coalesce(m.method,'NOT_SELECTED') AS method,
+     ${postedProof("d")} AS posted,${refundAmount("d")} AS refunded,${invalidRefund("d")} AS invalid_refund
+    FROM donation d LEFT JOIN campaign c ON c.root_realm_id=d.root_realm_id AND c.id=d.campaign_id
+    LEFT JOIN LATERAL (SELECT a.method FROM donation_payment_attempt a
+     WHERE a.root_realm_id=d.root_realm_id AND a.donation_id=d.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1) m ON true
+    WHERE d.root_realm_id=$1 AND ($2::boolean OR d.branch_ref=ANY($3::uuid[]))
+     AND ($4::text='ALL' OR ($4::text='FOUNDATION' AND d.branch_ref IS NULL) OR d.branch_ref=$5::uuid)
+   ), top_campaigns AS (
+    SELECT title AS label,sum(amount_minor-refunded)::text AS "netMinor"
+    FROM scoped WHERE posted AND source_status='RECEIVED_POSTED' GROUP BY campaign_id,title
+    ORDER BY sum(amount_minor-refunded) DESC,title,campaign_id LIMIT 5
+   ), methods AS (
+    SELECT method,sum(amount_minor)::text AS "requestedMinor" FROM scoped GROUP BY method
+   )
+   SELECT coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY ("netMinor")::numeric DESC,label) FROM top_campaigns t),'[]'::jsonb) AS "topCampaigns",
+    coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY ("requestedMinor")::numeric DESC,method) FROM methods m),'[]'::jsonb) AS "paymentMethods",
+    (SELECT count(*)::int FROM scoped WHERE currency<>'INR' OR posted IS DISTINCT FROM (source_status='RECEIVED_POSTED') OR invalid_refund OR refunded>amount_minor) AS invalid
+   `,[actor.realmId,scope.all,scope.branchRefs,f.branchRef,selected(f.branchRef)])).rows[0];
+
    const trends=await this.db.query<{month:string;grossMinor:string;refundMinor:string;netMinor:string}>(`
     WITH entries AS (
      SELECT j.posting_date AS day,d.amount_minor::numeric AS gross,0::numeric AS refund
@@ -291,7 +330,7 @@ export class DonationAdminService{
       {value:"ALL",label:scope.all?"Foundation and all branches":"All permitted branches"},
       ...(scope.all?[{value:"FOUNDATION",label:"Foundation-wide only"}]:[]),
       ...active.map(x=>({value:x.branchRef,label:x.name}))],
-    summary:summary.requiresReview?{...summary,received:null,requestedMinor:null,pendingMinor:null,failedMinor:null,receivedMinor:null,verifiedRefundMinor:null,netReceivedMinor:null,verifiedRefundCount:null,receiptsIssued:null}:summary,monthlyTrend:summary.requiresReview?[]:trends.rows,message:summary.requiresReview?"Some original donations or refunds require finance reconciliation. Verified totals and trend withheld.":"Totals and monthly posting trend cover the selected branch scope. List and CSV filters narrow request records; only original CG09-confirmed money counts as received."};
+    summary:summary.requiresReview?{...summary,received:null,requestedMinor:null,pendingMinor:null,failedMinor:null,receivedMinor:null,verifiedRefundMinor:null,netReceivedMinor:null,verifiedRefundCount:null,receiptsIssued:null}:summary,monthlyTrend:summary.requiresReview?[]:trends.rows,analytics:analytics&&analytics.invalid===0?{topCampaigns:analytics.topCampaigns,paymentMethods:analytics.paymentMethods}:null,message:summary.requiresReview?"Some original donations or refunds require finance reconciliation. Verified totals and trend withheld.":"Totals and monthly posting trend cover the selected branch scope. List and CSV filters narrow request records; only original CG09-confirmed money counts as received."};
  }
  /** Role-checked, branch-scoped, bounded original report export.
   * No unmasked donor identity, PAN, bank credentials or technical UUIDs. */

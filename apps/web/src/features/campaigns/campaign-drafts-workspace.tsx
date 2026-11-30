@@ -5,7 +5,7 @@ import {CampaignBannerPanel,CampaignSupportingDocumentsPanel} from "./campaign-b
 const steps=["Basic Details","Project & Category","Team & Assignment","Budget & Targets","Documents & Media","Review & Submit"];
 type Row={ref:string;code:string;title:string;category:string;status:string;version:number;revision:number;
  branch:string|null;goalMinor:string|null;updatedAt:string;steps?:Record<string,unknown>};
-type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string};
+type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string;raisedMinor?:string|null};
 type Activity={code:string;title:string;action:string;at:string;by:string};
 type Page={items:Row[];offset:number;hasMore:boolean;summary:Summary;recentActivities:Activity[]};
 type Choice={value:string;label:string};
@@ -309,8 +309,9 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       <p>Approved means original CG03 operational approval, not public CG18 publication. Public visibility is checked separately.</p></section>
      <section className={styles.sideCard}><h3>Funding Overview (₹)</h3>
       <p>CG03-approved planned campaign goals: {summary?"₹"+minorToRupees(summary.goalMinor):"Not available"}</p>
-      <p>Raised so far: <strong>Not yet verified by finance</strong></p>
-      <p>Unverified donations are never counted as funds raised.</p></section>
+      <p>Raised so far (verified net): <strong>{summary?.raisedMinor!=null?"₹"+minorToRupees(summary.raisedMinor):"Unavailable in current finance scope"}</strong></p>
+      {summary?.raisedMinor!=null&&<><progress aria-label="Verified campaign funding progress" max={100} value={BigInt(summary.goalMinor)>0n?Math.min(100,Number(BigInt(summary.raisedMinor)*10000n/BigInt(summary.goalMinor))/100):0}/><p>Remaining to goal: <strong>₹{minorToRupees((BigInt(summary.goalMinor)>BigInt(summary.raisedMinor)?BigInt(summary.goalMinor)-BigInt(summary.raisedMinor):0n).toString())}</strong></p></>}
+      <p>Only verified net contributions to approved campaigns count. Pending requests are excluded.</p></section>
      <section className={styles.sideCard}><h3>Recent Activities</h3>
       {!activities.length?<p>No campaign changes recorded in your current scope.</p>:
        <div style={{display:"grid",gap:10}}>{activities.map((item,i)=>

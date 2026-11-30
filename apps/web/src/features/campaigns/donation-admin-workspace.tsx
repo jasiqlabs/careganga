@@ -4,6 +4,7 @@ import styles from "./campaigns-reference-ui.module.css";
 import {DonationBankPanel} from "./donation-bank-panel";
 import type {StaffManualMethod} from "./staff-donation-entry";
 import {DonationFinanceActions} from "./donation-finance-actions";
+import {DonationAnalytics} from "./donation-analytics";
 type Choice={value:string;label:string};
 type Options={donationNumber:string;amountMinor:string;cashAccounts:Choice[];incomeAccounts:Choice[];
  years:Choice[];complete:boolean};
@@ -17,7 +18,7 @@ type Report={items:DonationItem[];offset:number;hasMore:boolean;nextCursor:strin
  branchSelection:string;branchOptions:Choice[];
  summary:{total:number;received:number|null;pending:number;failed:number;requestedMinor?:string|null;pendingMinor?:string|null;failedMinor?:string|null;receivedMinor:string|null;
  netReceivedMinor:string|null;verifiedRefundMinor:string|null;verifiedRefundCount:number|null};
- monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];message:string};
+ monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];analytics?:{topCampaigns:{label:string;netMinor:string}[];paymentMethods:{method:string;requestedMinor:string}[]}|null;message:string};
 const rupees=(n:string)=>{
  try{const value=BigInt(n);return "₹"+(value/100n).toLocaleString("en-IN")+
   "."+(value%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}
@@ -232,6 +233,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     {name:"Confirmed refunds",amount:data?.summary.verifiedRefundMinor,count:data?.summary.verifiedRefundCount,icon:"↶",color:styles.statPurple}]).map(item=>
      <article className={styles.statCard+" "+item.color} key={item.name}><span className={styles.statIcon} aria-hidden="true">{item.icon}</span><div><div className={styles.statLabel}>{item.name}</div><div className={styles.statNumber}>{item.amount==null?"—":rupees(item.amount)}</div><div className={styles.statLabel}>{item.count==null?"—":item.count} {item.name==="Confirmed refunds"?"refunds":"requests"}</div></div></article>)}
   </div>
+  {data?.message&&<p className={styles.reportNote} role="status">{data.message}</p>}
   <div className={styles.overviewColumns}><div className={styles.donationReport}><div style={panel}>
     <div className={styles.filterHeader}>
      <h2>Advanced Search &amp; Filters</h2><button type="button" aria-expanded={filtersVisible} onClick={()=>setFiltersVisible(v=>!v)}>{filtersVisible?"Less Filters":"Show Filters"}</button>
@@ -293,19 +295,8 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      onClick={()=>{setCursor(cursorTrail[cursorTrail.length-1]??"");setCursorTrail(x=>x.slice(0,-1));}}>Previous</button>
     <button type="button" disabled={!data?.nextCursor||busy}
      onClick={()=>{if(data?.nextCursor){setCursorTrail(x=>[...x,cursor]);setCursor(data.nextCursor);}}}>Next</button>
-   </div></div>  {canView&&!!data?.monthlyTrend?.length&&<section style={panel} aria-label="Verified monthly donations">
-   <h2>Verified monthly donation trend</h2>
-   <p>Only original CG-09 posted income and verified refund corrections are included.</p>
-   <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
-    <thead><tr>{["Month","Verified gross","Confirmed refunds","Verified net"].map(x=>
-     <th key={x} scope="col" style={{textAlign:"left",padding:9}}>{x}</th>)}</tr></thead>
-    <tbody>{data.monthlyTrend.map(x=><tr key={x.month}>
-     <td style={{padding:9}}>{x.month}</td><td style={{padding:9}}>{rupees(x.grossMinor)}</td>
-     <td style={{padding:9}}>{rupees(x.refundMinor)}</td><td style={{padding:9}}>{rupees(x.netMinor)}</td>
-    </tr>)}</tbody>
-   </table></div>
-  </section>}
-</div><aside className={styles.sideRail} aria-label="Donation overview"><section className={styles.sideCard}><h3>Donation Overview</h3>{data&&data.summary.received!==null&&data.summary.total===data.summary.received+data.summary.pending+data.summary.failed?<><div className={styles.overviewDonut} style={{background:data.summary.total>0?`conic-gradient(#10b981 0 ${data.summary.received/data.summary.total*100}%, #f59e0b 0 ${(data.summary.received+data.summary.pending)/data.summary.total*100}%, #ef4444 0 100%)`:"#e5e7eb"}}><span>Total requests<strong>{data.summary.total}</strong></span></div><div className={styles.legend}>{[{name:"Successful",count:data.summary.received,color:"#10b981"},{name:"Pending",count:data.summary.pending,color:"#f59e0b"},{name:"Failed / expired",count:data.summary.failed,color:"#ef4444"}].map(({name,count,color})=><div key={name}><span><i style={{background:color}}/>{name}</span><strong>{count}</strong></div>)}</div></>:<p>Verified status breakdown unavailable.</p>}<p>Counts cover the selected reporting scope. Confirmed refunds are shown separately from gross received.</p></section>   {donor&&canExport&&<section aria-label="Protected donor details" className={styles.sideCard+" "+styles.donorDetails}><h3>Donor Details</h3>
+   </div></div>  {data&&<DonationAnalytics analytics={data.analytics??null} trend={data.monthlyTrend} verified={data.summary.receivedMinor!==null} format={rupees}/>}
+</div><aside className={styles.sideRail} aria-label="Donation overview"><section className={styles.sideCard}><h3>Donation Overview</h3>{data?.summary.requestedMinor!=null&&data.summary.receivedMinor!=null&&data.summary.pendingMinor!=null&&data.summary.failedMinor!=null?<><div className={styles.overviewDonut} style={{background:BigInt(data.summary.requestedMinor)>0n?`conic-gradient(#10b981 0 ${Number(BigInt(data.summary.receivedMinor)*10000n/BigInt(data.summary.requestedMinor))/100}%, #f59e0b 0 ${Number((BigInt(data.summary.receivedMinor)+BigInt(data.summary.pendingMinor))*10000n/BigInt(data.summary.requestedMinor))/100}%, #ef4444 0 100%)`:"#e5e7eb"}}><span>Total requested<strong>{rupees(data.summary.requestedMinor)}</strong></span></div><div className={styles.legend}>{[{name:"Successful (gross)",amount:data.summary.receivedMinor,color:"#10b981"},{name:"Pending",amount:data.summary.pendingMinor,color:"#f59e0b"},{name:"Failed / expired",amount:data.summary.failedMinor,color:"#ef4444"},{name:"Confirmed refunds (separate)",amount:data.summary.verifiedRefundMinor,color:"#8b5cf6"}].map(({name,amount,color})=><div key={name}><span><i style={{background:color}}/>{name}</span><strong>{amount==null?"—":rupees(amount)}</strong></div>)}</div></>:<p>Verified status breakdown unavailable.</p>}<p>Refunds are separate from gross received and are not double-counted in the requested total.</p></section>   {donor&&canExport&&<section aria-label="Protected donor details" className={styles.sideCard+" "+styles.donorDetails}><h3>Donor Details</h3>
      <strong>Donor: {donor.name}</strong>
      <span>Mobile: {donor.mobileMasked||"Not provided"}</span>
      <span>Email: {donor.emailMasked||"Not provided"}</span>

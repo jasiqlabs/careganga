@@ -8,6 +8,7 @@ import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/b
 import {CampaignLinkSourceFacade} from "../../cg-05-projects-field-operations/application/campaign-link-source.facade";
 import {requireCurrentVolunteer} from "../../cg-04-membership-volunteers/application/current-volunteer-source";
 import {countPublishedCampaignSources} from "./campaign-public-source";
+import {verifiedApprovedCampaignFunding} from "./donation-admin.service";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {campaignRef,parseCampaignDraft,type CampaignDraft} from "../domain/campaign-draft-input";
 
@@ -491,7 +492,11 @@ export class CampaignDraftsService{
     ORDER BY e.at DESC,e.id DESC LIMIT 8`,
     [a.realmId,scope.all,scope.branches.map(b=>b.value)])).rows;
    const publicCount=await countPublishedCampaignSources(tx,a.realmId,scope.all,scope.branches.map(b=>b.value));
-   return {items:rows.slice(0,25),offset,hasMore:rows.length>25,summary:{...summary,publicCount},recentActivities,
+   let raisedMinor:string|null=null;
+   try{await this.identity.assertCurrent(tx,a,"finance.reports.view");
+     raisedMinor=await verifiedApprovedCampaignFunding(tx,a.realmId,scope.all,scope.branches.map(b=>b.value));
+   }catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   return {items:rows.slice(0,25),offset,hasMore:rows.length>25,summary:{...summary,publicCount,raisedMinor},recentActivities,
     message:"Operational approved and separately effective public counts are distinct; planned fundraising goal is not money received."};
   },true);
  }
