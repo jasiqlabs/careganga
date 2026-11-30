@@ -365,3 +365,6 @@ Batch 1 only. Known client reference role names/designation mapping, full shared
 
 ### Department compliance files (2026-11-30)
 - Implemented existing active Foundation department upload, scanner-confirmation, same-key retry, verified file listing and protected download via CG19 original storage on Web and Internal Android; reused existing multi-owner upload panel. Upgrade 10004 extends original owner predicates and audit; existing documents remain untouched. PDF/JPEG/PNG/WebP only, 10 MB current storage cap; reference 15 MB Office types and preapproval draft attachment not yet supported. No fake upload/scan results. Full migration, compilation, storage/runtime and visual verification pending.
+
+### Department drafts and protected review (2026-11-30)
+- Source implemented: new Web/Internal Android form saves a durable versioned draft, list/reopen/edit, submit, independent protected CG03 reviewer approval/return/rejection with current password; original operational record is created atomically only on approval. Legacy direct API retained. Single protected review is an interim existing authorization route, not the client's three-role Program Head / Finance Head / COO route. Draft team/project/file staging and immediate submission button still pending. Upgrade 10005, no deployment or full runtime verification.

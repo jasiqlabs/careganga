@@ -48,6 +48,8 @@ type Area=Base&{level:string;name:string;parentRef?:string|null;code?:string|nul
 type Department=Base&{kind:string;name:string;description?:string;openingDate?:string|null;
   geographyRef?:string|null;parentRef?:string|null;headAccountRef?:string|null;active?:boolean};
 type Participant=Base&{accountRef:string;officeRole:string};
+type DepartmentDraftFields={name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null};
+type DepartmentDraftRow={id:string;creator_ref:string;status:string;version:number;payload:DepartmentDraftFields;department_ref:string|null;source_digest:string};
 
 @Injectable()
 export class FoundationStructureService {
@@ -390,24 +392,83 @@ export class FoundationStructureService {
     }
     if(headRef)await this.identity.eligibleOfficeholder(client,actor,headRef);
   }
-  async createDepartment(bearer:string,input:Department){
-    if(!input||typeof input!=="object")throw new BadRequestException();
+  private departmentDraftFields(input:Department):DepartmentDraftFields{
+    if(!input||typeof input!=="object"||Array.isArray(input))throw new BadRequestException("Check department details");
     const x={name:text(input.name,2,100),kind:input.kind,description:optional(input.description,800)??"",
       openingDate:date(input.openingDate),geographyRef:input.geographyRef?id(input.geographyRef):null,
       parentRef:input.parentRef?id(input.parentRef):null,headRef:input.headAccountRef?id(input.headAccountRef):null};
     if(!["DEPARTMENT","COMMITTEE"].includes(x.kind))throw new BadRequestException("Select department or committee");
+    return x;
+  }
+  private async createDepartmentRecord(client:PoolClient,actor:VerifiedFoundationActor,x:DepartmentDraftFields){
+    if(x.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
+    await this.departmentSources(client,actor,x.geographyRef,x.parentRef,x.headRef);
+    const row=await client.query<{id:string;version:number}>(`
+      INSERT INTO department(root_realm_id,kind,name,normalized_name,description,opening_date,
+        geography_area_id,parent_department_id,head_account_ref,updated_by)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,version`,
+      [actor.realmId,x.kind,x.name,normal(x.name),x.description,x.openingDate,
+       x.geographyRef,x.parentRef,x.headRef,actor.accountId]);
+    return row.rows[0];
+  }
+  async saveDepartmentDraft(bearer:string,draftRef:string|null,input:Department){
+    if(draftRef)id(draftRef);
+    const payload=this.departmentDraftFields(input),expected=draftRef?positive(input.expectedVersion):0;
+    return this.perform(bearer,"foundation.departments.manage","DEPARTMENT_DRAFT_SAVE",input.requestKey,{draftRef,expected,payload},"DEPARTMENT_DRAFT",async(client,actor)=>{
+      if(payload.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
+      await this.departmentSources(client,actor,payload.geographyRef,payload.parentRef,payload.headRef);
+      const fingerprint=digest(JSON.stringify(payload));
+      let row:{id:string;version:number}|undefined;
+      if(draftRef){
+        row=(await client.query<{id:string;version:number}>(`UPDATE cg02_department_draft SET version=version+1,status='DRAFT',updated_at=now()
+          WHERE root_realm_id=$1 AND id=$2 AND creator_ref=$3 AND version=$4 AND status IN('DRAFT','RETURNED','REJECTED') RETURNING id,version`,
+          [actor.realmId,draftRef,actor.accountId,expected])).rows[0];
+      }else{
+        row=(await client.query<{id:string;version:number}>(`INSERT INTO cg02_department_draft(root_realm_id,creator_ref) VALUES($1,$2) RETURNING id,version`,[actor.realmId,actor.accountId])).rows[0];
+      }
+      if(!row)throw new ConflictException("Draft changed or cannot be edited.");
+      await client.query(`INSERT INTO cg02_department_draft_revision(root_realm_id,draft_id,version,payload,source_digest)
+        VALUES($1,$2,$3,$4::jsonb,$5)`,[actor.realmId,row.id,row.version,JSON.stringify(payload),fingerprint]);
+      return row;
+    },true);
+  }
+  async guardDepartmentDraft(client:PoolClient,actor:VerifiedFoundationActor,draftRef:string,write:boolean){
+    await this.identity.assertCurrent(client,actor,"foundation.departments.view");
+    const row=(await client.query<DepartmentDraftRow>(`SELECT d.id,d.creator_ref,d.status,d.version,d.department_ref,r.payload,r.source_digest
+      FROM cg02_department_draft d JOIN cg02_department_draft_revision r ON r.root_realm_id=d.root_realm_id AND r.draft_id=d.id AND r.version=d.version
+      WHERE d.root_realm_id=$1 AND d.id=$2 `+(write?"FOR UPDATE OF d":"FOR SHARE OF d"),[actor.realmId,id(draftRef)])).rows[0];
+    if(!row)throw new NotFoundException("Department draft unavailable");
+    return row;
+  }
+  async submitDepartmentDraftSource(client:PoolClient,actor:VerifiedFoundationActor,draftRef:string,expected:number){
+    await this.identity.assertCurrent(client,actor,"foundation.departments.manage");
+    const row=await this.guardDepartmentDraft(client,actor,draftRef,true);
+    if(row.creator_ref!==actor.accountId||row.version!==expected||row.status!=="DRAFT")throw new ConflictException("Draft changed or cannot be submitted");
+    if(row.payload.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
+    await this.departmentSources(client,actor,row.payload.geographyRef,row.payload.parentRef,row.payload.headRef);
+    await client.query("UPDATE cg02_department_draft SET status='SUBMITTED',updated_at=now() WHERE root_realm_id=$1 AND id=$2",[actor.realmId,row.id]);
+    return row;
+  }
+  async applyDepartmentDraftDecision(client:PoolClient,actor:VerifiedFoundationActor,draftRef:string,expected:number,fingerprint:string,caseRef:string,action:"APPROVE"|"RETURN"|"REJECT"){
+    const row=await this.guardDepartmentDraft(client,actor,draftRef,true);
+    if(row.status!=="SUBMITTED"||row.version!==expected||row.source_digest!==fingerprint||row.creator_ref===actor.accountId)throw new ConflictException("Original submitted draft changed");
+    let departmentRef:string|null=null;
+    if(action==="APPROVE"){
+      await this.identity.assertCurrent(client,actor,"foundation.departments.manage");
+      const created=await this.createDepartmentRecord(client,actor,row.payload);
+      departmentRef=created.id;
+      const cmd=await this.command(client,actor,"DEPARTMENT_CREATE",caseRef,{approvedDraft:draftRef,expected,fingerprint});
+      if(!cmd.id||cmd.replay)throw new ConflictException("Original department creation changed");
+      await client.query("INSERT INTO foundation_event(root_realm_id,actor_ref,entity_kind,entity_ref,action,version,command_ref) VALUES($1,$2,'DEPARTMENT',$3,'DEPARTMENT_CREATE',$4,$5)",[actor.realmId,actor.accountId,created.id,created.version,cmd.id]);
+      await client.query("UPDATE foundation_command SET result_ref=$2,result_version=$3 WHERE id=$1",[cmd.id,created.id,created.version]);
+    }
+    await client.query("UPDATE cg02_department_draft SET status=$3,department_ref=$4,updated_at=now() WHERE root_realm_id=$1 AND id=$2",[actor.realmId,draftRef,action==="APPROVE"?"APPROVED":action==="RETURN"?"RETURNED":"REJECTED",departmentRef]);
+    return departmentRef;
+  }
+  async createDepartment(bearer:string,input:Department){
+    const x=this.departmentDraftFields(input);
     return this.perform(bearer,"foundation.departments.manage","DEPARTMENT_CREATE",input.requestKey,x,"DEPARTMENT",
-      async(client,actor)=>{
-        if(x.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
-        await this.departmentSources(client,actor,x.geographyRef,x.parentRef,x.headRef);
-        const row=await client.query<{id:string;version:number}>(`
-          INSERT INTO department(root_realm_id,kind,name,normalized_name,description,opening_date,
-            geography_area_id,parent_department_id,head_account_ref,updated_by)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,version`,
-          [actor.realmId,x.kind,x.name,normal(x.name),x.description,x.openingDate,
-            x.geographyRef,x.parentRef,x.headRef,actor.accountId]);
-        return row.rows[0];
-      },true);
+      (client,actor)=>this.createDepartmentRecord(client,actor,x),true);
   }
   async updateDepartment(bearer:string,departmentRef:string,input:Department){
     id(departmentRef);
@@ -545,7 +606,7 @@ export class FoundationStructureService {
       PROFILE_SAVE:"foundation.profile.manage",AREA_CREATE:"foundation.geography.manage",
       AREA_UPDATE:"foundation.geography.manage",DEPARTMENT_CREATE:"foundation.departments.manage",
       DEPARTMENT_UPDATE:"foundation.departments.manage",PARTICIPANT_ADD:"foundation.departments.assign",
-      PARTICIPANT_END:"foundation.departments.assign",DEPARTMENT_COMMENT_ADD:"foundation.departments.manage"
+      PARTICIPANT_END:"foundation.departments.assign",DEPARTMENT_COMMENT_ADD:"foundation.departments.manage",DEPARTMENT_DRAFT_SAVE:"foundation.departments.manage"
     };
     const permission=actions[action];
     if(!permission)throw new BadRequestException("This change type is not supported");

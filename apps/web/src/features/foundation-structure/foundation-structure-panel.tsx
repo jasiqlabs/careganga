@@ -77,6 +77,9 @@ type ProjectBudgetRow={projectRef:string;linked:number;approved:number;ceilingMi
 type DepartmentProjectPage={items:DepartmentProject[];counts:{total:number;active:number;planned:number;completed:number};finance:{status:string;linked:number|null;approved:number|null;ceilingMinor:string|null;allocatedMinor:string|null;utilizedMinor:string|null;projectRows?:ProjectBudgetRow[]};nextOffset:number|null};
 const departmentMoney=(minor:string|null|undefined)=>{if(minor==null)return "—";try{const n=BigInt(minor);return "₹"+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0");}catch{return "Unavailable";}};
 
+type DepartmentDraftItem={draftRef:string;version:number;status:string;payload:{name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null};caseRef:string|null;caseNumber:string|null;caseRevision:number|null;departmentRef:string|null;canEdit:boolean;canSubmit:boolean;canReview:boolean};
+type DepartmentDraftPage={items:DepartmentDraftItem[];nextOffset:number|null};
+
 type DeptSummary = {
   total: number;
   active: number;
@@ -194,6 +197,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
 
   // Department form state
   const [deptRef, setDeptRef] = useState<string | null>(null);
+  const [draftRef,setDraftRef]=useState<string|null>(null);
   const [deptName, setDeptName] = useState("");
   const [deptKind, setDeptKind] = useState("DEPARTMENT");
   const [deptDescription, setDeptDescription] = useState("");
@@ -407,7 +411,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
       setPending(null);
       setNotice("Change confirmed.");
       if (write.action === "AREA_CREATE" || write.action === "AREA_UPDATE") resetArea();
-      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE") resetDepartment();
+      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE" || write.action === "DEPARTMENT_DRAFT_SAVE") resetDepartment();
       if (write.action === "PARTICIPANT_ADD") {
         setParticipantAccount("");
         setParticipantRole("");
@@ -432,7 +436,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     if (!pending || busy) return;
     // Branch command replay is scoped by its owner; it does not use the
     // Foundation profile/department command lookup endpoint.
-    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"){
+    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"||pending.action==="DEPARTMENT_DRAFT_SUBMIT"||pending.action==="DEPARTMENT_DRAFT_DECIDE"){
       await send(pending);return;
     }
     setBusy(true);
@@ -442,7 +446,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
       if (x.status === "CONFIRMED") {
         setPending(null);
         setNotice("Your previous change is confirmed.");
-        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE")resetDepartment();
+        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"||pending.action==="DEPARTMENT_DRAFT_SAVE")resetDepartment();
         if(pending.action==="PARTICIPANT_ADD"){setParticipantAccount("");setParticipantRole("");}
         await reload();
       } else setNotice("Not confirmed. You may retry the same original request.");
@@ -576,7 +580,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   }
 
   function resetDepartment() {
-    setDeptRef(null);
+    setDraftRef(null);setDeptRef(null);
     setDeptName("");
     setDeptKind("DEPARTMENT");
     setDeptDescription("");
@@ -590,8 +594,11 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     if(departmentRoute==="new")router.push("/admin/departments");
   }
 
+  function resumeDepartmentDraft(d:DepartmentDraftItem){
+    setDraftRef(d.draftRef);setDeptRef(null);setDeptVersion(d.version);setDeptName(d.payload.name);setDeptKind(d.payload.kind);setDeptDescription(d.payload.description);setDeptArea(d.payload.geographyRef??"");setDeptParent(d.payload.parentRef??"");setDeptHead(d.payload.headRef??"");setDeptOpening(d.payload.openingDate??"");setDeptActive(true);setFocusedDept(null);setDepartmentEditorOpen(true);
+  }
   function editDepartment(x: Dept) {
-    setDeptRef(x.departmentRef);
+    setDraftRef(null);setDeptRef(x.departmentRef);
     setDeptName(x.name);
     setDeptKind(x.kind);
     setDeptDescription(x.description);
@@ -1260,6 +1267,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
 
           </>}
           {/* Full-page department information editor; original protected command contract retained. */}
+          {!departmentEditorOpen&&!focusedDept&&<DepartmentDrafts key={detailRevision} blocked={busy||Boolean(pending)} canManage={can("foundation.departments.manage")} onEdit={resumeDepartmentDraft} onSave={(path,action,body)=>save("POST",path,action,body)}/>}
           {can("foundation.departments.manage") && departmentEditorOpen && (
             <section className="cg-reference-dept-editor" aria-labelledby="foundation-department-editor-title">
               <form
@@ -1274,12 +1282,12 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                     geographyRef: deptArea || null,
                     parentRef: deptParent || null,
                     headAccountRef: deptHead || null,
-                    ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : {}),
+                    ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : draftRef?{expectedVersion:deptVersion}:{}),
                   };
                   save(
-                    deptRef ? "PATCH" : "POST",
-                    deptRef ? "/departments/" + deptRef : "/departments",
-                    deptRef ? "DEPARTMENT_UPDATE" : "DEPARTMENT_CREATE",
+                    deptRef||draftRef ? "PATCH" : "POST",
+                    deptRef ? "/departments/" + deptRef : draftRef?"/department-drafts/"+draftRef:"/department-drafts",
+                    deptRef ? "DEPARTMENT_UPDATE" : "DEPARTMENT_DRAFT_SAVE",
                     body
                   );
                 }}
@@ -1472,7 +1480,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                       style={{ flex: 1, justifyContent: "center" }}
                       disabled={busy || Boolean(pending)}
                     >
-                      {deptRef ? "Save department" : "Add department / committee"}
+                      {deptRef ? "Save department" : "Save as Draft"}
                     </button>
                     <button
                       type="button"
@@ -1810,4 +1818,13 @@ function DepartmentComments({departmentRef,canManage,blocked,onAdd}:{departmentR
     <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={loading||blocked||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-50))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={loading||blocked||next===null} onClick={()=>next!==null&&setOffset(next)}>Next</button><button type="button" className="cg-btn-secondary" disabled={loading||blocked} onClick={()=>setRevision(x=>x+1)}>Refresh</button></div>
     {canManage&&<form onSubmit={e=>{e.preventDefault();if(message.trim()&&!blocked)onAdd(message.trim());}}><label htmlFor="department-comment">Add comment</label><textarea id="department-comment" className="cg-f-input" rows={3} maxLength={2000} value={message} onChange={e=>setMessage(e.target.value)} disabled={blocked} placeholder="Enter a department update"/><button type="submit" className="cg-btn-primary" disabled={blocked||!message.trim()}>Post comment</button></form>}
   </section>;
+}
+
+function DepartmentDrafts({blocked,canManage,onEdit,onSave}:{blocked:boolean;canManage:boolean;onEdit:(d:DepartmentDraftItem)=>void;onSave:(path:string,action:string,body:Record<string,unknown>)=>void}){
+ const [data,setData]=useState<DepartmentDraftPage|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(""),[selected,setSelected]=useState<DepartmentDraftItem|null>(null),[action,setAction]=useState("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState("");
+ useEffect(()=>{let current=true;setData(null);setError("");void json<DepartmentDraftPage>("/department-approvals?offset="+offset).then(x=>{if(current)setData(x);}).catch(()=>{if(current)setError("Department applications unavailable.");});return()=>{current=false;};},[offset]);
+ return <section className="cg-reference-dept-card"><h2>Drafts &amp; Approval Workflow</h2><p>Save the department form as a draft, then submit it for independent protected review. No operational department is created until approval.</p>
+ {error?<p role="alert">{error}</p>:!data?<p>Checking applications…</p>:!data.items.length?<p>No department applications.</p>:data.items.map(d=><div className="cg-reference-dept-ranking" key={d.draftRef}><div><strong>{d.payload.name}</strong><small>{d.payload.kind} · {d.caseNumber??"Draft"} · {d.status}</small><p>{d.payload.description}</p></div><div className="cg-reference-dept-actions">{canManage&&d.canEdit&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>onEdit(d)}>Edit draft</button>}{canManage&&d.canSubmit&&<button type="button" className="cg-btn-primary" disabled={blocked} onClick={()=>onSave("/department-approvals/drafts/"+d.draftRef+"/submit","DEPARTMENT_DRAFT_SUBMIT",{expectedVersion:d.version})}>Submit for Approval</button>}{d.canReview&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>{setSelected(d);setAction("APPROVE");setRemarks("");setPassword("");}}>Review</button>}</div></div>)}
+ {selected&&selected.caseRef&&<form onSubmit={e=>{e.preventDefault();onSave("/department-approvals/cases/"+selected.caseRef+"/decide","DEPARTMENT_DRAFT_DECIDE",{expectedRevision:selected.caseRevision,action,remarks,currentPassword:password});setPassword("");}}><h3>Review {selected.payload.name}</h3><p>Independent protected Foundation reviewer · {selected.caseNumber}</p><label>Decision<select value={action} onChange={e=>setAction(e.target.value)} disabled={blocked}><option>APPROVE</option><option>RETURN</option><option>REJECT</option></select></label><label>Remarks<textarea value={remarks} onChange={e=>setRemarks(e.target.value)} maxLength={500} disabled={blocked}/></label><label>Current password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={blocked}/></label><button type="submit" className="cg-btn-primary" disabled={blocked||password.length<8||(action!=="APPROVE"&&remarks.trim().length<3)}>Confirm decision</button><button type="button" disabled={blocked} onClick={()=>{setSelected(null);setPassword("");}}>Cancel</button></form>}
+ <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={blocked||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-25))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={blocked||data?.nextOffset==null} onClick={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}>Next</button></div></section>;
 }

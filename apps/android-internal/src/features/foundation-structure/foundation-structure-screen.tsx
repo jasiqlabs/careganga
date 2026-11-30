@@ -98,6 +98,9 @@ type ProjectBudgetRow={projectRef:string;linked:number;approved:number;ceilingMi
 type DepartmentProjectPage={items:DepartmentProject[];counts:{total:number;active:number;planned:number;completed:number};finance:{status:string;linked:number|null;approved:number|null;ceilingMinor:string|null;allocatedMinor:string|null;utilizedMinor:string|null;projectRows?:ProjectBudgetRow[]};nextOffset:number|null};
 const departmentMoney=(minor:string|null|undefined)=>{if(minor==null)return "—";try{const n=BigInt(minor);return "₹"+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0");}catch{return "Unavailable";}};
 
+type DepartmentDraftItem={draftRef:string;version:number;status:string;payload:{name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null};caseRef:string|null;caseNumber:string|null;caseRevision:number|null;departmentRef:string|null;canEdit:boolean;canSubmit:boolean;canReview:boolean};
+type DepartmentDraftPage={items:DepartmentDraftItem[];nextOffset:number|null};
+
 type DeptSummary = {
   total: number;
   active: number;
@@ -214,6 +217,7 @@ export function FoundationStructureScreen({
   const [deptFilterRequest,setDeptFilterRequest]=useState(0);
   const [deptModalOpen, setDeptModalOpen] = useState(false);
   const [deptRef, setDeptRef] = useState<string | null>(null);
+  const [draftRef,setDraftRef]=useState<string|null>(null);
   const [deptName, setDeptName] = useState("");
   const [deptKind, setDeptKind] = useState("DEPARTMENT");
   const [deptDescription, setDeptDescription] = useState("");
@@ -432,7 +436,7 @@ export function FoundationStructureScreen({
     if (!pending || busy) return;
     // Branch command replay is scoped by its owner; it does not use the
     // Foundation profile/department command lookup endpoint.
-    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"){
+    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"||pending.action==="DEPARTMENT_DRAFT_SUBMIT"||pending.action==="DEPARTMENT_DRAFT_DECIDE"){
       await send(pending);return;
     }
     setBusy(true);
@@ -444,7 +448,7 @@ export function FoundationStructureScreen({
       if (res.status === "CONFIRMED") {
         setPending(null);
         setNotice("Your previous change is confirmed.");
-        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"){resetDeptForm();setDeptModalOpen(false);}
+        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"||pending.action==="DEPARTMENT_DRAFT_SAVE"){resetDeptForm();setDeptModalOpen(false);}
         if(pending.action==="PARTICIPANT_ADD"||pending.action==="PARTICIPANT_END")setParticipantRevision(x=>x+1);
         await reload();
       } else {
@@ -490,7 +494,7 @@ export function FoundationStructureScreen({
         resetAreaForm();
         setGeoMode("LIST");
       }
-      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE") {
+      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE" || write.action === "DEPARTMENT_DRAFT_SAVE") {
         resetDeptForm();
         setDeptModalOpen(false);
       }
@@ -607,7 +611,7 @@ export function FoundationStructureScreen({
   const focusedDept = detailRecord?.departmentRef===focusedDeptRef?detailRecord:null;
 
   function resetDeptForm() {
-    setDeptRef(null);
+    setDraftRef(null);setDeptRef(null);
     setDeptName("");
     setDeptKind("DEPARTMENT");
     setDeptDescription("");
@@ -619,8 +623,11 @@ export function FoundationStructureScreen({
     setDeptVersion(0);
   }
 
+  function resumeDepartmentDraft(d:DepartmentDraftItem){
+    setDraftRef(d.draftRef);setDeptRef(null);setDeptVersion(d.version);setDeptName(d.payload.name);setDeptKind(d.payload.kind);setDeptDescription(d.payload.description);setDeptArea(d.payload.geographyRef??"");setDeptParent(d.payload.parentRef??"");setDeptHead(d.payload.headRef??"");setDeptOpening(d.payload.openingDate??"");setDeptActive(true);setDeptModalOpen(true);
+  }
   function editDept(x: Dept) {
-    setDeptRef(x.departmentRef);
+    setDraftRef(null);setDeptRef(x.departmentRef);
     setDeptName(x.name);
     setDeptKind(x.kind);
     setDeptDescription(x.description);
@@ -642,12 +649,12 @@ export function FoundationStructureScreen({
       geographyRef: deptArea || null,
       parentRef: deptParent || null,
       headAccountRef: deptHead || null,
-      ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : {})
+      ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : draftRef?{expectedVersion:deptVersion}:{})
     };
     save(
-      deptRef ? "PATCH" : "POST",
-      deptRef ? "departments/" + deptRef : "departments",
-      deptRef ? "DEPARTMENT_UPDATE" : "DEPARTMENT_CREATE",
+      deptRef||draftRef ? "PATCH" : "POST",
+      deptRef ? "departments/" + deptRef : draftRef?"department-drafts/"+draftRef:"department-drafts",
+      deptRef ? "DEPARTMENT_UPDATE" : "DEPARTMENT_DRAFT_SAVE",
       body
     );
   }
@@ -1346,6 +1353,7 @@ export function FoundationStructureScreen({
               </View>
 
               {/* Add Button */}
+              <NativeDepartmentDrafts key={participantRevision} blocked={busy||Boolean(pending)} canManage={canManageDepartments} api={api} onEdit={resumeDepartmentDraft} onSave={(path,action,body)=>save("POST",path,action,body)}/>
               {canManageDepartments && (
                 <Pressable
                   style={[styles.primaryButton, { alignSelf: "flex-start", marginBottom: 12 }]}
@@ -1733,7 +1741,7 @@ export function FoundationStructureScreen({
                     disabled={!deptName.trim() || busy || Boolean(pending)}
                   >
                     <Text style={styles.primaryButtonText}>
-                      {deptRef ? "Save department" : "Add department"}
+                      {deptRef ? "Save department" : "Save as Draft"}
                     </Text>
                   </Pressable>
                 </View>
@@ -2613,4 +2621,14 @@ function NativeDepartmentComments({departmentRef,canManage,blocked,api,onAdd}:{d
     <Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
     {canManage&&<><Text style={styles.formLabel}>Add comment</Text><TextInput style={styles.searchInput} accessibilityLabel="Add department comment" multiline maxLength={2000} value={message} onChangeText={setMessage} editable={!blocked} placeholder="Enter a department update"/><Pressable style={styles.secondaryButton} disabled={blocked||!message.trim()} onPress={()=>onAdd(message.trim())}><Text style={styles.secondaryButtonText}>Post comment</Text></Pressable></>}
   </View>;
+}
+
+function NativeDepartmentDrafts({blocked,canManage,api,onEdit,onSave}:{blocked:boolean;canManage:boolean;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>;onEdit:(d:DepartmentDraftItem)=>void;onSave:(path:string,action:string,body:Record<string,unknown>)=>void}){
+ const [data,setData]=useState<DepartmentDraftPage|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(""),[selected,setSelected]=useState<DepartmentDraftItem|null>(null),[action,setAction]=useState("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState("");
+ useEffect(()=>{let live=true;setData(null);setError("");void api<DepartmentDraftPage>("department-approvals?offset="+offset).then(x=>{if(live)setData(x);}).catch(()=>{if(live)setError("Department applications unavailable.");});return()=>{live=false;};},[offset,api]);
+ const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" style={styles.secondaryButton} disabled={blocked||disabled} onPress={fn}><Text style={styles.secondaryButtonText}>{label}</Text></Pressable>;
+ return <View style={styles.card}><Text style={styles.cardTitle}>Drafts &amp; Approval Workflow</Text><Text>Save a draft, then submit for independent review. Operational creation follows approval.</Text>
+ {error?<Text style={styles.errorText}>{error}</Text>:!data?<ActivityIndicator/>:!data.items.length?<Text>No department applications.</Text>:data.items.map(d=><View style={styles.listItemCard} key={d.draftRef}><Text style={styles.listItemName}>{d.payload.name}</Text><Text>{d.caseNumber??"Draft"} · {d.status}</Text><Text>{d.payload.description}</Text>{canManage&&d.canEdit&&button("Edit draft",()=>onEdit(d))}{canManage&&d.canSubmit&&button("Submit for Approval",()=>onSave("department-approvals/drafts/"+d.draftRef+"/submit","DEPARTMENT_DRAFT_SUBMIT",{expectedVersion:d.version}))}{d.canReview&&button("Review",()=>{setSelected(d);setAction("APPROVE");setRemarks("");setPassword("");})}</View>)}
+ {selected&&selected.caseRef&&<View style={styles.card}><Text style={styles.cardTitle}>Review {selected.payload.name}</Text>{["APPROVE","RETURN","REJECT"].map(v=><Pressable key={v} style={styles.secondaryButton} disabled={blocked} onPress={()=>setAction(v)}><Text>{action===v?"✓ ":""}{v}</Text></Pressable>)}<TextInput style={styles.input} value={remarks} onChangeText={setRemarks} placeholder="Remarks" maxLength={500} editable={!blocked}/><TextInput style={styles.input} secureTextEntry value={password} onChangeText={setPassword} placeholder="Current password" editable={!blocked}/>{button("Confirm decision",()=>{onSave("department-approvals/cases/"+selected.caseRef+"/decide","DEPARTMENT_DRAFT_DECIDE",{expectedRevision:selected.caseRevision,action,remarks,currentPassword:password});setPassword("");},password.length<8||(action!=="APPROVE"&&remarks.trim().length<3))}{button("Cancel",()=>{setSelected(null);setPassword("");})}</View>}
+ {button("Previous",()=>setOffset(x=>Math.max(0,x-25)),offset===0)}{button("Next",()=>{if(data?.nextOffset!=null)setOffset(data.nextOffset);},data?.nextOffset==null)}</View>;
 }

@@ -45,6 +45,14 @@ export class FoundationStructureController {
       throw new BadRequestException("Check department filters");
     return this.service.departments(bearer,search??"",kind,offset?Number(offset):0,{status,parent,head,from,to,area});
   }
+  @Post("department-drafts")
+  saveDepartmentDraft(@Headers("authorization") bearer:string,@Body() body:unknown){
+    return this.service.saveDepartmentDraft(bearer,null,body as Parameters<FoundationStructureService["saveDepartmentDraft"]>[2]);
+  }
+  @Patch("department-drafts/:draftRef")
+  updateDepartmentDraft(@Headers("authorization") bearer:string,@Param("draftRef") ref:string,@Body() body:unknown){
+    return this.service.saveDepartmentDraft(bearer,ref,body as Parameters<FoundationStructureService["saveDepartmentDraft"]>[2]);
+  }
   @Get("departments/:departmentRef")
   department(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string){
     return this.service.department(bearer,ref);
