@@ -24,7 +24,7 @@ const HASH=/^[a-f0-9]{64}$/;
 const KINDS=new Set(["HOME","ABOUT","IMPACT","COMPLIANCE","GALLERY","ARTICLE","CONTACT","HEALTHCARE","POLICY","PARTNERS"]);
 const POLICY_SLUGS=new Set(["terms-and-conditions","privacy-policy","cookie-policy",
  "disclaimer","refund-and-cancellation","grievance-redressal",
- "copyright-and-intellectual-property"]);
+ "copyright-and-intellectual-property","mandatory-declaration","membership-policy"]);
 const SECTION=new Set(["HERO","RICH_TEXT","TEAM","CTA","PROJECT_TEASER","CAMPAIGN_TEASER",
  "FEATURE_CARDS","JOIN_CARDS","SITE_FOOTER","IMPACT_GROUP","COMPLIANCE_FACTS",
  "GALLERY_GRID","ARTICLE_BODY","HEALTHCARE_CATEGORIES","CONTACT_INFO","PARTNER_CARDS"]);

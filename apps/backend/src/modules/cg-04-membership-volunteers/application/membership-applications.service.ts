@@ -53,6 +53,7 @@ export class MembershipApplicationsService{
     const state=x.State.trim(),district=x.District.trim();if(state&&district)unique.set(state.toLowerCase()+"|"+district.toLowerCase(),{state,district});
    }
    pairs=[...unique.values()];
+   if(pairs.length>1)return {matches:[],status:"AMBIGUOUS"};
   }catch{return {matches:[],status:"UNAVAILABLE"};}
   return this.run(token,async(tx,a)=>{
    const matches:{stateRef:string;districtRef:string;state:string;district:string}[]=[];
@@ -75,7 +76,8 @@ export class MembershipApplicationsService{
   const id=target===undefined?null:uuid(target),d=parseApplicationDraft(raw,id!==null),kind=id?"EDIT":"CREATE",digest=hash([id,d]);
   return this.run(token,async(tx,a,contact)=>{
    await this.lock(tx,a);const prior=await this.replay(tx,a,d.key,digest,kind,id);if(prior)return prior;
-   if(id){const old=await this.self(tx,a,id,true);if(old.version!==d.expected||!["DRAFT","RETURNED"].includes(old.status))return conflict();}
+   if(id){const old=await this.self(tx,a,id,true);if(old.version!==d.expected||!["DRAFT","RETURNED"].includes(old.status))return conflict();
+    if(old.identityProofType&&d.identityProofType&&old.identityProofType!==d.identityProofType&&(await tx.query("SELECT 1 FROM cg19_membership_private_file WHERE realm_id=$1 AND application_id=$2 AND classification IN(\'MEMBER_IDENTITY_PROOF\',\'MEMBER_IDENTITY_BACK\') AND revoked_at IS NULL LIMIT 1",[a.realmId,id])).rowCount)throw new ConflictException({code:"CG04_PROOF_TYPE_CHANGED",message:"Remove the previous identity proof files before changing their document type."});}
    const offer=(await tx.query<{id:string;fee_minor:string;currency:string}>(`SELECT v.id,v.fee_minor::text,v.currency FROM membership_tier_version v JOIN membership_tier t ON t.root_realm_id=v.root_realm_id AND t.id=v.tier_id 
     WHERE t.root_realm_id=$1 AND t.plan_code=$2 AND v.version_no=$3 AND ((t.version=v.version_no AND t.status='ACTIVE' AND v.status='ACTIVE' AND v.published_at<=now()) OR EXISTS(SELECT 1 FROM membership_application app JOIN finance_membership_collection m ON m.root_realm_id=app.root_realm_id AND m.application_id=app.id WHERE app.root_realm_id=t.root_realm_id AND app.id=$4 AND app.applicant_account_ref=$5 AND app.tier_version_id=v.id AND m.amount_minor=app.accepted_fee_minor AND m.branch_id IS NOT DISTINCT FROM app.branch_ref)) FOR SHARE OF t`,[a.realmId,d.planCode,d.offerRevision,id,a.accountId])).rows[0];
    if(!offer)throw new ConflictException({code:"CG04_OFFER_CHANGED",message:"This membership plan or price changed. Choose the current plan and confirm the new details."});

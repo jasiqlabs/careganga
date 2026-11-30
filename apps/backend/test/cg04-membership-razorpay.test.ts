@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
+import type {PoolClient} from "pg";
+const id="11111111-1111-4111-8111-111111111111",merchant={id:"rzp_test_example123",secret:"not-a-real-secret-example",ref:"membership-test"};
+const attempt:Parameters<typeof readMembershipProvider>[0]={id,root_realm_id:id,application_id:id,application_version:2,source_digest:"a".repeat(64),amount_minor:"99900",merchant_ref:merchant.ref,merchant_key_id:merchant.id,status:"RESERVED",provider_link_id:null,checkout_url:null,provider_payment_id:null,expires_at:new Date(Date.now()+30*60000)};
+const link={id:"plink_example123",reference_id:id.replaceAll("-",""),currency:"INR",amount:99900,accept_partial:false,expire_by:Math.floor(attempt.expires_at.getTime()/1000),status:"created",amount_paid:0,short_url:"https://rzp.io/example"};
+const response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{"content-type":"application/json"}});
+test("membership online checkout pins the exact amount and rejects substituted provider data",async t=>{
+ let submitted:Record<string,unknown>|undefined;
+ const m=t.mock.method(globalThis,"fetch",async(_url:unknown,init?:RequestInit)=>{submitted=JSON.parse(String(init?.body));return response(link);});
+ const result=await readMembershipProvider(attempt,merchant,true);
+ assert.equal(result.status,"LINK_READY");assert.equal(submitted?.amount,99900);assert.equal(submitted?.accept_partial,false);
+ m.mock.mockImplementation(async()=>response({...link,amount:1}));assert.equal((await readMembershipProvider(attempt,merchant,true)).status,"UNKNOWN");
+ m.mock.mockImplementation(async()=>response({...link,short_url:"https://rzp.io.evil.example/pay"}));assert.equal((await readMembershipProvider(attempt,merchant,true)).url,null);
+ m.mock.mockImplementation(async()=>{throw Error("timeout")});assert.equal((await readMembershipProvider(attempt,merchant,true)).status,"UNKNOWN");
+});
+test("membership online capture requires exact link and captured payment readback",async t=>{
+ const paid={...link,status:"paid",amount_paid:99900,payments:[{payment_id:"pay_example123"}]};
+ const m=t.mock.method(globalThis,"fetch",async(url:unknown)=>response(String(url).includes("/payments/")?{id:"pay_example123",status:"captured",currency:"INR",amount:99900,amount_refunded:0}:{items:[paid]}));
+ assert.equal((await readMembershipProvider(attempt,merchant)).status,"CAPTURED");
+ m.mock.mockImplementation(async(url:unknown)=>response(String(url).includes("/payments/")?{id:"pay_example123",status:"authorized",currency:"INR",amount:99900,amount_refunded:0}:{items:[paid]}));
+ assert.equal((await readMembershipProvider(attempt,merchant)).status,"UNKNOWN");
+});
+test("membership finance and rejection cannot bypass an unresolved gateway attempt",async()=>{
+ const tx=(status:string,verified=false)=>({query:async(sql:string)=>sql.includes("finance_membership_verified_collection")?{rowCount:verified?1:0,rows:[]}:{rows:[{...attempt,status}]}}) as unknown as PoolClient;
+ await assert.rejects(()=>assertMembershipOnlineTransition(tx("UNKNOWN"),id,id,"FINANCE"));
+ await assert.rejects(()=>assertMembershipOnlineTransition(tx("CAPTURED"),id,id,"REVIEW"));
+ await assertMembershipOnlineTransition(tx("CAPTURED",true),id,id,"REVIEW");
+ await assertMembershipOnlineTransition(tx("CAPTURED"),id,id,"FINANCE");
+ await assertMembershipOnlineTransition(tx("CLOSED"),id,id,"REVIEW");
+});
