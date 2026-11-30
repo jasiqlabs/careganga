@@ -32,6 +32,7 @@ function destination(parts:string[],method:string):string|null{
   return "/api/documents/volunteer/applications/"+parts[3]+"/files";
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="files"&&UUID.test(parts[3])&&["download","revoke"].includes(parts[4])&&((parts[4]==="download"&&method==="GET")||(parts[4]==="revoke"&&method==="POST")))
   return "/api/documents/volunteer/files/"+parts[3]+"/"+parts[4];
+  if(route==="applications/guest-registration"&&method==="POST")return "/api/v1/membership/applications/guest-registration";
   if(route==="applications/registration"&&method==="POST")return "/api/v1/membership/applications/registration";
   if(route==="applications"&&["GET","POST"].includes(method))return "/api/v1/membership/applications";
  if(route==="applications/postal-lookup"&&method==="GET")return "/api/v1/membership/applications/postal-lookup";
@@ -60,12 +61,15 @@ function destination(parts:string[],method:string):string|null{
 }
 async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const parts=(await ctx.params).parts;
- const target=destination(parts,method);
+ let target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)return reply({message:"Submit this form from the CareGanga website."},403);
- const publicRoute=["signup/start","signup","login","applications/registration-options","applications/registration-postal-lookup"].includes(route);
+ const publicRoute=["signup/start","signup","login","applications/guest-registration","applications/registration-options","applications/registration-postal-lookup"].includes(route);
  const session=(await cookies()).get("cg_community_session")?.value;
+ const guestSession=typeof session==="string"&&/^mg_[a-f0-9]{64}$/.test(session);
+ if(guestSession&&route==="mobile/status"&&method==="GET")target="/api/v1/membership/applications/guest-session";
+ if(guestSession&&route==="logout"&&method==="POST")target="/api/v1/membership/applications/guest-logout";
  if(!publicRoute&&!session)return reply({message:"Sign in to manage your own membership application."},401);
  const backend=process.env.BACKEND_URL;
  if(!backend)return reply({message:"Membership service is temporarily unavailable."},503);
@@ -82,6 +86,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    for(const field of ["stateRef","branchRef"])if(request.nextUrl.searchParams.has(field))
     url.searchParams.set(field,request.nextUrl.searchParams.get(field)!);
   }
+  if(route==="applications/guest-registration"){const x=JSON.parse(body??"{}") as Record<string,unknown>;if(typeof x.sessionKey!=="string"||!/^mg_[a-f0-9]{64}$/.test(x.sessionKey))return reply({message:"Unable to start private application."},400);}
   if(route==="login"){
    const x=JSON.parse(body??"{}") as Record<string,unknown>;
    body=JSON.stringify({identifier:x.identifier,password:x.password,deviceLabel:"CareGanga Membership Web"});
@@ -114,7 +119,9 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    if(bytes.byteLength>10485760)return reply({message:"Protected document is too large."},503);
    return new NextResponse(bytes,{status:200,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Type":type,"Content-Disposition":'attachment; filename="CareGanga-original-private-document"'}});
   }
-  const v:unknown=await r.json();return reply(v,r.status);
+  const v:unknown=await r.json();
+  if(route==="applications/guest-registration"){const x=JSON.parse(body??"{}") as Record<string,unknown>,out=reply(v,r.status);out.cookies.set("cg_community_session",x.sessionKey as string,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:7*24*60*60});return out;}
+  return reply(v,r.status);
  }catch{return reply({message:"The result is uncertain. Refresh the application status before trying again."},503);}
 }
 export const GET=(r:NextRequest,c:Ctx)=>proxy(r,c,"GET");
