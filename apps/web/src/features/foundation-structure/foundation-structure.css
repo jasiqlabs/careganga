@@ -930,3 +930,5 @@
 .cg-dept-qr svg{width:86px;height:86px;background:#fff}
 .cg-dept-qr figcaption{font-size:10px;color:#64748b}
 @media(max-width:600px){.cg-reference-dept-profile{flex-wrap:wrap}.cg-dept-qr{margin:0}}
+
+.cg-reference-dept-section-nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:12px}.cg-reference-dept-section-nav a{padding:8px 12px;font-size:13px;font-weight:600;text-decoration:none;color:#334155;border-radius:7px}.cg-reference-dept-section-nav a:hover,.cg-reference-dept-section-nav a:focus-visible{background:#eff6ff;color:#1d4ed8}.cg-reference-dept-section-nav~[id^="cg-dept-"]{scroll-margin-top:90px}

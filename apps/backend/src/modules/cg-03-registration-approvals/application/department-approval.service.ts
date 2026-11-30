@@ -105,6 +105,23 @@ export class DepartmentApprovalService{
    return {status:"CONFIRMED"};
   });
  }
+ async history(token:string,departmentRef:string){
+  const target=uuid(departmentRef);
+  return this.run(token,"foundation.departments.view",async(tx,a)=>{
+   await this.source.guardDepartmentEvidence(tx,a,target,null,false);
+   const rows=await tx.query<{caseNumber:string;stage:number;action:string;remarks:string;revision:number;roleName:string|null;status:string}>(`
+    SELECT c.case_number AS "caseNumber",v.step_ordinal AS stage,v.action,v.safe_remarks AS remarks,
+      v.accepted_case_revision AS revision,r.name AS "roleName",c.status
+    FROM cg02_department_draft d
+    JOIN cg03_case c ON c.realm_id=d.root_realm_id AND c.department_draft_id=d.id AND c.case_kind='DEPARTMENT_CREATION'
+    JOIN cg03_case_decision v ON v.realm_id=c.realm_id AND v.case_id=c.id
+    LEFT JOIN cg03_process_step st ON st.process_id=c.process_id AND st.ordinal=v.step_ordinal
+    LEFT JOIN role r ON r.id=st.department_reviewer_role_id AND r.realm_id=c.realm_id
+    WHERE d.root_realm_id=$1 AND d.department_ref=$2 AND d.status='APPROVED'
+    ORDER BY c.department_source_revision DESC,v.accepted_case_revision DESC LIMIT 100`,[a.realmId,target]);
+   return {items:rows.rows.map(r=>({...r,stageLabel:r.roleName?stageLabels[r.stage-1]??"Review":"Protected final review"}))};
+  });
+ }
  async list(token:string,offset=0){
   if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new BadRequestException("Check the application page");
   return this.run(token,"foundation.departments.view",async(tx,a)=>{

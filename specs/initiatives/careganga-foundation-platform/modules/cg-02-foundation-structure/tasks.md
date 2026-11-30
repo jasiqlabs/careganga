@@ -374,3 +374,5 @@ Batch 1 only. Known client reference role names/designation mapping, full shared
 
 ### Draft compliance documents (2026-11-30)
 - Source implemented: creator attaches private files to saved editable draft; current assigned reviewers/protected reviewer can read verified evidence; original immutable documents become visible on approved department without retargeting storage. Submission prevents unresolved current upload intent; no upload confirmation can cross the locked submission boundary. Existing live department/CG19 owner paths retained. Upgrade 10007; no live storage/database/build/visual verification yet. PDF/images 10 MB remain the existing safe storage limit.
+
+- Department detail: section navigation, quick actions and actual creation decision history on web and internal Android wired to realm-scoped CG03 records. No generated/fake historical approvals. Runtime and visual verification still pending.

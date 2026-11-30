@@ -6,7 +6,7 @@ const actions=new Set(["PROFILE_SAVE","AREA_CREATE","AREA_UPDATE","DEPARTMENT_CR
   "DEPARTMENT_UPDATE","PARTICIPANT_ADD","PARTICIPANT_END","DEPARTMENT_COMMENT_ADD","DEPARTMENT_DRAFT_SAVE"]);
 function allowed(parts:string[],method:string){
   if(parts[0]==="department-drafts")return parts.length===1&&method==="POST"||parts.length===2&&UUID.test(parts[1])&&method==="PATCH";
-  if(parts[0]==="department-approvals")return parts.length===1&&method==="GET"||parts.length===2&&parts[1]==="route"&&method==="POST"||parts.length===4&&UUID.test(parts[2])&&method==="POST"&&((parts[1]==="drafts"&&parts[3]==="submit")||(parts[1]==="cases"&&parts[3]==="decide"));
+  if(parts[0]==="department-approvals")return parts.length===4&&parts[1]==="departments"&&UUID.test(parts[2])&&parts[3]==="history"&&method==="GET"||parts.length===1&&method==="GET"||parts.length===2&&parts[1]==="route"&&method==="POST"||parts.length===4&&UUID.test(parts[2])&&method==="POST"&&((parts[1]==="drafts"&&parts[3]==="submit")||(parts[1]==="cases"&&parts[3]==="decide"));
   if(parts[0]==="branch-access"){
     if(parts.length===2&&parts[1]==="assignments")return method==="GET"||method==="POST";
     if(parts.length===2&&parts[1]==="options")return method==="GET";
