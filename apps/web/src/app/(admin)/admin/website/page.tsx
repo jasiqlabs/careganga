@@ -4,6 +4,7 @@ import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
 import {CmsAdminWorkspace,CmsPageListProvider} from "../../../../features/cms-public-content/cms-admin-workspace";
 import {publishedCmsNavigation} from "../../../../features/cms-public-content/cms-public-source";
 import {CmsExtendedWorkspace} from "../../../../features/cms-public-content/cms-extended-workspace";
+import {CmsImpactEditor} from "../../../../features/cms-public-content/cms-impact-editor";
 import {AccessDeniedView} from "../../../../shared/access-denied-view";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 export const dynamic="force-dynamic";
@@ -56,10 +57,11 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
     canPublish={actions.has("cms.content.publish")}
     canReview={actions.has("approvals.review")} navigation={navigation}/>}
     <div id="editorial-pages">
+     {requested==="impact"?<CmsImpactEditor canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
      <CmsExtendedWorkspace key={ngoView??sectionKind??"ALL"} sectionKind={sectionKind} ngoView={ngoView} canManage={actions.has("cms.content.manage")}
       canPublish={actions.has("cms.content.publish")}
       canViewNoticeSources={actions.has("cms.content.manage")&&
-       actions.has("communications.notices.manage")}/>
+       actions.has("communications.notices.manage")}/>}
     </div></CmsPageListProvider>
    </main>
   </div>;

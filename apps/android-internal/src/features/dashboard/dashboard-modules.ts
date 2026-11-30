@@ -71,6 +71,7 @@ export interface ModuleActionHandlers {
   openDoctorLeaveReviews: () => void;
   openOwnCenterPortal: () => void;
   openWebsiteCms: () => void;
+  openOurImpactPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -580,6 +581,19 @@ export function getAuthorizedModules(
       iconColor: "#0284C7",
       onOpen: handlers.openWebsiteCms
     });
+    if (handlers.openOurImpactPage) {
+      list.push({
+        key: "foundationOurImpactPage",
+        title: "Our Impact Page",
+        shortLabel: "Our Impact",
+        description: "Edit and publish the public Our Impact page sections, stats and stories.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#2563EB",
+        onOpen: handlers.openOurImpactPage
+      });
+    }
   }
 
   // SECTION 5: FINANCE & ACCOUNTING

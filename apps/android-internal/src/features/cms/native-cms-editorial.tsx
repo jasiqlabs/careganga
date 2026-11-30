@@ -9,6 +9,7 @@ import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
 import {IconArrowLeft,IconCheckCircle,IconClock,IconFileText,IconRefresh,IconSearch,IconSliders} from "../dashboard/dashboard-icons";
 import {NativeCmsMediaUploader} from "./native-cms-media-uploader";
 import {NativeCmsReviewer} from "./native-cms-reviewer";
+import {NativeImpactPageEditor} from "./native-impact-editor";
 type Page={pageRef:string;kind:string;slug:string;title:string;
  version:string;draftStatus:string;publicStatus:string|null};
 type Section={kind:string;order:number;fields:Record<string,unknown>};
@@ -96,7 +97,7 @@ const canonicalFor=(kind:NewKind,slug:string)=>kind==="HOME"?"/":
  "/ngo-information":kind==="ARTICLE"?"/blog/"+slug:
  kind==="POLICY"?"/policies/"+slug:"/"+slug;
 type Props={token:string;canManage:boolean;canPublish:boolean;
- canReview:boolean;
+ canReview:boolean;initialKind?:"IMPACT";
  onExit:()=>void;onExpired:()=>void};
 type Command={kind:string;key:string;path:string;
  method:"PUT"|"POST";payload:Record<string,unknown>};
@@ -263,7 +264,7 @@ function CampaignSelection({sections,choices,error,locked,refresh,onChange}:{sec
     onPress={()=>set(refs.filter(x=>x!==ref))}><Text>Remove unavailable campaign selection</Text></Pressable>)}
  </View>;
 }
-export function NativeCmsEditorial({token,canManage,canPublish,canReview,onExit,
+export function NativeCmsEditorial({token,canManage,canPublish,canReview,initialKind:openKind,onExit,
  onExpired}:Props){
  const {width}=useWindowDimensions();
  const kpiWidth=width<360?"100%":width>=768?"23%":"47%";
@@ -329,6 +330,19 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,onExit,
    .finally(()=>{if(turn.current===rev)setLoading(false)});
   return()=>{turn.current++};
  },[list,readFailure]);
+ const autoOpened=useRef(false);
+ useEffect(()=>{
+  if(openKind==="IMPACT"&&!autoOpened.current&&pages.length>0){
+   const target=pages.find(p=>p.kind==="IMPACT");
+   if(target){
+    autoOpened.current=true;
+    void open(target.pageRef).catch(readFailure);
+   }else if(canManage&&!newPage){
+    autoOpened.current=true;
+    setNewPage(initialKind("IMPACT"));
+   }
+  }
+ },[openKind,pages,open,readFailure,canManage,newPage]);
  const content=(v:Detail)=>({
   kind:v.kind,slug:v.slug,title:v.title,seoTitle:v.seoTitle,
   seoDescription:v.seoDescription,canonicalPath:v.canonicalPath,
@@ -487,6 +501,7 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,onExit,
    </View>
 
    {/* Search Filter with Inside Vector Icon */}
+   {!draft&&<>
    <View style={styles.searchBar}>
     <IconSearch size={18} color="#94A3B8"/>
     <TextInput style={styles.searchInput} placeholder="Search pages by title or slug..." placeholderTextColor="#94A3B8" value={search} onChangeText={setSearch}/>
@@ -582,7 +597,10 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,onExit,
     {button("Cancel page creation",()=>{
      setNewPage(null);setMobileStep("BASIC");setError("");},busy)}
    </View>}
-   {draft&&selected&&<View style={styles.panel}>
+   </>}
+   {draft&&selected&&selected.kind==="IMPACT"?<NativeImpactPageEditor token={token} selected={selected} canManage={canManage} canPublish={canPublish}
+    onReload={async(ref)=>{await list();await open(ref);}} onBack={()=>{setSelected(null);setDraft(null);}} onExpired={onExpired}/>:null}
+   {draft&&selected&&selected.kind!=="IMPACT"&&<View style={styles.panel}>
     <Text style={styles.heading}>{draft.title}</Text>
     <Text style={styles.note}>Original page: {title(draft.kind)} ·
      Draft: {title(selected.status)} ·
