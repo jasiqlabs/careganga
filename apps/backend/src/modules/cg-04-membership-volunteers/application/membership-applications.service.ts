@@ -37,6 +37,11 @@ export class MembershipApplicationsService{
   const q=object(raw,["stateRef"]),state=q.stateRef===undefined||q.stateRef===""?null:uuid(q.stateRef);
   return this.run(token,async(tx,a,contact)=>({contact,branches:await this.branches.membershipApplicantBranches(tx,a),states:await this.branches.projectGeographyOptions(tx,a,null),districts:state?await this.branches.projectGeographyOptions(tx,a,state):[]}),true);
  }
+ async publicOptions(raw:unknown){
+  const q=object(raw,["stateRef"]),state=q.stateRef===undefined||q.stateRef===""?null:uuid(q.stateRef);
+  const result=await this.db.query<{value:string;label:string;level:string}>(`SELECT g.id AS value,g.display_name AS label,g.level FROM geography_area g JOIN access_realm r ON r.id=g.root_realm_id AND r.realm_key=\'FOUNDATION_ROOT\' WHERE g.status=\'ACTIVE\' AND (g.level=\'STATE\' OR (g.level=\'DISTRICT\' AND g.parent_area_id=$1 AND EXISTS(SELECT 1 FROM geography_area p WHERE p.root_realm_id=g.root_realm_id AND p.id=$1 AND p.level=\'STATE\' AND p.status=\'ACTIVE\'))) ORDER BY g.display_name,g.id LIMIT 400`,[state]);
+  return {states:result.rows.filter(x=>x.level==="STATE").map(({value,label})=>({value,label})),districts:result.rows.filter(x=>x.level==="DISTRICT").map(({value,label})=>({value,label})),branches:[]};
+ }
  async postalLookup(token:string,pin:unknown){
   if(typeof pin!=="string"||! /^[1-9][0-9]{5}$/.test(pin))throw new BadRequestException("Enter a valid six-digit PIN code.");
   // Authenticate before calling the provider. Only the PIN leaves the application.
