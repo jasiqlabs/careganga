@@ -59,8 +59,8 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
   document.addEventListener("visibilitychange",visibility);
   return()=>document.removeEventListener("visibilitychange",visibility);
  },[refresh]);
- const choose=async(ref:string)=>{
-  const n=++detailSeq.current;setSelected(ref);setDetail(null);setDetailTab("Overview");setDocRemarks("");setNoteText("");setPassword("");docPending.current=null;notePending.current=null;setError("");
+ const choose=async(ref:string,preserveTab=false)=>{
+  const n=++detailSeq.current;setSelected(ref);setDetail(null);if(!preserveTab)setDetailTab("Overview");setDocRemarks("");setNoteText("");setPassword("");docPending.current=null;notePending.current=null;setError("");
   try{const v=await api<CG04VolunteerReviewCase>(reviewBase+"/"+ref);if(document.visibilityState==="visible"&&n===detailSeq.current)setDetail(v);}
   catch(e){setError(e instanceof Error?e.message:"Volunteer review evidence unavailable.");}
  };
@@ -93,13 +93,13 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
   const digest=JSON.stringify([detail.caseRef,file,detail.revision,verdict,docRemarks.trim()]);
   if(!docPending.current||docPending.current.digest!==digest)docPending.current={digest,key:crypto.randomUUID()};
   await api(reviewBase+"/"+detail.caseRef+"/files/"+file+"/review",{requestKey:docPending.current.key,expectedRevision:detail.revision,verdict,remarks:docRemarks.trim(),currentPassword:password});
-  docPending.current=null;setDocRemarks("");setPassword("");await choose(detail.caseRef);setNotice("Document review recorded.");
+  docPending.current=null;setDocRemarks("");setPassword("");await choose(detail.caseRef,true);setNotice("Document review recorded.");
  });
  const addNote=()=>void run(async()=>{
   if(!detail||!noteText.trim())return;
   const digest=JSON.stringify([detail.caseRef,noteText.trim()]);
   if(!notePending.current||notePending.current.digest!==digest)notePending.current={digest,key:crypto.randomUUID()};
-  await api(reviewBase+"/"+detail.caseRef+"/notes",{requestKey:notePending.current.key,note:noteText.trim()});notePending.current=null;setNoteText("");await choose(detail.caseRef);setNotice("Internal note saved.");
+  await api(reviewBase+"/"+detail.caseRef+"/notes",{requestKey:notePending.current.key,note:noteText.trim()});notePending.current=null;setNoteText("");await choose(detail.caseRef,true);setNotice("Internal note saved.");
  });
  const bulkApprove=()=>void run(async()=>{
   const records=reviews?.items.filter(x=>checked.includes(x.caseRef)&&x.canDecide&&x.status==="SUBMITTED")??[];

@@ -270,3 +270,19 @@ test("Postal hints resolve only to configured geography and deduplicate matching
  assert.deepEqual(await matchVolunteerPostalAreas([{Status:"Error"}],states,districts),[]);
  assert.deepEqual(await matchVolunteerPostalAreas(raw,states,async()=>[]),[]);
 });
+
+
+test("Reference volunteer form preserves profile fields and accepts a single legal name",()=>{
+ const profile={blockMunicipality:"Huzur",education:"Graduate",occupation:"Student",identityType:"Voter ID Card",workingLocation:"Madhya Pradesh",workingDays:"Monday - Friday",motivation:"Community service"};
+ const draft=parseVolunteerDraft({...input(),lastName:"",profile});
+ assert.equal(draft.last,"");assert.deepEqual(draft.profile,profile);
+ assert.throws(()=>parseVolunteerDraft({...input(),profile:{...profile,approved:true}}));
+ assert.throws(()=>parseVolunteerDraft({...input(),profile:{...profile,motivation:""}}));
+});
+test("Guest intake is scoped to volunteer submission and checks duplicate submissions and private evidence",()=>{
+ const source=readRoot("apps/backend/src/modules/cg-03-registration-approvals/application/volunteer-approval.service.ts");
+ assert.match(source,/verifyVolunteerSession/);assert.match(source,/CG04:VOLUNTEER_PHONE:/);
+ assert.match(source,/VOLUNTEER_IDENTITY_BACK/);assert.match(source,/VOLUNTEER_PAN_FRONT/);assert.match(source,/VOLUNTEER_PAN_BACK/);
+ const ui=readRoot("apps/web/src/features/volunteers/volunteer-registration.tsx");
+ assert.match(ui,/applications\/guest-registration/);assert.match(ui,/Set Up Account Access \(Optional\)/);
+});

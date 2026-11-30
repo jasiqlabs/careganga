@@ -47,6 +47,11 @@ export class VolunteerApprovalService{
    const prior=(await tx.query<{application_id:string;actor_ref:string;payload_digest:string;action:string;result_version:number}>("SELECT application_id,actor_ref,payload_digest,action,result_version FROM volunteer_application_command WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];
    if(prior){if(prior.application_id!==id||prior.actor_ref!==a.accountId||prior.action!=="SUBMIT"||prior.payload_digest!==requestDigest||prior.result_version!==expected+1)throw changed();const c=(await tx.query<Case>("SELECT * FROM cg03_case WHERE realm_id=$1 AND case_kind='VOLUNTEER_APPLICATION' AND volunteer_application_id=$2 AND volunteer_application_version=$3",[a.realmId,id,prior.result_version])).rows[0];if(!c)throw changed();return {reference:c.case_number,status:c.status,submittedAt:c.created_at.toISOString(),replayed:true};}
    if(row.version!==expected||!["DRAFT","RETURNED"].includes(row.status))throw changed();
+   if(a.volunteerGuest){
+    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:VOLUNTEER_PHONE:"+a.realmId+":"+row.source.contact_mobile]);
+    const duplicate=await tx.query("SELECT 1 FROM volunteer_application v JOIN volunteer_application current ON current.root_realm_id=v.root_realm_id AND current.id=$2 WHERE v.root_realm_id=$1 AND v.id<>current.id AND v.contact_mobile=current.contact_mobile AND lower(v.contact_email)=lower(current.contact_email) AND lower(v.first_name)=lower(current.first_name) AND lower(v.last_name)=lower(current.last_name) AND v.date_of_birth=current.date_of_birth AND v.status IN('SUBMITTED','RETURNED','APPROVED') LIMIT 1",[a.realmId,id]);
+    if(duplicate.rowCount)throw new ConflictException("An application may already exist for these details. Contact the Foundation for assistance.");
+   }
    const process=await this.process(tx,a.realmId);if(!process)throw new ConflictException("Foundation volunteer review is not configured. Your draft is saved; please contact the Foundation.");
    await this.owner.requireDistinctFinalReviewer(tx,a.realmId,a.accountId);
    const files=await this.evidence.frozenProof(tx,a.realmId,id,expected),next=expected+1,source={record:row.source,files},digest=hash([id,next,source]);
