@@ -49,7 +49,7 @@ export class VolunteerCardService{
   if(!(await tx.query("SELECT 1 FROM access_realm WHERE id=$1 AND realm_key='FOUNDATION_ROOT'",[a.realmId])).rowCount)
    throw new ForbiddenException("Protected Foundation volunteer card authority unavailable.");
  }
- private async source(tx:PoolClient,realm:string,volunteerId:string,layout:0|2|3=3):Promise<Source>{
+ private async source(tx:PoolClient,realm:string,volunteerId:string,layout:0|2|3|4=4):Promise<Source>{
   const v=(await tx.query<{volunteerId:string;volunteerVersion:number;volunteerNumber:string;name:string;
    branch:string|null;department:string;joinedOn:string}>(`SELECT v.id AS "volunteerId",v.version AS "volunteerVersion",
     v.volunteer_no AS "volunteerNumber",v.display_name AS name,b.name AS branch,d.name AS department,
@@ -88,7 +88,8 @@ export class VolunteerCardService{
    JOIN cg19_volunteer_private_file d ON d.realm_id=f.root_realm_id AND d.id=f.file_id AND d.application_id=f.application_id
    JOIN cg19_volunteer_file_intent i ON i.realm_id=d.realm_id AND i.id=d.intent_id
    WHERE e.root_realm_id=$1 AND e.volunteer_id=$2 AND d.classification='VOLUNTEER_PORTRAIT' AND d.revoked_at IS NULL AND d.scan_status='CLEAN_VERIFIED' AND d.revision=f.file_version AND d.sha256=f.sha256 AND i.status='VALIDATED'`,[realm,volunteerId])).rows[0]??null;
-  return {...legacy,layoutVersion:layout,...location,portrait};
+  const foundation=layout===4?(await tx.query<{foundationContact:string|null;foundationAddress:string|null;foundationRegistration:string|null}>('SELECT official_contact AS "foundationContact",postal_address AS "foundationAddress",legal_registration_ref AS "foundationRegistration" FROM foundation_profile WHERE root_realm_id=$1',[realm])).rows[0]??{foundationContact:null,foundationAddress:null,foundationRegistration:null}:{};
+  return {...legacy,layoutVersion:layout,...location,portrait,...foundation};
  }
  private async brand(tx:PoolClient,root:string):Promise<Brand>{
   const config=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[root])).rows[0];
@@ -108,7 +109,7 @@ export class VolunteerCardService{
  private async check(tx:PoolClient,c:Card){
   const v=await this.source(tx,c.root_realm_id,c.volunteer_id,c.source_snapshot.layoutVersion??0),brand=await this.brand(tx,c.root_realm_id);
   if(brand.config.version!==c.brand_version||hash(JSON.stringify([v,brand.config.version]))!==c.source_digest)throw conflict();
-  if((c.source_snapshot.layoutVersion===2||c.source_snapshot.layoutVersion===3)&&volunteerValidity(c.created_at)<=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"}))throw new ConflictException("Official volunteer documents have expired. Renew the current credential.");
+  if(c.source_snapshot.layoutVersion&&volunteerValidity(c.created_at)<=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"}))throw new ConflictException("Official volunteer documents have expired. Renew the current credential.");
   return {v,brand};
  }
  private async present(tx:PoolClient,c:Card){
@@ -307,7 +308,7 @@ export class VolunteerCardService{
     if(hash(bytes)!==r.sha256||(await PDFDocument.load(bytes,{updateMetadata:false})).getSubject()!==subject)throw conflict();return r;};
    let proof:{objectVersion:string;sha256:string};
    try{proof=await recover();}catch(e){if(e instanceof ConflictException)throw e;
-    const bytes=await renderVolunteerPackDocument({kind,source:p.source_snapshot,brand,...(p.source_snapshot.layoutVersion===3&&kind==="WELCOME"?{portrait:await this.portrait(p.source_snapshot)}:{}),code:makeToken(p.root_realm_id,p.id,p.source_digest),cardRef:p.id,sourceDigest:p.source_digest,createdAt:p.created_at,issueRevision:p.issue_revision});
+    const bytes=await renderVolunteerPackDocument({kind,source:p.source_snapshot,brand,...((p.source_snapshot.layoutVersion===3||p.source_snapshot.layoutVersion===4)&&kind==="WELCOME"?{portrait:await this.portrait(p.source_snapshot)}:{}),code:makeToken(p.root_realm_id,p.id,p.source_digest),cardRef:p.id,sourceDigest:p.source_digest,createdAt:p.created_at,issueRevision:p.issue_revision});
     const sha=hash(bytes);try{proof=await this.objects.writeVerifiedPrivateDocument({objectKey:object_key,bytes,sha256:sha});if(proof.sha256!==sha||!proof.objectVersion)throw conflict();}catch{proof=await recover();}
    }
    result.push({kind,object_key,object_version:proof.objectVersion,content_sha256:proof.sha256});
