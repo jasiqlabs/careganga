@@ -12,6 +12,7 @@ import {NativeEligibleRewardsCatalogue} from "../referrals/native-eligible-rewar
 import {NativeReferralCode} from "../referrals/native-referral-code";
 import {NativeCommunityAuth} from "./native-community-auth";
 import {NativeMemberApplication} from "./native-member-application";
+import {NativeMemberCheckout} from "./native-member-checkout";
 import {NativeMemberProof} from "./native-member-proof";
 const KEY="cg_public_community_membership_session";
 const rupees=(minor:string)=>{if(!/^[0-9]{1,15}$/.test(minor))return "Fee unavailable";const n=BigInt(minor),p=(n%100n).toString().padStart(2,"0");return "₹"+(n/100n).toString()+(p==="00"?"":"."+p);};
@@ -19,6 +20,7 @@ type Pending={path:string;body:Record<string,unknown>};
 export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPlan?:string|null}){
  const [token,setToken]=useState<string|null>(null),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04Application[]>([]),[selected,setSelected]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[showHistory,setShowHistory]=useState(false),[feeResult,setFee]=useState<{ref:string;version:number;value:CG04MembershipFee}|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[otp,setOtp]=useState("");
+ const [feeEpoch,setFeeEpoch]=useState(0);
  const fee=selected&&feeResult?.ref===selected.ref&&feeResult.version===selected.version?feeResult.value:null;
  const pending=useRef<Pending|null>(null),sequence=useRef(0),foreground=useRef(true);
  const clear=useCallback(()=>{sequence.current++;setToken(null);setVerified(false);setApps([]);setSelected(null);setMember(null);setHistory(null);setIssued(null);setShowHistory(false);setFee(null);pending.current=null;void SecureStore.deleteItemAsync(KEY).catch(()=>undefined);},[]);
@@ -31,7 +33,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
    if(!phone.verified){setApps([]);setSelected(null);setMember(null);setHistory(null);setIssued(null);return;}
    const [list,self,terms,documents]=await Promise.all([memberInvoke<{items:CG04Application[]}>("/api/v1/membership/applications","GET",undefined,key),memberInvoke<{member:CG04Member|null}>("/api/v1/membership/me","GET",undefined,key),memberInvoke<CG04MemberHistory>("/api/v1/membership/me/history","GET",undefined,key),memberInvoke<CG19OwnMemberPacks>("/api/v1/membership/documents/me","GET",undefined,key).catch(()=>null)]);
    if(n!==sequence.current||!foreground.current)return;
-   setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);
+   setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
    setSelected(old=>list.items.find(x=>x.ref===old?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null);
   }catch(e){if(e&&typeof e==="object"&&"status" in e&&e.status===401){clear();throw Error("Your membership session expired. Sign in again.");}throw e;}
  },[clear]);
@@ -49,7 +51,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  useEffect(()=>{if(!selected||!token||!verified){setFee(null);return;}let active=true;
   void memberInvoke<CG04MembershipFee>("/api/v1/membership/applications/"+selected.ref+"/fee","GET",undefined,token).then(v=>{if(active&&foreground.current)setFee({ref:selected.ref,version:selected.version,value:v});}).catch(()=>{if(active&&foreground.current)setFee(null);});
   return()=>{active=false;};
- },[selected?.ref,selected?.version,token,verified]);
+ },[selected?.ref,selected?.version,token,verified,feeEpoch]);
  useEffect(()=>{let active=true;void (async()=>{
   const all:CG04PublicTier[]=[];let cursor="";
   for(let i=0;i<4;i++){
@@ -137,6 +139,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  {!!selected.reviewReference&&<Text>Review {selected.reviewReference} · {selected.reviewStatus}</Text>}{!!selected.reviewRemarks&&<Text>Reviewer notes: {selected.reviewRemarks}</Text>}
  <Text>Payment: {fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}. A posted bank entry is not verified payment.</Text>{["SUBMITTED","APPROVED"].includes(selected.status)&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&button("Open membership payment slip PDF",()=>openOfficialPdf(selected.ref,"PAYMENT_SLIP"))}
  {["DRAFT","RETURNED"].includes(selected.status)&&<><NativeMemberProof token={token} applicationRef={selected.ref} version={selected.version} editable onChange={()=>void refresh(token)}/>{button("Submit for review",()=>action("submit"))}{button("Cancel draft",()=>action("cancel"))}</>}
+ {selected.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<NativeMemberCheckout key={selected.ref+":"+selected.version} token={token} applicationRef={selected.ref} onRefresh={()=>void refresh(token).catch(()=>setMessage("Refresh membership status to confirm finance verification."))}/>}
  {selected.status==="SUBMITTED"&&selected.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&button("Complete approved membership",()=>action("activate"))}
  </View>}
  {pending.current&&<View style={s.card}><Text>Outcome uncertain. Refresh, then retry the exact same request if needed.</Text>{button("Refresh original status",()=>void act(()=>refresh(token)))}{button("Retry original request",()=>command(pending.current!))}</View>}

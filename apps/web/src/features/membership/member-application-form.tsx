@@ -12,7 +12,7 @@ export function MemberApplicationForm({application,plans,onSaved}:{application:C
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pending=useRef<Command|null>(null),postalSeq=useRef(0);
  const [postalNote,setPostalNote]=useState("");
- useEffect(()=>{setOffer(application?.planCode??new URLSearchParams(window.location.search).get("plan")??"");const incoming=new URLSearchParams(window.location.search).get("ref")??"";
+ useEffect(()=>{postalSeq.current++;setPostalNote("");setOffer(application?.planCode??new URLSearchParams(window.location.search).get("plan")??"");const incoming=new URLSearchParams(window.location.search).get("ref")??"";
  const referral=/^[A-Za-z0-9_-]{32}$/.test(incoming)?incoming:"";
  setDraft(application?{dateOfBirth:application.dateOfBirth??"",gender:application.gender??"",blockMunicipality:application.blockMunicipality??"",identityProofType:application.identityProofType??"",address:application.address,city:application.city,pinCode:application.pinCode,stateRef:application.stateRef,districtRef:application.districtRef,branchRef:application.branchRef??"",referral:application.referral,consent:false}:{...blank(),referral});},[application?.ref,application?.version]);
  useEffect(()=>{if(!offer&&!application&&!new URLSearchParams(window.location.search).get("plan")&&plans.length)setOffer(plans[0].planCode);},[offer,application,plans]);
