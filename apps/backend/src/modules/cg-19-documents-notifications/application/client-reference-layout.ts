@@ -107,7 +107,7 @@ export async function drawClientReferencePack(i:Input){
   for(let k=0;k<4;k++)bg+=line(378+k*91,436,378+k*91,482,"#d9b252",1.2);
   bg+=line(331,318,665,318,"#c9bb88")+line(456,562,618,562,"#c7a14d",1.4)+line(625,57,625,127,"#657086")+line(725,57,725,127,"#657086");
   // River artwork is static, contains no sample identity or signature.
-  const bridge=await pdf.embedJpg(Buffer.from(CERTIFICATE_RIVER,"base64"));
+  const bridge=await pdf.embedJpg(Uint8Array.from(Buffer.from(CERTIFICATE_RIVER,"base64")));
   const t=await canvas(pdf,font,W,H,bg);
   t.img(bridge,35,480,419,146);t.txt("Ref No.: "+s.memberNumber,57,46,12,190,N,"left","bold");t.txt("Date of Issue: "+i.issueDate,748,46,12,213,Ink,"right","bold");
   t.img(logo,249,43,89,86);brandWord(t,brand.displayName,352,40,260,48,"serif");t.txt("F o u n d a t i o n",350,92,19,265,N,"center","serif");t.txt("PEOPLE | SERVICE | A BETTER TOMORROW",351,119,9,265,N,"center","bold");
