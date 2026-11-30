@@ -6,44 +6,56 @@ import {SessionService} from "../../cg-01-identity-access/application/session.se
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
 import {FoundationStructureService} from "../../cg-02-foundation-structure/application/foundation-structure.service";
-import {fields,ref as departmentRefValue,version} from "../../cg-05-projects-field-operations/domain/project-input";
+import {DepartmentApprovalService} from "../../cg-03-registration-approvals/application/department-approval.service";
+const departmentRefValue=(v:unknown)=>{if(typeof v!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v))throw invalid();return v;};
+const version=(v:unknown)=>{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<1||v>=2147483647)throw invalid();return v;};
+const fields=(v:unknown,names:string[])=>{if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).some(k=>!names.includes(k)))throw invalid();return v as Record<string,unknown>;};
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
 const invalid=()=>new BadRequestException("Choose a supported department document under 10 MB.");
 const changed=()=>new ConflictException("Department or document changed. Refresh the details.");
 const MIME=["image/jpeg","image/png","image/webp","application/pdf"];
-type Intent={id:string;realm_id:string;department_id:string;proposal_revision:number;requested_by:string;request_key:string;mime:string;size_bytes:string;expected_sha256:string;request_digest:string;object_key:string;status:string;reserved_until:Date};
+type DocumentOwner={department_id:string|null;department_draft_id:string|null};
+type Intent=DocumentOwner&{id:string;realm_id:string;owner_kind:string;proposal_revision:number;requested_by:string;request_key:string;mime:string;size_bytes:string;expected_sha256:string;request_digest:string;object_key:string;status:string;reserved_until:Date};
 function parse(v:unknown){
- const x=fields(v,["departmentRef","departmentVersion","requestKey","mime","sizeBytes","sha256"]);
+ const x=fields(v,["departmentRef","departmentVersion","departmentDraftRef","departmentDraftVersion","requestKey","mime","sizeBytes","sha256"]);
  if(typeof x.mime!=="string"||!MIME.includes(x.mime)||typeof x.sizeBytes!=="number"||!Number.isSafeInteger(x.sizeBytes)||x.sizeBytes<1||x.sizeBytes>10485760||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw invalid();
- return {departmentRef:departmentRefValue(x.departmentRef),departmentVersion:version(x.departmentVersion),requestKey:departmentRefValue(x.requestKey),mime:x.mime,sizeBytes:x.sizeBytes,sha256:x.sha256};
+ const draft=x.departmentDraftRef!==undefined;
+ if(draft?(x.departmentRef!==undefined||x.departmentVersion!==undefined):(x.departmentDraftVersion!==undefined))throw invalid();
+ return {draft,sourceRef:departmentRefValue(draft?x.departmentDraftRef:x.departmentRef),sourceVersion:version(draft?x.departmentDraftVersion:x.departmentVersion),requestKey:departmentRefValue(x.requestKey),mime:x.mime,sizeBytes:x.sizeBytes,sha256:x.sha256};
 }
 @Injectable()
 export class DepartmentEvidenceService{
- constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly source:FoundationStructureService,private readonly objects:PrivateObjectStorage){}
+ constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly source:FoundationStructureService,private readonly approvals:DepartmentApprovalService,private readonly objects:PrivateObjectStorage){}
  private async run<T>(token:string,write:boolean,work:(tx:PoolClient,a:VerifiedFoundationActor)=>Promise<T>){
   const action=write?"documents.files.manage":"documents.files.view";
   const a=await this.sessions.requireAction(token,action),tx=await this.db.connect();
   try{await tx.query("BEGIN");await this.identity.assertCurrent(tx,a,action);if(write)await this.identity.assertCurrent(tx,a,"documents.files.view");const result=await work(tx,a);await tx.query("COMMIT");return result;}
   catch(e){await tx.query("ROLLBACK");throw e;}finally{tx.release();}
  }
+ private async guardSource(tx:PoolClient,a:VerifiedFoundationActor,owner:DocumentOwner,expected:number|null,write:boolean){
+  if(owner.department_draft_id&&!owner.department_id)return this.approvals.guardDraftEvidence(tx,a,owner.department_draft_id,expected,write);
+  if(owner.department_id&&!owner.department_draft_id)return this.source.guardDepartmentEvidence(tx,a,owner.department_id,expected,write);
+  throw changed();
+ }
  private async event(tx:PoolClient,a:VerifiedFoundationActor,row:Intent,action:string){
-  await tx.query("INSERT INTO cg19_department_evidence_event(realm_id,department_id,actor_ref,intent_ref,action,source_revision) VALUES($1,$2,$3,$4,$5,$6)",[a.realmId,row.department_id,a.accountId,row.id,action,row.proposal_revision]);
+  await tx.query("INSERT INTO cg19_department_evidence_event(realm_id,department_id,department_draft_id,actor_ref,intent_ref,action,source_revision) VALUES($1,$2,$3,$4,$5,$6,$7)",[a.realmId,row.department_id,row.department_draft_id,a.accountId,row.id,action,row.proposal_revision]);
  }
  private async getIntent(tx:PoolClient,a:VerifiedFoundationActor,ref:string,write:boolean,lock=false){
-  const r=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE id=$1 AND realm_id=$2 AND requested_by=$3 AND owner_kind='CG02_DEPARTMENT'",[departmentRefValue(ref),a.realmId,a.accountId])).rows[0];
+  const r=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE id=$1 AND realm_id=$2 AND requested_by=$3 AND owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT')",[departmentRefValue(ref),a.realmId,a.accountId])).rows[0];
   if(!r)throw new NotFoundException("Department evidence document unavailable");
-  await this.source.guardDepartmentEvidence(tx,a,r.department_id,write?r.proposal_revision:null,write);
+  await this.guardSource(tx,a,r,write?r.proposal_revision:null,write);
   if(!lock)return r;
-  const current=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE id=$1 AND realm_id=$2 AND requested_by=$3 AND owner_kind='CG02_DEPARTMENT' FOR UPDATE",[r.id,a.realmId,a.accountId])).rows[0];
+  const current=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE id=$1 AND realm_id=$2 AND requested_by=$3 AND owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT') FOR UPDATE",[r.id,a.realmId,a.accountId])).rows[0];
   if(!current)throw changed();return current;
  }
  async initiate(token:string,body:unknown){
   const input=parse(body),digest=createHash("sha256").update(JSON.stringify(input)).digest("hex");
   const intent=await this.run(token,true,async(tx,a)=>{
-   await this.source.guardDepartmentEvidence(tx,a,input.departmentRef,input.departmentVersion,true);
-   const q=await tx.query<Intent>("INSERT INTO cg19_upload_intent(realm_id,case_id,proposal_revision,requested_by,request_key,mime,size_bytes,expected_sha256,request_digest,classification,object_key,reserved_until,owner_kind,department_id) VALUES($1,NULL,$10,$2,$3,$4,$5,$6,$7,'DEPARTMENT_COMPLIANCE',$8,now()+interval '15 minutes','CG02_DEPARTMENT',$9) ON CONFLICT(realm_id,requested_by,request_key) DO NOTHING RETURNING *",[a.realmId,a.accountId,input.requestKey,input.mime,input.sizeBytes,input.sha256,digest,"careganga/private/cg19/department/"+a.realmId+"/"+randomUUID(),input.departmentRef,input.departmentVersion]);
+   const owner={department_id:input.draft?null:input.sourceRef,department_draft_id:input.draft?input.sourceRef:null};
+   await this.guardSource(tx,a,owner,input.sourceVersion,true);
+   const q=await tx.query<Intent>("INSERT INTO cg19_upload_intent(realm_id,case_id,proposal_revision,requested_by,request_key,mime,size_bytes,expected_sha256,request_digest,classification,object_key,reserved_until,owner_kind,department_id,department_draft_id) VALUES($1,NULL,$10,$2,$3,$4,$5,$6,$7,'DEPARTMENT_COMPLIANCE',$8,now()+interval '15 minutes',$11,$9,$12) ON CONFLICT(realm_id,requested_by,request_key) DO NOTHING RETURNING *",[a.realmId,a.accountId,input.requestKey,input.mime,input.sizeBytes,input.sha256,digest,"careganga/private/cg19/department/"+a.realmId+"/"+randomUUID(),owner.department_id,input.sourceVersion,input.draft?"CG02_DEPARTMENT_DRAFT":"CG02_DEPARTMENT",owner.department_draft_id]);
    if(q.rows[0]){await this.event(tx,a,q.rows[0],"UPLOAD_INITIATED");return q.rows[0];}
-   const prior=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE realm_id=$1 AND requested_by=$2 AND request_key=$3 AND owner_kind='CG02_DEPARTMENT' FOR SHARE",[a.realmId,a.accountId,input.requestKey])).rows[0];
+   const prior=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE realm_id=$1 AND requested_by=$2 AND request_key=$3 AND owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT') FOR SHARE",[a.realmId,a.accountId,input.requestKey])).rows[0];
    if(!prior||prior.request_digest!==digest)throw changed();return prior;
   });
   if(intent.status==="VALIDATED")return this.status(token,intent.id);
@@ -65,7 +77,7 @@ export class DepartmentEvidenceService{
  }
  async status(token:string,ref:string){
   return this.run(token,false,async(tx,a)=>{const row=await this.getIntent(tx,a,ref,false);
-   const clean=(await tx.query<{id:string;revision:number}>("SELECT id,revision FROM cg19_stored_file WHERE realm_id=$1 AND upload_intent_id=$2 AND owner_kind='CG02_DEPARTMENT' AND scan_status='CLEAN_VERIFIED' AND revoked_at IS NULL",[a.realmId,row.id])).rows[0];
+   const clean=(await tx.query<{id:string;revision:number}>("SELECT id,revision FROM cg19_stored_file WHERE realm_id=$1 AND upload_intent_id=$2 AND owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT') AND scan_status='CLEAN_VERIFIED' AND revoked_at IS NULL",[a.realmId,row.id])).rows[0];
    return {uploadRef:row.id,status:row.status,cleanVerified:row.status==="VALIDATED"&&!!clean,fileRef:row.status==="VALIDATED"?clean?.id??null:null,fileVersion:row.status==="VALIDATED"?clean?.revision??null:null};
   });
  }
@@ -82,22 +94,31 @@ export class DepartmentEvidenceService{
    if(current.status==="VALIDATED")return;
    if(["REJECTED","EXPIRED"].includes(current.status)||current.reserved_until.getTime()<=Date.now())throw changed();
    await tx.query("UPDATE cg19_upload_intent SET status=$3,updated_at=now() WHERE id=$1 AND realm_id=$2",[row.id,a.realmId,clean?"VALIDATED":"REJECTED"]);
-   if(clean)await tx.query("INSERT INTO cg19_stored_file(realm_id,upload_intent_id,case_id,proposal_revision,original_mime,verified_sha256,verified_size_bytes,object_key,object_version,scan_status,scan_proof_ref,scanned_at,created_by,owner_kind,department_id) VALUES($1,$2,NULL,$12,$3,$4,$5,$6,$7,'CLEAN_VERIFIED',$8,$9,$10,'CG02_DEPARTMENT',$11)",[a.realmId,row.id,row.mime,row.expected_sha256,row.size_bytes,row.object_key,verified.objectVersion,verified.scanProofRef,verified.verifiedAt,a.accountId,row.department_id,row.proposal_revision]);
+   if(clean)await tx.query("INSERT INTO cg19_stored_file(realm_id,upload_intent_id,case_id,proposal_revision,original_mime,verified_sha256,verified_size_bytes,object_key,object_version,scan_status,scan_proof_ref,scanned_at,created_by,owner_kind,department_id,department_draft_id) VALUES($1,$2,NULL,$12,$3,$4,$5,$6,$7,'CLEAN_VERIFIED',$8,$9,$10,$13,$11,$14)",[a.realmId,row.id,row.mime,row.expected_sha256,row.size_bytes,row.object_key,verified.objectVersion,verified.scanProofRef,verified.verifiedAt,a.accountId,row.department_id,row.proposal_revision,row.owner_kind,row.department_draft_id]);
    await this.event(tx,a,row,clean?"UPLOAD_VERIFIED":"UPLOAD_REJECTED");
   });
   return this.status(token,row.id);
  }
- async list(token:string,departmentRef:string){
+ async list(token:string,sourceRef:string,draft=false){
   return this.run(token,false,async(tx,a)=>{
-   const source=await this.source.guardDepartmentEvidence(tx,a,departmentRef,null,false);
-   const q=await tx.query("SELECT f.id AS \"fileRef\",f.proposal_revision AS \"sourceVersion\",f.revision AS \"fileVersion\",f.original_mime AS mime,f.verified_size_bytes::text AS size,f.created_at AS \"createdAt\" FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.realm_id=$1 AND f.department_id=$2 AND f.proposal_revision<=$3 AND f.owner_kind='CG02_DEPARTMENT' AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.owner_kind='CG02_DEPARTMENT' AND i.status='VALIDATED' ORDER BY f.created_at DESC,f.id DESC LIMIT 50",[a.realmId,source.id,source.version]);
-   return {files:q.rows,departmentVersion:source.version};
+   const source=await this.guardSource(tx,a,{department_id:draft?null:sourceRef,department_draft_id:draft?sourceRef:null},null,false);
+   const q=await tx.query(`SELECT f.id AS "fileRef",f.proposal_revision AS "sourceVersion",f.revision AS "fileVersion",
+       f.original_mime AS mime,f.verified_size_bytes::text AS size,f.created_at AS "createdAt"
+    FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id
+    LEFT JOIN cg02_department_draft d ON d.id=f.department_draft_id AND d.root_realm_id=f.realm_id
+    WHERE f.realm_id=$1 AND f.owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT') AND i.owner_kind=f.owner_kind
+      AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.status='VALIDATED'
+      AND (($4::boolean AND f.department_draft_id=$2 AND f.proposal_revision<=$3)
+       OR (NOT $4::boolean AND ((f.department_id=$2 AND f.proposal_revision<=$3)
+        OR (d.department_ref=$2 AND d.status='APPROVED' AND f.proposal_revision<=d.version))))
+    ORDER BY f.created_at DESC,f.id DESC LIMIT 50`,[a.realmId,source.id,source.version,draft]);
+   return {files:q.rows,...(draft?{departmentDraftVersion:source.version}:{departmentVersion:source.version})};
   });
  }
  private async fileSource(tx:PoolClient,a:VerifiedFoundationActor,fileRef:string){
-  const f=(await tx.query<{id:string;department_id:string;proposal_revision:number;revision:number;original_mime:string;verified_sha256:string;verified_size_bytes:string;object_key:string;object_version:string}>("SELECT f.id,f.department_id,f.proposal_revision,f.revision,f.original_mime,f.verified_sha256,f.verified_size_bytes::text,f.object_key,f.object_version FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.owner_kind='CG02_DEPARTMENT' AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.owner_kind='CG02_DEPARTMENT' AND i.status='VALIDATED'",[departmentRefValue(fileRef),a.realmId])).rows[0];
+  const f=(await tx.query<DocumentOwner&{id:string;proposal_revision:number;revision:number;original_mime:string;verified_sha256:string;verified_size_bytes:string;object_key:string;object_version:string}>("SELECT f.id,f.department_id,f.department_draft_id,f.proposal_revision,f.revision,f.original_mime,f.verified_sha256,f.verified_size_bytes::text,f.object_key,f.object_version FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT') AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.owner_kind IN('CG02_DEPARTMENT','CG02_DEPARTMENT_DRAFT') AND i.status='VALIDATED'",[departmentRefValue(fileRef),a.realmId])).rows[0];
   if(!f)throw new NotFoundException("Department evidence unavailable");
-  await this.source.guardDepartmentEvidence(tx,a,f.department_id,null,false);
+  await this.guardSource(tx,a,f,null,false);
   const current=(await tx.query("SELECT 1 FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.revision=$3 AND f.revoked_at IS NULL AND i.status='VALIDATED' FOR SHARE OF f,i",[f.id,a.realmId,f.revision])).rowCount;
   if(!current)throw changed();
   return f;
@@ -106,7 +127,7 @@ export class DepartmentEvidenceService{
   const f=await this.run(token,false,(tx,a)=>this.fileSource(tx,a,fileRef));
   const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:10485760});
   if(!MIME.includes(f.original_mime)||bytes.length!==Number(f.verified_size_bytes)||createHash("sha256").update(bytes).digest("hex")!==f.verified_sha256)throw changed();
-  const current=await this.run(token,false,async(tx,a)=>{const file=await this.fileSource(tx,a,fileRef);if(file.revision!==f.revision||file.object_version!==f.object_version)throw changed();await tx.query("INSERT INTO cg19_department_evidence_event(realm_id,department_id,actor_ref,file_ref,source_revision,action) VALUES($1,$2,$3,$4,$5,'FILE_READ')",[a.realmId,file.department_id,a.accountId,file.id,file.proposal_revision]);return file;});
+  const current=await this.run(token,false,async(tx,a)=>{const file=await this.fileSource(tx,a,fileRef);if(file.revision!==f.revision||file.object_version!==f.object_version)throw changed();await tx.query("INSERT INTO cg19_department_evidence_event(realm_id,department_id,department_draft_id,actor_ref,file_ref,source_revision,action) VALUES($1,$2,$3,$4,$5,$6,'FILE_READ')",[a.realmId,file.department_id,file.department_draft_id,a.accountId,file.id,file.proposal_revision]);return file;});
   if(current.revision!==f.revision||current.object_version!==f.object_version)throw changed();
   return {bytes,mime:f.original_mime};
  }

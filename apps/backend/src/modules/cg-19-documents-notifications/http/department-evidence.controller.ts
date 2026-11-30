@@ -4,6 +4,7 @@ import {DepartmentEvidenceService} from "../application/department-evidence.serv
 export class DepartmentEvidenceController{
  constructor(private readonly evidence:DepartmentEvidenceService){}
  @Get("departments/:ref") @Header("Cache-Control","private, no-store") list(@Headers("authorization")t:string,@Param("ref")ref:string){return this.evidence.list(t,ref);}
+ @Get("drafts/:ref") @Header("Cache-Control","private, no-store") draftList(@Headers("authorization")t:string,@Param("ref")ref:string){return this.evidence.list(t,ref,true);}
  @Post("intents") @Header("Cache-Control","private, no-store") initiate(@Headers("authorization")t:string,@Body()v:unknown){return this.evidence.initiate(t,v);}
  @Get("intents/:ref") @Header("Cache-Control","private, no-store") status(@Headers("authorization")t:string,@Param("ref")ref:string){return this.evidence.status(t,ref);}
  @Post("intents/:ref/confirm") @Header("Cache-Control","private, no-store") confirm(@Headers("authorization")t:string,@Param("ref")ref:string){return this.evidence.confirm(t,ref);}

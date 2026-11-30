@@ -62,6 +62,28 @@ export class DepartmentApprovalService{
     AND ($5::boolean=false OR r.is_protected) FOR SHARE OF ar,r`,[a.realmId,a.accountId,stage.department_reviewer_role_id,stage.capability_key,stage.protected_root_required]);
   if(!grant.rowCount)throw new ForbiddenException("Your role is not assigned to this approval stage");
  }
+ async guardDraftEvidence(tx:PoolClient,a:Actor,ref:string,expected:number|null,write:boolean){
+  const draft=await this.source.guardDepartmentDraft(tx,a,ref,write);
+  if(write){
+   await this.identity.assertCurrent(tx,a,"foundation.departments.manage");
+   if(draft.creator_ref!==a.accountId||draft.status!=="DRAFT"||expected!==draft.version)throw new ForbiddenException("Only the current editable draft owner may attach documents");
+  }else if(draft.creator_ref!==a.accountId){
+   if(draft.status==="APPROVED"&&draft.department_ref){
+    await this.source.guardDepartmentEvidence(tx,a,draft.department_ref,null,false);
+   }else{
+    let root=false;
+    try{await this.identity.assertCurrent(tx,a,"approvals.review");await this.reviewer.verifyReviewer(tx,a,"approvals.review",true);root=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}
+    if(!root){
+     const stage=(await tx.query<Stage>(`SELECT s.ordinal,s.capability_key,s.protected_root_required,s.department_reviewer_role_id FROM cg03_case c
+      JOIN cg03_process_step s ON s.process_id=c.process_id AND s.ordinal=c.current_step
+      WHERE c.realm_id=$1 AND c.department_draft_id=$2 AND c.department_source_revision=$3 AND c.case_kind='DEPARTMENT_CREATION' AND c.status IN('SUBMITTED','IN_REVIEW')`,[a.realmId,draft.id,draft.version])).rows[0];
+     if(!stage)throw new ForbiddenException("Department application documents unavailable");
+     await this.checkReviewer(tx,a,stage);
+    }
+   }
+  }
+  return {id:draft.id,version:draft.version};
+ }
  async configure(token:string,raw:unknown){
   const x=fields(raw,["requestKey","roles","currentPassword"]),key=uuid(x.requestKey);
   if(!Array.isArray(x.roles)||x.roles.length!==3||typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword,"utf8")>1024)throw new BadRequestException("Choose the three reviewer roles and enter your current password");
@@ -133,6 +155,9 @@ export class DepartmentApprovalService{
     candidates.push(users.map(x=>x.id));
    }
    if(!candidates[0].some(a=>candidates[1].some(b=>a!==b&&candidates[2].some(c=>c!==a&&c!==b))))throw new ConflictException("Three different eligible reviewers besides the submitter must be available");
+   // Source row is locked: CG19 cannot confirm more draft evidence once submitted.
+   if((await tx.query("SELECT 1 FROM cg19_upload_intent WHERE realm_id=$1 AND department_draft_id=$2 AND owner_kind='CG02_DEPARTMENT_DRAFT' AND status IN('INITIATED','VERIFYING','UNKNOWN') AND reserved_until>now() LIMIT 1",[a.realmId,target])).rowCount)
+    throw new ConflictException("Finish verification of the original document upload before submitting");
    const source=await this.source.submitDepartmentDraftSource(tx,a,target,expected);
    const prev=(await tx.query<{id:string}>("SELECT id FROM cg03_case WHERE realm_id=$1 AND department_draft_id=$2 AND case_kind='DEPARTMENT_CREATION' AND status IN('RETURNED','REJECTED') ORDER BY department_source_revision DESC LIMIT 1",[a.realmId,target])).rows[0]?.id??null;
    const created=(await tx.query<Case>(`INSERT INTO cg03_case(realm_id,case_number,process_id,process_version,proposer_id,target_account_id,target_role_id,account_name_snapshot,role_name_snapshot,expected_access_version,expected_role_revision,proposal_revision,proposal_digest,request_digest,request_key,case_kind,department_draft_id,department_source_revision,department_source_digest,previous_case_id)
