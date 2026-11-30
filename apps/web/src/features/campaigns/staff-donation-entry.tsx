@@ -64,7 +64,7 @@ export function StaffDonationEntry({onManual,canBank=false,canAttachProof=false,
    const data=await r.json().catch(()=>null);if(!r.ok||!data)throw Error(typeof data?.message==="string"?data.message:"Private evidence could not be confirmed.");return data as T;
   };
   type Scan={proofRef:string;status:string;cleanVerified:boolean;uploadUrl?:string;uploadHeaders?:Record<string,string>};
-  const cmd=panCommand.current??(panCommand.current={key:crypto.randomUUID()});
+  const cmd:{key:string;ref?:string}=panCommand.current??(panCommand.current={key:crypto.randomUUID()});
   const confirm=async()=>proofApi<Scan>(cmd.ref+"/confirm",{});
   const accept=(v:Scan)=>{if(v.status==="VALIDATED"&&v.cleanVerified){setPanVerified(true);setPanStatus("Private PAN document scanner-verified. Tax eligibility is not confirmed.");return true;}return false;};
   setPanStatus("Checking private document…");
@@ -98,6 +98,7 @@ export function StaffDonationEntry({onManual,canBank=false,canAttachProof=false,
   window.addEventListener("beforeunload",warn);
   return()=>window.removeEventListener("beforeunload",warn);
  },[locked]);
+ const clearDonorLookup=()=>{setDonor(old=>({...old,name:"",mobile:"",email:"",pan:"",panName:"",address:"",city:"",state:"",pin:""}));setConsent(false);setLookupConsent(false);setLookupRows([]);setLookupNotice("");setPanFile(null);panCommand.current=null;setPanVerified(false);setPanStatus("");};
  const update=(key:keyof typeof donor,value:string|boolean)=>setDonor(old=>({...old,[key]:value}));
  const valid=!!options&&consent&&!!donor.name.trim()&&/^[+]?[0-9]{8,15}$/.test(donor.mobile.trim())&&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donor.email.trim())&&!!donor.address.trim()&&
@@ -111,7 +112,7 @@ export function StaffDonationEntry({onManual,canBank=false,canAttachProof=false,
     {source:lookupSource,query:reference??lookupQuery.trim(),consent:true,select:!!reference});
    if(!Array.isArray(result.items))throw Error("Donor search is unavailable.");
    setLookupRows(result.items);
-   if(reference&&result.donor){const selected=result.donor;setDonor(old=>({...old,...selected,pan:"",panName:""}));setLookupNotice("Existing donor information loaded. Confirm or complete missing details before saving.");}
+   if(reference&&result.donor){setConsent(false);setPanFile(null);panCommand.current=null;setPanVerified(false);setPanStatus("");const selected=result.donor;setDonor(old=>({...old,...selected,pan:"",panName:""}));setLookupNotice("Existing donor information loaded. Confirm or complete missing details before saving.");}
    else setLookupNotice(result.hasMore?"More matches exist. Narrow your search.":result.items.length?"Select the matching donor reference.":"No accessible donor matched your search.");
   }catch(e){setLookupRows([]);setError(e instanceof Error?e.message:"Donor lookup unavailable.");}
   finally{setBusy(false);}
@@ -171,8 +172,8 @@ export function StaffDonationEntry({onManual,canBank=false,canAttachProof=false,
    <form onSubmit={e=>{e.preventDefault();void execute(false);}} className={styles.form}>
     <fieldset id="donation-stage-1" disabled={busy||locked||!options} className={styles.section}>
      <legend><span>1</span> Donor Information</legend>
-     <div className={styles.donorTabs}><button type="button" aria-pressed={donorMode==="EXISTING"} onClick={()=>setDonorMode("EXISTING")}>Search Existing Donor</button><button type="button" aria-pressed={donorMode==="NEW"} onClick={()=>{setDonorMode("NEW");setLookupRows([]);setLookupNotice("");}}>Add New Donor</button></div>
-     {donorMode==="EXISTING"&&<div className={styles.lookup}><label className={styles.check}><input type="checkbox" checked={lookupConsent} onChange={e=>{setLookupConsent(e.target.checked);setLookupRows([]);}}/>The donor authorizes lookup and reuse of their contact information.</label><div className={styles.grid}><label>Search source<select value={lookupSource} onChange={e=>{setLookupSource(e.target.value as typeof lookupSource);setLookupRows([]);setLookupNotice("");}}><option value="MEMBER">Members</option><option value="DONATION">Previous donation</option><option value="BENEFICIARY">Consenting adult beneficiaries</option></select></label><label className={styles.wide}>Search {lookupSource==="DONATION"?"by original donation number":"by name, reference or contact"}<input value={lookupQuery} onChange={e=>{setLookupQuery(e.target.value);setLookupRows([]);setLookupNotice("");}} maxLength={100}/></label></div><button type="button" disabled={!lookupConsent||lookupQuery.trim().length<3||busy} onClick={()=>void lookup()}>Search</button>{lookupRows.map(item=><button key={item.reference} type="button" onClick={()=>void lookup(item.reference)}>{item.reference} · {item.name} {item.contact}</button>)}{lookupNotice&&<p role="status">{lookupNotice}</p>}</div>}
+     <div className={styles.donorTabs}><button type="button" aria-pressed={donorMode==="EXISTING"} onClick={()=>setDonorMode("EXISTING")}>Search Existing Donor</button><button type="button" aria-pressed={donorMode==="NEW"} onClick={()=>{if(donorMode!=="NEW"){clearDonorLookup();setDonorMode("NEW");}}}>Add New Donor</button></div>
+     {donorMode==="EXISTING"&&<div className={styles.lookup}><label className={styles.check}><input type="checkbox" checked={lookupConsent} onChange={e=>{if(!e.target.checked)clearDonorLookup();else setLookupConsent(true);}}/>The donor authorizes lookup and reuse of their contact information.</label><div className={styles.grid}><label>Search source<select value={lookupSource} onChange={e=>{clearDonorLookup();setLookupSource(e.target.value as typeof lookupSource);}}><option value="MEMBER">Members</option><option value="DONATION">Previous donation</option><option value="BENEFICIARY">Consenting adult beneficiaries</option></select></label><label className={styles.wide}>Search {lookupSource==="DONATION"?"by original donation number":"by name, reference or contact"}<input value={lookupQuery} onChange={e=>{setLookupQuery(e.target.value);setLookupRows([]);setLookupNotice("");}} maxLength={100}/></label></div><button type="button" disabled={!lookupConsent||lookupQuery.trim().length<3||busy} onClick={()=>void lookup()}>Search</button>{lookupRows.map(item=><button key={item.reference} type="button" onClick={()=>void lookup(item.reference)}>{item.reference} · {item.name} {item.contact}</button>)}{lookupNotice&&<p role="status">{lookupNotice}</p>}</div>}
      <h3>Donor Personal &amp; Tax Information</h3><div className={styles.grid}>
       <label>Full Name *<input required maxLength={120} value={donor.name} onChange={e=>update("name",e.target.value)}/></label>
       <label>Mobile Number *<input required type="tel" maxLength={20} value={donor.mobile} onChange={e=>update("mobile",e.target.value)}/></label>

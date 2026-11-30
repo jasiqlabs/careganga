@@ -742,3 +742,23 @@ test("Public anonymity preference is validated and old request digests remain co
  assert.equal(parseDonationIntent({...v,donor:{...v.donor,anonymousPublic:true}}).donor.anonymousPublic,true);
  assert.throws(()=>parseDonationIntent({...v,donor:{...v.donor,anonymousPublic:"true"}}));
 });
+
+test("Staff support context remains separate from public payment contract",()=>{
+ const original={...raw(),donor:{name:"Test donor",mobile:"9999999999",email:"donor@example.test",pan:"ABCDE1234F",address:"Test address"}};
+ const support={type:"PROJECT_SUPPORT",source:"INDIVIDUAL",projectRef:id};
+ const parsed=parseStaffDonationIntent({...original,support,panName:"Test donor"});
+ assert.equal(parsed.support?.projectRef,id);assert.equal(parsed.donor.panName,"Test donor");
+ assert.equal(parsed.amountMinor,"25050");
+ assert.throws(()=>parseDonationIntent({...original,support}));
+ for(const bad of [{...support,type:["PROJECT_SUPPORT"]},{...support,source:["INDIVIDUAL"]},{...support,projectRef:null},{...support,type:"SPECIFIC_CAMPAIGN"}])
+  assert.throws(()=>parseStaffDonationIntent({...original,support:bad}));
+ assert.throws(()=>parseStaffDonationIntent({...original,donor:{...original.donor,pan:""},panName:"Test donor"}));
+ assert.equal(parseStaffDonationIntent(original).support,undefined);
+});
+test("Staff receipt download retains role, scope, byte and immutable ledger validation",()=>{
+ const service=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
+ const code=service.split("async downloadForStaff")[1]?.split("async downloadWithProof")[0]??"";
+ assert.match(code,/this\.actor\(token,false\)/);assert.match(code,/this\.source\.original/);
+ assert.match(code,/status='ISSUED'/);assert.match(code,/readVerifiedPrivateObject/);
+ assert.match(code,/content_sha256/);assert.match(code,/getSubject/);
+});

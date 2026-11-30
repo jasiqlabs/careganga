@@ -63,8 +63,8 @@ export function parseStaffDonationIntent(raw:unknown):DonationIntentInput{
  if(!support||typeof support!=="object"||Array.isArray(support))throw invalid();
  const x=support as Record<string,unknown>;
  if(Object.keys(x).some(k=>!["type","source","projectRef"].includes(k))||
-  !["GENERAL","SPECIFIC_CAMPAIGN","PROJECT_SUPPORT","CSR_INSTITUTIONAL","OTHER"].includes(String(x.type))||
-  !["INDIVIDUAL","CORPORATE","INSTITUTIONAL","OTHER"].includes(String(x.source)))throw invalid();
+  typeof x.type!=="string"||!["GENERAL","SPECIFIC_CAMPAIGN","PROJECT_SUPPORT","CSR_INSTITUTIONAL","OTHER"].includes(x.type)||
+  typeof x.source!=="string"||!["INDIVIDUAL","CORPORATE","INSTITUTIONAL","OTHER"].includes(x.source))throw invalid();
  const projectRef=x.projectRef===undefined||x.projectRef===null||x.projectRef===""?null:donationUuid(x.projectRef);
  if(x.type==="PROJECT_SUPPORT"&&!projectRef||x.type==="GENERAL"&&value.campaignSlug||x.type==="SPECIFIC_CAMPAIGN"&&!value.campaignSlug)throw invalid();
  return {...value,donor:{...value.donor,...(suppliedPanName?{panName:suppliedPanName}:{})},
