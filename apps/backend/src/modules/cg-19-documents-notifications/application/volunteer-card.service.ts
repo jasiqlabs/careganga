@@ -58,7 +58,7 @@ export class VolunteerCardService{
    JOIN volunteer_application app ON app.root_realm_id=v.root_realm_id AND app.id=v.original_application_id AND app.status='APPROVED'
    JOIN volunteer_approval_effect effect ON effect.root_realm_id=v.root_realm_id AND effect.volunteer_id=v.id AND effect.application_id=app.id
    JOIN cg03_case review ON review.realm_id=effect.root_realm_id AND review.id=effect.case_id AND review.case_kind='VOLUNTEER_APPLICATION' AND review.status='OWNER_COMPLETED'
-   JOIN account actor ON actor.realm_id=v.root_realm_id AND actor.id=v.account_ref AND actor.status='ACTIVE' AND actor.contact_phone_verified_at IS NOT NULL
+   JOIN account actor ON actor.realm_id=v.root_realm_id AND actor.id=v.account_ref AND actor.status='ACTIVE'
     AND actor.contact_phone=app.contact_mobile AND actor.normalized_email IS NOT DISTINCT FROM app.contact_email
    JOIN department d ON d.root_realm_id=v.root_realm_id AND d.id=v.department_ref AND d.active AND d.kind='DEPARTMENT'
    LEFT JOIN branch b ON b.root_realm_id=v.root_realm_id AND b.id=v.branch_ref AND b.status='ACTIVE'

@@ -145,7 +145,6 @@ export class FoundationStructureIdentityFacade {
     const q=await client.query<{display_name:string;contact_phone:string;normalized_email:string|null}>(`
      SELECT a.display_name,a.contact_phone,a.normalized_email FROM account a
      WHERE a.id=$1 AND a.realm_id=$2 AND a.status='ACTIVE'
-       AND a.contact_phone_verified_at IS NOT NULL
        AND a.contact_phone ~ '^[+]91[6-9][0-9]{9}$'
        AND EXISTS(SELECT 1 FROM account_role ar JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id AND r.active
         WHERE ar.account_id=a.id AND ar.realm_id=a.realm_id AND ar.revoked_at IS NULL)
