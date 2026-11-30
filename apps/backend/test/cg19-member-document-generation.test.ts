@@ -11,11 +11,12 @@ test("all three official document types render with verified portrait inputs and
  const portrait=await sharp({create:{width:120,height:160,channels:3,background:"#aaccff"}}).webp().toBuffer();
  const asset={bytes:image,mime:"image/png"};
  const brand={displayName:"Test Foundation",signatoryName:"Test Signatory",logo:asset,seal:asset,signature:asset};
- for(const kind of ["CARD","CERTIFICATE","WELCOME"] as const){
-  const bytes=await renderMemberPackDocument({kind,source,brand,portrait:{bytes:portrait,mime:"image/webp"},token:"CGV-"+"A".repeat(24),packRef:"test-pack",sourceDigest:"b".repeat(64),issueRevision:1,createdAt:new Date("2026-11-30T00:00:00Z")});
+ for(const referenceLayout of [undefined,true] as const)for(const kind of ["CARD","CERTIFICATE","WELCOME"] as const){
+  const bytes=await renderMemberPackDocument({kind,referenceLayout,source,brand,portrait:{bytes:portrait,mime:"image/webp"},token:"CGV-"+"A".repeat(24),packRef:"test-pack",sourceDigest:"b".repeat(64),issueRevision:1,createdAt:new Date("2026-11-30T00:00:00Z")});
   const pdf=await PDFDocument.load(bytes);
   assert.equal(pdf.getPageCount(),1);assert.equal(pdf.getSubject(),"CG19-MEMBER:test-pack:"+"b".repeat(64)+":"+kind);
   assert.ok(bytes.length>100);
+  const {width,height}=pdf.getPage(0).getSize();assert.equal(width>height,kind!=="WELCOME");
  }
 });
 test("confirmed payment acknowledgement renders before approved branding exists",async()=>{
