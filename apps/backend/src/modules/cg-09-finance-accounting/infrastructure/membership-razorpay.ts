@@ -105,7 +105,7 @@ export function parseMembershipWebhook(raw:Buffer|undefined,signature:string|und
  return {linkId:link.id,attemptId};
 }
 export async function reconcileMembershipWebhook(pool:Pool,raw:Buffer|undefined,signature:string|undefined){
- const event=parseMembershipWebhook(raw,signature,process.env.CG04_RAZORPAY_WEBHOOK_SECRET);
+ const event=parseMembershipWebhook(raw,signature,process.env.CG04_RAZORPAY_WEBHOOK_SECRET||process.env.RAZORPAY_WEBHOOK_SECRET);
  if(!event)return {received:true};
  // Lock the application before the attempt, consistent with checkout and finance.
  const transaction=async<T>(work:(tx:PoolClient)=>Promise<T>)=>{const tx=await pool.connect();try{await tx.query("BEGIN");const result=await work(tx);await tx.query("COMMIT");return result;}catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}};
