@@ -2,6 +2,7 @@ import {readFile} from "node:fs/promises";
 import {isAbsolute,join} from "node:path";
 import {PDFDocument,rgb,type PDFFont,type PDFPage,type PDFImage} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import sharp from "sharp";
 import {ServiceUnavailableException} from "@nestjs/common";
 import {opaqueAppointmentQr} from "./cg19-appointment-qr";
 
@@ -73,8 +74,9 @@ export async function renderMemberPackDocument(input:{
   const x=32;
   p.drawRectangle({x:x+19,y:338,width:104,height:100,borderColor:green,borderWidth:1});
   if(input.portrait){
-   if(input.portrait.bytes.length>10485760||!["image/png","image/jpeg"].includes(input.portrait.mime))throw new ServiceUnavailableException("Membership portrait must be a verified JPG or PNG.");
-   const photo=input.portrait.mime==="image/png"?await pdf.embedPng(input.portrait.bytes):await pdf.embedJpg(input.portrait.bytes);
+   if(input.portrait.bytes.length>10485760||!["image/png","image/jpeg","image/webp"].includes(input.portrait.mime))throw new ServiceUnavailableException("Membership portrait must be a verified image.");
+   const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(512,512,{fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
+   const photo=await pdf.embedJpg(normalized);
    image(p,photo,x+24,343,94,90);
   }else center(p,"Photo not recorded",x+19,383,10,104,grey);
   line(p,font,s.name,x+139,400,22,220,navy);line(p,font,s.plan+" MEMBER",x+139,370,13,220,green);
