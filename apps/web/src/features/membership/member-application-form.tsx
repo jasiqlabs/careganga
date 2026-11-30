@@ -4,8 +4,8 @@ import type {CG04Application,CG04ApplicantOptions,CG04PublicTier} from "@caregan
 import {priceText,durationLabel} from "./tier-display";
 import styles from "./membership-reference.module.css";
 import {ReferralCodeCheck} from "../referrals/referral-code-check";
-type Draft={address:string;city:string;pinCode:string;stateRef:string;districtRef:string;branchRef:string;referral:string;consent:boolean};
-const blank=():Draft=>({address:"",city:"",pinCode:"",stateRef:"",districtRef:"",branchRef:"",referral:"",consent:false});
+type Draft={dateOfBirth:string;gender:string;blockMunicipality:string;identityProofType:string;address:string;city:string;pinCode:string;stateRef:string;districtRef:string;branchRef:string;referral:string;consent:boolean};
+const blank=():Draft=>({dateOfBirth:"",gender:"",blockMunicipality:"",identityProofType:"",address:"",city:"",pinCode:"",stateRef:"",districtRef:"",branchRef:"",referral:"",consent:false});
 type Command={path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
 export function MemberApplicationForm({application,plans,onSaved}:{application:CG04Application|null;plans:CG04PublicTier[];onSaved:(record?:CG04Application)=>Promise<void>}){
  const [draft,setDraft]=useState<Draft>(blank),[offer,setOffer]=useState(""),[options,setOptions]=useState<CG04ApplicantOptions|null>(null);
@@ -13,7 +13,7 @@ export function MemberApplicationForm({application,plans,onSaved}:{application:C
  const pending=useRef<Command|null>(null);
  useEffect(()=>{setOffer(application?.planCode??new URLSearchParams(window.location.search).get("plan")??"");const incoming=new URLSearchParams(window.location.search).get("ref")??"";
  const referral=/^[A-Za-z0-9_-]{32}$/.test(incoming)?incoming:"";
- setDraft(application?{address:application.address,city:application.city,pinCode:application.pinCode,stateRef:application.stateRef,districtRef:application.districtRef,branchRef:application.branchRef??"",referral:application.referral,consent:false}:{...blank(),referral});},[application?.ref,application?.version]);
+ setDraft(application?{dateOfBirth:application.dateOfBirth??"",gender:application.gender??"",blockMunicipality:application.blockMunicipality??"",identityProofType:application.identityProofType??"",address:application.address,city:application.city,pinCode:application.pinCode,stateRef:application.stateRef,districtRef:application.districtRef,branchRef:application.branchRef??"",referral:application.referral,consent:false}:{...blank(),referral});},[application?.ref,application?.version]);
  useEffect(()=>{if(!offer&&!application&&!new URLSearchParams(window.location.search).get("plan")&&plans.length)setOffer(plans[0].planCode);},[offer,application,plans]);
  const chosenPlan=plans.find(x=>x.planCode===offer);
  const planAvailable=!!chosenPlan||!!application&&application.planCode===offer;
@@ -40,6 +40,7 @@ export function MemberApplicationForm({application,plans,onSaved}:{application:C
  <fieldset className="cg04-enroll-fields" disabled={busy||!!pending.current}>
  <section className="cg04-panel"><h3>Basic Information</h3><p className="cg04-muted">Your verified account details are used for the membership application.</p>
  <div className={styles.fields}><label className={styles.full}>Full legal name<input readOnly value={options?.contact.name??application?.name??""}/></label><label>Mobile number<input readOnly value={options?.contact.mobile??application?.mobile??""}/></label><label>Email address<input readOnly value={options?.contact.email??application?.email??""}/></label></div>
+ <div className={styles.fields}><label>Date of birth *<input type="date" required min="1900-01-01" max={new Date().toISOString().slice(0,10)} value={draft.dateOfBirth} onChange={e=>update("dateOfBirth",e.target.value)}/></label><label>Gender *<select required value={draft.gender} onChange={e=>update("gender",e.target.value)}><option value="">Select gender</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></select></label></div>
  <label>Membership plan<select required value={planAvailable?offer:""} onChange={e=>setOffer(e.target.value)}>
  <option value="">Choose an available membership plan</option>
  {application&&!plans.some(x=>x.planCode===application.planCode)&&<option value={application.planCode}>{application.plan} — previously accepted offer</option>}
@@ -49,9 +50,9 @@ export function MemberApplicationForm({application,plans,onSaved}:{application:C
  <label className={styles.full}>PIN code<input value={draft.pinCode} required maxLength={6} inputMode="numeric" pattern="[1-9][0-9]{5}" onChange={e=>update("pinCode",e.target.value)}/></label>
  <label>State<select value={draft.stateRef} required onChange={e=>{setOptions(null);setDraft(x=>({...x,stateRef:e.target.value,districtRef:""}));}}><option value="">Select state</option>{options?.states.map(x=><option value={x.value} key={x.value}>{x.label}</option>)}</select></label>
  <label>District<select value={draft.districtRef} required disabled={!options||!draft.stateRef} onChange={e=>update("districtRef",e.target.value)}><option value="">Select district</option>{options?.districts.map(x=><option value={x.value} key={x.value}>{x.label}</option>)}</select></label>
- <label>City / town<input value={draft.city} maxLength={120} required onChange={e=>update("city",e.target.value)}/></label>
+ <label>Block / Municipality<input maxLength={120} value={draft.blockMunicipality} onChange={e=>update("blockMunicipality",e.target.value)}/></label><label>City / town<input value={draft.city} maxLength={120} required onChange={e=>update("city",e.target.value)}/></label>
  <label>Branch preference<select value={draft.branchRef} onChange={e=>update("branchRef",e.target.value)}><option value="">None</option>{options?.branches.map(x=><option value={x.value} key={x.value}>{x.label}</option>)}</select></label>
- <label className={styles.full}>Full address<textarea value={draft.address} required maxLength={1000} onChange={e=>update("address",e.target.value)}/></label></div></section>
+ <label className={styles.full}>Identity proof type *<select required value={draft.identityProofType} onChange={e=>update("identityProofType",e.target.value)}><option value="">Select identity proof</option>{[["AADHAAR","Aadhaar card"],["VOTER_ID","Voter ID"],["PAN","PAN card"],["PASSPORT","Passport"],["DRIVING_LICENCE","Driving licence"],["RATION_CARD","Ration card"],["OTHER","Other identity proof"]].map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label><label className={styles.full}>Full address<textarea value={draft.address} required maxLength={1000} onChange={e=>update("address",e.target.value)}/></label></div></section>
  <section className="cg04-panel"><h3>Referral Information</h3><p className="cg04-muted">Optional — enter your referral code if you have one.</p>
  <label>Referral code<input value={draft.referral} maxLength={100} onChange={e=>update("referral",e.target.value)}/></label>
   <ReferralCodeCheck code={draft.referral}/></section>

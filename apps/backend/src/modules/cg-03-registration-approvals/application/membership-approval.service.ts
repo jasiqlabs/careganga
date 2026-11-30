@@ -157,7 +157,7 @@ export class MembershipApprovalService{
   if(!labels)throw changed();
   const currentFee=await this.fees.statusInTx(tx,a.realmId,c.membership_application_id);
   const summary={applicationNumber:source.application_ref,name:source.display_name,mobile:source.contact_mobile,email:source.contact_email,
-   address:source.address_text,city:source.city,pinCode:source.pin_code,feeMinor:source.accepted_fee_minor,currency:source.currency,
+   dateOfBirth:source.date_of_birth??null,gender:source.gender??null,blockMunicipality:source.block_municipality??null,identityProofType:source.identity_proof_type??null,address:source.address_text,city:source.city,pinCode:source.pin_code,feeMinor:source.accepted_fee_minor,currency:source.currency,
    plan:labels.plan,category:labels.category,durationUnit:labels.duration_unit,durationCount:labels.duration_count,
    branch:labels.branch,state:labels.state,district:labels.district,referral:source.referral_input??"",
    consentVersion:source.consent_version,consentedAt:source.consented_at};

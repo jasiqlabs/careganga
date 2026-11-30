@@ -259,13 +259,15 @@ export type CG04TierResult={record:CG04Tier;replayed:boolean};
 
 /** Authenticated own applicant draft. No public roster or payment authority. */
 export type CG04ApplicationDraftWrite={requestKey:string;expectedVersion?:number;planCode:string;offerRevision:number;address:string;city:string;pinCode:string;stateRef:string;districtRef:string;branchRef?:string|null;referral?:string;consent:true};
-export type CG04Application={ref:string;applicationNumber:string;version:number;status:"DRAFT"|"SUBMITTED"|"RETURNED"|"REJECTED"|"APPROVED"|"CANCELLED";name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;stateRef:string;state:string;districtRef:string;district:string;branchRef:string|null;branch:string|null;referral:string;consentVersion:string;planCode:string;offerRevision:number;plan:string;feeMinor:string;currency:"INR";durationUnit:CG04TierDuration;durationCount:number;currentOffer:boolean;feeRecorded:boolean;updatedAt:string;reviewReference:string|null;reviewStatus:string|null;reviewRemarks:string|null};
+export type CG04MemberGender="MALE"|"FEMALE"|"OTHER";
+export type CG04MemberIdentityProofType="AADHAAR"|"VOTER_ID"|"PAN"|"PASSPORT"|"DRIVING_LICENCE"|"RATION_CARD"|"OTHER";
+export type CG04Application={dateOfBirth?:string|null;gender?:CG04MemberGender|null;blockMunicipality?:string|null;identityProofType?:CG04MemberIdentityProofType|null;ref:string;applicationNumber:string;version:number;status:"DRAFT"|"SUBMITTED"|"RETURNED"|"REJECTED"|"APPROVED"|"CANCELLED";name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;stateRef:string;state:string;districtRef:string;district:string;branchRef:string|null;branch:string|null;referral:string;consentVersion:string;planCode:string;offerRevision:number;plan:string;feeMinor:string;currency:"INR";durationUnit:CG04TierDuration;durationCount:number;currentOffer:boolean;feeRecorded:boolean;updatedAt:string;reviewReference:string|null;reviewStatus:string|null;reviewRemarks:string|null};
 export type CG04ApplicantOption={value:string;label:string};
 export type CG04ApplicantOptions={contact:{name:string;mobile:string;email:string|null};branches:CG04ApplicantOption[];states:CG04ApplicantOption[];districts:CG04ApplicantOption[]};
 export type CG04ApplicationResult={record:CG04Application;replayed:boolean};
 
 export type CG04MembershipReviewSubmit={reference:string;status:string;replayed:boolean};
-export type CG04MembershipEvidenceClass="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT";
+export type CG04MembershipEvidenceClass="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT"|"MEMBER_IDENTITY_BACK";
 export type CG04MembershipEvidenceFile={fileRef:string;classification:CG04MembershipEvidenceClass;mime:string;sizeBytes:number;fileVersion:number;applicationVersion:number;createdAt:string};
 export type CG04MembershipEvidenceList={files:CG04MembershipEvidenceFile[];pending:{uploadRef:string;classification:CG04MembershipEvidenceClass;status:string;expiresAt:string}[]};
 export type CG04MembershipEvidenceStatus={uploadRef:string;status:string;cleanVerified:boolean;fileRef?:string|null;fileVersion?:number|null;uploadUrl?:string;uploadHeaders?:Record<string,string>;expiresAt?:string};
@@ -302,7 +304,7 @@ export type CG04ReviewPolicy={configured:boolean;version:number;replayed?:boolea
 export type CG04ReviewItem={caseRef:string;reference:string;name:string;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
 export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
 export type CG04ReviewCase={caseRef:string;reference:string;status:string;revision:number;canDecide:boolean;
- source:{applicationNumber:string;name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
+ source:{applicationNumber:string;name:string;mobile:string;email:string|null;dateOfBirth?:string|null;gender?:CG04MemberGender|null;blockMunicipality?:string|null;identityProofType?:CG04MemberIdentityProofType|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
  files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
  documentPack:{status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";issueRevision:number;issuedAt:string|null;files:{kind:"CARD"|"CERTIFICATE"|"WELCOME";status:"PENDING"|"ISSUED"}[]}|null;
  timeline:{action:string;occurredAt:string;reviewer:string}[]};
