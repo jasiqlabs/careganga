@@ -20,7 +20,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  const [signed,setSigned]=useState(false),[hasAccess,setHasAccess]=useState(false),[guestSession,setGuestSession]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [apps,setApps]=useState<CG04Application[]>([]),[chosen,setChosen]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[feeResult,setFee]=useState<{ref:string;version:number;value:CG04MembershipFee}|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]);
  const fee=chosen&&feeResult?.ref===chosen.ref&&feeResult.version===chosen.version?feeResult.value:null;
- const pending=useRef<Pending|null>(null),sequence=useRef(0);
+ const pending=useRef<Pending|null>(null),sequence=useRef(0),autoCheckout=useRef<string|null>(null);
  const [feeEpoch,setFeeEpoch]=useState(0),[resume,setResume]=useState(false),[requestedPlan,setRequestedPlan]=useState("");
  const [proofType,setProofType]=useState("");
  const proofCommand=useRef<{ref:string;version:number;type:string;key:string}|null>(null);
@@ -72,7 +72,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  useEffect(()=>{if(!chosen){setFee(null);return;}let active=true;void api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee").then(x=>{if(active&&document.visibilityState==="visible")setFee({ref:chosen.ref,version:chosen.version,value:x});}).catch(()=>{if(active&&document.visibilityState==="visible")setFee(null);});return()=>{active=false;};},[chosen?.ref,chosen?.version,feeEpoch]);
  const saveAndContinue=async(record?:CG04Application)=>{await refresh(record?.ref);if(record&&["DRAFT","RETURNED"].includes(record.status)){setStepChoice({ref:record.ref,step:2});setResume(false);}setProofReady(false);setReviewAccepted(false);};
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError("");setNotice("");try{await job();}catch(e){setError(e instanceof Error?e.message:"Outcome uncertain. Refresh before retrying.");}finally{setBusy(false);}};
- const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;await refresh();setNotice("The original action has been confirmed. Review the updated status.");});
+ const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;if(cmd.path.endsWith("/submit"))autoCheckout.current=cmd.path.split("/")[2];await refresh();if(!cmd.path.endsWith("/submit"))setNotice("Your application status has been updated.");});
  const saveProofType=(value:string=proofType)=>{
   setProofType(value);
   const current=chosenRef.current??chosen;
@@ -243,12 +243,12 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
    <button className={styles.proceedPaymentButton} disabled={busy||!!pending.current||!reviewAccepted||!proofReady} onClick={()=>action("submit")}>Proceed to Payment →</button>
   </div>
  </>}
- {chosen&&step===4&&<section className="cg04-panel"><h2>Payment &amp; application status</h2>{guestSession&&<p>Keep your application number. Your private browser session is available for seven days.</p>}<h3>Application {chosen.applicationNumber}</h3><p>Status: <strong>{chosen.status}</strong>. Plan: {chosen.plan}. Accepted fee: {priceText(chosen.feeMinor)}.</p>
+ {chosen&&step===4&&<section className="cg04-panel"><h2>{fee?.paymentStatus==="PENDING"?"Complete Your Payment":"Membership Application Status"}</h2>{guestSession&&<p>Keep your application number. Your private browser session is available for seven days.</p>}<h3>Application {chosen.applicationNumber}</h3><p>Status: <strong>{chosen.status==="SUBMITTED"?"Pending approval":chosen.status.replaceAll("_"," ")}</strong>. Plan: {chosen.plan}. Membership fee: {priceText(chosen.feeMinor)}.</p>
  {chosen.reviewReference&&<p>Review {chosen.reviewReference} · {chosen.reviewStatus}</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
- <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. A posted bank entry is not verified payment.</p>{["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<p><a href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"}>Download membership payment slip PDF</a></p>}
+ <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. </p>{["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<p><a href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"}>Download membership payment slip PDF</a></p>}
 
- {chosen.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref}/>}
+ {chosen.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref}/>}
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
  </section>}
  {chosen&&editable&&step>3&&<div className="cg04-buttons"><button type="button" disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div>}
