@@ -23,7 +23,7 @@ export default async function MembershipReviewsPage(){
   return <div className="shell"><FoundationAdminNav active="membership" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
-    <main className="workspace"><MemberReviewPanel canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
+    <main className="workspace"><MemberReviewPanel canIssueDocs={actions.includes("membership.documents.issue")} canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
  }catch(e){if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;
   return <UnavailablePage title="Membership reviews unavailable" description="We cannot confirm your current protected reviewer permissions." linkLabel="Return to dashboard"/>;}
 }
