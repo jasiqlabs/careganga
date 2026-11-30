@@ -39,7 +39,7 @@ export type CampaignDraft={
  basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[];organizer?:string};
  project:{category:string;branchRef:string|null;projectRef:string|null;eventRef:string|null;
   stateRef:string|null;districtRef:string|null;location:string;targetGroup:string;plannedBeneficiaries:number|null};
- team:{coordinatorRef:string|null;volunteerRef:string|null};
+ team:{coordinatorRef:string|null;volunteerRef:string|null;employeeRefs?:string[];memberRefs?:string[];volunteerRefs?:string[]};
  budget:{goalMinor:string|null;expectedCostMinor:string|null;startAt:string|null;endAt:string|null};
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};
  review:Record<string,never>;
@@ -50,7 +50,7 @@ export function parseCampaignDraft(raw:unknown,editing=false):CampaignDraft{
  const basic=fields(steps.basic,["title","type","summary","description","tags","organizer"],"basic details");
  const project=fields(steps.project??{},["category","branchRef","projectRef","eventRef","stateRef","districtRef",
   "location","targetGroup","plannedBeneficiaries"],"project and category");
- const team=fields(steps.team??{},["coordinatorRef","volunteerRef"],"team assignment");
+ const team=fields(steps.team??{},["coordinatorRef","volunteerRef","employeeRefs","memberRefs","volunteerRefs"],"team assignment");
  const budget=fields(steps.budget??{},["goal","expectedCost","startAt","endAt"],"budget and targets");
  const media=fields(steps.media??{},["coverRef","fileRef","supportingFileRefs","alt"],"documents and media");
  fields(steps.review??{},[],"review and submission");
@@ -60,6 +60,9 @@ export function parseCampaignDraft(raw:unknown,editing=false):CampaignDraft{
  const tags=rawTags.map(v=>txt(v,"tag",1,32));
  if(new Set(tags.map(x=>x.toLowerCase())).size!==tags.length)return fail("Remove duplicate campaign tags.");
  if(basic.type!==undefined&&basic.type!=="GENERAL")return fail("Only the verified general campaign draft is currently available.");
+ const teamRefs=(raw:unknown)=>{if(raw===undefined)return [];if(!Array.isArray(raw)||raw.length>20)return fail("Select at most twenty people per additional team group.");const refs=raw.map(campaignRef);if(new Set(refs).size!==refs.length)return fail("Remove repeated team assignments.");return refs;};
+ const employeeRefs=teamRefs(team.employeeRefs),memberRefs=teamRefs(team.memberRefs),volunteerRefs=teamRefs(team.volunteerRefs);
+ const primary=optionalRef(team.volunteerRef);if(primary&&volunteerRefs.includes(primary))return fail("The primary volunteer is already assigned.");
  const rawSupporting=media.supportingFileRefs??[];
  if(!Array.isArray(rawSupporting)||rawSupporting.length>6)
   return fail("Attach at most six verified campaign supporting documents.");
@@ -86,7 +89,7 @@ export function parseCampaignDraft(raw:unknown,editing=false):CampaignDraft{
    stateRef:optionalRef(project.stateRef),districtRef:optionalRef(project.districtRef),
    location:optionalText(project.location,"location",250),targetGroup:optionalText(project.targetGroup,"target group",160),
    plannedBeneficiaries:estimate===undefined||estimate===null||estimate===""?null:Number(estimate)},
-  team:{coordinatorRef:optionalRef(team.coordinatorRef),volunteerRef:optionalRef(team.volunteerRef)},
+  team:{coordinatorRef:optionalRef(team.coordinatorRef),volunteerRef:primary,...(employeeRefs.length?{employeeRefs}:{}),...(memberRefs.length?{memberRefs}:{}),...(volunteerRefs.length?{volunteerRefs}:{})},
   budget:{goalMinor:money(budget.goal,"fundraising goal"),expectedCostMinor:money(budget.expectedCost,"expected cost"),startAt:start,endAt:end},
   media:{coverRef:optionalRef(media.coverRef),fileRef:optionalRef(media.fileRef),
    supportingFileRefs,alt:optionalText(media.alt,"media description",240)},

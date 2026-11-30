@@ -9,6 +9,7 @@ import {CampaignLinkSourceFacade} from "../../cg-05-projects-field-operations/ap
 import {requireCurrentVolunteer} from "../../cg-04-membership-volunteers/application/current-volunteer-source";
 import {countPublishedCampaignSources} from "./campaign-public-source";
 import {verifiedApprovedCampaignFunding} from "./donation-admin.service";
+import {campaignAdditionalTeamOptions,requireCampaignAdditionalTeam} from "./campaign-team-source";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {campaignRef,parseCampaignDraft,type CampaignDraft} from "../domain/campaign-draft-input";
 
@@ -61,6 +62,7 @@ export class CampaignDraftsService{
   await this.projectEvents.requireCurrent(tx,a,p.branchRef,p.projectRef,p.eventRef);
   const branch=await this.branches.projectBranch(tx,a,p.branchRef);
   await this.branches.projectGeography(tx,a,p.stateRef,p.districtRef);
+  await requireCampaignAdditionalTeam(tx,a.realmId,p.branchRef,v.team,{identity:this.identity,actor:a});
   if(v.team.coordinatorRef&&v.team.coordinatorRef!==a.accountId){
    if(p.branchRef&&v.team.coordinatorRef!==branch.managerRef)
     throw new ForbiddenException("Choose your permitted Foundation branch coordinator.");
@@ -170,6 +172,7 @@ export class CampaignDraftsService{
     districts:state?await this.branches.projectGeographyOptions(tx,a,state):[],
     coordinators,
     volunteers:(scope.all||branch?await this.eligibleVolunteerOptions(tx,a,branch,search):[]),
+    ...(scope.all||branch?await campaignAdditionalTeamOptions(tx,this.identity,a,branch,search):{employees:[],members:[]}),
     ...(scope.all||branch?await this.projectEvents.options(tx,a,branch,search):
       {projects:[],events:[]})};
   },true);
@@ -259,6 +262,7 @@ export class CampaignDraftsService{
    await this.identity.assertCurrent(tx,a,"volunteers.view");
    await requireCurrentVolunteer(tx,a.realmId,r.volunteer_source_ref,c.branch_ref);
   }
+  await requireCampaignAdditionalTeam(tx,a.realmId,c.branch_ref,r.team,{identity:this.identity,actor:a});
   await this.projectEvents.requireCurrent(tx,a,c.branch_ref,r.project_source_ref,r.event_source_ref);
   if(r.team?.coordinatorRef&&typeof r.team.coordinatorRef==="string"&&r.team.coordinatorRef!==a.accountId){
    const manager=await this.branches.projectBranch(tx,a,c.branch_ref);
@@ -286,9 +290,9 @@ export class CampaignDraftsService{
  async acceptReviewEffect(tx:PoolClient,root:string,campaignId:string,revision:number,digest:string,
   decision:"APPROVE"|"RETURN"|"REJECT",actorId:string,requestKey:string){
   const row=(await tx.query<{version:number;current_revision:number;status:string;project_source_ref:string|null;
-    event_source_ref:string|null;volunteer_source_ref:string|null;branch_ref:string|null;end_at:string|null;digest:string}>(
+    event_source_ref:string|null;volunteer_source_ref:string|null;branch_ref:string|null;end_at:string|null;digest:string;team:Record<string,unknown>}>(
    `SELECT c.version,c.current_revision,c.source_status AS status,c.project_source_ref,
-      c.event_source_ref,c.volunteer_source_ref,c.branch_ref,c.end_at::text,r.immutable_digest AS digest FROM campaign c
+      c.event_source_ref,c.volunteer_source_ref,c.branch_ref,c.end_at::text,r.immutable_digest AS digest,r.step3_team AS team FROM campaign c
     JOIN campaign_revision r ON r.root_realm_id=c.root_realm_id
      AND r.campaign_id=c.id AND r.revision_no=c.current_revision
     WHERE c.root_realm_id=$1 AND c.id=$2 FOR UPDATE OF c`,
@@ -311,6 +315,7 @@ export class CampaignDraftsService{
       FOR SHARE OF v`,[root,row.volunteer_source_ref,row.branch_ref]);
     if(!active.rowCount)throw invalid("Campaign volunteer is no longer currently eligible. Return the campaign for correction.");
    }
+   await requireCampaignAdditionalTeam(tx,root,row.branch_ref,row.team);
    if(row.project_source_ref){
     const valid=await tx.query(`SELECT 1 FROM project
      WHERE root_realm_id=$1 AND id=$2 AND status='ACTIVE'
@@ -379,8 +384,8 @@ export class CampaignDraftsService{
     ["DRAFT","RETURNED"].includes(current.source_status)?["WITHDRAW"]:[];
    if(!allowed.includes(String(action)))throw invalid("This campaign status change is not permitted.");
    const original=(await tx.query<{immutable_digest:string;project_source_ref:string|null;event_source_ref:string|null;
-      volunteer_source_ref:string|null;end_at:string|null}>(`SELECT r.immutable_digest,c.project_source_ref,c.event_source_ref,
-      c.volunteer_source_ref,c.end_at::text FROM campaign c JOIN campaign_revision r
+      volunteer_source_ref:string|null;end_at:string|null;team:Record<string,unknown>}>(`SELECT r.immutable_digest,c.project_source_ref,c.event_source_ref,
+      c.volunteer_source_ref,c.end_at::text,r.step3_team AS team FROM campaign c JOIN campaign_revision r
       ON r.root_realm_id=c.root_realm_id AND r.campaign_id=c.id
       AND r.revision_no=c.current_revision WHERE c.root_realm_id=$1 AND c.id=$2 FOR SHARE OF r`,
       [a.realmId,campaignId])).rows[0];
@@ -392,6 +397,7 @@ export class CampaignDraftsService{
     await this.projectEvents.requireCurrent(tx,a,current.branch_ref,original.project_source_ref,original.event_source_ref);
     if(original.volunteer_source_ref)
      await requireCurrentVolunteer(tx,a.realmId,original.volunteer_source_ref,current.branch_ref);
+    await requireCampaignAdditionalTeam(tx,a.realmId,current.branch_ref,original.team);
    }
    const done=(await tx.query(`UPDATE campaign SET source_status=$3,version=version+1,updated_at=now()
      WHERE root_realm_id=$1 AND id=$2 AND version=$4 AND source_status=$5

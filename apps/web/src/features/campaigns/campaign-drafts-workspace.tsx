@@ -11,12 +11,12 @@ type Page={items:Row[];offset:number;hasMore:boolean;summary:Summary;recentActiv
 type Choice={value:string;label:string};
 type CampaignFilters={stateRef:string;districtRef:string;leaderRef:string;branchRef:string;featured:"ALL"|"YES"|"NO";createdFrom:string;createdTo:string};
 const emptyCampaignFilters=():CampaignFilters=>({stateRef:"",districtRef:"",leaderRef:"",branchRef:"",featured:"ALL",createdFrom:"",createdTo:""});
-type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
+type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];employees?:Choice[];members?:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
 type Draft={
  basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[];organizer:string};
  project:{category:string;branchRef:string|null;projectRef:string|null;eventRef:string|null;stateRef:string|null;districtRef:string|null;location:string;
   targetGroup:string;plannedBeneficiaries:number|null};
- team:{coordinatorRef:string|null;volunteerRef:string|null};
+ team:{coordinatorRef:string|null;volunteerRef:string|null;employeeRefs:string[];memberRefs:string[];volunteerRefs:string[]};
  budget:{goal:string;expectedCost:string;startAt:string;endAt:string};
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};review:Record<string,never>;
 };
@@ -24,7 +24,7 @@ const blank=():Draft=>({
  basic:{title:"",type:"GENERAL",summary:"",description:"",tags:[],organizer:""},
  project:{category:"GENERAL",branchRef:null,projectRef:null,eventRef:null,stateRef:null,districtRef:null,
   location:"",targetGroup:"",plannedBeneficiaries:null},
- team:{coordinatorRef:null,volunteerRef:null},
+ team:{coordinatorRef:null,volunteerRef:null,employeeRefs:[],memberRefs:[],volunteerRefs:[]},
  budget:{goal:"",expectedCost:"",startAt:"",endAt:""},
  media:{coverRef:null,fileRef:null,supportingFileRefs:[],alt:""},review:{}
 });
@@ -46,7 +46,7 @@ function fromRow(row:Row):Draft{
    projectRef:project?.projectRef??null,eventRef:project?.eventRef??null,
    stateRef:project?.stateRef??null,districtRef:project?.districtRef??null,location:project?.location??"",
    targetGroup:project?.targetGroup??"",plannedBeneficiaries:project?.plannedBeneficiaries??null},
-  team:{...blank().team,coordinatorRef:team?.coordinatorRef??null,volunteerRef:team?.volunteerRef??null},
+  team:{...blank().team,coordinatorRef:team?.coordinatorRef??null,volunteerRef:team?.volunteerRef??null,employeeRefs:Array.isArray(team?.employeeRefs)?team.employeeRefs:[],memberRefs:Array.isArray(team?.memberRefs)?team.memberRefs:[],volunteerRefs:Array.isArray(team?.volunteerRefs)?team.volunteerRefs:[]},
   budget:{goal:minorToRupees(budget?.goalMinor),expectedCost:minorToRupees(budget?.expectedCostMinor),
    startAt:budget?.startAt??"",endAt:budget?.endAt??""},
   media:{coverRef:media?.coverRef??null,fileRef:media?.fileRef??null,supportingFileRefs:Array.isArray(media?.supportingFileRefs)?media.supportingFileRefs:[],alt:media?.alt??""}};
@@ -189,6 +189,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
    value={value??""} onChange={e=>change(e.target.value||null)}>
     <option value="">{empty}</option>{items.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}
   </select></label>;
+ const multi=(label:string,values:string[],items:Choice[],onChange:(v:string[])=>void)=><fieldset className={styles.teamPicker} disabled={busy||!editable||!!pending.current||!!submitPending.current||!choices}><legend>{label} ({values.length})</legend>{!items.length&&<p>No eligible people available in this scope.</p>}{items.map(item=><label key={item.value}><input type="checkbox" checked={values.includes(item.value)} disabled={!values.includes(item.value)&&values.length>=20} onChange={e=>onChange(e.target.checked?[...values,item.value]:values.filter(v=>v!==item.value))}/>{item.label}</label>)}{values.filter(v=>!items.some(i=>i.value===v)).map((v,i)=><button type="button" key={v} onClick={()=>onChange(values.filter(x=>x!==v))}>Remove unavailable assignment {i+1}</button>)}</fieldset>;
  const input=(label:string,value:string,onChange:(v:string)=>void,multiline=false)=>
   <label style={field}>{label}{multiline?
    <textarea style={{...entry,minHeight:100}} value={value} onChange={e=>onChange(e.target.value)} disabled={busy||!editable||!!pending.current||!!submitPending.current}/>:
@@ -362,7 +363,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     </>}
     {step===1&&<>
      {select("Foundation branch",draft.project.branchRef,choices?.branches??[],
-       v=>setDraft(d=>({...d,project:{...d.project,branchRef:v,projectRef:null,eventRef:null},team:{...d.team,volunteerRef:null}})),
+       v=>setDraft(d=>({...d,project:{...d.project,branchRef:v,projectRef:null,eventRef:null},team:{...d.team,coordinatorRef:null,volunteerRef:null,employeeRefs:[],memberRefs:[],volunteerRefs:[]}})),
        choices?.canFoundation?"Foundation-wide campaign":"Select your assigned branch")}
      {select("State",draft.project.stateRef,choices?.states??[],v=>
        setDraft(d=>({...d,project:{...d.project,stateRef:v,districtRef:null}})),"No state selected")}
@@ -384,7 +385,10 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     {step===2&&<>{select("Campaign coordinator",draft.team.coordinatorRef,choices?.coordinators??[],
       v=>update("team","coordinatorRef",v),"Use current signed-in Foundation operator")}
      {select("Current approved volunteer (optional)",draft.team.volunteerRef,choices?.volunteers??[],
-       v=>update("team","volunteerRef",v),"No volunteer assigned")}
+       v=>{setDraft(d=>({...d,team:{...d.team,volunteerRef:v,volunteerRefs:d.team.volunteerRefs.filter(x=>x!==v)}}));},"No volunteer assigned")}
+     {multi("Add Employees",draft.team.employeeRefs,choices?.employees??[],v=>update("team","employeeRefs",v))}
+     {multi("Add Members",draft.team.memberRefs,choices?.members??[],v=>update("team","memberRefs",v))}
+     {multi("Add Volunteers",draft.team.volunteerRefs,(choices?.volunteers??[]).filter(x=>x.value!==draft.team.volunteerRef),v=>update("team","volunteerRefs",v))}
      <p>The original CG-04 active volunteer and branch affiliation are rechecked at save, submission and independent approval. No staff permission is granted.</p></>}
     {step===3&&<>
      {input("Fundraising goal (INR, planned)",draft.budget.goal,v=>update("budget","goal",v))}
@@ -465,7 +469,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
      </section>
      <section className={styles.wizardSideCard}><h3>Team Summary</h3>
       <p>Campaign coordinator: {draft.team.coordinatorRef?"Assigned":"Signed-in operator"}</p>
-      <p>Verified volunteer: {draft.team.volunteerRef?"Selected":"Not assigned"}</p>
+      <p>Employees: <strong>{draft.team.employeeRefs.length}</strong></p><p>Members: <strong>{draft.team.memberRefs.length}</strong></p><p>Volunteers: <strong>{draft.team.volunteerRefs.length+(draft.team.volunteerRef?1:0)}</strong></p>
      </section>
      <section className={styles.wizardSideCard}><h3>Need Help?</h3>
       <p>Complete the six steps, save your draft and submit it for independent Foundation verification. No technical IDs or unverified public actions are required.</p>

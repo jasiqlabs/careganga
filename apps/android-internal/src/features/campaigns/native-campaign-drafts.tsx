@@ -9,7 +9,7 @@ const steps=["Basic Details","Project & Category","Team & Assignment","Budget & 
 type Draft={
  basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[];organizer:string};
  project:{category:string;branchRef:string|null;projectRef:string|null;eventRef:string|null;stateRef:string|null;districtRef:string|null;location:string;targetGroup:string;plannedBeneficiaries:number|null};
- team:{coordinatorRef:string|null;volunteerRef:string|null};
+ team:{coordinatorRef:string|null;volunteerRef:string|null;employeeRefs:string[];memberRefs:string[];volunteerRefs:string[]};
  budget:{goal:string;expectedCost:string;startAt:string;endAt:string};
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};review:Record<string,never>;
 };
@@ -17,10 +17,10 @@ type Row={ref:string;code:string;title:string;status:string;category:string;vers
 type Page={items:Row[];offset:number;hasMore:boolean};
 type Saved={ref:string;version:number;code:string;replayed:boolean;status:string};
 type Choice={value:string;label:string};
-type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
+type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];employees?:Choice[];members?:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
 const blank=():Draft=>({basic:{title:"",type:"GENERAL",summary:"",description:"",tags:[],organizer:""},
  project:{category:"GENERAL",branchRef:null,projectRef:null,eventRef:null,stateRef:null,districtRef:null,location:"",targetGroup:"",plannedBeneficiaries:null},
- team:{coordinatorRef:null,volunteerRef:null},budget:{goal:"",expectedCost:"",startAt:"",endAt:""},media:{coverRef:null,fileRef:null,supportingFileRefs:[],alt:""},review:{}});
+ team:{coordinatorRef:null,volunteerRef:null,employeeRefs:[],memberRefs:[],volunteerRefs:[]},budget:{goal:"",expectedCost:"",startAt:"",endAt:""},media:{coverRef:null,fileRef:null,supportingFileRefs:[],alt:""},review:{}});
 const rupees=(v:unknown)=>{try{if(typeof v!=="string"||!/^[0-9]+$/.test(v))return "";
  const n=BigInt(v);return (n/100n).toString()+"."+(n%100n).toString().padStart(2,"0");}catch{return "";}};
 function fromRow(row:Row):Draft{
@@ -35,7 +35,7 @@ function fromRow(row:Row):Draft{
    projectRef:p?.projectRef??null,eventRef:p?.eventRef??null,
    stateRef:p?.stateRef??null,districtRef:p?.districtRef??null,location:p?.location??"",targetGroup:p?.targetGroup??"",
    plannedBeneficiaries:p?.plannedBeneficiaries??null},
-  team:{...blank().team,coordinatorRef:t?.coordinatorRef??null,volunteerRef:t?.volunteerRef??null},
+  team:{...blank().team,coordinatorRef:t?.coordinatorRef??null,volunteerRef:t?.volunteerRef??null,employeeRefs:Array.isArray(t?.employeeRefs)?t.employeeRefs:[],memberRefs:Array.isArray(t?.memberRefs)?t.memberRefs:[],volunteerRefs:Array.isArray(t?.volunteerRefs)?t.volunteerRefs:[]},
   budget:{goal:rupees(g?.goalMinor),expectedCost:rupees(g?.expectedCostMinor),
    startAt:g?.startAt??"",endAt:g?.endAt??""},
   media:{coverRef:media?.coverRef??null,fileRef:media?.fileRef??null,supportingFileRefs:Array.isArray(media?.supportingFileRefs)?media.supportingFileRefs:[],alt:media?.alt??""}};
@@ -193,6 +193,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
      ()=>onPick(item.value),!!pending.current||!choices||item.value===value)}</View>)}
    </ScrollView>
   </View>;
+ const multi=(label:string,values:string[],items:Choice[],onPick:(v:string[])=>void)=><View style={s.block}><Text style={s.label}>{label} ({values.length})</Text>{!items.length&&<Text style={s.muted}>No eligible people available in this scope.</Text>}{items.map(item=><View key={item.value}>{button((values.includes(item.value)?"✓ ":"")+item.label,()=>onPick(values.includes(item.value)?values.filter(v=>v!==item.value):[...values,item.value]),!editable||!choices||!!pending.current||!!submitPending.current||(!values.includes(item.value)&&values.length>=20))}</View>)}{values.filter(v=>!items.some(i=>i.value===v)).map((v,i)=><View key={v}>{button("Remove unavailable assignment "+(i+1),()=>onPick(values.filter(x=>x!==v)),!editable||!!pending.current||!!submitPending.current)}</View>)}</View>;
  const field=(label:string,value:string,changeValue:(v:string)=>void,large=false)=><View style={s.block}>
   <Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} style={[s.input,large&&{minHeight:92}]}
    multiline={large} editable={editable&&!busy&&!pending.current&&!submitPending.current} value={value} onChangeText={changeValue}/></View>;
@@ -242,7 +243,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
      <Text style={s.muted}>Save the private campaign draft first to upload an optional cover image.</Text>}
    </>}
    {step===1&&<>
-    {pick("Foundation branch",form.project.branchRef,choices?.branches??[],v=>setForm(d=>({...d,project:{...d.project,branchRef:v,projectRef:null,eventRef:null},team:{...d.team,volunteerRef:null}})),
+    {pick("Foundation branch",form.project.branchRef,choices?.branches??[],v=>setForm(d=>({...d,project:{...d.project,branchRef:v,projectRef:null,eventRef:null},team:{...d.team,coordinatorRef:null,volunteerRef:null,employeeRefs:[],memberRefs:[],volunteerRefs:[]}})),
       choices?.canFoundation?"Foundation-wide":"Select active branch")}
     {pick("State",form.project.stateRef,choices?.states??[],v=>setForm(d=>({...d,
       project:{...d.project,stateRef:v,districtRef:null}})),"No state")}
@@ -263,7 +264,10 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
     {pick("Campaign coordinator",form.team.coordinatorRef,choices?.coordinators??[],v=>change("team","coordinatorRef",v),
       "Use signed-in operator")}
     {pick("Current approved volunteer",form.team.volunteerRef,choices?.volunteers??[],
-      v=>change("team","volunteerRef",v),"No volunteer")}
+      v=>{change("team","volunteerRef",v);if(v)change("team","volunteerRefs",form.team.volunteerRefs.filter(x=>x!==v));},"No volunteer")}
+    {multi("Add employees",form.team.employeeRefs,choices?.employees??[],v=>change("team","employeeRefs",v))}
+    {multi("Add members",form.team.memberRefs,choices?.members??[],v=>change("team","memberRefs",v))}
+    {multi("Add volunteers",form.team.volunteerRefs,(choices?.volunteers??[]).filter(x=>x.value!==form.team.volunteerRef),v=>change("team","volunteerRefs",v))}
     <Text style={s.muted}>Only current verified CG-04 volunteers assigned to the selected branch are eligible. Source is rechecked on save, submit and review.</Text>
    </View>}
    {step===3&&<>

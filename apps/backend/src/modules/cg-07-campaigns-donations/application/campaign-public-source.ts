@@ -34,6 +34,9 @@ const BASE=`
  AND (c.volunteer_source_ref IS NULL OR EXISTS(SELECT 1 FROM volunteer v
     WHERE v.root_realm_id=c.root_realm_id AND v.id=c.volunteer_source_ref
       AND cg04_current_volunteer(v.root_realm_id,v.id,v.account_ref,c.branch_ref)))
+ AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(COALESCE(rev.step3_team->'volunteerRefs','[]'::jsonb)) extra(ref)
+   WHERE NOT EXISTS(SELECT 1 FROM volunteer v WHERE v.root_realm_id=c.root_realm_id AND v.id=extra.ref::uuid
+     AND cg04_current_volunteer(v.root_realm_id,v.id,v.account_ref,c.branch_ref)))
  AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(
   COALESCE(rev.step5_media_refs->'supportingFileRefs','[]'::jsonb)
  ) supporting(ref) WHERE NOT EXISTS(
