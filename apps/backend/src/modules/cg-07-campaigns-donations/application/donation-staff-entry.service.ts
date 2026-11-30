@@ -59,7 +59,7 @@ export class DonationStaffEntryService{
    throw new BadRequestException("Check the donor lookup details.");
   const input=raw as Record<string,unknown>;
   const source=input.source,q=typeof input.query==="string"?input.query.trim():"";
-  if(!["DONATION","MEMBER","BENEFICIARY"].includes(String(source))||q.length<3||q.length>100||/[<>\u0000-\u001f\u007f]/.test(q)||input.consent!==true||
+  if(typeof source!=="string"||!["DONATION","MEMBER","BENEFICIARY"].includes(source)||q.length<3||q.length>100||/[<>\u0000-\u001f\u007f]/.test(q)||input.consent!==true||
      typeof input.select!=="boolean")throw new BadRequestException("Enter a donor reference or search and confirm their consent.");
   const scope=await this.branches.financeReportScope(bearer,"finance.journals.post");
   const tx=await this.db.connect();

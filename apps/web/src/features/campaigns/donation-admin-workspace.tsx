@@ -20,7 +20,7 @@ type Report={items:DonationItem[];offset:number;hasMore:boolean;nextCursor:strin
  netReceivedMinor:string|null;verifiedRefundMinor:string|null;verifiedRefundCount:number|null};
  monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];analytics?:{topCampaigns:{label:string;netMinor:string}[];paymentMethods:{method:string;requestedMinor:string}[]}|null;message:string};
 const rupees=(n:string)=>{
- try{const value=BigInt(n);return "₹"+(value/100n).toLocaleString("en-IN")+
+ try{const raw=BigInt(n),value=raw<0n?-raw:raw;return (raw<0n?"−":"")+"₹"+(value/100n).toLocaleString("en-IN")+
   "."+(value%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}
 };
 async function api<T>(path:string,method:"GET"|"POST"="GET",body?:Record<string,unknown>){
@@ -142,6 +142,16 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
    }
   }catch(e){setError(e instanceof Error?e.message:"Private proof was not verified.");}
   finally{setBusy(false);}
+ };
+ const downloadReceipt=async(donationRef:string)=>{
+  if(busy||!canRecord||!canViewProof)return;
+  setBusy(true);setError("");
+  try{
+   const r=await fetch("/api/donation-receipts/"+donationRef+"/download",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(19000)});
+   if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("The verified donation receipt is unavailable.");
+   const b=await r.blob();if(b.size<100||b.size>10485760)throw Error("Receipt could not be verified.");
+   const url=URL.createObjectURL(b),a=document.createElement("a");a.href=url;a.download="CareGanga-Donation-Receipt.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch(e){setError(e instanceof Error?e.message:"Receipt download failed.");}finally{setBusy(false);}
  };
  const downloadDonorProof=async(proofRef:string,mime:string)=>{
   if(busy||!canViewProof)return;
@@ -284,7 +294,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
        <td style={{padding:10}}>{x.campaignTitle??"General donation"}{x.projectTitle&&<small style={{display:"block"}}>{x.projectTitle}</small>}{x.supportType&&<small style={{display:"block"}}>{x.supportType.replaceAll("_"," ").toLowerCase()}</small>}</td>
       <td style={{padding:10}}>{rupees(x.amountMinor)}</td><td style={{padding:10}}>{x.method??"Not selected"}</td>
       <td style={{padding:10}}><span className={styles.statusPill} data-state={x.status}>{x.status.replaceAll("_"," ").toLowerCase()}</span></td>
-      <td style={{padding:10}}>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}
+      <td style={{padding:10}}>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}{x.receiptStatus==="ISSUED"&&canRecord&&canViewProof&&<button type="button" disabled={busy} onClick={()=>void downloadReceipt(x.donationRef)}>Download receipt</button>}
        {x.latestCorrectionNumber&&<p>Latest correction: {x.latestCorrectionNumber}</p>}
        {x.refundMinor!=="0"&&!x.latestCorrectionNumber&&<p>Refund posted; correction pending or unavailable.</p>}
       </td>

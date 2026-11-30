@@ -17,6 +17,11 @@ export class DonationReceiptDocumentController{
   return this.source.issueCorrection(bearer,refund,(body as {requestKey:string}).requestKey);
  }
 
+ @Post(":donationRef/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async download(@Headers("authorization")token:string,@Param("donationRef")id:string){
+  const bytes=await this.source.downloadForStaff(token,id);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Donation-Receipt.pdf"'});
+ }
  @Get(":donationRef/status") @Header("Cache-Control","private, no-store")
  status(@Headers("authorization")token:string,@Param("donationRef")id:string){
   return this.source.status(token,id);

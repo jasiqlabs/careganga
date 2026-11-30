@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 30 Nov: added staff-only verified receipt download through existing finance and document permissions with current source/digest and private-object validation; improved neutral acknowledgment layout without asserting 80G or copying unverified registration/signature assets. Existing receipts remain immutable. Fixed signed net amount display and strict donor lookup source validation. Runtime verification pending.
+
 - 30 Nov: integrated optional private PAN upload using existing CG19 scanner and immutable request key, before payment-link generation; added real-data draft receipt preview and project selection consistency checks. Runtime verification pending.
 
 - 30 Nov donation type/source/project: additive migration 3323 records immutable supplementary staff donation purpose/source and original CG05 project mapping, while preserving original GENERAL/CAMPAIGN payment/ledger and branch provenance. Project support must select a real active project matching original donation branch; foundation-wide general supports foundation-wide project only; branch project uses a matching approved campaign. CSR metadata is not a new tax exemption or CSR agreement. Optional PAN legal name is encrypted with original donor snapshot. Existing public/staff omitted metadata payload remains unchanged. Staff UI offers reference donation types, project and source choices; report shows context. Runtime migration/build/DB and independent finance/security review NOT_RUN; no merge.

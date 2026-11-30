@@ -23,6 +23,9 @@ async function render(receipt:Receipt,source:Original){
  const bold=await document.embedFont(StandardFonts.HelveticaBold);
  const label=(value:string,y:number,size=12,strong=false)=>
   page.drawText(value,{x:52,y,size,font:strong?bold:font,color:rgb(.12,.21,.33)});
+ page.drawRectangle({x:30,y:36,width:535,height:770,borderColor:rgb(.75,.15,.23),borderWidth:1.2});
+ page.drawRectangle({x:45,y:702,width:505,height:88,color:rgb(.96,.97,.99)});
+ page.drawRectangle({x:45,y:592,width:505,height:36,color:rgb(.96,.97,.99),borderColor:rgb(.9,.7,.73),borderWidth:.6});
  label("CAREGANGA FOUNDATION",762,19,true);
  label("Donation acknowledgment",720,17,true);
  label("Receipt: "+receipt.receipt_number,672,12);
@@ -31,8 +34,9 @@ async function render(receipt:Receipt,source:Original){
  const raw=BigInt(source.amountMinor),amount=(raw/100n).toString()+"."+(raw%100n).toString().padStart(2,"0");
  label("Verified amount: INR "+amount,606,13,true);
  const name=/^[ -~]{1,120}$/.test(source.donorName)?source.donorName:"Details securely retained by Foundation";
- label("Donor: "+name,584);
- label("Donation kind: "+source.donationKind,562);
+ const donorLine="Donor: "+name;
+ label(donorLine,574,Math.min(12,490/font.widthOfTextAtSize(donorLine,1)));
+ label("Donation kind: "+source.donationKind,548);
  label("The amount above is based on a confirmed Foundation finance posting.",522,10);
  label("This document is NOT a tax deduction or 80G certificate.",498,11,true);
  label("Tax eligibility, if applicable, requires separately verified legal evidence.",478,10);
@@ -324,6 +328,26 @@ export class DonationReceiptDocumentService{
   return bytes;
  }
 
+ async downloadForStaff(token:string,donationInput:string){
+  const a=await this.actor(token,false),donation=ref(donationInput);
+  const load=(actor:typeof a)=>this.inTx(async tx=>{
+   const original=await this.source.original(tx,actor,donation);
+   const doc=(await tx.query<Receipt>("SELECT * FROM cg19_donation_receipt_document WHERE root_realm_id=$1 AND donation_id=$2 AND status='ISSUED' FOR SHARE",[actor.realmId,donation])).rows[0];
+   if(!doc||doc.source_digest!==original.sourceDigest||!doc.object_version||!doc.content_sha256||!doc.content_length||doc.content_length<100||doc.content_length>10485760)
+    throw new NotFoundException("A verified issued donation receipt is unavailable.");
+   return doc;
+  });
+  const doc=await load(a);
+  const bytes=await this.storage.readVerifiedPrivateObject({objectKey:doc.object_key,objectVersion:doc.object_version!,maxBytes:doc.content_length!});
+  if(bytes.length!==doc.content_length||createHash("sha256").update(bytes).digest("hex")!==doc.content_sha256)
+   throw new ConflictException("Protected receipt bytes could not be verified.");
+  const pdf=await PDFDocument.load(bytes,{updateMetadata:false});
+  if(pdf.getSubject()!=="CG07-DONATION:"+doc.source_digest)throw new ConflictException("Protected receipt source does not match.");
+  const current=await load(await this.actor(token,false));
+  if(current.id!==doc.id||current.object_version!==doc.object_version||current.content_sha256!==doc.content_sha256)
+   throw new ConflictException("The original receipt has changed.");
+  return bytes;
+ }
  async downloadWithProof(raw:unknown){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||
     Object.keys(raw).some(x=>x!=="statusToken"))throw new BadRequestException("Enter your original private donation proof.");
