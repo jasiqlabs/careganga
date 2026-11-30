@@ -128,7 +128,7 @@ export async function renderMemberPackDocument(input:{
 /** Current membership payment slip: not a tax receipt or an issued membership credential. */
 export type MembershipPaymentSlipSource={
  applicationNumber:string;name:string;address:string;mobile:string;email:string|null;plan:string;
- feeMinor:string;paymentDate:string;bankReference:string|null;
+ feeMinor:string;paymentDate:string;bankReference:string|null;paymentMode?:"RAZORPAY"|"BANK";
  legalName:string;officialContact:string;postalAddress:string;registrationRef:string|null;registrationAuthority:string|null;
 };
 function amountWords(value:bigint):string{
@@ -180,15 +180,15 @@ export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,
  box("Member details",28,240,384,143);
  field("Name",s.name,40,348,358);field("Address",s.address,40,323,358);field("Mobile",s.mobile,40,298,358);field("Email",s.email??"",40,273,358);
  box("Payment details",424,240,390,143);
- field("Plan",s.plan,436,348,364);field("Payment",minor===0n?"No fee due":"Verified bank collection",436,323,364);
- field("Bank reference",s.bankReference??"Not applicable",436,298,364);field("Payment date",s.paymentDate,436,273,364);
+ field("Plan",s.plan,436,348,364);field("Payment",minor===0n?"No fee due":s.paymentMode==="RAZORPAY"?"Razorpay capture confirmed":"Verified bank collection",436,323,364);
+ field(s.paymentMode==="RAZORPAY"?"Payment ref.":"Bank reference",s.bankReference??"Not applicable",436,298,364);field("Confirmed date",s.paymentDate,436,273,364);
  box("Foundation registration details",28,147,486,82);
  field("Legal name",s.legalName,40,195,460);field("Registration",s.registrationRef??"Not configured",40,177,460);field("Authority",s.registrationAuthority??"Not configured",40,159,460);
  box("Mode of payment",526,147,288,82);
- text(minor===0n?"NO FEE DUE":"BANK COLLECTION",539,191,13,260,navy);
+ text(minor===0n?"NO FEE DUE":s.paymentMode==="RAZORPAY"?"RAZORPAY":"BANK COLLECTION",539,191,13,260,navy);
  text("Original membership fee source",539,168,10,260,grey);
  p.drawRectangle({x:28,y:97,width:786,height:36,color:cream});
- text("This slip reflects the current verified fee record. It is not a tax receipt or proof of membership activation.",40,113,10,758,navy);
+ text("Payment acknowledgement only. Not a tax receipt, bank settlement confirmation or proof of membership activation.",40,113,10,758,navy);
  text("Please note:",35,77,11,765,red);
  text("No payment was received when the accepted fee is zero. For changes or refunds, check the current membership record.",35,57,9,765,grey);
  text("Computer-generated payment status document. No handwritten or copied signature is applied.",35,40,9,765,grey);
