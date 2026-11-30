@@ -15,6 +15,7 @@ import {NativeGalleryEditor} from "./native-gallery-editor";
 import {NativeHeroBannersEditor} from "./native-hero-editor";
 import {NativeMediaLibraryEditor} from "./native-media-library-editor";
 import {NativeBlogManagementEditor} from "./native-blog-management-editor";
+import {NativeTeamMembersEditor} from "./native-team-editor";
 type Page={pageRef:string;kind:string;slug:string;title:string;
  version:string;draftStatus:string;publicStatus:string|null};
 type Section={kind:string;order:number;fields:Record<string,unknown>};
@@ -102,7 +103,7 @@ const canonicalFor=(kind:NewKind,slug:string)=>kind==="HOME"?"/":
  "/ngo-information":kind==="ARTICLE"?"/blog/"+slug:
  kind==="POLICY"?"/policies/"+slug:"/"+slug;
 type Props={token:string;canManage:boolean;canPublish:boolean;
- canReview:boolean;initialKind?:"HOME"|"IMPACT"|"COMPLIANCE"|"FINANCIAL"|"GALLERY"|"MEDIA"|"BLOG";
+ canReview:boolean;initialKind?:"HOME"|"IMPACT"|"COMPLIANCE"|"FINANCIAL"|"GALLERY"|"MEDIA"|"BLOG"|"TEAM";
  onExit:()=>void;onExpired:()=>void};
 type Command={kind:string;key:string;path:string;
  method:"PUT"|"POST";payload:Record<string,unknown>};
@@ -337,7 +338,7 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,initial
  },[list,readFailure]);
  const autoOpened=useRef(false);
  useEffect(()=>{
-  if(openKind&&openKind!=="BLOG"&&!autoOpened.current&&pages.length>0){
+  if(openKind&&openKind!=="BLOG"&&openKind!=="TEAM"&&!autoOpened.current&&pages.length>0){
    const targetKind=openKind==="FINANCIAL"||openKind==="MEDIA"?"GALLERY":openKind;
    const target=pages.find(p=>p.kind===targetKind);
    if(target){
@@ -605,6 +606,9 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,initial
    </View>}
    </>}
    {openKind==="BLOG"?<NativeBlogManagementEditor token={token} pages={pages}
+    canManage={canManage} canPublish={canPublish}
+    onReload={list} onBack={onExit} onExpired={onExpired}/>:null}
+   {openKind==="TEAM"?<NativeTeamMembersEditor token={token} pages={pages}
     canManage={canManage} canPublish={canPublish}
     onReload={list} onBack={onExit} onExpired={onExpired}/>:null}
    {draft&&selected&&selected.kind==="IMPACT"?<NativeImpactPageEditor token={token} selected={selected} canManage={canManage} canPublish={canPublish}

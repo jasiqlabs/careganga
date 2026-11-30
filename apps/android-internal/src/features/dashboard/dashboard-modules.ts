@@ -78,6 +78,7 @@ export interface ModuleActionHandlers {
   openHeroBannersPage?: () => void;
   openMediaLibraryPage?: () => void;
   openBlogManagementPage?: () => void;
+  openTeamMembersPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -676,6 +677,19 @@ export function getAuthorizedModules(
         iconBg: "#EFF6FF",
         iconColor: "#0F2942",
         onOpen: handlers.openBlogManagementPage
+      });
+    }
+    if (handlers.openTeamMembersPage) {
+      list.push({
+        key: "foundationTeamMembers",
+        title: "Team Members",
+        shortLabel: "Team",
+        description: "Manage core team, staff members and volunteers shown on /about/team.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#2563EB",
+        onOpen: handlers.openTeamMembersPage
       });
     }
   }
