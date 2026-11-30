@@ -11,7 +11,7 @@ import {ProtectedAccessOwnerService} from "../../cg-01-identity-access/applicati
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {MembershipEvidenceService} from "../../cg-19-documents-notifications/application/membership-evidence.service";
 import {int,object,pick,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
-type Case={id:string;case_number:string;proposer_id:string;membership_review_ref:string;membership_application_id:string;membership_application_version:number;membership_review_digest:string;status:string;revision:number;process_id:string;current_step:number};
+type Case={id:string;submitted_at:Date;case_number:string;proposer_id:string;membership_review_ref:string;membership_application_id:string;membership_application_version:number;membership_review_digest:string;status:string;revision:number;process_id:string;current_step:number};
 type Snapshot={id:string;source_digest:string;source_snapshot:Record<string,unknown>;application_version:number;submitted_by:string;request_key:string};
 const changed=()=>new ConflictException("The application or review changed. Refresh and review the current record.");
 const unavailable=()=>new NotFoundException("Membership review is not available.");
@@ -157,6 +157,8 @@ export class MembershipApprovalService{
   ].join(" "),[a.realmId,source.tier_version_id,source.branch_ref??null,source.state_ref,source.district_ref])).rows[0];
   if(!labels)throw changed();
   const currentFee=await this.fees.statusInTx(tx,a.realmId,c.membership_application_id);
+  const member=(await tx.query<{memberNumber:string;startsOn:string;expiresOn:string|null;status:string}>(
+   'SELECT m.member_no AS "memberNumber",t.starts_on::text AS "startsOn",t.expires_on::text AS "expiresOn",m.status FROM membership_application_effect e JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.member_id=m.id WHERE e.root_realm_id=$1 AND e.application_id=$2',[a.realmId,c.membership_application_id])).rows[0]??null;
   const summary={applicationNumber:source.application_ref,name:source.display_name,mobile:source.contact_mobile,email:source.contact_email,
    dateOfBirth:source.date_of_birth??null,gender:source.gender??null,blockMunicipality:source.block_municipality??null,identityProofType:source.identity_proof_type??null,address:source.address_text,city:source.city,pinCode:source.pin_code,feeMinor:source.accepted_fee_minor,currency:source.currency,
    plan:labels.plan,category:labels.category,durationUnit:labels.duration_unit,durationCount:labels.duration_count,
@@ -178,7 +180,7 @@ export class MembershipApprovalService{
    [a.realmId,generated.packRef])).rows:[];
   const documentPack=generated?{status:generated.state,issueRevision:generated.issueRevision,
    issuedAt:generated.issuedAt?.toISOString()??null,files:generatedFiles}:null;
-  return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,source:summary,fee:currentFee,documentPack,
+  return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,submittedAt:c.submitted_at.toISOString(),member,source:summary,fee:currentFee,documentPack,
    files:frozen.files,timeline,canDecide:c.proposer_id!==a.accountId&&c.status==="SUBMITTED"};
  });}
  /** Original CG03 finalized decision source for CG04's short owner transaction.
