@@ -1,4 +1,5 @@
 "use client";
+import "./volunteer-reference.css";
 import {useCallback,useEffect,useRef,useState} from "react";
 import type {CG04VolunteerApplication,CG04VolunteerOptions,CG04VolunteerProfile} from "@careganga/api-contracts";
 import {CommunityAuth} from "../membership/community-auth";
@@ -133,13 +134,12 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
  const field=(label:string,name:keyof Form,type="text",maxLength=120)=><label>{label}<input type={type} value={String(form[name])} maxLength={maxLength}
   disabled={busy||!!selected&&!["DRAFT","RETURNED"].includes(selected.status)} onChange={e=>fill(name,e.target.value)}/></label>;
  const canEdit=!selected||["DRAFT","RETURNED"].includes(selected.status);
- return <section className="cg04-public cg04-volunteer" aria-label="Original Foundation volunteer enrolment">
-  <div className="cg04-volunteer-hero">{intro?.eyebrow&&<small>{intro.eyebrow}</small>}<h1>{intro?.heading??"Volunteer registration"}</h1>
-   {intro?.body&&<p>{intro.body}</p>}{intro?.highlights.length? <ol>{intro.highlights.map((line,i)=><li key={i}>{line}</li>)}</ol>:null}<p>Your application and evidence remain private until independently reviewed.</p></div>
+ return <section className="cg04-public cg04-volunteer cg-vol-reference-public" aria-label="Original Foundation volunteer enrolment">
   <div className="cg04-public-tabs" role="tablist" aria-label="Volunteer application and original issued-card verification">
-   <button type="button" role="tab" id="volunteer-application-tab" aria-controls="volunteer-application-panel" aria-selected={tab==="APPLICATION"} onClick={()=>setTab("APPLICATION")}>Application Form</button>
-   <button type="button" role="tab" id="volunteer-verify-tab" aria-controls="volunteer-verify-panel" aria-selected={tab==="VERIFY"} onClick={()=>setTab("VERIFY")}>Verify Volunteer</button>
+   <button type="button" role="tab" id="volunteer-application-tab" aria-controls="volunteer-application-panel" aria-selected={tab==="APPLICATION"} onClick={()=>setTab("APPLICATION")}><strong>Application Form</strong><small>Register as a new volunteer</small></button>
+   <button type="button" role="tab" id="volunteer-verify-tab" aria-controls="volunteer-verify-panel" aria-selected={tab==="VERIFY"} onClick={()=>setTab("VERIFY")}><strong>Verify Volunteer</strong><small>Explore roles &amp; verify your ID card</small></button>
   </div>
+  {tab==="APPLICATION"&&<div className="cg-vol-banner"><div><h1>{intro?.heading??"Volunteer Registration"}</h1><p>{intro?.body??"Be the Change. Join Hands for a Better Tomorrow."}</p>{intro?.highlights.length?<ul>{intro.highlights.map((line,i)=><li key={i}>{line}</li>)}</ul>:null}</div><span>FREE</span></div>}
   {tab==="VERIFY"?<div role="tabpanel" id="volunteer-verify-panel" aria-labelledby="volunteer-verify-tab"><PublicVolunteerVerification/></div>:<div role="tabpanel" id="volunteer-application-panel" aria-labelledby="volunteer-application-tab">
   {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
   {loading&&<p role="status">Confirming your original volunteer account…</p>}
