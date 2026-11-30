@@ -417,7 +417,12 @@ export function FoundationStructureScreen({
 
   // Mutations
   async function checkPending() {
-    if (!pending) return;
+    if (!pending || busy) return;
+    // Branch command replay is scoped by its owner; it does not use the
+    // Foundation profile/department command lookup endpoint.
+    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"){
+      await send(pending);return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -1780,7 +1785,7 @@ export function FoundationStructureScreen({
                   <Text style={styles.cardTitle}>Branches &amp; Units</Text><Text style={styles.formLabel}>Sub-departments</Text>
                   {departmentChildren.length===0?<Text style={styles.emptyText}>No sub-departments mapped.</Text>:departmentChildren.map(child=><Pressable key={child.departmentRef} accessibilityRole="button" style={styles.secondaryButton} disabled={busy||Boolean(pending)} onPress={()=>{setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDeptRef(child.departmentRef);}}><Text style={styles.secondaryButtonText}>{child.name} · {child.active?"Active":"Inactive"}</Text></Pressable>)}
                   {moreDepartmentChildren&&<Text style={styles.listItemMetaText}>First 100 sub-departments shown. Use directory parent filter for more.</Text>}
-                  {can("foundation.branches.view")&&<NativeDepartmentBranchAssociations key={focusedDept.departmentRef} department={focusedDept} canManage={can("foundation.branches.manage")} blocked={busy||Boolean(pending)} api={api}/>}
+                  {can("foundation.branches.view")&&<NativeDepartmentBranchAssociations key={focusedDept.departmentRef} department={focusedDept} canManage={can("foundation.branches.manage")} blocked={busy||Boolean(pending)} saveBranch={(path,action,body)=>save("POST",path,action,body)} api={api}/>}
                 </View>}
                 <Text style={[styles.cardTitle,{marginBottom:8}]}>Team &amp; Roles</Text>
                 {participantsReadyFor!==focusedDeptRef&&<Text style={styles.emptyText}>Checking officeholder records… If unavailable, refresh to retry.</Text>}
@@ -2501,7 +2506,7 @@ const styles = StyleSheet.create({
   }
 });
 
-function NativeDepartmentBranchAssociations({department,canManage,blocked,api}:{department:Dept;canManage:boolean;blocked:boolean;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>}){
+function NativeDepartmentBranchAssociations({department,canManage,blocked,saveBranch,api}:{department:Dept;canManage:boolean;blocked:boolean;saveBranch:(path:string,action:string,body:Record<string,unknown>)=>void;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>}){
   const [rows,setRows]=useState<DepartmentBranch[]>([]);
   const [search,setSearch]=useState("");
   const [applied,setApplied]=useState("");
@@ -2509,10 +2514,7 @@ function NativeDepartmentBranchAssociations({department,canManage,blocked,api}:{
   const [offset,setOffset]=useState(0);
   const [revision,setRevision]=useState(0);
   const [loading,setLoading]=useState(true);
-  const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
-  const [pending,setPending]=useState<{path:string;body:Record<string,unknown>}|null>(null);
   useEffect(()=>{
     let active=true;
     setLoading(true);setRows([]);setNext(null);setError("");
@@ -2522,32 +2524,20 @@ function NativeDepartmentBranchAssociations({department,canManage,blocked,api}:{
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[department.departmentRef,api,applied,offset,revision]);
-  async function send(command:{path:string;body:Record<string,unknown>}){
-    if(saving||blocked)return;
-    setSaving(true);setPending(command);setError("");setNotice("");
-    try{
-      await api(command.path,"POST",command.body);setPending(null);setNotice("Branch association updated.");setRevision(x=>x+1);
-    }catch(e){
-      const status=e&&typeof e==="object"&&"status" in e?Number(e.status):503;
-      if([400,401,403,404,409,429].includes(status)){setPending(null);setRevision(x=>x+1);}
-      setError(e instanceof Error?e.message:"The original change cannot be confirmed. Retry the same request.");
-    }finally{setSaving(false);}
-  }
   function change(row:DepartmentBranch){
-    if(!canManage||pending||saving||loading||blocked||row.status!=="ACTIVE"||(!row.linkRef&&!department.active))return;
+    if(!canManage||loading||blocked||row.status!=="ACTIVE"||(!row.linkRef&&!department.active))return;
     const base="operating-branches/"+encodeURIComponent(row.branchRef)+"/department-links";
-    const command={path:row.linkRef?base+"/"+encodeURIComponent(row.linkRef)+"/end":base,body:row.linkRef?{requestKey:Crypto.randomUUID()}:{requestKey:Crypto.randomUUID(),departmentRef:department.departmentRef}};
-    if(row.linkRef)Alert.alert("Unlink branch","End the current association? Its history will be retained.",[{text:"Cancel",style:"cancel"},{text:"Unlink",style:"destructive",onPress:()=>void send(command)}]);
-    else void send(command);
+    const submit=()=>saveBranch(row.linkRef?base+"/"+encodeURIComponent(row.linkRef)+"/end":base,row.linkRef?"DEPARTMENT_BRANCH_UNLINK":"DEPARTMENT_BRANCH_LINK",row.linkRef?{}:{departmentRef:department.departmentRef});
+    if(row.linkRef)Alert.alert("Unlink branch","End the current association? Its history will be retained.",[{text:"Cancel",style:"cancel"},{text:"Unlink",style:"destructive",onPress:submit}]);
+    else submit();
   }
   return <View style={{gap:8,marginTop:12}}>
     <Text style={styles.formLabel}>Branch / Location</Text>
-    <View style={styles.searchBox}><TextInput style={styles.searchInput} accessibilityLabel="Search branches" value={search} maxLength={80} onChangeText={setSearch} placeholder="Search branch name or code" editable={!saving&&!pending&&!blocked}/></View>
-    <Pressable style={styles.secondaryButton} disabled={saving||loading||Boolean(pending)||blocked} onPress={()=>{setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><Text style={styles.secondaryButtonText}>Search branches</Text></Pressable>
-    {error!==""&&<Text style={styles.errorText}>{error}</Text>}{notice!==""&&<Text style={styles.noticeText}>{notice}</Text>}
-    {pending&&<Pressable style={styles.secondaryButton} disabled={saving||blocked} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original branch change</Text></Pressable>}
+    <View style={styles.searchBox}><TextInput style={styles.searchInput} accessibilityLabel="Search branches" value={search} maxLength={80} onChangeText={setSearch} placeholder="Search branch name or code" editable={!blocked}/></View>
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>{setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><Text style={styles.secondaryButtonText}>Search branches</Text></Pressable>
+    {error!==""&&<Text style={styles.errorText}>{error}</Text>}
     {loading?<ActivityIndicator/>:!error&&rows.length===0?<Text style={styles.emptyText}>No permitted branches match.</Text>:null}
-    {rows.map(row=><View key={row.branchRef} style={styles.listItemCard}><Text style={styles.listItemName}>{row.branchName}</Text><Text style={styles.listItemMetaText}>{row.branchCode} · {row.status.toLowerCase()} · {row.linkRef?"Linked":"Not linked"}</Text>{canManage&&row.status==="ACTIVE"&&(row.linkRef||department.active)&&<Pressable style={styles.secondaryButton} disabled={saving||loading||Boolean(pending)||blocked} onPress={()=>change(row)}><Text style={styles.secondaryButtonText}>{row.linkRef?"Unlink":"Link branch"}</Text></Pressable>}</View>)}
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Pressable style={styles.secondaryButton} disabled={offset===0||loading||saving||Boolean(pending)||blocked} onPress={()=>setOffset(Math.max(0,offset-50))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={next===null||loading||saving||Boolean(pending)||blocked} onPress={()=>next!==null&&setOffset(next)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={loading||saving||Boolean(pending)||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
+    {rows.map(row=><View key={row.branchRef} style={styles.listItemCard}><Text style={styles.listItemName}>{row.branchName}</Text><Text style={styles.listItemMetaText}>{row.branchCode} · {row.status.toLowerCase()} · {row.linkRef?"Linked":"Not linked"}</Text>{canManage&&row.status==="ACTIVE"&&(row.linkRef||department.active)&&<Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>change(row)}><Text style={styles.secondaryButtonText}>{row.linkRef?"Unlink":"Link branch"}</Text></Pressable>}</View>)}
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Pressable style={styles.secondaryButton} disabled={offset===0||loading||blocked} onPress={()=>setOffset(Math.max(0,offset-50))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={next===null||loading||blocked} onPress={()=>next!==null&&setOffset(next)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
   </View>;
 }

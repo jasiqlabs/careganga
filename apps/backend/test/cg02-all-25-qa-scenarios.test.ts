@@ -323,7 +323,9 @@ test("US-002-QA13 extension: department-side branch associations reuse protected
   for(const source of [panel,mobile]){
     assert.match(source,/operating-branches\/department-associations\//);
     assert.match(source,/department-links/);
-    assert.match(source,/Retry original branch change/);
+    assert.match(source,/DEPARTMENT_BRANCH_LINK/);
+    assert.match(source,/DEPARTMENT_BRANCH_UNLINK/);
+    assert.match(source,/await send\(pending\);return;/);
     assert.match(source,/moreSubdepartments/);
   }
 });
