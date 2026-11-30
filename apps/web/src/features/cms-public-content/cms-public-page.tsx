@@ -3,7 +3,7 @@ import Link from "next/link";
 import {Fragment,type ReactNode} from "react";
 import type {PublicCmsNavigation} from "./cms-public-source";
 import {CmsSiteHeader} from "./cms-site-header";
-import {CmsScrollFlowerButton} from "./cms-scroll-flower";
+import {CmsPromoScrollSection,CmsScrollFlowerButton} from "./cms-scroll-flower";
 import type {CmsMediaType} from "./cms-gallery-grid-client";
 import {effectiveCmsCtaRoute} from "./cms-cta-route";
 import {CmsHeroCarousel} from "./cms-hero-carousel";
@@ -29,12 +29,17 @@ function CmsAction({label,href,variant,navigation}:{label:unknown;href:unknown;v
 function Photo({asset,className}:{asset?:Asset;className:string}){
  return asset?<img className={className} src={asset.src} alt={asset.altText} loading="lazy"/>:null;
 }
+const ABOUT_HAND_PATH="M320 27 233 32c-23 1-42-5-67-11-16-4-27-1-24 8l12 9c-27-4-55-10-75-8-13 1-15 11-2 15l39 9-57-4c-15-1-18 10-3 15l54 8-53 2c-15 1-17 11-3 15l55-2-42 12c-14 4-10 14 4 12 35-5 65-15 104-15l145 4z";
+const ABOUT_HAND_TONES=["yellow","pale","green","yellow","pale","green","yellow"] as const;
 function RichText({fields,asset,homePrimary}:{fields:Record<string,unknown>;asset?:Asset;homePrimary?:boolean}){
  const isSplitVariant=fields.variant==="SPLIT";
  const highlights=list(fields.highlights);
  if(homePrimary&&isSplitVariant){
   const paragraphs=text(fields.body).split(/\n+/).map(p=>p.trim()).filter(Boolean);
   return <section className={"cg-home-about-split"+(asset?" has-photo":"")}>
+   <div className="cg-about-hands" aria-hidden="true">
+    {ABOUT_HAND_TONES.map((tone,i)=><svg key={i} className={`cg-site-hand cg-site-hand--${tone}`} viewBox="0 0 320 110"><path d={ABOUT_HAND_PATH}/></svg>)}
+   </div>
    <div className="cg-home-about-inner">
     {asset&&<div className="cg-home-about-media">
      <div className="cg-home-about-frame">
@@ -96,7 +101,7 @@ function RichText({fields,asset,homePrimary}:{fields:Record<string,unknown>;asse
  </section>;
 }
 function Promo({fields,asset,navigation}:{fields:Record<string,unknown>;asset?:Asset;navigation?:PublicCmsNavigation|null}){
- return <section className={"cg-site-promo"+(asset?"":" cg-site-promo-text")}>
+ return <CmsPromoScrollSection className={"cg-site-promo"+(asset?"":" cg-site-promo-text")}>
   <Photo asset={asset} className="cg-site-promo-img"/>
   <div className="cg-site-promo-inner">
    {!!text(fields.eyebrow)&&<p className="cg-site-eyebrow">{text(fields.eyebrow)}</p>}
@@ -105,7 +110,7 @@ function Promo({fields,asset,navigation}:{fields:Record<string,unknown>;asset?:A
    {asset?.altText.match(/^(AI-generated illustration|Editorial illustration)/)&&<p>Illustration; not a photograph of Foundation activities.</p>}
    <CmsAction label={fields.label} href={fields.path} navigation={navigation}/>
   </div>
- </section>;
+ </CmsPromoScrollSection>;
 }
 function Features({fields,assets}:{fields:Record<string,unknown>;assets:Asset[]}){
  const cards=Array.isArray(fields.cards)?fields.cards.slice(0,3):[];
@@ -291,7 +296,7 @@ export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,si
       if(page.kind==="HOME"&&/media gallery/i.test(text(section.fields.heading))&&children)return <Fragment key={key}>{children}</Fragment>;
       /* Hidden per owner instruction (2026-11-29): keep code & CMS data intact; do not render Accountability & Transparency on public Home until re-enabled. */
       if(page.kind==="HOME"&&/accountability\s*&\s*transparency/i.test(text(section.fields.heading)))return null;
-      const isHomePrimary=page.kind==="HOME"&&section.order===20;
+      const isHomePrimary=page.kind==="HOME"&&(/about care\s*ganga/i.test(text(section.fields.eyebrow))||section.order===20);
       return <RichText key={key} fields={section.fields} homePrimary={isHomePrimary}
        asset={assets.find(x=>x.role==="ABOUT"&&x.order===section.order)}/>;
      }

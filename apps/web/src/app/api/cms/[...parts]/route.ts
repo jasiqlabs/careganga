@@ -61,16 +61,24 @@ async function handler(request:NextRequest,ctx:Ctx,method:Method){
    if(offset&&/^(0|[1-9][0-9]{0,4})$/.test(offset))
     url.searchParams.set("offset",offset);
   }
-  const canRetry=method==="GET"||(method==="POST"&&parts[0]==="media"&&parts[2]==="confirm");
+  const hasRequestKey=typeof body==="string"&&body.includes("\"requestKey\"");
+  const canRetry=method==="GET"||(method==="POST"&&parts[0]==="media"&&(parts[1]==="initiate"||parts[2]==="confirm"))||((method==="POST"||method==="PUT")&&hasRequestKey);
   const runFetch=()=>fetch(url,{method,cache:"no-store",
-   headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},
+   headers:{Authorization:"Bearer "+token,Connection:"close",...(body?{"Content-Type":"application/json"}:{})},
    body,signal:AbortSignal.timeout(45000)});
-  let res:Response;
-  try{res=await runFetch();}catch(err){
-   if(!canRetry)throw err;
-   await new Promise(r=>setTimeout(r,250));
-   res=await runFetch();
+  let res:Response|undefined;
+  let lastErr:unknown;
+  for(let attempt=0;attempt<(canRetry?3:1);attempt++){
+   try{
+    res=await runFetch();
+    break;
+   }catch(err){
+    lastErr=err;
+    if(attempt>=(canRetry?2:0))throw err;
+    await new Promise(r=>setTimeout(r,250*(attempt+1)));
+   }
   }
+  if(!res)throw lastErr;
   const status=[200,201,202,400,401,403,404,409,413,429].includes(res.status)?
    res.status:503;
   if(!res.ok){
@@ -94,7 +102,10 @@ async function handler(request:NextRequest,ctx:Ctx,method:Method){
    return fail(503,"Website content returned an invalid result.");
   return NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store",
    "X-Content-Type-Options":"nosniff"}});
- }catch{return fail(503,"Website content could not be reached. Check current status before retrying.");}
+ }catch(err){
+  console.error("[cms-proxy]",method,parts.join("/"),err instanceof Error?`${err.name}: ${err.message}`:String(err));
+  return fail(503,"Website content could not be reached. Check current status before retrying.");
+ }
 }
 export function GET(req:NextRequest,ctx:Ctx){return handler(req,ctx,"GET");}
 export function POST(req:NextRequest,ctx:Ctx){return handler(req,ctx,"POST");}

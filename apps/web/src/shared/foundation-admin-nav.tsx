@@ -1324,8 +1324,7 @@ export function FoundationAdminNav({
               onChange={event=>{if(canSearchRecords){closeRecords();setRecordQuery(event.target.value);}else setQuery(event.target.value);}}
               placeholder={canSearchRecords?"Search staff by name, mobile, email…":"Search menu…"}
               maxLength={80} autoComplete="off" className="topbar-search-input"/>
-            {canSearchRecords&&<button type="submit" disabled={recordBusy} aria-label="Search staff accounts" style={{border:0,background:"transparent",color:"inherit",cursor:"pointer",padding:4}}>Search</button>}
-            <kbd className="topbar-search-kbd" aria-hidden="true">Ctrl K</kbd>
+            {canSearchRecords&&<button type="submit" disabled={recordBusy} aria-label="Search staff accounts" className="sr-only">Search</button>}
             {canSearchRecords&&(recordBusy||recordError||recordResults!==null)&&<div style={{position:"absolute",top:"calc(100% + 6px)",left:0,right:0,zIndex:80,background:"#fff",color:"#1e293b",border:"1px solid #e2e8f0",borderRadius:10,padding:10,boxShadow:"0 8px 24px #0f172a22",maxHeight:"min(55vh,340px)",overflowY:"auto"}} aria-label="Staff search results">
               {recordBusy?<p role="status">Searching staff accounts…</p>:recordError?<p role="alert">{recordError}</p>:recordResults?.length?recordResults.map(row=><Link key={row.accountRef} href={"/admin/accounts?account="+encodeURIComponent(row.accountRef)} onClick={closeRecords} style={{display:"block",padding:"8px",borderBottom:"1px solid #e2e8f0",overflowWrap:"anywhere"}}><strong>{row.displayName}</strong><small style={{display:"block"}}>{row.roleName??"Unassigned"} · {row.status==="ACTIVE"?"Active":row.status==="SUSPENDED"?"Suspended":"Deactivated"}</small></Link>):<p role="status">No matching staff accounts.</p>}
             </div>}
