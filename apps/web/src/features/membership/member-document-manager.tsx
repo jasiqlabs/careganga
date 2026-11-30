@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {MemberPdfDownload} from "./member-pdf-actions";
 type Brand={configured:boolean;version:number;displayName?:string;signatoryName?:string};
 type AssetKind="LOGO"|"SIGNATURE"|"SEAL";
 type Asset={assetRef:string;kind:AssetKind;verified:boolean;status:string;uploadUrl?:string;uploadHeaders?:Record<string,string>};
@@ -18,10 +19,10 @@ async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
  return data as T;
 }
 /** Restricted to CG01 effective membership.documents.issue root permission by page and CG19. */
-type Props={mode:"settings";memberRef?:never;memberNumber?:never}|{mode:"member";memberRef:string;memberNumber:string};
-export function MemberDocumentManager({mode,memberRef,memberNumber}:Props){
- const settings=mode==="settings";
- const [opened,setOpened]=useState(settings),[brand,setBrand]=useState<Brand|null>(null),[assets,setAssets]=useState<Partial<Record<AssetKind,string>>>({});
+type Props={mode:"settings";memberRef?:never;memberNumber?:never}|{mode:"member";memberRef:string;memberNumber:string;initiallyOpen?:boolean;onUpdated?:()=>void};
+export function MemberDocumentManager(props:Props){
+ const {mode,memberRef,memberNumber}=props;const settings=mode==="settings",onUpdated=props.mode==="member"?props.onUpdated:undefined;
+ const [opened,setOpened]=useState(settings||(props.mode==="member"&&!!props.initiallyOpen)),[brand,setBrand]=useState<Brand|null>(null),[assets,setAssets]=useState<Partial<Record<AssetKind,string>>>({});
  const [displayName,setDisplayName]=useState(""),[signatoryName,setSignatoryName]=useState(""),[password,setPassword]=useState("");
  const [pack,setPack]=useState<Pack|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const pending=useRef<Pending|null>(null),working=useRef(false),seq=useRef(0);
@@ -71,7 +72,7 @@ export function MemberDocumentManager({mode,memberRef,memberNumber}:Props){
    pending.current=cmd;
    const response=await api<{configured?:boolean;packRef?:string;status?:string;version?:number}>(cmd.path,{...cmd.body,currentPassword:enteredPassword});
    pending.current=null;
-   await refresh();
+   await refresh();onUpdated?.();
    setNote(cmd.kind==="brand"?"Original verified Foundation brand configuration approved.":"Original official document request recorded as "+(response.status??"PENDING")+".");
   });
  }
@@ -106,10 +107,10 @@ export function MemberDocumentManager({mode,memberRef,memberNumber}:Props){
    {!settings&&memberRef&&<div className="cg04-panel">
     <h4>Member documents · {memberNumber??"Selected member"}</h4>
     {pack?<><p>Status: <strong>{pack.status==="ISSUED"?"Three verified documents issued":pack.status==="REVOKED"?"Revoked":pack.status==="UNKNOWN"?"Issue outcome uncertain":pack.status}</strong></p>
-     {pack.canDownload&&<div className="cg04-buttons">{kinds.map(kind=><a key={kind} href={base+"/packs/"+pack.packRef+"/"+kind+"/download"}>{kind==="CARD"?"Member card (front/back)":kind==="CERTIFICATE"?"Certificate":"Welcome letter"} PDF</a>)}</div>}
-     {pack.canRetry&&<button type="button" disabled={busy||loading} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/reconcile",{});await refresh();setNote("Original document verification refreshed.");})}>Retry verification of original documents</button>}
+     {pack.canDownload&&<div className="cg04-buttons">{kinds.map(kind=><MemberPdfDownload key={kind} href={base+"/packs/"+pack.packRef+"/"+kind+"/download"} label={kind==="CARD"?"Member card (front/back)":kind==="CERTIFICATE"?"Certificate":"Welcome letter"} fileName={"CareGanga-"+kind.toLowerCase()+".pdf"}/>)}</div>}
+     {pack.canRetry&&<button type="button" disabled={busy||loading} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/reconcile",{});await refresh();onUpdated?.();setNote("Original document verification refreshed.");})}>Retry verification of original documents</button>}
      {pack.status!=="REVOKED"&&<><label>Current Foundation password for revocation<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
-      <button type="button" disabled={busy||password.length<8} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/revoke",{currentPassword:password});await refresh();setNote("Original official document pack revoked.");})}>Revoke existing pack</button></>}
+      <button type="button" disabled={busy||password.length<8} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/revoke",{currentPassword:password});await refresh();onUpdated?.();setNote("Original official document pack revoked.");})}>Revoke existing pack</button></>}
     </>:<p>No original official member pack has been issued for this person.</p>}
     {brand?.configured&&(!pack||pack.status==="REVOKED")&&<><label>Confirm current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
      <button type="button" disabled={busy||loading||!!pending.current||password.length<8} className="cg04-primary" onClick={issue}>Issue three verified membership documents</button></>}
