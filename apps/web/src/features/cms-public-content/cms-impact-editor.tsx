@@ -445,6 +445,9 @@ export function CmsImpactEditor({canManage,canPublish}:{canManage:boolean;canPub
       if(!confirmed.cleanVerified||!confirmed.fileRef||!confirmed.validatedVersion)throw Error("Verification pending. Re-select same file.");
       attach(confirmed.fileRef,confirmed.validatedVersion);
     }catch(e){
+      if(mediaAttempt.current&&!mediaAttempt.current.uploadRef){
+        mediaAttempt.current=null;
+      }
       setError(e instanceof Error?e.message:"Could not upload hero image.");
     }finally{
       setBusy(false);
