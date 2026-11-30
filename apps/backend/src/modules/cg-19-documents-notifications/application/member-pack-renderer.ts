@@ -70,15 +70,15 @@ export async function renderMemberPackDocument(input:{
  const detail=(p:PDFPage,label:string,value:string,x:number,y:number,width:number)=>{line(p,font,label,x,y,9,width*.42,grey);line(p,font,value,x+width*.43,y,10,width*.57,navy);};
  if(input.kind==="CARD"){
   const p=pdf.addPage([842,595]),w=380,h=535,y=30;
-  for(const x of [32,430]){p.drawRectangle({x,y,width:w,height:h,color:white,borderColor:green,borderWidth:1});rect(p,x,y+h-45,w,45,navy);rect(p,x,y+h-50,w,5,green);rect(p,x,y,w,57,navy);rect(p,x,y+57,w,4,green);p.drawRectangle({x:x+155,y:y+h-29,width:70,height:11,color:white});image(p,logo,x+15,y+h-133,66,66);line(p,font,brand.displayName,x+89,y+h-99,19,w-103,navy);line(p,font,"Care Today, Empower Tomorrow",x+89,y+h-117,10,w-103,green);center(p,"CAREGANGA FOUNDATION",x+10,y+34,10,w-20,white);center(p,"www.careganga.com",x+10,y+16,9,w-20,white);}
+  for(const x of [32,430]){p.drawRectangle({x,y,width:w,height:h,color:white,borderColor:green,borderWidth:1});p.drawSvgPath("M0 0 H380 V46 C288 90 239 22 151 38 C82 51 37 37 0 43 Z",{x,y:y+h,color:green});p.drawSvgPath("M0 0 H380 V40 C288 84 239 16 151 32 C82 45 37 31 0 37 Z",{x,y:y+h,color:navy});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 61 H0 Z",{x,y:y+61,color:green});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 56 H0 Z",{x,y:y+56,color:navy});p.drawRectangle({x:x+155,y:y+h-29,width:70,height:11,color:white});image(p,logo,x+15,y+h-147,62,62);line(p,font,brand.displayName,x+89,y+h-113,19,w-103,navy);line(p,font,"Care Today, Empower Tomorrow",x+89,y+h-131,10,w-103,green);center(p,"CAREGANGA FOUNDATION",x+10,y+34,10,w-20,white);center(p,"www.careganga.com",x+10,y+16,9,w-20,white);}
   const x=32;
-  p.drawRectangle({x:x+19,y:338,width:104,height:100,borderColor:green,borderWidth:1});
+  p.drawRectangle({x:x+19,y:327,width:104,height:100,borderColor:green,borderWidth:1});
   if(input.portrait){
    if(input.portrait.bytes.length>10485760||!["image/png","image/jpeg","image/webp"].includes(input.portrait.mime))throw new ServiceUnavailableException("Membership portrait must be a verified image.");
    const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(512,512,{fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
    const photo=await pdf.embedJpg(normalized);
-   image(p,photo,x+24,343,94,90);
-  }else center(p,"Photo not recorded",x+19,383,10,104,grey);
+   image(p,photo,x+24,332,94,90);
+  }else center(p,"Photo not recorded",x+19,372,10,104,grey);
   line(p,font,s.name,x+139,400,22,220,navy);line(p,font,s.plan+" MEMBER",x+139,370,13,220,green);
   [["Member ID",s.memberNumber],["Membership",s.plan],["State",s.state??"Not recorded"],["District",s.district??"Not recorded"],["Block",s.block||"Not recorded"],["Mobile",s.mobile??"Not recorded"],["Issue Date",input.createdAt.toISOString().slice(0,10)],["Valid Upto",validity]].forEach(([label,value],i)=>detail(p,label,value,x+21,314-i*20,335));
   qr(p,input.token,x+20,94,72);image(p,signature,x+185,116,113,35);image(p,seal,x+290,101,63,60);center(p,brand.signatoryName,x+173,95,9,180,navy);
@@ -93,9 +93,9 @@ export async function renderMemberPackDocument(input:{
   rect(p,34,34,140,435,navy);rect(p,174,34,5,435,gold);
   image(p,logo,196,489,77,64);line(p,font,brand.displayName,281,518,27,430,navy);line(p,font,"PEOPLE | SERVICE | A BETTER TOMORROW",281,495,10,430,green);
   line(p,font,"Ref: "+s.memberNumber,45,550,9,142,navy);line(p,font,"Issued: "+input.createdAt.toISOString().slice(0,10),655,550,9,145,navy);
-  rect(p,185,422,616,47,navy);center(p,"MEMBERSHIP CERTIFICATE",185,438,25,616,white);
+  p.drawSvgPath("M20 0 H596 L616 23 L596 47 H20 L0 23 Z",{x:185,y:469,color:navy,borderColor:gold,borderWidth:2});center(p,"MEMBERSHIP CERTIFICATE",185,438,25,616,white);
   rect(p,230,395,526,26,gold);center(p,"PROUD TO WELCOME YOU TO THE CAREGANGA FAMILY",235,403,10,516,navy);
-  center(p,"ACTIVE MEMBER",38,267,14,132,softGold);
+  p.drawCircle({x:104,y:302,size:53,color:gold});p.drawCircle({x:104,y:302,size:46,color:navy,borderColor:softGold,borderWidth:1});center(p,"ACTIVE",47,309,14,114,softGold);center(p,"MEMBER",47,289,14,114,softGold);
   center(p,"This is to certify that",193,365,13,395,grey);center(p,s.name,193,325,32,395,navy);
   center(p,"is a valued member of the Foundation",193,300,13,395,grey);
   rect(p,220,259,340,25,softGold);center(p,s.plan+" MEMBER",220,267,14,340,navy);
