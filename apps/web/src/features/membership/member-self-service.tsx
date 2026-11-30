@@ -7,6 +7,7 @@ import {PublicReferralCode} from "../referrals/public-referral-code";
 import {MemberApplicationForm} from "./member-application-form";
 import {MemberEvidencePanel} from "./member-evidence-panel";
 import {priceText} from "./tier-display";
+import {MemberPdfDownload} from "./member-pdf-actions";
 import {MemberOnlinePayment} from "./member-online-payment";
 import styles from "./membership-reference.module.css";
 type Pending={path:string;body:Record<string,unknown>};
@@ -249,7 +250,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  {fee?.paymentStatus==="GATEWAY_CAPTURED"&&<p className={styles.paymentNote}>Your payment is confirmed by Razorpay. Bank reconciliation and membership activation will be completed separately.</p>}
  {guestSession&&<p className={styles.paymentNote}>Keep your application number. Your private browser session is available for seven days.</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
- {["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&<a className={styles.receiptDownload} href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"}>↓ Download membership payment slip</a>}
+ {["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&<MemberPdfDownload className={styles.receiptDownload} href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"} label="Download membership payment slip"/>}
  {chosen.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}} onCaptured={()=>setFeeEpoch(x=>x+1)}/>}
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
  <div className="cg04-buttons"><button type="button" onClick={()=>{setFeeEpoch(x=>x+1);void act(refresh);}}>Refresh application status</button><a href="/membership">Back to membership plans</a></div>
