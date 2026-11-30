@@ -59,7 +59,7 @@ async function documentFont(){
  throw new ServiceUnavailableException("PDF font unavailable. Configure CG19_PDF_FONT_PATH on the backend.");
 }
 export async function renderMemberPackDocument(input:{
- kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";referenceLayout?:true|"CLIENT_V2";
+ kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";referenceLayout?:true|"CLIENT_V2"|"CLIENT_V3";
  portrait?:{bytes:Buffer;mime:string};token:string;packRef:string;sourceDigest:string;issueRevision:number;createdAt:Date
 }):Promise<Buffer>{
  if(!/^CGV-[A-F0-9]{24}$/.test(input.token))throw new ServiceUnavailableException("Private member verification is unavailable");
@@ -87,11 +87,14 @@ export async function renderMemberPackDocument(input:{
   let portrait:PDFImage|undefined;
   if(input.portrait){
    if(input.portrait.bytes.length>10485760||!["image/png","image/jpeg","image/webp"].includes(input.portrait.mime))throw new ServiceUnavailableException("Document portrait must be a verified image.");
-   const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(512,512,{fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
-   portrait=await pdf.embedJpg(normalized);
+   if(input.referenceLayout==="CLIENT_V3"&&input.kind!=="CERTIFICATE"){
+    const w=480,h=input.kind==="CARD"?520:480,r=input.kind==="CARD"?32:240;
+    const mask=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="'+w+'" height="'+h+'" rx="'+r+'" fill="white"/></svg>');
+    const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(w,h,{fit:"cover",position:"attention"}).ensureAlpha().composite([{input:mask,blend:"dest-in"}]).png().toBuffer();portrait=await pdf.embedPng(normalized);
+   }else{const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(512,512,{fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();portrait=await pdf.embedJpg(normalized);}
   }
   const args={pdf,font,logo,signature,seal,portrait,kind:input.kind,source:s,brand,volunteer,issueDate,joinedDate,validity,cardValidity,drawQr:(page:PDFPage,x:number,y:number,size:number)=>qr(page,input.token,x,y,size)};
-  if(input.referenceLayout==="CLIENT_V2")await drawClientReferencePack({...args,issueDate:input.createdAt.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}),joinedDate:new Date(s.startsOn+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}),cardValidity:s.expiresOn?new Date(s.expiresOn+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}):cardValidity});else drawReferencePack(args);
+  if(input.referenceLayout==="CLIENT_V2"||input.referenceLayout==="CLIENT_V3")await drawClientReferencePack({...args,...(input.referenceLayout==="CLIENT_V3"?{revision:3 as const}:{}),issueDate:input.createdAt.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}),joinedDate:new Date(s.startsOn+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}),cardValidity:s.expiresOn?new Date(s.expiresOn+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}):cardValidity});else drawReferencePack(args);
  }else if(input.kind==="CARD"){
   const p=pdf.addPage([842,595]),w=380,h=535,y=30;
   for(const x of [32,430]){p.drawRectangle({x,y,width:w,height:h,color:white,borderColor:green,borderWidth:1});p.drawSvgPath("M0 0 H380 V46 C288 90 239 22 151 38 C82 51 37 37 0 43 Z",{x,y:y+h,color:green});p.drawSvgPath("M0 0 H380 V40 C288 84 239 16 151 32 C82 45 37 31 0 37 Z",{x,y:y+h,color:navy});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 61 H0 Z",{x,y:y+61,color:green});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 56 H0 Z",{x,y:y+56,color:navy});p.drawRectangle({x:x+155,y:y+h-29,width:70,height:11,color:white});image(p,logo,x+15,y+h-147,62,62);line(p,font,brand.displayName,x+89,y+h-113,19,w-103,navy);line(p,font,"Care Today, Empower Tomorrow",x+89,y+h-131,10,w-103,green);center(p,"CAREGANGA FOUNDATION",x+10,y+34,10,w-20,white);center(p,"www.careganga.com",x+10,y+16,9,w-20,white);}

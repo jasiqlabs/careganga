@@ -52,7 +52,7 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
   pending.current=null;setCard(status);setNote(status.status==="ISSUED"?"Official volunteer documents issued.":"Issuance is pending verification. Check current status before retrying.");
  });
  const updateTemplate=()=>void act(async current=>{
-  if(!card||card.status!=="ISSUED"||(card.layoutVersion??0)>=4||password.length<8)throw Error("Refresh the official document state and enter your current Foundation password.");
+  if(!card||card.status!=="ISSUED"||(card.layoutVersion??0)>=5||password.length<8)throw Error("Refresh the official document state and enter your current Foundation password.");
   if(!window.confirm("Generate all three documents using the latest client design? The previous verification code will be revoked and the new document pack will become the official record. Previously issued PDFs remain in history."))return;
   if(!pending.current||pending.current.ref!==volunteerRef)pending.current={ref:volunteerRef,requestKey:crypto.randomUUID()};
   const result=await api<CG19VolunteerCardStatus>("/volunteers/"+volunteerRef+"/issue",{requestKey:pending.current.requestKey,currentPassword:password,replaceCardRef:card.cardRef});
@@ -92,7 +92,7 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
   {loading?<p role="status">Checking current official card state…</p>:card?
    <p role="status"><strong>{label(card.status)}</strong> · Revision {card.revision}{card.issuedAt?" · Issued "+new Date(card.issuedAt).toLocaleString("en-IN"):""}</p>:
    <p>{confirmed?"No official volunteer documents have been issued yet.":"Current official card state is unavailable."}</p>}
-  {card?.status==="ISSUED"&&(card.layoutVersion??0)<4&&<p role="status" className="cg04-muted">These documents were issued using an older layout. Use Update to Client Design to issue all three PDFs in the latest design.</p>}
+  {card?.status==="ISSUED"&&(card.layoutVersion??0)<5&&<p role="status" className="cg04-muted">These documents were issued using an older layout. Use Update to Client Design to issue all three PDFs in the latest design.</p>}
   {card?.status==="ISSUED"&&!card.canDownload&&<p role="alert" className="cg04-error">This card was issued previously, but its current volunteer eligibility or approved Foundation branding has changed. Recheck the official record and revoke the old card before reissuing when appropriate.</p>}
   {card&&["PENDING","UNKNOWN"].includes(card.status)&&!card.canRetry&&<p role="alert" className="cg04-error">Issuance cannot be retried while the underlying volunteer approval or branding has changed. Review the source record first.</p>}
   {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
@@ -104,7 +104,7 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
     {(!card.documents?.includes("CERTIFICATE")||!card.documents?.includes("WELCOME"))&&<button type="button" disabled={busy||password.length<8} onClick={generate}>Generate missing documents</button>}</>}
    {card&&card.status!=="REVOKED"&&<>
     <label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
-    {card.status==="ISSUED"&&(card.layoutVersion??0)<4&&<button type="button" disabled={busy||password.length<8} className="cg04-primary" onClick={updateTemplate}>Update to Client Design</button>}
+    {card.status==="ISSUED"&&(card.layoutVersion??0)<5&&<button type="button" disabled={busy||password.length<8} className="cg04-primary" onClick={updateTemplate}>Update to Client Design</button>}
     <button type="button" disabled={busy||password.length<8} onClick={revoke}>Revoke document pack</button></>}
    <button type="button" disabled={busy} onClick={()=>void act(refresh)}>Refresh official state</button>
   </div>
