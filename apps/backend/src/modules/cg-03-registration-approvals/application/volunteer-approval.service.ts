@@ -9,6 +9,7 @@ import {ProtectedAccessOwnerService} from "../../cg-01-identity-access/applicati
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {VolunteerEvidenceService} from "../../cg-19-documents-notifications/application/volunteer-evidence.service";
 import {recordCommittedReferralAttribution} from "../../cg-13-referrals-rewards/application/committed-referral.source";
+import {creditVerifiedCG04Qualification} from "../../cg-13-referrals-rewards/application/verified-qualification.source";
 import {int,object,pick,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
 type Case={id:string;case_number:string;proposer_id:string;volunteer_review_ref:string;volunteer_application_id:string;volunteer_application_version:number;volunteer_review_digest:string;status:string;revision:number;process_id:string;current_step:number;submitted_at:Date};
 type Snapshot={id:string;source_digest:string;source_snapshot:Record<string,unknown>;application_version:number;submitted_by:string;request_key:string};
@@ -242,11 +243,27 @@ export class VolunteerApprovalService{
    await this.sessions.requireFreshFoundationRootProof(tx,a,password);
    const next=action==="APPROVE"?"PENDING_OWNER":action==="RETURN"?"RETURNED":"REJECTED";
    await tx.query("UPDATE cg03_case SET status=$3,revision=revision+1,updated_at=now() WHERE realm_id=$1 AND id=$2 AND revision=$4",[a.realmId,c.id,next,expected]);
-   await tx.query("INSERT INTO cg03_case_decision(realm_id,case_id,actor_id,action,step_ordinal,expected_case_revision,accepted_case_revision,request_key,request_digest,safe_remarks,fresh_password_verified_at) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,now())",[a.realmId,c.id,a.accountId,action,c.revision,c.revision+1,key,digest,remarks]);
-   if(action!=="APPROVE"){const applied=await tx.query("UPDATE volunteer_application SET status=$3,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND status='SUBMITTED' AND version=$4 RETURNING id",[a.realmId,c.volunteer_application_id,next,c.volunteer_application_version]);if(!applied.rowCount)throw changed();}
-   // Volunteers are free; no CG09 membership refund or fee ledger is created.
-   await this.event(tx,a,c.id,action==="APPROVE"?"FINAL_APPROVED":next);
-   return {reference:c.case_number,status:next,revision:c.revision+1,replayed:false};
+   const dec=(await tx.query<{id:string}>("INSERT INTO cg03_case_decision(realm_id,case_id,actor_id,action,step_ordinal,expected_case_revision,accepted_case_revision,request_key,request_digest,safe_remarks,fresh_password_verified_at) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,now()) RETURNING id",[a.realmId,c.id,a.accountId,action,c.revision,c.revision+1,key,digest,remarks])).rows[0];
+   if(action!=="APPROVE"){
+    const applied=await tx.query("UPDATE volunteer_application SET status=$3,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND status='SUBMITTED' AND version=$4 RETURNING id",[a.realmId,c.volunteer_application_id,next,c.volunteer_application_version]);
+    if(!applied.rowCount)throw changed();
+    await this.event(tx,a,c.id,next);
+    return {reference:c.case_number,status:next,revision:c.revision+1,replayed:false};
+   }
+   await this.event(tx,a,c.id,"FINAL_APPROVED");
+   const app=(await tx.query<{id:string;version:number;applicant_account_ref:string;submitted_digest:string;first_name:string;last_name:string;branch_ref:string|null;department_ref:string;availability:string;skills:string[]}>("SELECT id,version,applicant_account_ref,submitted_digest,first_name,last_name,branch_ref,department_ref,availability,skills FROM volunteer_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.volunteer_application_id])).rows[0];
+   const existed=(await tx.query("SELECT 1 FROM volunteer WHERE root_realm_id=$1 AND account_ref=$2 FOR UPDATE",[a.realmId,app.applicant_account_ref])).rowCount;
+   if(!app||existed)return {reference:c.case_number,status:next,revision:c.revision+1,replayed:false};
+   const created=(await tx.query<{id:string}>("INSERT INTO volunteer(root_realm_id,original_application_id,account_ref,display_name,branch_ref,department_ref,skills,availability) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id",[a.realmId,app.id,app.applicant_account_ref,app.first_name+" "+app.last_name,app.branch_ref,app.department_ref,JSON.stringify(app.skills??[]),app.availability])).rows[0];
+   await tx.query("INSERT INTO volunteer_affiliation_history(root_realm_id,volunteer_id,branch_ref,department_ref,actor_ref,reason) VALUES($1,$2,$3,$4,$5,'APPROVED_VOLUNTEER')",[a.realmId,created.id,app.branch_ref,app.department_ref,app.applicant_account_ref]);
+   await tx.query("INSERT INTO volunteer_approval_effect(root_realm_id,application_id,case_id,decision_id,volunteer_id,source_digest,request_key,actor_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[a.realmId,app.id,c.id,dec.id,created.id,app.submitted_digest,key,app.applicant_account_ref]);
+   const approved=await tx.query("UPDATE volunteer_application SET status='APPROVED',version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND status='SUBMITTED' AND version=$3 RETURNING id",[a.realmId,app.id,app.version]);
+   if(!approved.rowCount)throw changed();
+   const completed=await tx.query("UPDATE cg03_case SET status='OWNER_COMPLETED',revision=revision+1,updated_at=now() WHERE realm_id=$1 AND id=$2 AND status='PENDING_OWNER' RETURNING id",[a.realmId,c.id]);
+   if(!completed.rowCount)throw changed();
+   await this.event(tx,a,c.id,"OWNER_COMPLETED");
+   await creditVerifiedCG04Qualification(tx,{root:a.realmId,applicantKind:"VOLUNTEER",application:app.id,applicantAccount:app.applicant_account_ref});
+   return {reference:c.case_number,status:"OWNER_COMPLETED",revision:c.revision+2,replayed:false};
   });
  }
 }
