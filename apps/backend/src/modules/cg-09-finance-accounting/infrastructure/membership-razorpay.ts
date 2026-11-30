@@ -1,5 +1,6 @@
-import {ConflictException,ServiceUnavailableException} from "@nestjs/common";
-import type {PoolClient} from "pg";
+import {BadRequestException,UnauthorizedException,ConflictException,ServiceUnavailableException} from "@nestjs/common";
+import {createHmac,timingSafeEqual} from "node:crypto";
+import type {Pool,PoolClient} from "pg";
 type App={id:string;version:number;status:string;fee:string;digest:string|null};
 type Attempt={id:string;root_realm_id:string;application_id:string;application_version:number;source_digest:string;amount_minor:string;merchant_ref:string;merchant_key_id:string;status:"RESERVED"|"UNKNOWN"|"LINK_READY"|"CAPTURED"|"CLOSED";provider_link_id:string|null;checkout_url:string|null;provider_payment_id:string|null;expires_at:Date};
 type Merchant={id:string;secret:string;ref:string};
@@ -87,4 +88,47 @@ export async function assertMembershipOnlineTransition(tx:PoolClient,realm:strin
   if(verified.rowCount)return;
  }
  throw new ConflictException({code:"CG04_ONLINE_PENDING",message:"Resolve the original Razorpay payment first. Refresh or cancel the unpaid checkout, or verify the captured fee through Finance before continuing."});
+}
+
+/** The signed webhook is only a trigger. The provider link and captured payment
+ * must still be independently read back using the pinned merchant credentials. */
+export function parseMembershipWebhook(raw:Buffer|undefined,signature:string|undefined,secret:string|undefined){
+ if(!secret||secret.length<16)throw unavailable();
+ if(!raw||raw.length>262144||!signature||! /^[a-f0-9]{64}$/i.test(signature))throw new UnauthorizedException("Invalid payment webhook signature.");
+ const expected=createHmac("sha256",secret).update(raw).digest();
+ if(!timingSafeEqual(expected,Buffer.from(signature,"hex")))throw new UnauthorizedException("Invalid payment webhook signature.");
+ let event:any;try{event=JSON.parse(raw.toString("utf8"));}catch{throw new BadRequestException("Invalid payment webhook.");}
+ if(event?.event!=="payment_link.paid")return null;
+ const link=event?.payload?.payment_link?.entity;
+ if(typeof link?.id!=="string"||!/^plink_[A-Za-z0-9]{1,100}$/.test(link.id)||typeof link.reference_id!=="string"||! /^[a-f0-9]{32}$/.test(link.reference_id))return null;
+ const attemptId=link.reference_id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");
+ return {linkId:link.id,attemptId};
+}
+export async function reconcileMembershipWebhook(pool:Pool,raw:Buffer|undefined,signature:string|undefined){
+ const event=parseMembershipWebhook(raw,signature,process.env.CG04_RAZORPAY_WEBHOOK_SECRET);
+ if(!event)return {received:true};
+ // Lock the application before the attempt, consistent with checkout and finance.
+ const transaction=async<T>(work:(tx:PoolClient)=>Promise<T>)=>{const tx=await pool.connect();try{await tx.query("BEGIN");const result=await work(tx);await tx.query("COMMIT");return result;}catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}};
+ const match=(await pool.query<Attempt & {created_by:string}>("SELECT *,amount_minor::text FROM membership_online_attempt WHERE id=$1 AND (provider_link_id=$2 OR provider_link_id IS NULL)",[event.attemptId,event.linkId])).rows;
+ if(match.length!==1)return {received:true};
+ const original=match[0];
+ const load=async(tx:PoolClient)=>{
+  const app=(await tx.query<{id:string;status:string;version:number;submitted_digest:string;fee:string}>("SELECT id,status,version,submitted_digest,accepted_fee_minor::text AS fee FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[original.root_realm_id,original.application_id])).rows[0];
+  const attempt=await latest(tx,original.root_realm_id,original.application_id);
+  if(!app||!attempt||attempt.id!==original.id||(attempt.provider_link_id!==null&&attempt.provider_link_id!==event.linkId))throw changed();
+  return {app,attempt};
+ };
+ const reserved=await transaction(async tx=>{const {app,attempt}=await load(tx);if(attempt.status==="CAPTURED")return null;
+  if(attempt.status==="CLOSED"||app.status!=="SUBMITTED"||app.version!==attempt.application_version||app.submitted_digest!==attempt.source_digest||app.fee!==attempt.amount_minor)throw changed();
+  return {attempt,merchant:await merchant(tx,original.root_realm_id)};
+ });
+ if(!reserved)return {received:true};
+ const verified=await readMembershipProvider({...reserved.attempt,provider_link_id:event.linkId},reserved.merchant);
+ if(verified.status!=="CAPTURED"||verified.linkId!==event.linkId)throw unavailable();
+ await transaction(async tx=>{const {app,attempt}=await load(tx);if(attempt.status==="CAPTURED")return;
+  if(attempt.status==="CLOSED"||app.status!=="SUBMITTED"||app.version!==attempt.application_version||app.submitted_digest!==attempt.source_digest||app.fee!==attempt.amount_minor)throw changed();
+  // Keep existing applicant ownership and immutable provider event history.
+  await saveMembershipProvider(tx,original.root_realm_id,original.created_by,original.application_id,attempt,verified,false);
+ });
+ return {received:true};
 }
