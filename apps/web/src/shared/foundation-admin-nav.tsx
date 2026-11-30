@@ -896,7 +896,7 @@ export function FoundationAdminNav({
     { key: "account" as const, label: "My account", href: "/admin" },
     ...(accountsAccess ? [{ key: "accounts" as const, label: "Users Management", href: "/admin/accounts" }] : []),
     ...(rolesAccess ? [{ key: "roles" as const, label: "Roles & Permissions", href: "/admin/roles" }] : []),
-    ...(foundationAccess ? [{ key: "foundation" as const, label: "Departments / Committees", href: "/admin/foundation" }] : []),
+    ...(foundationAccess ? [{ key: "foundation" as const, label: "Departments / Committees", href: currentActions?.has("foundation.departments.view") ? "/admin/departments" : "/admin/foundation" }] : []),
     ...(branchAccess ? [{ key: "branches" as const, label: "Branches / Locations", href: "/admin/foundation/branches" }] : []),
     ...((allowed("campaigns.view",false)||allowed("campaigns.review",false)&&allowed("approvals.review",false))?[{key:"campaigns" as const,label:"Campaigns",href:"/admin/campaigns"}]:[]),
     ...(allowed("campaigns.view",false)&&allowed("campaigns.manage",false)?[{key:"campaignCreate" as const,label:"Create Campaign",href:"/admin/campaigns?view=create"}]:[]),

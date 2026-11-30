@@ -267,7 +267,7 @@ export class FoundationStructureService {
       },true);
   }
   async departments(bearer:string,search="",kind?:string,offset=0,filters:{
-    status?:string;parent?:string;head?:string;from?:string;to?:string;area?:string
+    status?:string;parent?:string;head?:string;from?:string;to?:string;area?:string;recordRef?:string
   }={}){
     const actor=await this.actor(bearer,"foundation.departments.view");
     if(typeof search!=="string"||search.length>80||(kind!==undefined&&!["DEPARTMENT","COMMITTEE"].includes(kind))||
@@ -278,6 +278,7 @@ export class FoundationStructureService {
     const parent=filters.parent===undefined||filters.parent==="NONE"?null:id(filters.parent);
     const head=filters.head===undefined||filters.head==="NONE"?null:id(filters.head);
     const area=filters.area===undefined?null:id(filters.area);
+    const recordRef=filters.recordRef===undefined?null:id(filters.recordRef);
     const from=date(filters.from),to=date(filters.to);
     if(from&&to&&from>to)throw new BadRequestException("Check department filters");
     const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&");
@@ -304,10 +305,11 @@ export class FoundationStructureService {
         AND ($10::date IS NULL OR d.opening_date >= $10)
         AND ($11::date IS NULL OR d.opening_date <= $11)
         AND ($12::uuid IS NULL OR d.geography_area_id=$12)
+        AND ($13::uuid IS NULL OR d.id=$13)
         ORDER BY d.name,d.id LIMIT 101 OFFSET $4`,
       [actor.realmId,kind??null,term?"%"+term+"%":"",offset,
        filters.status===undefined?null:filters.status==="ACTIVE",filters.parent!==undefined,parent,
-       filters.head!==undefined,head,from,to,area]);
+       filters.head!==undefined,head,from,to,area,recordRef]);
     const page=r.rows.slice(0,100);
     // Read-only CG-01 name projection; no account table imports into the CG-02 owner.
     const count=await this.db.query<{total:string;active:string;inactive:string;committees:string;assigned_count:string}>(`
@@ -341,6 +343,12 @@ export class FoundationStructureService {
       inactive:Number(count.rows[0].inactive),committees:Number(count.rows[0].committees),
       assignedOfficeholders:Number(count.rows[0].assigned_count)
     }};
+  }
+  async department(bearer:string,departmentRef:string){
+    const result=await this.departments(bearer,"",undefined,0,{recordRef:id(departmentRef)});
+    const department=result.departments[0];
+    if(!department)throw new NotFoundException("Department is unavailable");
+    return {department};
   }
   private async departmentSources(client:PoolClient,actor:VerifiedFoundationActor,
     geographyRef:string|null,parentRef:string|null,headRef:string|null,excludeRef?:string){

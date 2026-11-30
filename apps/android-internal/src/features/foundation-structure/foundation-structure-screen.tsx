@@ -219,6 +219,7 @@ export function FoundationStructureScreen({
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [participantsReadyFor,setParticipantsReadyFor]=useState<string|null>(null);
   const [participantRevision,setParticipantRevision]=useState(0);
+  const [detailRecord,setDetailRecord]=useState<Dept|null>(null);
   const [participantAccount, setParticipantAccount] = useState("");
   const [participantRole, setParticipantRole] = useState("");
 
@@ -294,6 +295,7 @@ export function FoundationStructureScreen({
   const reload = useCallback(async () => {
     setLoading(true);
     setError("");
+    setParticipantRevision(x=>x+1);
     const tasks: Promise<void>[] = [];
 
     if (canViewProfile) {
@@ -372,6 +374,14 @@ export function FoundationStructureScreen({
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(()=>{
+    setDetailRecord(null);
+    if(!focusedDeptRef||!canViewDepartments)return;
+    let active=true;
+    void api<{department:Dept}>("departments/"+encodeURIComponent(focusedDeptRef)).then(result=>{if(active)setDetailRecord(result.department);}).catch(()=>{if(active)setError("Department information cannot be verified.");});
+    return ()=>{active=false;};
+  },[focusedDeptRef,api,canViewDepartments,participantRevision]);
 
   // Load participants for focused department
   useEffect(() => {
@@ -570,7 +580,7 @@ export function FoundationStructureScreen({
   function resetDeptFilters(){
     setDeptSearch("");setDeptKindFilter("ALL");setDeptStatusFilter("ALL");setDeptParentFilter("ALL");setDeptHeadFilter("ALL");setDeptOpeningFrom("");setDeptOpeningTo("");setDeptAreaFilter("ALL");setAppliedDeptQuery("");setFocusedDeptRef(null);setDeptFilterRequest(x=>x+1);
   }
-  const focusedDept = departments.find((x) => x.departmentRef === focusedDeptRef);
+  const focusedDept = detailRecord?.departmentRef===focusedDeptRef?detailRecord:null;
 
   function resetDeptForm() {
     setDeptRef(null);
@@ -607,7 +617,7 @@ export function FoundationStructureScreen({
       openingDate: deptOpening || null,
       geographyRef: deptArea || null,
       parentRef: deptParent || null,
-      headAccountRef: canAssignDepartments ? deptHead || null : deptHead || null,
+      headAccountRef: deptHead || null,
       ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : {})
     };
     save(
@@ -1454,6 +1464,7 @@ export function FoundationStructureScreen({
                         onPress={() => {
                           setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");
                           setFocusedDeptRef(item.departmentRef);
+                          setParticipantRevision(x=>x+1);
                           setOfficeholdersModalOpen(true);
                         }}
                       >
@@ -1740,6 +1751,7 @@ export function FoundationStructureScreen({
                 {notice!==""&&<View style={styles.noticeBanner}><Text style={styles.noticeText}>{notice}</Text></View>}
                 {pending&&<View style={styles.pendingBanner}><Text style={styles.pendingText}>The previous save is not confirmed.</Text><View style={styles.actionRow}><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void checkPending()}><Text style={styles.secondaryButtonText}>Check request</Text></Pressable><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original</Text></Pressable></View></View>}
 
+                {!focusedDept&&<View style={styles.card}><Text style={styles.emptyText}>Department information is being checked or unavailable.</Text><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>setParticipantRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>}
                 {focusedDept&&<View style={styles.card}>
                   <Text style={styles.cardTitle}>Department Information</Text>
                   <Text style={styles.listItemMetaText}>{focusedDept.description||"No description recorded."}</Text>

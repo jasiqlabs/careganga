@@ -68,7 +68,7 @@ function allowed(parts:string[],method:string){
   if(parts.length===2){
     if(parts[0]==="officeholders"&&parts[1]==="options")return method==="GET";
     if(parts[0]==="geography"&&UUID.test(parts[1]))return method==="PATCH";
-    if(parts[0]==="departments"&&UUID.test(parts[1]))return method==="PATCH";
+    if(parts[0]==="departments"&&UUID.test(parts[1]))return method==="GET"||method==="PATCH";
   }
   if(parts.length===3&&parts[0]==="departments"&&UUID.test(parts[1])&&parts[2]==="participants")
     return method==="GET"||method==="POST";

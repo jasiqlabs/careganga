@@ -45,6 +45,10 @@ export class FoundationStructureController {
       throw new BadRequestException("Check department filters");
     return this.service.departments(bearer,search??"",kind,offset?Number(offset):0,{status,parent,head,from,to,area});
   }
+  @Get("departments/:departmentRef")
+  department(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string){
+    return this.service.department(bearer,ref);
+  }
   @Post("departments")
   createDepartment(@Headers("authorization") bearer:string,@Body() body:unknown){
     return this.service.createDepartment(bearer,body as Parameters<FoundationStructureService["createDepartment"]>[1]);
