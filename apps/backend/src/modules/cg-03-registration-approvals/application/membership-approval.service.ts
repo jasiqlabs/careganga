@@ -85,7 +85,7 @@ export class MembershipApprovalService{
   const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo"]);
   const status=pick(x.status??"ALL",["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
   const category=pick(x.category??"ALL",["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const,"membership category");
-  const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
+  const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","GATEWAY_CAPTURED","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
   const term=plain(x.q??"",0,100,"application search").toLowerCase(),offset=x.offset===undefined?0:int(Number(x.offset),0,10000,"page");
   const submittedDate=(v:unknown,label:string)=>{
    if(v===undefined||v===null||v==="")return null;
