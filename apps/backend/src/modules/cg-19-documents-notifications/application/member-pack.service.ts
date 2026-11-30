@@ -1,4 +1,4 @@
-import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
+import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,Logger,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {PDFDocument} from "pdf-lib";
 import type {Pool,PoolClient} from "pg";
@@ -15,7 +15,7 @@ import {renderMemberPackDocument,renderMembershipPaymentSlip,type MembershipPaym
 const hash=(input:string|Buffer)=>createHash("sha256").update(input).digest("hex");
 const kinds=["CARD","CERTIFICATE","WELCOME"] as const;
 const changed=()=>new ConflictException("The original membership eligibility or approved documents changed. Refresh before continuing.");
-type MemberSource=MemberPackSource&{memberId:string;termId:string;memberVersion:number;realmId:string};
+type MemberSource=MemberPackSource&{memberId:string;termId:string;memberVersion:number;realmId:string;layoutVersion?:2};
 type Pack={id:string;root_realm_id:string;member_id:string;term_id:string;brand_version:number;issue_revision:number;issue_key:string;issued_by:string;source_snapshot:MemberSource;source_digest:string;qr_token_digest:string;state:string;claim_token:string|null;claim_expires_at:Date|null;attempt_count:number;created_at:Date;issued_at:Date|null};
 type Document={kind:MemberDocumentKind;object_key:string;object_version:string|null;content_sha256:string|null;state:string};
 type BrandRow=BrandConfig&{signature:BrandAsset;seal:BrandAsset;logo:BrandAsset};
@@ -49,7 +49,7 @@ export class MemberPackService{
   if(!(await tx.query("SELECT 1 FROM access_realm WHERE id=$1 AND realm_key='FOUNDATION_ROOT'",[a.realmId])).rowCount)
    throw new ForbiddenException("Authorized Foundation documents are not available.");
  }
- private async source(tx:PoolClient,realm:string,memberId:string):Promise<MemberSource>{
+ private async source(tx:PoolClient,realm:string,memberId:string,layoutV2=true):Promise<MemberSource>{
   const row=(await tx.query<{
    memberId:string;termId:string;memberVersion:number;memberNumber:string;name:string;
    branch:string|null;plan:string;category:string;feeMinor:string;currency:"INR";
@@ -74,7 +74,12 @@ export class MemberPackService{
    "ORDER BY t.starts_on DESC,t.id DESC LIMIT 1"
   ].join(" "),[realm,memberId])).rows[0];
   if(!row)throw changed();
-  return {...row,realmId:realm};
+  const legacy={...row,realmId:realm};
+  if(!layoutV2)return legacy;
+  const location=(await tx.query<{mobile:string;state:string|null;district:string|null;block:string|null}>(
+   'SELECT app.contact_mobile AS mobile,st.display_name AS state,di.display_name AS district,app.block_municipality AS block FROM membership_term term JOIN membership_application app ON app.root_realm_id=term.root_realm_id AND app.id=term.original_application_id LEFT JOIN geography_area st ON st.root_realm_id=app.root_realm_id AND st.id=app.state_ref LEFT JOIN geography_area di ON di.root_realm_id=app.root_realm_id AND di.id=app.district_ref WHERE term.root_realm_id=$1 AND term.id=$2',[realm,row.termId])).rows[0];
+  if(!location)throw changed();
+  return {...legacy,layoutVersion:2,...location};
  }
  private async brand(tx:PoolClient,realm:string):Promise<BrandProof>{
   const b=(await tx.query<BrandConfig>(
@@ -98,7 +103,7 @@ export class MemberPackService{
   return p;
  }
  private async checkCurrent(tx:PoolClient,p:Pack){
-  const source=await this.source(tx,p.root_realm_id,p.member_id);
+  const source=await this.source(tx,p.root_realm_id,p.member_id,p.source_snapshot.layoutVersion===2);
   const brand=await this.brand(tx,p.root_realm_id);
   if(source.termId!==p.term_id||brand.config.version!==p.brand_version||hash(JSON.stringify([source,brand.config.version]))!==p.source_digest)
    throw changed();
@@ -118,7 +123,7 @@ export class MemberPackService{
    const existing=(await tx.query<Pack>(
     "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",
     [a.realmId,a.accountId,key])).rows[0];
-   if(existing){if(existing.member_id!==id||existing.source_digest!==digest)throw changed();return existing;}
+   if(existing){const original=existing.source_snapshot.layoutVersion===2?member:await this.source(tx,a.realmId,id,false);if(existing.member_id!==id||existing.source_digest!==hash(JSON.stringify([original,brand.config.version])))throw changed();return existing;}
    const previous=(await tx.query<Pack>(
     "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND member_id=$2 AND term_id=$3 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",
     [a.realmId,id,member.termId])).rows[0];
@@ -179,7 +184,7 @@ export class MemberPackService{
      COALESCE(paid.statement_date,(g.updated_at AT TIME ZONE 'Asia/Kolkata')::date,(m.submitted_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "paymentDate",
      COALESCE(g.provider_payment_id,bank.bank_item_ref) AS "bankReference",
      CASE WHEN g.id IS NOT NULL THEN 'RAZORPAY' ELSE 'BANK' END AS "paymentMode",
-     COALESCE(p.legal_name,'CareGanga Foundation') AS "legalName",COALESCE(p.official_contact,'') AS "officialContact",COALESCE(p.postal_address,'') AS "postalAddress",
+     COALESCE(p.legal_name,'') AS "legalName",COALESCE(p.official_contact,'') AS "officialContact",COALESCE(p.postal_address,'') AS "postalAddress",
      p.legal_registration_ref AS "registrationRef",p.registration_authority AS "registrationAuthority"
     FROM membership_application m
     JOIN cg03_case c ON c.realm_id=m.root_realm_id AND c.membership_application_id=m.id
@@ -207,7 +212,9 @@ export class MemberPackService{
    return {row,brand};
   });
   const first=await load();
-  const brand={displayName:first.brand?.display_name??first.row.legalName,logo:first.brand?await this.readAsset(first.brand.logo):undefined};
+  let logo:Awaited<ReturnType<MemberPackService["readAsset"]>>|undefined;
+  if(first.brand){try{logo=await this.readAsset(first.brand.logo);}catch{new Logger(MemberPackService.name).warn("Payment slip generated without unavailable branding image.");}}
+  const brand={displayName:first.brand?.display_name||first.row.legalName||"CareGanga Foundation",logo};
   const out=await renderMembershipPaymentSlip(first.row,brand);
   const latest=await load();
   if(hash(JSON.stringify(first.row))!==hash(JSON.stringify(latest.row))||first.brand?.version!==latest.brand?.version)throw changed();
@@ -248,7 +255,7 @@ export class MemberPackService{
    });
    const logo=await this.readAsset(proof.brand.assets.LOGO),signature=await this.readAsset(proof.brand.assets.SIGNATURE),seal=await this.readAsset(proof.brand.assets.SEAL);
    const source=p.source_snapshot;
-   const visible:MemberPackSource={memberNumber:source.memberNumber,name:source.name,plan:source.plan,category:source.category,branch:source.branch,startsOn:source.startsOn,expiresOn:source.expiresOn,feeMinor:source.feeMinor,currency:source.currency};
+   const visible:MemberPackSource={memberNumber:source.memberNumber,name:source.name,plan:source.plan,category:source.category,branch:source.branch,startsOn:source.startsOn,expiresOn:source.expiresOn,feeMinor:source.feeMinor,currency:source.currency,mobile:source.mobile,state:source.state,district:source.district,block:source.block};
    const brand:VerifiedMemberBrand={displayName:proof.brand.config.display_name,signatoryName:proof.brand.config.signatory_name,logo,signature,seal};
    const tokenQr=makeToken(a.realmId,p.id,p.source_digest);
    if(hash(tokenQr)!==p.qr_token_digest)throw changed();
