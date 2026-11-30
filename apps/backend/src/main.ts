@@ -89,8 +89,9 @@ async function bootstrap(): Promise<void> {
   try {
     const root=await provisionInitialRoot(pool,"startup");
     if(root==="created")console.log("Protected initial administrator provisioned.");
-    const geography=await initializeGeography(pool);
-    if(geography.states||geography.districts)console.log("Foundation reference geography initialized:",geography);
+    // Optional reference-data repair must not prevent existing services from starting.
+    try {const geography=await initializeGeography(pool);if(geography.states||geography.districts)console.log("Foundation reference geography initialized:",geography);}
+    catch {console.error("Foundation geography initialization failed. Check database permissions and geography master configuration; membership location selection may be unavailable.");}
     await app.get(CmsEditorialService).initializeReleaseBaseline();
   }
   catch { await app.close(); throw new Error("Initial application setup failed. Verify protected administrator configuration, bundled assets and database permissions."); }

@@ -38,7 +38,7 @@ export function MemberApplicationForm({application,plans,onSaved,guest=false,onR
   }catch(e){setError(e instanceof Error?e.message:"Save result uncertain. Check your application status before retrying.");}
   finally{setBusy(false);}
  };
- const submit=(e:FormEvent)=>{e.preventDefault();if(busy||pending.current||!draft.consent||!options||!planAvailable||identityRunning.current)return;
+ const submit=(e:FormEvent)=>{e.preventDefault();if(busy||pending.current||optionsLoading||optionsError||!draft.consent||!options||!planAvailable||identityRunning.current)return;
   if(guest&&!authorized){setVerifyStep(true);setError("");setNotice("");return;}
   const valid=chosenPlan??(application?.planCode===offer?{planCode:offer,offerRevision:application.offerRevision}:null);
   if(!valid){setError("Choose an available membership plan.");return;}
@@ -68,7 +68,7 @@ export function MemberApplicationForm({application,plans,onSaved,guest=false,onR
  {plans.map(x=><option value={x.planCode} key={x.planCode}>{x.name} — {priceText(x.feeMinor)} / {durationLabel(x)}</option>)}</select></label>
  {offer&&!planAvailable&&<p role="status">The selected plan is not currently available. Choose a current plan.</p>}
  </section><section className="cg04-panel"><h3>Address Information</h3><p className="cg04-muted">Your current residential address</p><div className={styles.fields}>
- <label className={styles.full}>PIN code<input value={draft.pinCode} required maxLength={6} inputMode="numeric" pattern="[1-9][0-9]{5}" onChange={e=>{update("pinCode",e.target.value);void lookupPin(e.target.value);}}/><small role="status">{postalNote||"Enter a six-digit PIN to look up state and district."}</small></label>
+ <label className={styles.full}>PIN code<input value={draft.pinCode} required maxLength={6} inputMode="numeric" pattern="[1-9][0-9]{5}" onChange={e=>{update("pinCode",e.target.value);void lookupPin(e.target.value);}}/><small role="status">{postalNote||"Enter a six-digit PIN to look up state and district."}</small>{/^[1-9][0-9]{5}$/.test(draft.pinCode)&&postalNote.includes("manually")&&<button type="button" onClick={()=>void lookupPin(draft.pinCode)}>Retry PIN lookup</button>}</label>
  {optionsError&&<div className={styles.full} role="alert"><p>{optionsError}</p><button type="button" onClick={()=>setOptionsRetry(x=>x+1)}>Retry location list</button></div>}
  <label>State<select value={draft.stateRef} required disabled={!options?.states.length} onChange={e=>{postalSeq.current++;setPostalNote("");setDraft(x=>({...x,stateRef:e.target.value,districtRef:""}));}}><option value="">{optionsLoading&&!options?.states.length?"Loading states…":"Select state"}</option>{options?.states.map(x=><option value={x.value} key={x.value}>{x.label}</option>)}</select></label>
  <label>District<select value={draft.districtRef} required disabled={optionsLoading||!options?.districts.length||!draft.stateRef} onChange={e=>{postalSeq.current++;setPostalNote("");update("districtRef",e.target.value);}}><option value="">{optionsLoading&&draft.stateRef?"Loading districts…":"Select district"}</option>{options?.districts.map(x=><option value={x.value} key={x.value}>{x.label}</option>)}</select></label>

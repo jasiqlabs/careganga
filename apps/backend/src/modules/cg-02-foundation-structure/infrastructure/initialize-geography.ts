@@ -15,7 +15,7 @@ export async function initializeGeography(pool:Pool){
   // remain the original foreign-key source for all membership and other modules.
   const audit=`, commands AS (
    INSERT INTO foundation_command(root_realm_id,actor_ref,action,request_key,request_digest,result_ref,result_version)
-   SELECT $1,$2,'AREA_CREATE',gen_random_uuid(),encode(digest('LGD:'||$4||':'||id::text,'sha256'),'hex'),id,version FROM inserted
+   SELECT $1,$2,'AREA_CREATE',gen_random_uuid(),encode(sha256(convert_to('LGD:'||$4::text||':'||id::text,'UTF8')),'hex'),id,version FROM inserted
    RETURNING id,result_ref,result_version
   ), events AS (
    INSERT INTO foundation_event(root_realm_id,actor_ref,entity_kind,entity_ref,action,version,safe_details,command_ref)
