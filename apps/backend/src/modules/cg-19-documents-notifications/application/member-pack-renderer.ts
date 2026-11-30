@@ -49,7 +49,7 @@ async function documentFont(){
 }
 export async function renderMemberPackDocument(input:{
  kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;
- token:string;packRef:string;sourceDigest:string;issueRevision:number;createdAt:Date
+ portrait?:{bytes:Buffer;mime:string};token:string;packRef:string;sourceDigest:string;issueRevision:number;createdAt:Date
 }):Promise<Buffer>{
  if(!/^CGV-[A-F0-9]{24}$/.test(input.token))throw new ServiceUnavailableException("Private member verification is unavailable");
  const file=await documentFont();
@@ -72,7 +72,11 @@ export async function renderMemberPackDocument(input:{
   for(const x of [32,430]){p.drawRectangle({x,y,width:w,height:h,color:white,borderColor:green,borderWidth:1});rect(p,x,y+h-45,w,45,navy);rect(p,x,y+h-50,w,5,green);rect(p,x,y,w,57,navy);rect(p,x,y+57,w,4,green);p.drawRectangle({x:x+155,y:y+h-29,width:70,height:11,color:white});image(p,logo,x+15,y+h-133,66,66);line(p,font,brand.displayName,x+89,y+h-99,19,w-103,navy);line(p,font,"Care Today, Empower Tomorrow",x+89,y+h-117,10,w-103,green);center(p,"CAREGANGA FOUNDATION",x+10,y+34,10,w-20,white);center(p,"www.careganga.com",x+10,y+16,9,w-20,white);}
   const x=32;
   p.drawRectangle({x:x+19,y:338,width:104,height:100,borderColor:green,borderWidth:1});
-  image(p,logo,x+24,343,94,90);
+  if(input.portrait){
+   if(input.portrait.bytes.length>10485760||!["image/png","image/jpeg"].includes(input.portrait.mime))throw new ServiceUnavailableException("Membership portrait must be a verified JPG or PNG.");
+   const photo=input.portrait.mime==="image/png"?await pdf.embedPng(input.portrait.bytes):await pdf.embedJpg(input.portrait.bytes);
+   image(p,photo,x+24,343,94,90);
+  }else center(p,"Photo not recorded",x+19,383,10,104,grey);
   line(p,font,s.name,x+139,400,22,220,navy);line(p,font,s.plan+" MEMBER",x+139,370,13,220,green);
   [["Member ID",s.memberNumber],["Membership",s.plan],["State",s.state??"Not recorded"],["District",s.district??"Not recorded"],["Block",s.block||"Not recorded"],["Mobile",s.mobile??"Not recorded"],["Issue Date",input.createdAt.toISOString().slice(0,10)],["Valid Upto",validity]].forEach(([label,value],i)=>detail(p,label,value,x+21,314-i*20,335));
   qr(p,input.token,x+20,94,72);image(p,signature,x+185,116,113,35);image(p,seal,x+290,101,63,60);center(p,brand.signatoryName,x+173,95,9,180,navy);
