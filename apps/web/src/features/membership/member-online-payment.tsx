@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {CG04MembershipCheckout} from "@careganga/api-contracts";
 function safeCheckout(value:unknown):value is string{if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="rzp.io"&&!u.username&&!u.password&&!u.port&&!u.hash&&u.pathname.length>1;}catch{return false;}}
-export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false}:{applicationRef?:string;caseRef?:string;autoStart?:boolean}){
+export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAutoStart}:{applicationRef?:string;caseRef?:string;autoStart?:boolean;onAutoStart?:()=>void}){
  const [state,setState]=useState<CG04MembershipCheckout|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[password,setPassword]=useState("");
  const seq=useRef(0),running=useRef(false);
  const url=caseRef?"/api/membership/reviews/"+caseRef+"/online-payment":"/api/community/applications/"+applicationRef+"/checkout";
@@ -13,7 +13,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false}:{ap
   finally{running.current=false;setPassword("");if(n===seq.current)setBusy(false);}
  }
  useEffect(()=>{const clear=()=>{if(document.visibilityState!=="visible"){seq.current++;setState(null);setBusy(false);setPassword("");}};document.addEventListener("visibilitychange",clear);return()=>{seq.current++;document.removeEventListener("visibilitychange",clear);};},[]);
- useEffect(()=>{if(caseRef)return;const timer=window.setTimeout(()=>void check(autoStart,false,autoStart),0);return()=>window.clearTimeout(timer);},[url,autoStart]);
+ useEffect(()=>{if(caseRef)return;const timer=window.setTimeout(()=>{if(autoStart)onAutoStart?.();void check(autoStart,false,autoStart);},0);return()=>window.clearTimeout(timer);},[url,autoStart]);
  const link=state?.checkoutUrl;const safe=safeCheckout(link);
  return <div className="cg04-panel"><h3>{caseRef?"Razorpay payment":"Secure online payment"}</h3>{!caseRef&&busy&&<p role="status">Preparing your secure Razorpay payment. Please do not close this page.</p>}{error&&<p role="alert">{error}</p>}{state&&<p role="status">{state.status==="CAPTURED"?"Razorpay capture confirmed. Finance verification is still required.":state.status==="LINK_READY"?"Secure checkout is ready.":state.status==="CLOSED"?"Original unpaid checkout is closed.":state.status==="NOT_STARTED"?"No online payment attempt yet.":"Original payment outcome is not confirmed. Do not start another payment."}</p>}
  {state?.paymentReference&&<p>Gateway payment reference: {state.paymentReference}</p>}
