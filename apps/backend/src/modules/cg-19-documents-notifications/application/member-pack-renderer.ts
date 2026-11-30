@@ -6,11 +6,12 @@ import sharp from "sharp";
 import {ServiceUnavailableException} from "@nestjs/common";
 import {opaqueAppointmentQr} from "./cg19-appointment-qr";
 import {drawReferencePack} from "./reference-pack-layout";
+import {drawClientReferencePack,drawClientPaymentSlip} from "./client-reference-layout";
 
 export type MemberDocumentKind="CARD"|"CERTIFICATE"|"WELCOME";
 export type MemberPackSource={
  memberNumber:string;name:string;plan:string;category:string;branch:string|null;
- startsOn:string;expiresOn:string|null;feeMinor:string;currency:"INR";mobile?:string;state?:string|null;district?:string|null;block?:string|null;
+ startsOn:string;expiresOn:string|null;feeMinor:string;currency:"INR";mobile?:string;state?:string|null;district?:string|null;block?:string|null;foundationContact?:string|null;foundationAddress?:string|null;foundationRegistration?:string|null;
 };
 export type VerifiedMemberBrand={
  displayName:string;signatoryName:string;
@@ -58,7 +59,7 @@ async function documentFont(){
  throw new ServiceUnavailableException("PDF font unavailable. Configure CG19_PDF_FONT_PATH on the backend.");
 }
 export async function renderMemberPackDocument(input:{
- kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";referenceLayout?:true;
+ kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";referenceLayout?:true|"CLIENT_V2";
  portrait?:{bytes:Buffer;mime:string};token:string;packRef:string;sourceDigest:string;issueRevision:number;createdAt:Date
 }):Promise<Buffer>{
  if(!/^CGV-[A-F0-9]{24}$/.test(input.token))throw new ServiceUnavailableException("Private member verification is unavailable");
@@ -89,7 +90,8 @@ export async function renderMemberPackDocument(input:{
    const normalized=await sharp(input.portrait.bytes,{limitInputPixels:20000000,failOn:"error"}).rotate().resize(512,512,{fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).jpeg({quality:88}).toBuffer();
    portrait=await pdf.embedJpg(normalized);
   }
-  drawReferencePack({pdf,font,logo,signature,seal,portrait,kind:input.kind,source:s,brand,volunteer,issueDate,joinedDate,validity,cardValidity,drawQr:(page,x,y,size)=>qr(page,input.token,x,y,size)});
+  const args={pdf,font,logo,signature,seal,portrait,kind:input.kind,source:s,brand,volunteer,issueDate,joinedDate,validity,cardValidity,drawQr:(page:PDFPage,x:number,y:number,size:number)=>qr(page,input.token,x,y,size)};
+  if(input.referenceLayout==="CLIENT_V2")await drawClientReferencePack({...args,issueDate:input.createdAt.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}),joinedDate:new Date(s.startsOn+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}),cardValidity:s.expiresOn?new Date(s.expiresOn+"T00:00:00Z").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}):cardValidity});else drawReferencePack(args);
  }else if(input.kind==="CARD"){
   const p=pdf.addPage([842,595]),w=380,h=535,y=30;
   for(const x of [32,430]){p.drawRectangle({x,y,width:w,height:h,color:white,borderColor:green,borderWidth:1});p.drawSvgPath("M0 0 H380 V46 C288 90 239 22 151 38 C82 51 37 37 0 43 Z",{x,y:y+h,color:green});p.drawSvgPath("M0 0 H380 V40 C288 84 239 16 151 32 C82 45 37 31 0 37 Z",{x,y:y+h,color:navy});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 61 H0 Z",{x,y:y+61,color:green});p.drawSvgPath("M0 0 C90 -30 158 40 250 5 C300 -13 341 -22 380 -38 L380 56 H0 Z",{x,y:y+56,color:navy});p.drawRectangle({x:x+155,y:y+h-29,width:70,height:11,color:white});image(p,logo,x+15,y+h-147,62,62);line(p,font,brand.displayName,x+89,y+h-113,19,w-103,navy);line(p,font,"Care Today, Empower Tomorrow",x+89,y+h-131,10,w-103,green);center(p,"CAREGANGA FOUNDATION",x+10,y+34,10,w-20,white);center(p,"www.careganga.com",x+10,y+16,9,w-20,white);}
@@ -172,58 +174,9 @@ export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,
  const bytes=await documentFont();
  const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit);
  const font=await pdf.embedFont(bytes,{subset:true}),logo=brand.logo?await embed(pdf,brand.logo):null;
- const W=842,H=595,p=pdf.addPage([W,H]),red=rgb(.78,.13,.26),pink=rgb(.93,.73,.78),cream=rgb(.99,.97,.91);
  const date=new Date(s.paymentDate+"T00:00:00.000Z");if(!Number.isFinite(date.getTime()))throw new ServiceUnavailableException("Membership payment date unavailable.");
  pdf.setTitle("CareGanga membership payment slip");pdf.setCreationDate(date);pdf.setModificationDate(date);
- const frame=(x:number,y:number,w:number,h:number)=>p.drawRectangle({x,y,width:w,height:h,borderColor:pink,borderWidth:1});
- const text=(v:string,x:number,y:number,size:number,width:number,color=navy)=>line(p,font,v,x,y,size,width,color);
- const box=(title:string,x:number,y:number,w:number,h:number)=>{frame(x,y,w,h);text(title,x+10,y+h-15,11,w-20,red);};
- const continuation:{label:string;value:string}[]=[];
- const field=(label:string,value:string,x:number,y:number,width:number)=>{
-  text(label,x,y,9,75,navy);
-  const clean=value.replace(/[\u0000-\u001f\u007f]/g," ").trim();let short=clean;
-  while(short.length&&font.widthOfTextAtSize(short,9)>width-83)short=short.slice(0,-1);
-  if(short!==clean){while(short.length&&font.widthOfTextAtSize(short+"...",9)>width-83)short=short.slice(0,-1);continuation.push({label,value:clean});short+="...";}
-  text(short||"Not provided",x+80,y,9,width-80,grey);
- };
- p.drawRectangle({x:12,y:12,width:W-24,height:H-24,borderColor:red,borderWidth:1.5});
- if(logo)image(p,logo,36,457,118,112);else{text(brand.displayName,36,513,15,126,navy);text("Payment acknowledgement",36,490,9,126,grey);}
- text(brand.displayName,184,548,28,460,navy);
- text("MEMBERSHIP PAYMENT SLIP",184,523,13,440,red);
- p.drawRectangle({x:182,y:451,width:445,height:60,color:cream});
- text("Registered address",193,495,10,420,navy);
- field("Address",s.postalAddress||"Not configured",193,479,422);
- field("Contact",s.officialContact||"Not configured",193,464,422);
- box("Application / receipt reference",642,500,172,62);text(s.applicationNumber,652,519,12,152);
- box("Date",642,451,172,43);text(s.paymentDate,652,462,12,152);
- box("Membership fee",28,394,786,47);
- const words=amountWords(whole)+(paise?" rupees and "+amountWords(paise)+" paise":" rupees")+" only";
- text(words,40,407,11,565);text("INR "+whole.toLocaleString("en-IN")+"."+String(paise).padStart(2,"0"),625,407,17,175);
- box("Member details",28,240,384,143);
- field("Name",s.name,40,348,358);field("Address",s.address,40,323,358);field("Mobile",s.mobile,40,298,358);field("Email",s.email??"",40,273,358);
- box("Payment details",424,240,390,143);
- field("Plan",s.plan,436,348,364);field("Payment",minor===0n?"No fee due":s.paymentMode==="RAZORPAY"?"Razorpay capture confirmed":"Verified bank collection",436,323,364);
- field(s.paymentMode==="RAZORPAY"?"Payment ref.":"Bank reference",s.bankReference??"Not applicable",436,298,364);field("Confirmed date",s.paymentDate,436,273,364);
- box("Foundation registration details",28,147,486,82);
- field("Legal name",s.legalName||"Not configured",40,195,460);field("Registration",s.registrationRef??"Not configured",40,177,460);field("Authority",s.registrationAuthority??"Not configured",40,159,460);
- box("Mode of payment",526,147,288,82);
- text(minor===0n?"NO FEE DUE":s.paymentMode==="RAZORPAY"?"RAZORPAY":"BANK COLLECTION",539,191,13,260,navy);
- text("Original membership fee source",539,168,10,260,grey);
- p.drawRectangle({x:28,y:97,width:786,height:36,color:cream});
- text("Payment acknowledgement only. Not a tax receipt, bank settlement confirmation or proof of membership activation.",40,113,10,758,navy);
- text("Please note:",35,77,11,765,red);
- text("No payment was received when the accepted fee is zero. For changes or refunds, check the current membership record.",35,57,9,765,grey);
- text("Computer-generated payment status document. No handwritten or copied signature is applied.",35,40,9,765,grey);
- if(continuation.length){
-  let extra=pdf.addPage([W,H]),y=550;
-  line(extra,font,"Membership payment slip — continued",35,y,19,765,navy);y-=35;
-  for(const row of continuation){
-   if(y<90){extra=pdf.addPage([W,H]);y=550;}
-   y=line(extra,font,row.label,35,y,12,765,red);
-   let part="";
-   for(const ch of row.value){if(part&&font.widthOfTextAtSize(part+ch,10)>760){if(y<60){extra=pdf.addPage([W,H]);y=550;}y=line(extra,font,part,35,y,10,765);part="";}part+=ch;}
-   if(part){if(y<60){extra=pdf.addPage([W,H]);y=550;}y=line(extra,font,part,35,y,10,765);}y-=15;
-  }
- }
+ const words=whole===0n&&paise===0n?"Zero only":amountWords(whole)+(paise?" rupees and "+amountWords(paise)+" paise":" rupees")+" only";
+ await drawClientPaymentSlip({pdf,font,logo,source:s,displayName:brand.displayName,words,amount:whole.toLocaleString("en-IN")+"."+String(paise).padStart(2,"0"),date:date.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"})});
  const out=Buffer.from(await pdf.save({useObjectStreams:false}));if(out.length<100||out.length>10485760)throw new ServiceUnavailableException("Membership payment slip could not be generated.");return out;
 }
