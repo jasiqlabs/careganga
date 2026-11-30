@@ -6,11 +6,13 @@ import {fetch as expoFetch} from "expo/fetch";
 import type {CG04MembershipEvidenceList,CG04MembershipEvidenceStatus} from "@careganga/api-contracts";
 import {memberEndpoint,memberInvoke} from "./member-native-api";
 type Kind="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT"|"MEMBER_IDENTITY_BACK";
-export function NativeMemberProof({token,applicationRef,version,editable,onChange}:{token:string;applicationRef:string;version:number;editable:boolean;onChange:()=>void}){
+export function NativeMemberProof({token,applicationRef,version,editable,onChange,onReady}:{token:string;applicationRef:string;version:number;editable:boolean;onChange:()=>void;onReady?:(ready:boolean)=>void}){
  const [busy,setBusy]=useState(false),[list,setList]=useState<CG04MembershipEvidenceList|null>(null),[message,setMessage]=useState("");
+ const ready=!!list&&!busy&&!list.pending.length&&list.files.some(f=>f.classification==="MEMBER_IDENTITY_PROOF")&&list.files.some(f=>f.classification==="MEMBER_PORTRAIT");
+ useEffect(()=>{onReady?.(ready);return()=>onReady?.(false);},[ready,onReady]);
  const previews=useRef<File[]>([]);
- const refresh=useCallback(async()=>{setList(await memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token));},[applicationRef,token]);
- useEffect(()=>{let active=true;void memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token).then(v=>{if(active)setList(v);}).catch(()=>{if(active)setMessage("Verified evidence could not be read. Retry.");});return()=>{active=false;};},[refresh,version]);
+ const refresh=useCallback(async()=>{setList(null);setList(await memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token));},[applicationRef,token]);
+ useEffect(()=>{let active=true;setList(null);void memberInvoke<CG04MembershipEvidenceList>("/api/documents/membership/applications/"+applicationRef+"/files","GET",undefined,token).then(v=>{if(active)setList(v);}).catch(()=>{if(active){setList(null);setMessage("Verified evidence could not be read. Retry.");}});return()=>{active=false;};},[refresh,version]);
  useEffect(()=>{
   const clear=()=>{for(const f of previews.current)try{f.delete();}catch{}previews.current=[];};
   const sub=AppState.addEventListener("change",state=>{if(state!=="active"){clear();setList(null);}});
@@ -19,8 +21,8 @@ export function NativeMemberProof({token,applicationRef,version,editable,onChang
  const act=async(work:()=>Promise<void>)=>{if(busy)return;setBusy(true);setMessage("");try{await work();}catch(e){setMessage(e instanceof Error?e.message:"Document state is uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const upload=(kind:Kind)=>void act(async()=>{
   if(!editable)return;
-  const pick=await File.pickFileAsync({mimeTypes:kind==="MEMBER_PORTRAIT"?["image/jpeg","image/png","image/webp"]:["application/pdf","image/jpeg","image/png","image/webp"]});
-  if(pick.canceled)return;
+  setList(null);const pick=await File.pickFileAsync({mimeTypes:kind==="MEMBER_PORTRAIT"?["image/jpeg","image/png","image/webp"]:["application/pdf","image/jpeg","image/png","image/webp"]});
+  if(pick.canceled){await refresh();return;}
   const f=pick.result,mime=f.type,size=f.size;
   if(!mime||!["application/pdf","image/jpeg","image/png","image/webp"].includes(mime)||kind==="MEMBER_PORTRAIT"&&mime==="application/pdf"||size<1||size>10485760)throw Error("Select a supported private PDF or image under 10 MB.");
   const sha256=await f.digest("SHA-256");
@@ -32,7 +34,7 @@ export function NativeMemberProof({token,applicationRef,version,editable,onChang
   if(!status.cleanVerified)throw Error("The security scan has not accepted this document.");
   await refresh();onChange();setMessage("Original document passed verification.");
  });
- const revoke=(ref:string,expectedVersion:number)=>void act(async()=>{await memberInvoke("/api/documents/membership/files/"+ref+"/revoke","POST",{expectedVersion},token);await refresh();onChange();setMessage("Previous proof revoked.");});
+ const revoke=(ref:string,expectedVersion:number)=>void act(async()=>{if(!editable)return;setList(null);await memberInvoke("/api/documents/membership/files/"+ref+"/revoke","POST",{expectedVersion},token);await refresh();onChange();setMessage("Previous proof revoked.");});
  const preview=(ref:string,mime:string)=>void act(async()=>{
   const r=await expoFetch(memberEndpoint("/api/documents/membership/files/"+ref+"/download"),{headers:{Authorization:"Bearer "+token}});
   if(!r.ok)throw Error("Protected document unavailable.");
@@ -45,9 +47,9 @@ export function NativeMemberProof({token,applicationRef,version,editable,onChang
   finally{try{local.delete();}catch{}previews.current=previews.current.filter(f=>f.uri!==local.uri);}
  });
  const button=(title:string,fn:()=>void)=> <Pressable accessibilityRole="button" disabled={busy} onPress={fn} style={[s.button,busy&&{opacity:.5}]}><Text style={s.text}>{title}</Text></Pressable>;
- return <View style={s.card}><Text style={s.heading}>Private verified documents</Text><Text>Identity proof must be scanned and verified before submission. These files are not public.</Text>
+ return <View style={s.card}><Text style={s.heading}>Private verified documents</Text><Text>Identity proof and profile photo must be scanned and verified before submission. These files are not public.</Text>
  {!!message&&<Text accessibilityRole="alert">{message}</Text>}
- {editable&&<><View style={s.row}>{button("Select identity proof — front",()=>upload("MEMBER_IDENTITY_PROOF"))}{button("Select identity proof — back (if applicable)",()=>upload("MEMBER_IDENTITY_BACK"))}{button("Optional photo",()=>upload("MEMBER_PORTRAIT"))}</View></>}
+ {editable&&<><View style={s.row}>{button("Select identity proof — front",()=>upload("MEMBER_IDENTITY_PROOF"))}{button("Select identity proof — back (if applicable)",()=>upload("MEMBER_IDENTITY_BACK"))}{button("Required profile photo",()=>upload("MEMBER_PORTRAIT"))}</View></>}
  {list?.files.map(f=><View key={f.fileRef} style={s.row}><Text>{f.classification==="MEMBER_IDENTITY_PROOF"?"Verified identity front":f.classification==="MEMBER_IDENTITY_BACK"?"Verified identity back":"Verified photo"}</Text>{button("Open privately",()=>preview(f.fileRef,f.mime))}{editable&&button("Revoke",()=>revoke(f.fileRef,f.fileVersion))}</View>)}
  {!!list?.pending.length&&<Text>Document verification is pending. Refresh before submission.</Text>}
  {button("Refresh documents",()=>void act(refresh))}
