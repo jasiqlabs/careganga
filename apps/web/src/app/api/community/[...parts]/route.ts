@@ -54,7 +54,11 @@ function destination(parts:string[],method:string):string|null{
  return null;
 }
 async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
- const parts=(await ctx.params).parts;
+ const incoming=(await ctx.params).parts;
+ const guestScoped=incoming[0]==="volunteers"&&incoming[1]==="guest";
+ const parts=guestScoped?["volunteers",...incoming.slice(2)]:incoming;
+ if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
+ if(!guestScoped&&parts.join("/")==="volunteers/applications/guest-registration")return reply({message:"That volunteer application action is unavailable."},404);
  const target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
@@ -62,8 +66,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const guestStart=route==="volunteers/applications/guest-registration";
  const publicRoute=["signup/start","signup","login"].includes(route)||guestStart;
  const jar=await cookies();
- const guestScoped=route.startsWith("volunteers/applications")&&!route.endsWith("/activate")||route.startsWith("volunteers/documents/")&&!route.includes("/cards/")&&route!=="volunteers/documents/me";
- const session=(guestScoped?jar.get("cg_volunteer_guest")?.value:undefined)??jar.get("cg_community_session")?.value;
+ const session=guestScoped?jar.get("cg_volunteer_guest")?.value:jar.get("cg_community_session")?.value;
  if(!publicRoute&&!session)return reply({message:"Sign in to manage your own membership application."},401);
  const backend=process.env.BACKEND_URL;
  if(!backend)return reply({message:"Membership service is temporarily unavailable."},503);
@@ -114,7 +117,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
   const v:unknown=await r.json();
   if(guestStart){const key=(JSON.parse(body??"{}") as {sessionKey?:unknown}).sessionKey;
    if(typeof key!=="string"||!/^vg_[a-f0-9]{64}$/.test(key))return reply({message:"Volunteer session could not be confirmed."},503);
-   const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest",key,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers",maxAge:604800});return out;
+   const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest",key,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers/guest",maxAge:604800});return out;
   }
   return reply(v,r.status);
  }catch{return reply({message:"The result is uncertain. Refresh the application status before trying again."},503);}
