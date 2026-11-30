@@ -221,7 +221,10 @@ export function ProposalWorkspace({
       if (
         !Array.isArray(records.cases) ||
         !records.cases.every(validCase) ||
-        !readApprovalRoute(route)
+        !route ||
+        typeof route.version !== "number" ||
+        typeof route.active !== "boolean" ||
+        (route.active && !readApprovalRoute(route))
       ) {
         throw Error("UNAVAILABLE");
       }

@@ -581,3 +581,9 @@ Completed final development, parity remediation, compilation, and verification a
    - Healthcare Assistance preserved; blood bank permanently deprecated.
    - Optional partner ERP disabled by default.
 
+4. **Runtime QA & Approval Route Fix (2026-11-30):**
+   - **Issue:** Modal "Unable to Load Applications" displayed on `/admin/approvals` on fresh or uninitialized environments.
+   - **Root Cause:** In `apps/web/src/features/registration-approvals/proposal-workspace.tsx`, `readApprovalRoute(route)` was used as a blanket gate during data refresh. `readApprovalRoute` requires `active === true` and `version >= 1`. In an unconfigured approval route state (where backend returns `{ active: false, version: 0, ... }`), `readApprovalRoute` returns `null`, throwing `UNAVAILABLE` and displaying an error popup blocking the user.
+   - **Fix:** Updated `proposal-workspace.tsx` to validate that `records.cases` is a valid array of cases, `route` has numeric `version` and boolean `active`, and only enforces `readApprovalRoute(route)` when `route.active === true`.
+   - **Verification:** Ran `npm run verify:all-source` (45/45 passed) and `npm run verify:local-build` (backend, web, android-internal, android-public passed).
+
