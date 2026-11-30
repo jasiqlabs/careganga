@@ -8,7 +8,7 @@ import {opaqueAppointmentQr} from "./cg19-appointment-qr";
 export type MemberDocumentKind="CARD"|"CERTIFICATE"|"WELCOME";
 export type MemberPackSource={
  memberNumber:string;name:string;plan:string;category:string;branch:string|null;
- startsOn:string;expiresOn:string|null;feeMinor:string;currency:"INR";
+ startsOn:string;expiresOn:string|null;feeMinor:string;currency:"INR";mobile?:string;state?:string|null;district?:string|null;block?:string|null;
 };
 export type VerifiedMemberBrand={
  displayName:string;signatoryName:string;
@@ -74,8 +74,8 @@ export async function renderMemberPackDocument(input:{
   p.drawRectangle({x:x+19,y:338,width:104,height:100,borderColor:green,borderWidth:1});
   image(p,logo,x+24,343,94,90);
   line(p,font,s.name,x+139,400,22,220,navy);line(p,font,s.plan+" MEMBER",x+139,370,13,220,green);
-  [["Member ID",s.memberNumber],["Membership",s.plan],["Branch",s.branch??"Foundation"],["Issue Date",input.createdAt.toISOString().slice(0,10)],["Valid Upto",validity]].forEach(([label,value],i)=>detail(p,label,value,x+21,314-i*27,335));
-  qr(p,input.token,x+20,107,82);image(p,signature,x+185,116,113,35);image(p,seal,x+290,101,63,60);center(p,brand.signatoryName,x+173,95,9,180,navy);
+  [["Member ID",s.memberNumber],["Membership",s.plan],["State",s.state??"Not recorded"],["District",s.district??"Not recorded"],["Block",s.block||"Not recorded"],["Mobile",s.mobile??"Not recorded"],["Issue Date",input.createdAt.toISOString().slice(0,10)],["Valid Upto",validity]].forEach(([label,value],i)=>detail(p,label,value,x+21,314-i*20,335));
+  qr(p,input.token,x+20,94,72);image(p,signature,x+185,116,113,35);image(p,seal,x+290,101,63,60);center(p,brand.signatoryName,x+173,95,9,180,navy);
   const z=430;line(p,font,"VERIFY THIS ID",z+20,413,15,340,green);qr(p,input.token,z+254,320,100);
   line(p,font,"Scan the verification code",z+20,386,11,220);line(p,font,"to check current membership.",z+20,369,10,220);
   line(p,font,"TERMS & CONDITIONS",z+20,296,14,340,navy);
@@ -137,7 +137,7 @@ function amountWords(value:bigint):string{
  return parts.join(" ");
 }
 export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,brand:Pick<VerifiedMemberBrand,"displayName">&Partial<Pick<VerifiedMemberBrand,"logo">>):Promise<Buffer>{
- if(!/^\d{1,15}$/.test(s.feeMinor)||!s.applicationNumber||!s.name||!s.plan||!s.legalName)throw new ServiceUnavailableException("Verified membership payment slip details are incomplete.");
+ if(!/^\d{1,15}$/.test(s.feeMinor)||!s.applicationNumber||!s.name||!s.plan)throw new ServiceUnavailableException("Verified membership payment slip details are incomplete.");
  const minor=BigInt(s.feeMinor),whole=minor/100n,paise=minor%100n;
  if(minor>0n&&!s.bankReference)throw new ServiceUnavailableException("Verified payment reference is unavailable.");
  const bytes=await documentFont();
@@ -176,7 +176,7 @@ export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,
  field("Plan",s.plan,436,348,364);field("Payment",minor===0n?"No fee due":s.paymentMode==="RAZORPAY"?"Razorpay capture confirmed":"Verified bank collection",436,323,364);
  field(s.paymentMode==="RAZORPAY"?"Payment ref.":"Bank reference",s.bankReference??"Not applicable",436,298,364);field("Confirmed date",s.paymentDate,436,273,364);
  box("Foundation registration details",28,147,486,82);
- field("Legal name",s.legalName,40,195,460);field("Registration",s.registrationRef??"Not configured",40,177,460);field("Authority",s.registrationAuthority??"Not configured",40,159,460);
+ field("Legal name",s.legalName||"Not configured",40,195,460);field("Registration",s.registrationRef??"Not configured",40,177,460);field("Authority",s.registrationAuthority??"Not configured",40,159,460);
  box("Mode of payment",526,147,288,82);
  text(minor===0n?"NO FEE DUE":s.paymentMode==="RAZORPAY"?"RAZORPAY":"BANK COLLECTION",539,191,13,260,navy);
  text("Original membership fee source",539,168,10,260,grey);
