@@ -217,6 +217,8 @@ export function FoundationStructureScreen({
   const [officeholders, setOfficeholders] = useState<Officeholder[]>([]);
   const [officeholderSearch, setOfficeholderSearch] = useState("");
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [participantsReadyFor,setParticipantsReadyFor]=useState<string|null>(null);
+  const [participantRevision,setParticipantRevision]=useState(0);
   const [participantAccount, setParticipantAccount] = useState("");
   const [participantRole, setParticipantRole] = useState("");
 
@@ -378,11 +380,12 @@ export function FoundationStructureScreen({
       return;
     }
     let alive = true;
+    setParticipantsReadyFor(null);setParticipants([]);
     void api<{ participants: Participant[] }>(
       "departments/" + encodeURIComponent(focusedDeptRef) + "/participants"
     )
       .then((res) => {
-        if (alive) setParticipants(res.participants);
+        if (alive) {setParticipants(res.participants);setParticipantsReadyFor(focusedDeptRef);}
       })
       .catch(() => {
         if (alive) {
@@ -393,7 +396,7 @@ export function FoundationStructureScreen({
     return () => {
       alive = false;
     };
-  }, [focusedDeptRef, api, canViewDepartments]);
+  }, [focusedDeptRef, api, canViewDepartments,participantRevision]);
 
   // Mutations
   async function checkPending() {
@@ -407,6 +410,8 @@ export function FoundationStructureScreen({
       if (res.status === "CONFIRMED") {
         setPending(null);
         setNotice("Your previous change is confirmed.");
+        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"){resetDeptForm();setDeptModalOpen(false);}
+        if(pending.action==="PARTICIPANT_ADD"||pending.action==="PARTICIPANT_END")setParticipantRevision(x=>x+1);
         await reload();
       } else {
         setNotice("Not confirmed yet. You may retry the original request.");
@@ -459,10 +464,12 @@ export function FoundationStructureScreen({
         setParticipantAccount("");
         setParticipantRole("");
       }
+      if(write.action==="PARTICIPANT_ADD"||write.action==="PARTICIPANT_END")setParticipantRevision(x=>x+1);
       await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : "The operation cannot be confirmed.");
-      setPending(null);
+      const status=e&&typeof e==="object"&&"status" in e?Number(e.status):503;
+      if([400,401,403,404,409,429].includes(status))setPending(null);
     } finally {
       setBusy(false);
     }
@@ -593,7 +600,6 @@ export function FoundationStructureScreen({
   }
 
   function handleSaveDept() {
-    const existing = departments.find((x) => x.departmentRef === deptRef);
     const body = {
       name: deptName,
       kind: deptKind,
@@ -601,7 +607,7 @@ export function FoundationStructureScreen({
       openingDate: deptOpening || null,
       geographyRef: deptArea || null,
       parentRef: deptParent || null,
-      headAccountRef: canAssignDepartments ? deptHead || null : existing?.headAccountRef ?? null,
+      headAccountRef: canAssignDepartments ? deptHead || null : deptHead || null,
       ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : {})
     };
     save(
@@ -1446,13 +1452,14 @@ export function FoundationStructureScreen({
                       <Pressable
                         style={[styles.itemSmallButton, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}
                         onPress={() => {
+                          setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");
                           setFocusedDeptRef(item.departmentRef);
                           setOfficeholdersModalOpen(true);
                         }}
                       >
                         <IconUsers size={13} color="#2563EB" />
                         <Text style={[styles.itemSmallButtonText, { color: "#2563EB" }]}>
-                          Officeholders
+                          View
                         </Text>
                       </Pressable>
 
@@ -1509,18 +1516,19 @@ export function FoundationStructureScreen({
         <Modal
           visible={deptModalOpen}
           animationType="slide"
-          transparent
-          onRequestClose={() => setDeptModalOpen(false)}
+          transparent={false}
+          onRequestClose={() => {if(!busy&&!pending)setDeptModalOpen(false);}}
         >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+          <SafeAreaView style={{flex:1,backgroundColor:"#F8FAFC"}} edges={["top","bottom"]}>
+            <View style={{flex:1,backgroundColor:"#FFFFFF"}}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>
-                  {deptRef ? "Edit Department / Committee" : "Add Department / Committee"}
+                  {deptRef ? "Edit Department / Committee" : "Add New Department / Committee"}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Close"
+                  disabled={busy||Boolean(pending)}
                   onPress={() => setDeptModalOpen(false)}
                 >
                   <IconClose size={20} color="#64748B" />
@@ -1528,13 +1536,18 @@ export function FoundationStructureScreen({
               </View>
 
               <ScrollView
-                style={{ maxHeight: 450 }}
+                style={{ flex: 1 }}
                 contentContainerStyle={{ padding: 16 }}
                 keyboardShouldPersistTaps="handled"
               >
+                {error!==""&&<View style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text></View>}
+                {notice!==""&&<View style={styles.noticeBanner}><Text style={styles.noticeText}>{notice}</Text></View>}
+                {pending&&<View style={styles.pendingBanner}><Text style={styles.pendingText}>The previous save is not confirmed.</Text><View style={styles.actionRow}><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void checkPending()}><Text style={styles.secondaryButtonText}>Check request</Text></Pressable><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original</Text></Pressable></View></View>}
+
+                <View style={{backgroundColor:"#124b9c",padding:16,borderRadius:12,marginBottom:16}}><Text style={{color:"#fff",fontWeight:"700",fontSize:18}}>Department Information</Text><Text style={{color:"#e3efff",marginTop:4}}>Maintain department details, reporting hierarchy and head.</Text></View>
                 <View style={styles.formGroup}>
                   <NativeCustomDropdown
-                    label="Record type"
+                    label="Entity type"
                     value={deptKind}
                     disabled={busy}
                     onChange={setDeptKind}
@@ -1546,7 +1559,7 @@ export function FoundationStructureScreen({
                 </View>
 
                 <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>Name</Text>
+                  <Text style={styles.formLabel}>Department / Committee Name *</Text>
                   <View style={styles.inputWrap}>
                     <TextInput
                       style={styles.input}
@@ -1582,7 +1595,7 @@ export function FoundationStructureScreen({
                       style={styles.input}
                       value={deptOpening}
                       onChangeText={setDeptOpening}
-                      placeholder="2026-11-26"
+                      placeholder="YYYY-MM-DD"
                       placeholderTextColor="#94A3B8"
                       editable={!busy}
                     />
@@ -1642,6 +1655,7 @@ export function FoundationStructureScreen({
                       onChange={setDeptHead}
                       options={[
                         { value: "", label: "Unassigned" },
+                        ...(deptHead&&!officeholders.some(x=>x.value===deptHead)?[{value:deptHead,label:departments.find(x=>x.departmentRef===deptRef)?.headDisplayName??"Previously assigned account"}]:[]),
                         ...officeholders.map((x) => ({
                           value: x.value,
                           label: x.label
@@ -1675,9 +1689,9 @@ export function FoundationStructureScreen({
                   </Pressable>
 
                   <Pressable
-                    style={[styles.primaryButton, (!deptName.trim() || busy) && styles.buttonDisabled]}
+                    style={[styles.primaryButton, (!deptName.trim() || busy || Boolean(pending)) && styles.buttonDisabled]}
                     onPress={handleSaveDept}
-                    disabled={!deptName.trim() || busy}
+                    disabled={!deptName.trim() || busy || Boolean(pending)}
                   >
                     <Text style={styles.primaryButtonText}>
                       {deptRef ? "Save department" : "Add department"}
@@ -1686,30 +1700,31 @@ export function FoundationStructureScreen({
                 </View>
               </ScrollView>
             </View>
-          </View>
+          </SafeAreaView>
         </Modal>
 
         {/* MODAL: Officeholders Sheet */}
         <Modal
           visible={officeholdersModalOpen}
           animationType="slide"
-          transparent
-          onRequestClose={() => setOfficeholdersModalOpen(false)}
+          transparent={false}
+          onRequestClose={() => {if(!busy&&!pending)setOfficeholdersModalOpen(false);}}
         >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+          <SafeAreaView style={{flex:1,backgroundColor:"#F8FAFC"}} edges={["top","bottom"]}>
+            <View style={{flex:1,backgroundColor:"#FFFFFF"}}>
               <View style={styles.modalHeader}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle} numberOfLines={1}>
-                    Officeholders — {focusedDept?.name ?? "Department"}
+                    {focusedDept?.name ?? "Department"}
                   </Text>
                   <Text style={styles.cardSubtitle}>
-                    Active and past assigned Foundation staff
+                    Department overview and Team & Roles
                   </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Close"
+                  disabled={busy||Boolean(pending)}
                   onPress={() => setOfficeholdersModalOpen(false)}
                 >
                   <IconClose size={20} color="#64748B" />
@@ -1717,13 +1732,35 @@ export function FoundationStructureScreen({
               </View>
 
               <ScrollView
-                style={{ maxHeight: 450 }}
+                style={{ flex: 1 }}
                 contentContainerStyle={{ padding: 16 }}
                 keyboardShouldPersistTaps="handled"
               >
+                {error!==""&&<View style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text></View>}
+                {notice!==""&&<View style={styles.noticeBanner}><Text style={styles.noticeText}>{notice}</Text></View>}
+                {pending&&<View style={styles.pendingBanner}><Text style={styles.pendingText}>The previous save is not confirmed.</Text><View style={styles.actionRow}><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void checkPending()}><Text style={styles.secondaryButtonText}>Check request</Text></Pressable><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original</Text></Pressable></View></View>}
+
+                {focusedDept&&<View style={styles.card}>
+                  <Text style={styles.cardTitle}>Department Information</Text>
+                  <Text style={styles.listItemMetaText}>{focusedDept.description||"No description recorded."}</Text>
+                  <Text style={styles.listItemMetaText}>Entity type: {focusedDept.kind==="COMMITTEE"?"Committee":"Department"}</Text>
+                  <Text style={styles.listItemMetaText}>Parent: {focusedDept.parentName??(focusedDept.parentRef?"Parent assigned":"Organization root")}</Text>
+                  <Text style={styles.listItemMetaText}>Opening date: {focusedDept.openingDate??"Not recorded"}</Text>
+                  <Text style={styles.listItemMetaText}>Status: {focusedDept.active?"Active":"Inactive"}</Text>
+                  <Text style={styles.cardTitle}>Department Head</Text>
+                  <Text style={styles.listItemMetaText}>{focusedDept.headDisplayName??(focusedDept.headAccountRef?"Previously assigned account":"Unassigned")}</Text>
+                  <Text style={styles.cardTitle}>Assigned Officeholders: {focusedDept.assignedOfficeholders??"—"}</Text>
+                  <View style={styles.actionRow}>
+                    {canManageDepartments&&<Pressable style={styles.primaryButton} disabled={busy||Boolean(pending)} onPress={()=>{setOfficeholdersModalOpen(false);editDept(focusedDept);}}><Text style={styles.primaryButtonText}>Edit Department</Text></Pressable>}
+                    <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void showHistory("DEPARTMENT",focusedDept.departmentRef,focusedDept.name)}><Text style={styles.secondaryButtonText}>Activity Log</Text></Pressable>
+                    <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>{setParticipantRevision(x=>x+1);void reload();}}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
+                  </View>
+                </View>}
+                <Text style={[styles.cardTitle,{marginBottom:8}]}>Team &amp; Roles</Text>
+                {participantsReadyFor!==focusedDeptRef&&<Text style={styles.emptyText}>Checking officeholder records… If unavailable, refresh to retry.</Text>}
                 {/* Participants List */}
                 <View style={{ marginBottom: 16 }}>
-                  {participants.map((p) => (
+                  {(participantsReadyFor===focusedDeptRef?participants:[]).map((p) => (
                     <View key={p.participationRef} style={styles.participantItem}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.participantName}>
@@ -1783,13 +1820,13 @@ export function FoundationStructureScreen({
                     </View>
                   ))}
 
-                  {participants.length === 0 && (
+                  {participantsReadyFor===focusedDeptRef&&participants.length === 0 && (
                     <Text style={styles.emptyText}>No officeholders recorded for this record.</Text>
                   )}
                 </View>
 
                 {/* Assign New Officeholder */}
-                {canAssignDepartments && focusedDept?.active && (
+                {canAssignDepartments && focusedDept?.active && participantsReadyFor===focusedDeptRef && (
                   <View style={{ paddingTop: 12, borderTopWidth: 1, borderColor: "#E2E8F0" }}>
                     <Text style={[styles.cardTitle, { fontSize: 14, marginBottom: 8 }]}>
                       Assign new officeholder
@@ -1843,7 +1880,7 @@ export function FoundationStructureScreen({
                 )}
               </ScrollView>
             </View>
-          </View>
+          </SafeAreaView>
         </Modal>
 
         {/* MODAL: Audit Trail / History */}

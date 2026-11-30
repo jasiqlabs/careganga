@@ -902,3 +902,22 @@
 @media(max-width:1280px){.cg-reference-dept-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1024px){.cg-reference-dept-grid{grid-template-columns:1fr}.cg-reference-dept-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.cg-reference-dept-kpis,.cg-reference-dept-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.cg-reference-dept-card{padding:12px}.cg-reference-dept-metric{align-items:flex-start;flex-direction:column}.cg-reference-dept-heading{align-items:flex-start}}
+
+/* Department information and editor use full workspace, not the legacy drawer. */
+.cg-reference-dept-editor { min-width:0; }
+.cg-reference-dept-editor .cg-dialog-inner { display:grid; gap:16px; padding:0; width:100%; max-width:none; }
+.cg-reference-dept-editor-banner { display:flex; justify-content:space-between; align-items:center; gap:12px; background:linear-gradient(110deg,#073a80,#1264bc); color:#fff; border-radius:12px; padding:24px; }
+.cg-reference-dept-editor-banner h2 { color:inherit; font:700 22px/1.35 Inter,system-ui,sans-serif; margin:0; }
+.cg-reference-dept-editor-banner p { color:#e4efff; margin:6px 0 0; font-size:13px; }
+.cg-reference-dept-editor-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.cg-reference-dept-editor-fields h2,.cg-reference-dept-editor-fields .toolbar { grid-column:1/-1; }
+.cg-reference-dept-editor-fields .cg-field-group { min-width:0; }
+.cg-reference-dept-profile { display:flex; align-items:flex-start; gap:16px; }
+.cg-reference-dept-profile h2 { font-size:20px; margin:0; }
+.cg-reference-dept-profile p,.cg-reference-dept-detail-grid p { color:#64748b; font-size:13px; overflow-wrap:anywhere; }
+.cg-reference-dept-detail-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:stretch; }
+.cg-reference-dept-detail-grid dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:10px; font-size:12px; margin:0; }
+.cg-reference-dept-detail-grid dt { color:#64748b; }
+.cg-reference-dept-detail-grid dd { margin:0; overflow-wrap:anywhere; }
+@media(max-width:900px){.cg-reference-dept-detail-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.cg-reference-dept-editor-fields{grid-template-columns:1fr}.cg-reference-dept-editor-banner{padding:16px}.cg-reference-dept-editor-banner h2{font-size:18px}}

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import "./foundation-structure.css";
 import {
   Building2,
@@ -157,10 +157,10 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
   const [departmentNextOffset, setDepartmentNextOffset] = useState<number | null>(null);
   const [departmentSummary, setDepartmentSummary] = useState<DeptSummary | null>(null);
   const [departmentEditorOpen, setDepartmentEditorOpen] = useState(false);
-  const departmentDialogRef = useRef<HTMLDialogElement>(null);
   const [officeholders, setOfficeholders] = useState<Officeholder[]>([]);
   const [officeholderSearch, setOfficeholderSearch] = useState("");
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [participantsReadyFor,setParticipantsReadyFor]=useState<string|null>(null);
   const [focusedDept, setFocusedDept] = useState<string | null>(null);
 
   // Geography form state
@@ -199,7 +199,6 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setAudit(null);
-        setDepartmentEditorOpen(false);
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -317,9 +316,11 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
       return;
     }
     let active = true;
+    setParticipantsReadyFor(null);
+    setParticipants([]);
     void json<{ participants: Participant[] }>("/departments/" + encodeURIComponent(focusedDept) + "/participants")
       .then((result) => {
-        if (active) setParticipants(result.participants);
+        if (active) {setParticipants(result.participants);setParticipantsReadyFor(focusedDept);}
       })
       .catch(() => {
         if (active) {
@@ -332,12 +333,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
     };
   }, [focusedDept, notice, actions.join(",")]);
 
-  useEffect(() => {
-    const dialog = departmentDialogRef.current;
-    if (!dialog) return;
-    if (departmentEditorOpen && !dialog.open) dialog.showModal();
-    if (!departmentEditorOpen && dialog.open) dialog.close();
-  }, [departmentEditorOpen]);
+
 
   const eligibleParents = useMemo(
     () => areas.filter((x) => parentLevels[areaLevel]?.includes(x.level) && x.status === "ACTIVE" && x.areaRef !== areaRef),
@@ -1116,6 +1112,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
       {/* TAB 3: Departments & Committees */}
       {tab === "departments" && can("foundation.departments.view") && (
         <section className="role-workspace" style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+          {!departmentEditorOpen && !selectedDept && <>
           {departmentSummary && (
             <div className="cg-reference-dept-kpis" aria-label="Foundation department overview">
               {[
@@ -1166,7 +1163,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   </div>
                   <div className="cg-reference-dept-actions">
                     <button type="button" className="cg-btn-secondary" disabled={busy} onClick={() => void downloadPage("DEPARTMENTS")}><Download size={14} /> Export {exportOffset.DEPARTMENTS ? "(next page)" : ""}</button>
-                    {can("foundation.departments.manage") && <button type="button" className="cg-btn-primary" onClick={() => { resetDepartment(); setDepartmentEditorOpen(true); }}><Plus size={15} /> Add New Department</button>}
+                    {can("foundation.departments.manage") && <button type="button" className="cg-btn-primary" disabled={busy||loading||Boolean(pending)} onClick={() => { resetDepartment(); setFocusedDept(null); setDepartmentEditorOpen(true); }}><Plus size={15} /> Add New Department</button>}
                   </div>
                 </div>
                 <div className="cg-table-container">
@@ -1181,8 +1178,8 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                       <td>{x.assignedOfficeholders ?? "—"}</td>
                       <td>{x.openingDate ?? "—"}</td>
                       <td><div className="cg-reference-dept-actions">
-                        <button type="button" className="cg-action-btn-small primary" onClick={() => setFocusedDept(x.departmentRef)}><UserCheck size={13} /> Officeholders</button>
-                        {can("foundation.departments.manage") && <button type="button" className="cg-action-btn-small" onClick={() => editDepartment(x)}><Pencil size={13} /> Edit</button>}
+                        <button type="button" className="cg-action-btn-small primary" disabled={busy||loading||Boolean(pending)} onClick={() => {setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDept(x.departmentRef);}}><UserCheck size={13} /> View</button>
+                        {can("foundation.departments.manage") && <button type="button" className="cg-action-btn-small" disabled={busy||loading||Boolean(pending)} onClick={() => editDepartment(x)}><Pencil size={13} /> Edit</button>}
                         <button type="button" className="cg-action-btn-small" onClick={() => void showHistory("DEPARTMENT", x.departmentRef, x.name)}><Clock size={13} /> History</button>
                       </div></td>
                     </tr>)}</tbody>
@@ -1212,22 +1209,14 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
             </aside>}
           </div>
 
-          {/* Department Editor Modal / Dialog */}
-          {can("foundation.departments.manage") && (
-            <dialog
-              ref={departmentDialogRef}
-              className="role-drawer foundation-department-dialog"
-              aria-labelledby="foundation-department-editor-title"
-              onCancel={(e) => {
-                if (busy || pending) e.preventDefault();
-              }}
-              onClose={() => resetDepartment()}
-            >
+          </>}
+          {/* Full-page department information editor; original protected command contract retained. */}
+          {can("foundation.departments.manage") && departmentEditorOpen && (
+            <section className="cg-reference-dept-editor" aria-labelledby="foundation-department-editor-title">
               <form
                 className="cg-dialog-inner form"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const existing = departments.find((x) => x.departmentRef === deptRef);
                   const body = {
                     name: deptName,
                     kind: deptKind,
@@ -1237,7 +1226,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                     parentRef: deptParent || null,
                     headAccountRef: can("foundation.departments.assign")
                       ? deptHead || null
-                      : existing?.headAccountRef ?? null,
+                      : deptHead || null,
                     ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : {}),
                   };
                   save(
@@ -1248,25 +1237,26 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   );
                 }}
               >
-                <div className="cg-dialog-header">
-                  <h2 id="foundation-department-editor-title">
-                    {deptRef ? "Edit Foundation record" : "Add Foundation department / committee"}
-                  </h2>
+                <div className="cg-reference-dept-editor-banner">
+                  <div><h2 id="foundation-department-editor-title">
+                    {deptRef ? "Edit Department / Committee" : "Add New Department / Committee"}
+                  </h2><p>Maintain department information, reporting hierarchy and department head.</p></div>
                   <button
                     type="button"
                     className="cg-modal-close-btn"
                     onClick={resetDepartment}
                     disabled={busy || Boolean(pending)}
-                    aria-label="Close dialog"
+                    aria-label="Return to department directory"
                   >
                     <X size={18} />
                   </button>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                <div className="cg-reference-dept-editor-fields cg-reference-dept-card">
+                  <h2><FileText size={16}/> Department Information</h2>
                   <div className="cg-field-group">
                     <CustomDropdown
-                      label="Record type"
+                      label="Entity type"
                       value={deptKind}
                       disabled={busy || Boolean(pending)}
                       onChange={(val) => setDeptKind(val)}
@@ -1278,8 +1268,9 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   </div>
 
                   <div className="cg-field-group">
-                    <label className="cg-field-label field">Name</label>
+                    <label className="cg-field-label field" htmlFor="dept-reference-name">Department / Committee Name *</label>
                     <input
+                      id="dept-reference-name"
                       required
                       minLength={2}
                       maxLength={100}
@@ -1292,8 +1283,9 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   </div>
 
                   <div className="cg-field-group">
-                    <label className="cg-field-label field">Description</label>
+                    <label className="cg-field-label field" htmlFor="dept-reference-description">Description</label>
                     <textarea
+                      id="dept-reference-description"
                       value={deptDescription}
                       maxLength={800}
                       className="cg-f-textarea no-icon"
@@ -1304,8 +1296,9 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   </div>
 
                   <div className="cg-field-group">
-                    <label className="cg-field-label field">Opening date</label>
+                    <label className="cg-field-label field" htmlFor="dept-reference-opening">Opening date</label>
                     <input
+                      id="dept-reference-opening"
                       type="date"
                       className="cg-f-input no-icon"
                       value={deptOpening}
@@ -1443,28 +1436,43 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   </div>
                 </div>
               </form>
-            </dialog>
+            </section>
           )}
 
-          {/* Focused Department Officeholders Drawer/Section */}
-          {focusedDept && selectedDept && (
+          {/* Full-page department overview and existing Team & Roles workspace */}
+          {!departmentEditorOpen && focusedDept && selectedDept && (
+            <>
+            <section className="cg-reference-dept-card cg-reference-dept-detail-banner">
+              <div className="cg-reference-dept-heading"><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>setFocusedDept(null)}>Back to departments</button><div className="cg-reference-dept-actions">{can("foundation.departments.manage")&&<button type="button" className="cg-btn-primary" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}><Pencil size={14}/> Edit Department</button>}<button type="button" className="cg-btn-secondary" onClick={()=>void showHistory("DEPARTMENT",selectedDept.departmentRef,selectedDept.name)}><Clock size={14}/> Activity Log</button></div></div>
+              <div className="cg-reference-dept-profile"><span className="cg-dept-kpi-icon blue"><Building2 size={24}/></span><div><h2>{selectedDept.name}</h2><p>{selectedDept.description||"No description recorded."}</p><span className={`cg-status-badge ${selectedDept.active?"active":"inactive"}`}>{selectedDept.active?"Active":"Inactive"}</span></div></div>
+            </section>
+            <div className="cg-reference-dept-detail-grid">
+              <section className="cg-reference-dept-card"><h2><FileText size={16}/> Department Information</h2><dl>
+                <dt>Department name</dt><dd>{selectedDept.name}</dd><dt>Entity type</dt><dd>{selectedDept.kind==="COMMITTEE"?"Committee":"Department"}</dd><dt>Parent department</dt><dd>{selectedDept.parentName??(selectedDept.parentRef?"Parent assigned":"Organization root")}</dd><dt>Opening date</dt><dd>{selectedDept.openingDate??"Not recorded"}</dd><dt>Foundation area</dt><dd>{selectedDept.geographyRef?(areas.find(a=>a.areaRef===selectedDept.geographyRef)?.name??"Area assigned"):"No specific area"}</dd><dt>Status</dt><dd>{selectedDept.active?"Active":"Inactive"}</dd>
+              </dl></section>
+              <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
+              <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
+            </div>
             <section className="cg-f-card role-pane">
               <div className="cg-f-card-header">
                 <h2 className="cg-f-card-title">
                   <UserCheck size={20} color="#2563EB" />
-                  Officeholders — {selectedDept.name}
+                  Team &amp; Roles — {selectedDept.name}
                 </h2>
                 <button
                   type="button"
                   className="cg-modal-close-btn"
+                  disabled={busy||Boolean(pending)}
                   onClick={() => setFocusedDept(null)}
+                  aria-label="Back to department directory"
                 >
                   <X size={18} />
                 </button>
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginBottom: "1.5rem" }}>
-                {participants.map((p) => (
+                {participantsReadyFor!==focusedDept&&<p role="status">Checking officeholder records… If unavailable, refresh to retry.</p>}
+                {(participantsReadyFor===focusedDept?participants:[]).map((p) => (
                   <div
                     key={p.participationRef}
                     style={{
@@ -1526,7 +1534,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   </div>
                 ))}
 
-                {participants.length === 0 && (
+                {participantsReadyFor===focusedDept && participants.length === 0 && (
                   <p className="cg-empty-state" style={{ padding: "1rem" }}>
                     No officeholders have been recorded.
                   </p>
@@ -1534,7 +1542,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
               </div>
 
               {/* Assign New Officeholder Form */}
-              {can("foundation.departments.assign") && selectedDept.active && (
+              {can("foundation.departments.assign") && selectedDept.active && participantsReadyFor===focusedDept && (
                 <form
                   className="form"
                   style={{
@@ -1650,6 +1658,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                 </form>
               )}
             </section>
+            </>
           )}
         </section>
       )}
