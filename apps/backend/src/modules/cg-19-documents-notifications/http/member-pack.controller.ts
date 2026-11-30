@@ -36,6 +36,8 @@ export class MemberPackController{
  status(@Headers("authorization")token:string,@Param("ref")ref:string){return this.packs.info(token,ref);}
  @Post("packs/:ref/reconcile") @Header("Cache-Control","private, no-store")
  reconcile(@Headers("authorization")token:string,@Param("ref")ref:string){return this.packs.reconcile(token,ref);}
+ @Post("packs/:ref/regenerate") @Header("Cache-Control","private, no-store")
+ regenerate(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.packs.regenerate(token,ref,body);}
  @Post("packs/:ref/revoke") @Header("Cache-Control","private, no-store")
  revoke(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.packs.revoke(token,ref,body);}
  @Get("packs/:ref/:kind/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
