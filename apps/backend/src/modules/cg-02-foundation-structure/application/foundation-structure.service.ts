@@ -5,6 +5,7 @@ import { DATABASE } from "../../../core/infrastructure/database.module";
 import { SessionService } from "../../cg-01-identity-access/application/session.service";
 import { FoundationStructureIdentityFacade } from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type { VerifiedFoundationActor } from "../../cg-01-identity-access/public-api";
+import {businessQr} from "../../../core/infrastructure/business-qr";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -285,8 +286,8 @@ export class FoundationStructureService {
     const r=await this.db.query<{
       id:string;kind:string;name:string;description:string;active:boolean;version:number;
       parent_department_id:string|null;geography_area_id:string|null;
-      head_account_ref:string|null;opening_date:string|null;parent_name:string|null;assigned_count:string;
-    }>(`SELECT d.id,d.kind,d.name,d.description,d.active,d.version,d.parent_department_id,
+      head_account_ref:string|null;opening_date:string|null;parent_name:string|null;assigned_count:string;department_code:string;
+    }>(`SELECT d.id,d.department_code,d.kind,d.name,d.description,d.active,d.version,d.parent_department_id,
         d.geography_area_id,d.head_account_ref,d.opening_date::text,parent.name AS parent_name,
         (SELECT count(DISTINCT assigned.account_ref)::text FROM (
           SELECT p.account_ref FROM department_participation p
@@ -296,7 +297,7 @@ export class FoundationStructureService {
         FROM department d LEFT JOIN department parent ON parent.id=d.parent_department_id
           AND parent.root_realm_id=d.root_realm_id AND parent.scope_kind='FOUNDATION'
         WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND ($2::text IS NULL OR d.kind=$2)
-        AND ($3='' OR d.normalized_name LIKE $3 ESCAPE '\\' OR lower(d.description) LIKE $3 ESCAPE '\\')
+        AND ($3='' OR d.normalized_name LIKE $3 ESCAPE '\\' OR lower(d.description) LIKE $3 ESCAPE '\\' OR lower(d.department_code) LIKE $3 ESCAPE '\\')
         AND ($5::boolean IS NULL OR d.active=$5)
         AND (NOT $6::boolean OR d.parent_department_id IS NOT DISTINCT FROM $7::uuid)
         AND (NOT $8::boolean OR d.head_account_ref IS NOT DISTINCT FROM $9::uuid)
@@ -330,7 +331,7 @@ export class FoundationStructureService {
         page.flatMap(d=>d.head_account_ref?[d.head_account_ref]:[]));
     }finally{labelClient.release();}
     return {departments:page.map(d=>({
-      departmentRef:d.id,kind:d.kind,name:d.name,description:d.description,
+      departmentRef:d.id,departmentCode:d.department_code,kind:d.kind,name:d.name,description:d.description,
       active:d.active,version:d.version,parentRef:d.parent_department_id,
       geographyRef:d.geography_area_id,headAccountRef:d.head_account_ref,
       headDisplayName:d.head_account_ref?labels[d.head_account_ref]??null:null,
@@ -352,7 +353,7 @@ export class FoundationStructureService {
         AND scope_kind='FOUNDATION' AND parent_department_id=$2
       ORDER BY name,id LIMIT 101
     `,[actor.realmId,department.departmentRef]);
-    return {department,subdepartments:children.rows.slice(0,100).map(d=>({departmentRef:d.id,name:d.name,kind:d.kind,active:d.active})),moreSubdepartments:children.rows.length>100};
+    return {department,qrMatrix:businessQr(department.departmentCode),subdepartments:children.rows.slice(0,100).map(d=>({departmentRef:d.id,name:d.name,kind:d.kind,active:d.active})),moreSubdepartments:children.rows.length>100};
   }
   private async departmentSources(client:PoolClient,actor:VerifiedFoundationActor,
     geographyRef:string|null,parentRef:string|null,headRef:string|null,excludeRef?:string){

@@ -55,7 +55,7 @@ type Branch={
  manager_account_ref:string;evidence_versions:BranchFileVersion[];
  status:"ACTIVE"|"INACTIVE"|"CLOSED";version:number;updated_at:Date;
 };
-type Dept={id:string;root_realm_id:string;branch_id:string;scope_kind:string;
+type Dept={id:string;root_realm_id:string;branch_id:string;scope_kind:string;department_code:string;
  kind:string;name:string;description:string;opening_date:string|Date|null;
  geography_area_id:string|null;parent_department_id:string|null;
  head_account_ref:string|null;active:boolean;version:number};
@@ -465,7 +465,7 @@ export class BranchOperationsService{
      `,[actor.realmId,branch.id,offset]);
      const labels=await this.identity.accountLabels(client,actor,
        rows.rows.map(x=>x.head_account_ref).filter((x):x is string=>!!x));
-     return {departments:rows.rows.map(x=>({departmentRef:x.id,name:x.name,
+     return {departments:rows.rows.map(x=>({departmentRef:x.id,departmentCode:x.department_code,name:x.name,
        kind:x.kind,description:x.description,active:x.active,version:x.version,
        openingDate:x.opening_date?new Date(x.opening_date).toISOString().slice(0,10):null,
        geographyRef:x.geography_area_id,parentRef:x.parent_department_id,

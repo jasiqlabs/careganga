@@ -50,6 +50,7 @@ type Area = {
 
 type Dept = {
   departmentRef: string;
+  departmentCode?: string;
   name: string;
   kind: string;
   description: string;
@@ -67,7 +68,7 @@ type Dept = {
 
 type DepartmentChild = { departmentRef:string; name:string; kind:string; active:boolean };
 type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;status:string;linkRef:string|null;linkedAt:string|null };
-type DepartmentDetail = {department:Dept;subdepartments:DepartmentChild[];moreSubdepartments:boolean};
+type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean};
 type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
 
 type DeptSummary = {
@@ -171,6 +172,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   const [focusedDept, setFocusedDept] = useState<string | null>(initialDepartmentRef??null);
   const [detailRecord,setDetailRecord]=useState<Dept|null>(null);
   const [departmentChildren,setDepartmentChildren]=useState<DepartmentChild[]>([]);
+  const [departmentQr,setDepartmentQr]=useState<boolean[][]>([]);
   const [moreDepartmentChildren,setMoreDepartmentChildren]=useState(false);
   const [detailRevision,setDetailRevision]=useState(0);
   const [detailFailed,setDetailFailed]=useState(false);
@@ -323,10 +325,10 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   }, [reload]);
 
   useEffect(()=>{
-    setDetailRecord(null);setDetailFailed(false);setDepartmentChildren([]);setMoreDepartmentChildren(false);
+    setDetailRecord(null);setDetailFailed(false);setDepartmentChildren([]);setMoreDepartmentChildren(false);setDepartmentQr([]);
     if(!focusedDept||!can("foundation.departments.view"))return;
     let active=true;
-    void json<DepartmentDetail>("/departments/"+encodeURIComponent(focusedDept)).then(result=>{if(active){setDetailRecord(result.department);setDepartmentChildren(result.subdepartments);setMoreDepartmentChildren(result.moreSubdepartments);}}).catch(()=>{if(active){setDetailFailed(true);setError("Department information cannot be verified.");}});
+    void json<DepartmentDetail>("/departments/"+encodeURIComponent(focusedDept)).then(result=>{if(active){setDetailRecord(result.department);setDepartmentQr(result.qrMatrix??[]);setDepartmentChildren(result.subdepartments);setMoreDepartmentChildren(result.moreSubdepartments);}}).catch(()=>{if(active){setDetailFailed(true);setError("Department information cannot be verified.");}});
     return ()=>{active=false;};
   },[focusedDept,detailRevision,actions.join(",")]);
 
@@ -1178,7 +1180,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                 </div>
                 {departmentFiltersOpen && <>
                   <div className="cg-reference-dept-filters">
-                    <label>Search keyword<input value={departmentSearch} maxLength={80} onChange={e => setDepartmentSearch(e.target.value)} placeholder="Department / Committee name" /></label>
+                    <label>Search keyword<input value={departmentSearch} maxLength={80} onChange={e => setDepartmentSearch(e.target.value)} placeholder="Department name or code" /></label>
                     <label>Department type<select value={departmentKindFilter} onChange={e => setDepartmentKindFilter(e.target.value)}><option value="ALL">All types</option><option value="DEPARTMENT">Department</option><option value="COMMITTEE">Committee</option></select></label>
                     <label>Parent department<select value={departmentParentFilter} onChange={e => setDepartmentParentFilter(e.target.value)}><option value="ALL">All departments</option><option value="">Organization root</option>{departmentOptions.map(d => <option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}</select></label>
                     <label>Status<select value={departmentStatusFilter} onChange={e => setDepartmentStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
@@ -1209,9 +1211,9 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                 </div>
                 <div className="cg-table-container">
                   <table className="cg-data-table role-table cg-reference-dept-table">
-                    <thead><tr><th>Department / committee name</th><th>Type</th><th>Parent department</th><th>Head / manager</th><th>Status</th><th>Officeholders</th><th>Est. opening date</th><th>Actions</th></tr></thead>
+                    <thead><tr><th>Department code</th><th>Department / committee name</th><th>Type</th><th>Parent department</th><th>Head / manager</th><th>Status</th><th>Officeholders</th><th>Est. opening date</th><th>Actions</th></tr></thead>
                     <tbody>{pagedDepartments.map(x => <tr key={x.departmentRef}>
-                      <td><strong>{x.name}</strong><small>{x.description}</small></td>
+                      <td><button type="button" className="cg-dept-code-link" disabled={busy||loading||Boolean(pending)} onClick={()=>openDepartment(x.departmentRef)}>{x.departmentCode??"—"}</button></td><td><strong>{x.name}</strong><small>{x.description}</small></td>
                       <td><span className={`cg-level-pill ${x.kind === "COMMITTEE" ? "state" : "district"}`}>{x.kind.toLowerCase()}</span></td>
                       <td>{x.parentName ?? (x.parentRef ? departments.find(d => d.departmentRef === x.parentRef)?.name ?? "Parent assigned" : "Organization root")}</td>
                       <td>{x.headDisplayName ?? (x.headAccountRef ? "Previously assigned account" : "Unassigned")}</td>
@@ -1293,6 +1295,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
 
                 <div className="cg-reference-dept-editor-fields cg-reference-dept-card">
                   <h2><FileText size={16}/> Department Information</h2>
+                  <div className="cg-field-group"><label className="cg-field-label field">Department code</label><input className="cg-f-input no-icon" readOnly value={deptRef?(selectedDept?.departmentCode??departments.find(d=>d.departmentRef===deptRef)?.departmentCode??"Unavailable"):"Generated on creation"} /></div>
                   <div className="cg-field-group">
                     <CustomDropdown
                       label="Entity type"
@@ -1485,11 +1488,11 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
             <>
             <section className="cg-reference-dept-card cg-reference-dept-detail-banner">
               <div className="cg-reference-dept-heading"><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={backToDepartmentDirectory}>Back to departments</button><div className="cg-reference-dept-actions">{can("foundation.departments.manage")&&<button type="button" className="cg-btn-primary" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}><Pencil size={14}/> Edit Department</button>}<button type="button" className="cg-btn-secondary" onClick={()=>void showHistory("DEPARTMENT",selectedDept.departmentRef,selectedDept.name)}><Clock size={14}/> Activity Log</button></div></div>
-              <div className="cg-reference-dept-profile"><span className="cg-dept-kpi-icon blue"><Building2 size={24}/></span><div><h2>{selectedDept.name}</h2><p>{selectedDept.description||"No description recorded."}</p><span className={`cg-status-badge ${selectedDept.active?"active":"inactive"}`}>{selectedDept.active?"Active":"Inactive"}</span></div></div>
+              <div className="cg-reference-dept-profile"><span className="cg-dept-kpi-icon blue"><Building2 size={24}/></span><div><small>{selectedDept.departmentCode??"Code unavailable"}</small><h2>{selectedDept.name}</h2><p>{selectedDept.description||"No description recorded."}</p><span className={`cg-status-badge ${selectedDept.active?"active":"inactive"}`}>{selectedDept.active?"Active":"Inactive"}</span></div><DepartmentQr matrix={departmentQr} code={selectedDept.departmentCode}/></div>
             </section>
             <div className="cg-reference-dept-detail-grid">
               <section className="cg-reference-dept-card"><h2><FileText size={16}/> Department Information</h2><dl>
-                <dt>Department name</dt><dd>{selectedDept.name}</dd><dt>Entity type</dt><dd>{selectedDept.kind==="COMMITTEE"?"Committee":"Department"}</dd><dt>Parent department</dt><dd>{selectedDept.parentName??(selectedDept.parentRef?"Parent assigned":"Organization root")}</dd><dt>Opening date</dt><dd>{selectedDept.openingDate??"Not recorded"}</dd><dt>Foundation area</dt><dd>{selectedDept.geographyRef?(areas.find(a=>a.areaRef===selectedDept.geographyRef)?.name??"Area assigned"):"No specific area"}</dd><dt>Status</dt><dd>{selectedDept.active?"Active":"Inactive"}</dd>
+                <dt>Department code</dt><dd>{selectedDept.departmentCode??"Unavailable"}</dd><dt>Department name</dt><dd>{selectedDept.name}</dd><dt>Entity type</dt><dd>{selectedDept.kind==="COMMITTEE"?"Committee":"Department"}</dd><dt>Parent department</dt><dd>{selectedDept.parentName??(selectedDept.parentRef?"Parent assigned":"Organization root")}</dd><dt>Opening date</dt><dd>{selectedDept.openingDate??"Not recorded"}</dd><dt>Foundation area</dt><dd>{selectedDept.geographyRef?(areas.find(a=>a.areaRef===selectedDept.geographyRef)?.name??"Area assigned"):"No specific area"}</dd><dt>Status</dt><dd>{selectedDept.active?"Active":"Inactive"}</dd>
               </dl></section>
               <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
               <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
@@ -1748,4 +1751,10 @@ function DepartmentBranchAssociations({department,canManage,blocked,saveBranch}:
     {rows.map(row=><div className="cg-reference-dept-ranking" key={row.branchRef}><span><strong>{row.branchName}</strong><small>{row.branchCode} · {row.status.toLowerCase()}</small></span><span>{row.linkRef?"Linked":"Not linked"}</span>{canManage&&row.status==="ACTIVE"&&(row.linkRef||department.active)&&<button type="button" className="cg-btn-secondary" disabled={loading||blocked} onClick={()=>change(row)}>{row.linkRef?"Unlink":"Link branch"}</button>}</div>)}
     <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={offset===0||loading||blocked} onClick={()=>setOffset(Math.max(0,offset-50))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={next===null||loading||blocked} onClick={()=>next!==null&&setOffset(next)}>Next</button><button type="button" className="cg-btn-secondary" disabled={loading||blocked} onClick={()=>setRevision(x=>x+1)}>Refresh</button></div>
   </div>;
+}
+
+function DepartmentQr({matrix,code}:{matrix:boolean[][];code?:string}){
+  if(!code||matrix.length!==29||matrix.some(row=>row.length!==29))return null;
+  const path=matrix.flatMap((row,y)=>row.flatMap((black,x)=>black?["M"+(x+4)+" "+(y+4)+"h1v1h-1z"]:[])).join("");
+  return <figure className="cg-dept-qr"><small>Department Code</small><strong>{code}</strong><svg role="img" aria-label={"QR code containing "+code} viewBox="0 0 37 37" shapeRendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path d={path} fill="#111827"/></svg><figcaption>Scan department code</figcaption></figure>;
 }

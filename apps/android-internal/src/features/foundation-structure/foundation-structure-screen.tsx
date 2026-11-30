@@ -70,6 +70,7 @@ type Area = {
 
 type Dept = {
   departmentRef: string;
+  departmentCode?: string;
   name: string;
   kind: string;
   description: string;
@@ -87,7 +88,7 @@ type Dept = {
 
 type DepartmentChild = { departmentRef:string; name:string; kind:string; active:boolean };
 type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;status:string;linkRef:string|null;linkedAt:string|null };
-type DepartmentDetail = {department:Dept;subdepartments:DepartmentChild[];moreSubdepartments:boolean};
+type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean};
 type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
 
 type DeptSummary = {
@@ -226,6 +227,7 @@ export function FoundationStructureScreen({
   const [participantRevision,setParticipantRevision]=useState(0);
   const [detailRecord,setDetailRecord]=useState<Dept|null>(null);
   const [departmentChildren,setDepartmentChildren]=useState<DepartmentChild[]>([]);
+  const [departmentQr,setDepartmentQr]=useState<boolean[][]>([]);
   const [moreDepartmentChildren,setMoreDepartmentChildren]=useState(false);
   const [participantAccount, setParticipantAccount] = useState("");
   const [participantRole, setParticipantRole] = useState("");
@@ -383,10 +385,10 @@ export function FoundationStructureScreen({
   }, [reload]);
 
   useEffect(()=>{
-    setDetailRecord(null);setDepartmentChildren([]);setMoreDepartmentChildren(false);
+    setDetailRecord(null);setDepartmentChildren([]);setMoreDepartmentChildren(false);setDepartmentQr([]);
     if(!focusedDeptRef||!canViewDepartments)return;
     let active=true;
-    void api<DepartmentDetail>("departments/"+encodeURIComponent(focusedDeptRef)).then(result=>{if(active){setDetailRecord(result.department);setDepartmentChildren(result.subdepartments);setMoreDepartmentChildren(result.moreSubdepartments);}}).catch(()=>{if(active)setError("Department information cannot be verified.");});
+    void api<DepartmentDetail>("departments/"+encodeURIComponent(focusedDeptRef)).then(result=>{if(active){setDetailRecord(result.department);setDepartmentQr(result.qrMatrix??[]);setDepartmentChildren(result.subdepartments);setMoreDepartmentChildren(result.moreSubdepartments);}}).catch(()=>{if(active)setError("Department information cannot be verified.");});
     return ()=>{active=false;};
   },[focusedDeptRef,api,canViewDepartments,participantRevision]);
 
@@ -1357,7 +1359,7 @@ export function FoundationStructureScreen({
                   style={styles.searchInput}
                   value={deptSearch}
                   onChangeText={setDeptSearch}
-                  placeholder="Department / Committee name"
+                  placeholder="Department name or code"
                   maxLength={80}
                   placeholderTextColor="#94A3B8"
                 />
@@ -1465,6 +1467,7 @@ export function FoundationStructureScreen({
                       </View>
                     </View>
 
+                    <Text style={[styles.listItemMetaText,{color:"#4f46e5"}]}>{item.departmentCode??"Code unavailable"}</Text>
                     {!!item.description && <Text style={styles.listItemMetaText}>{item.description}</Text>}
                     <Text style={styles.listItemMetaText}>Parent: {item.parentName ?? (item.parentRef ? "Parent assigned" : "Organization root")}</Text>
                     <Text style={styles.listItemMetaText}>Opening date: {item.openingDate ?? "—"}</Text>
@@ -1568,6 +1571,7 @@ export function FoundationStructureScreen({
                 {pending&&<View style={styles.pendingBanner}><Text style={styles.pendingText}>The previous save is not confirmed.</Text><View style={styles.actionRow}><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void checkPending()}><Text style={styles.secondaryButtonText}>Check request</Text></Pressable><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original</Text></Pressable></View></View>}
 
                 <View style={{backgroundColor:"#124b9c",padding:16,borderRadius:12,marginBottom:16}}><Text style={{color:"#fff",fontWeight:"700",fontSize:18}}>Department Information</Text><Text style={{color:"#e3efff",marginTop:4}}>Maintain department details, reporting hierarchy and head.</Text></View>
+                <View style={styles.formGroup}><Text style={styles.formLabel}>Department code</Text><Text style={styles.listItemMetaText}>{deptRef?(focusedDept?.departmentRef===deptRef?focusedDept.departmentCode:departments.find(d=>d.departmentRef===deptRef)?.departmentCode)??"Unavailable":"Generated on creation"}</Text></View>
                 <View style={styles.formGroup}>
                   <NativeCustomDropdown
                     label="Entity type"
@@ -1767,6 +1771,8 @@ export function FoundationStructureScreen({
                 {!focusedDept&&<View style={styles.card}><Text style={styles.emptyText}>Department information is being checked or unavailable.</Text><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>setParticipantRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>}
                 {focusedDept&&<View style={styles.card}>
                   <Text style={styles.cardTitle}>Department Information</Text>
+                  <Text style={[styles.listItemMetaText,{color:"#4f46e5"}]}>{focusedDept.departmentCode??"Code unavailable"}</Text>
+                  <NativeDepartmentQr matrix={departmentQr} code={focusedDept.departmentCode}/>
                   <Text style={styles.listItemMetaText}>{focusedDept.description||"No description recorded."}</Text>
                   <Text style={styles.listItemMetaText}>Entity type: {focusedDept.kind==="COMMITTEE"?"Committee":"Department"}</Text>
                   <Text style={styles.listItemMetaText}>Parent: {focusedDept.parentName??(focusedDept.parentRef?"Parent assigned":"Organization root")}</Text>
@@ -2539,5 +2545,14 @@ function NativeDepartmentBranchAssociations({department,canManage,blocked,saveBr
     {loading?<ActivityIndicator/>:!error&&rows.length===0?<Text style={styles.emptyText}>No permitted branches match.</Text>:null}
     {rows.map(row=><View key={row.branchRef} style={styles.listItemCard}><Text style={styles.listItemName}>{row.branchName}</Text><Text style={styles.listItemMetaText}>{row.branchCode} · {row.status.toLowerCase()} · {row.linkRef?"Linked":"Not linked"}</Text>{canManage&&row.status==="ACTIVE"&&(row.linkRef||department.active)&&<Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>change(row)}><Text style={styles.secondaryButtonText}>{row.linkRef?"Unlink":"Link branch"}</Text></Pressable>}</View>)}
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Pressable style={styles.secondaryButton} disabled={offset===0||loading||blocked} onPress={()=>setOffset(Math.max(0,offset-50))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={next===null||loading||blocked} onPress={()=>next!==null&&setOffset(next)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
+  </View>;
+}
+
+function NativeDepartmentQr({matrix,code}:{matrix:boolean[][];code?:string}){
+  const [expanded,setExpanded]=useState(false);
+  if(!code||matrix.length!==29||matrix.some(row=>row.length!==29))return null;
+  return <View style={{alignItems:"flex-start",gap:8,marginVertical:8}}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.secondaryButton} onPress={()=>setExpanded(x=>!x)}><Text style={styles.secondaryButtonText}>{expanded?"Hide QR code":"View QR code"}</Text></Pressable>
+    {expanded&&<View accessible accessibilityLabel={"QR code containing "+code} style={{backgroundColor:"#fff",padding:16}}>{matrix.map((row,y)=><View key={y} style={{flexDirection:"row",height:4}}>{row.map((black,x)=><View key={x} style={{width:4,height:4,backgroundColor:black?"#000":"#fff"}}/>)}</View>)}</View>}
   </View>;
 }

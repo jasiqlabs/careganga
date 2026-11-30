@@ -921,3 +921,12 @@
 .cg-reference-dept-detail-grid dd { margin:0; overflow-wrap:anywhere; }
 @media(max-width:900px){.cg-reference-dept-detail-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.cg-reference-dept-editor-fields{grid-template-columns:1fr}.cg-reference-dept-editor-banner{padding:16px}.cg-reference-dept-editor-banner h2{font-size:18px}}
+
+.cg-reference-dept-table{min-width:930px}
+.cg-dept-code-link{border:0;background:transparent;color:#5141ed;padding:0;cursor:pointer;text-align:left;font:inherit;font-weight:600;white-space:nowrap}
+.cg-dept-code-link:focus-visible{outline:2px solid #4f46e5;outline-offset:3px}
+.cg-dept-qr{margin:0 0 0 auto;display:grid;gap:5px;justify-items:center;text-align:center;min-width:116px;padding:10px;border-radius:9px;background:#f8fafc;border:1px solid #e2e8f0}
+.cg-dept-qr strong{font-size:11px;color:#4f46e5;overflow-wrap:anywhere}
+.cg-dept-qr svg{width:86px;height:86px;background:#fff}
+.cg-dept-qr figcaption{font-size:10px;color:#64748b}
+@media(max-width:600px){.cg-reference-dept-profile{flex-wrap:wrap}.cg-dept-qr{margin:0}}
