@@ -9,6 +9,8 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Download,
   ExternalLink,
@@ -221,6 +223,7 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
   const [imgRights,setImgRights]=useState<Partial<Record<"HERO"|"ABOUT",boolean>>>({});
   const [imgAlt,setImgAlt]=useState<Partial<Record<"HERO"|"ABOUT",string>>>({});
   const [dragIdx,setDragIdx]=useState<number|null>(null);
+  const [openDocs,setOpenDocs]=useState<Record<number,boolean>>({0:true});
   const [pvYear,setPvYear]=useState<string>("ALL");
   const [pvType,setPvType]=useState<string>("ALL");
   const mediaAttempt=useRef<{fingerprint:string;key:string;uploadRef:string|null}|null>(null);
@@ -838,33 +841,82 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                 <div className={styles.cardHead}>
                   <div className={styles.cardTitleWrap}>
                     <span className={styles.cardIcon}><Sliders size={16}/></span>
-                    <div><h3 className={styles.cardTitle}>Section Settings</h3><p className={styles.cardSub}>Verification status and page metadata.</p></div>
+                    <div><h3 className={styles.cardTitle}>{ngoView==="TRANSPARENCY"?"Page Settings":"Section Settings"}</h3><p className={styles.cardSub}>Verification status and page metadata.</p></div>
                   </div>
                 </div>
-                <div className={styles.fieldsGrid}>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>Section Status</span>
-                    <div className={styles.radioRow} role="radiogroup" aria-label="Section Status">
-                      <label className={styles.radioOption}>
-                        <input type="radio" name="section-status" checked={str(fields.verification)==="VERIFIED"} disabled={!editable}
-                          onChange={()=>setSectionField("verification","VERIFIED")}/>
-                        Active
-                      </label>
-                      <label className={styles.radioOption}>
-                        <input type="radio" name="section-status" checked={str(fields.verification)!=="VERIFIED"} disabled={!editable}
-                          onChange={()=>setSectionField("verification","NOT_VERIFIED")}/>
-                        Inactive
+                {ngoView==="TRANSPARENCY"?(
+                  <div className={styles.mainContentSplit}>
+                    <div style={{display:"flex",flexDirection:"column",gap:12,minWidth:0}}>
+                      <div className={styles.fieldsGrid}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Page Title *</span>
+                          <input className={styles.input} value={str(fields.heading)} placeholder="Transparency & Compliance" onChange={e=>setSectionField("heading",e.target.value)}/>
+                        </label>
+                        <div className={styles.field}>
+                          <span className={styles.fieldLabel}>Page Status</span>
+                          <div className={styles.radioRow} role="radiogroup" aria-label="Page Status">
+                            <label className={styles.radioOption}>
+                              <input type="radio" name="section-status" checked={str(fields.verification)==="VERIFIED"} disabled={!editable}
+                                onChange={()=>setSectionField("verification","VERIFIED")}/>
+                              Active
+                            </label>
+                            <label className={styles.radioOption}>
+                              <input type="radio" name="section-status" checked={str(fields.verification)!=="VERIFIED"} disabled={!editable}
+                                onChange={()=>setSectionField("verification","NOT_VERIFIED")}/>
+                              Inactive
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Description</span>
+                        <textarea className={styles.textarea} value={str(fields.summary)} onChange={e=>setSectionField("summary",e.target.value)}/>
                       </label>
                     </div>
+                    {imageSlot("HERO","Header Image")}
                   </div>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Page Title</span>
-                    <input className={styles.input} value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))}/>
-                  </label>
-                </div>
+                ):(
+                  <>
+                    <div className={styles.fieldsGrid}>
+                      {ngoView==="REGISTRATION"&&(
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Section Title *</span>
+                          <input className={styles.input} value={str(fields.heading)} placeholder="REGISTRATION CERTIFICATES" onChange={e=>setSectionField("heading",e.target.value)}/>
+                        </label>
+                      )}
+                      <div className={styles.field}>
+                        <span className={styles.fieldLabel}>Section Status *</span>
+                        <div className={styles.radioRow} role="radiogroup" aria-label="Section Status">
+                          <label className={styles.radioOption}>
+                            <input type="radio" name="section-status" checked={str(fields.verification)==="VERIFIED"} disabled={!editable}
+                              onChange={()=>setSectionField("verification","VERIFIED")}/>
+                            Active
+                          </label>
+                          <label className={styles.radioOption}>
+                            <input type="radio" name="section-status" checked={str(fields.verification)!=="VERIFIED"} disabled={!editable}
+                              onChange={()=>setSectionField("verification","NOT_VERIFIED")}/>
+                            Inactive
+                          </label>
+                        </div>
+                      </div>
+                      {ngoView!=="REGISTRATION"&&(
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Page Title</span>
+                          <input className={styles.input} value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))}/>
+                        </label>
+                      )}
+                    </div>
+                    {ngoView==="REGISTRATION"&&(
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Section Subtitle / Description *</span>
+                        <textarea className={styles.textarea} value={str(fields.summary)} onChange={e=>setSectionField("summary",e.target.value)}/>
+                      </label>
+                    )}
+                  </>
+                )}
               </article>
 
-              {(ngoView==="80G"||ngoView==="TRANSPARENCY"||ngoView==="ANNUAL_REPORT")&&(
+              {(ngoView==="80G"||ngoView==="ANNUAL_REPORT")&&(
                 <article className={styles.card}>
                   <div className={styles.cardHead}>
                     <div className={styles.cardTitleWrap}>
@@ -942,7 +994,7 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                   <div className={styles.cardHead}>
                     <div className={styles.cardTitleWrap}>
                       <span className={styles.cardIcon}><CreditCard size={16}/></span>
-                      <div><h3 className={styles.cardTitle}>Organisation Information Card</h3><p className={styles.cardSub}>Statutory identifiers, logo, approval validity and source.</p></div>
+                      <div><h3 className={styles.cardTitle}>{ngoView==="TRANSPARENCY"?"Compliance Status":"Organisation Information Card"}</h3><p className={styles.cardSub}>Statutory identifiers, logo, approval validity and source.</p></div>
                     </div>
                   </div>
                   <div className={ngoView==="80G"?styles.orgTopSplit:undefined}>
@@ -1029,9 +1081,13 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                     <span className={`${styles.cardIcon} ${styles.cardIconGreen}`}><ShieldCheck size={16}/></span>
                     <div>
                       <h3 className={styles.cardTitle}>
-                        {ngoView==="REGISTRATION"?`Certificate Items (${docs.length}/6)`:ngoView==="ANNUAL_REPORT"?`Annual Reports List (${docs.length}/6)`:`Documents (${docs.length}/6)`}
+                        {ngoView==="REGISTRATION"?`Certificate Items (${docs.length}/6)`:ngoView==="ANNUAL_REPORT"?`Annual Reports List (${docs.length}/6)`:ngoView==="TRANSPARENCY"?`Key Documents (${docs.length}/6)`:`Documents (${docs.length}/6)`}
                       </h3>
-                      <p className={styles.cardSub}>Upload official PDFs or scanned images via CG-19. Verified 80G requires an 80G document at position 1.</p>
+                      <p className={styles.cardSub}>
+                        {ngoView==="REGISTRATION"
+                          ?"Drag the handle to reorder. Upload official PDFs or certificate scans via CG-19."
+                          :"Upload official PDFs or scanned images via CG-19. Verified 80G requires an 80G document at position 1."}
+                      </p>
                     </div>
                   </div>
                   {editable&&docs.length<6&&(
@@ -1044,8 +1100,9 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                 {sortedDocs.map(({doc,j})=>{
                   const docAsset=draft.assets.find(a=>a.role==="DOCUMENT"&&a.order===j);
                   const alt=(docAlt[j]??str(doc.title)).trim();
-                  const ok=docRights[j]===true;
+                  const ok=docRights[j]??true;
                   const canUp=editable&&Boolean(selected)&&ok&&alt.length>=3;
+                  const isDocOpen=ngoView!=="TRANSPARENCY"||Boolean(openDocs[j]);
                   return <div
                     className={`${styles.itemCard} ${dragIdx===j?styles.itemCardDragging:""}`}
                     key={j}
@@ -1055,11 +1112,36 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                     onDrop={()=>{if(dragIdx!==null&&dragIdx!==j)moveListItem("documents",dragIdx,j,"DOCUMENT");setDragIdx(null);}}
                     onDragEnd={()=>setDragIdx(null)}>
                     <div className={styles.itemHead}>
-                      <span className={styles.itemBadge}>
+                      <div style={{display:"flex",alignItems:"center",gap:8,flex:"1 1 200px",minWidth:0}}>
                         {editable&&<span className={styles.dragHandle} title="Drag to reorder"><GripVertical size={15}/></span>}
-                        <FileText size={14} color="#059669"/> {ngoView==="REGISTRATION"?"Certificate":ngoView==="ANNUAL_REPORT"?"Report":"Document"} {j+1}{j===0?" · Primary Proof":""}
-                      </span>
+                        <span style={{width:28,height:28,borderRadius:7,background:ngoView==="TRANSPARENCY"?"#FEF2F2":"#ECFDF5",color:ngoView==="TRANSPARENCY"?"#DC2626":"#059669",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+                          <FileText size={14}/>
+                        </span>
+                        {ngoView==="REGISTRATION"?(
+                          <input
+                            className={styles.input}
+                            style={{fontWeight:700,padding:"6px 10px"}}
+                            value={str(doc.title)}
+                            placeholder={`Certificate ${j+1} Title`}
+                            disabled={!editable}
+                            onChange={e=>updateListItem("documents",j,{title:e.target.value})}
+                          />
+                        ):ngoView==="TRANSPARENCY"?(
+                          <button type="button"
+                            onClick={()=>setOpenDocs(p=>({...p,[j]:!p[j]}))}
+                            style={{border:"none",background:"transparent",padding:0,textAlign:"left",cursor:"pointer",fontWeight:700,fontSize:"0.86rem",color:"#0F172A",flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                            {str(doc.title)||`Key Document ${j+1}`}
+                          </button>
+                        ):(
+                          <span className={styles.itemBadge}>
+                            {ngoView==="ANNUAL_REPORT"?"Report":"Document"} {j+1}{j===0?" · Primary Proof":""}
+                          </span>
+                        )}
+                      </div>
                       <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                        {ngoView==="TRANSPARENCY"&&(
+                          <span style={{fontSize:"0.74rem",color:"#64748B",fontWeight:600,whiteSpace:"nowrap"}}>{str(doc.asOfDate)||"—"}</span>
+                        )}
                         {editable&&j>0&&(
                           <button type="button" className={styles.btn} style={{minHeight:28,padding:"2px 7px"}}
                             onClick={()=>moveListItem("documents",j,j-1,"DOCUMENT")} aria-label="Move up">
@@ -1083,8 +1165,15 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                             <Trash2 size={14}/>
                           </button>
                         )}
+                        {ngoView==="TRANSPARENCY"&&(
+                          <button type="button" className={styles.btn} style={{minHeight:28,padding:"2px 7px"}}
+                            onClick={()=>setOpenDocs(p=>({...p,[j]:!p[j]}))} aria-label={isDocOpen?"Collapse document":"Expand document"}>
+                            {isDocOpen?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
+                          </button>
+                        )}
                       </div>
                     </div>
+                    {isDocOpen&&<>
                     <div className={styles.fieldsGrid}>
                       <CustomDropdown label="Document Type" value={str(doc.type)||"OTHER"} disabled={!editable}
                         onChange={val=>updateListItem("documents",j,{type:val})}
@@ -1094,20 +1183,33 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                           {value:"ANNUAL_REPORT",label:"Annual Report"},
                           {value:"OTHER",label:"Other / PAN / Compliance"}
                         ]}/>
+                      {ngoView!=="REGISTRATION"&&(
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Document Title</span>
+                          <input className={styles.input} value={str(doc.title)} onChange={e=>updateListItem("documents",j,{title:e.target.value})}/>
+                        </label>
+                      )}
                       <label className={styles.field}>
-                        <span className={styles.fieldLabel}>Document Title</span>
-                        <input className={styles.input} value={str(doc.title)} onChange={e=>updateListItem("documents",j,{title:e.target.value})}/>
-                      </label>
-                      <label className={styles.field}>
-                        <span className={styles.fieldLabel}>Document Date</span>
+                        <span className={styles.fieldLabel}>{ngoView==="REGISTRATION"?"Registration Date":"Document Date"}</span>
                         <input type="date" className={styles.input} value={str(doc.asOfDate)} onChange={e=>updateListItem("documents",j,{asOfDate:e.target.value})}/>
                       </label>
                     </div>
                     {docAsset?(
                       <div className={styles.attachedBar}>
-                        <span style={{display:"inline-flex",alignItems:"center",gap:6}}><FileCheck2 size={15}/> Attached: {docAsset.altText}</span>
-                        {editable&&<button type="button" className={styles.btn} style={{minHeight:28,padding:"2px 10px"}}
-                          onClick={()=>setDraft(d=>({...d,assets:d.assets.filter(v=>v!==docAsset)}))}>Change / Remove</button>}
+                        <span style={{display:"inline-flex",alignItems:"center",gap:6,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                          <FileCheck2 size={15}/> {docAsset.altText}
+                        </span>
+                        {editable&&<div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
+                          <button type="button" className={styles.btn} style={{minHeight:28,padding:"2px 8px"}} aria-label="Remove file"
+                            onClick={()=>setDraft(d=>({...d,assets:d.assets.filter(v=>v!==docAsset)}))}>
+                            <X size={13}/>
+                          </button>
+                          <label className={styles.btn} style={{minHeight:28,padding:"2px 10px",cursor:"pointer"}}>
+                            Change File
+                            <input type="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf"
+                              onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void handleUpload(f,"DOCUMENT",j,alt||docAsset.altText||"Certificate",true);}}/>
+                          </label>
+                        </div>}
                       </div>
                     ):editable&&selected?(
                       <div className={styles.uploadBox}>
@@ -1123,6 +1225,7 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                         </label>
                       </div>
                     ):null}
+                    </>}
                   </div>;
                 })}
               </article>
@@ -1321,7 +1424,69 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                           </div>
                         </div>
                       </>
-                    ):(ngoView==="80G"||ngoView==="TRANSPARENCY")&&(()=>{
+                    ):ngoView==="TRANSPARENCY"?(()=>{
+                      const attachedCount=docs.filter((_,idx)=>draft.assets.some(a=>a.role==="DOCUMENT"&&a.order===idx)).length;
+                      return <>
+                        <div className={styles.trStatGrid}>
+                          <div className={styles.trStatCard}>
+                            <span className={styles.trStatIcon} style={{background:"#ECFDF5",color:"#059669"}}><ShieldCheck size={16}/></span>
+                            <div style={{minWidth:0}}>
+                              <p className={styles.trStatLabel}>COMPLIANCE STATUS</p>
+                              <p className={styles.trStatVal}>{isVerified?"Active":"Pending"}</p>
+                            </div>
+                          </div>
+                          <div className={styles.trStatCard}>
+                            <span className={styles.trStatIcon} style={{background:"#EFF6FF",color:"#2563EB"}}><FileText size={16}/></span>
+                            <div style={{minWidth:0}}>
+                              <p className={styles.trStatLabel}>KEY DOCUMENTS</p>
+                              <p className={styles.trStatVal}>{docs.length} ({attachedCount} Attached)</p>
+                            </div>
+                          </div>
+                          <div className={styles.trStatCard}>
+                            <span className={styles.trStatIcon} style={{background:"#F5F3FF",color:"#7C3AED"}}><Award size={16}/></span>
+                            <div style={{minWidth:0}}>
+                              <p className={styles.trStatLabel}>APPROVAL / REG NO.</p>
+                              <p className={styles.trStatVal}>{str(fields.approvalNumber)||str(fields.registrationNumber)||"—"}</p>
+                            </div>
+                          </div>
+                          <div className={styles.trStatCard}>
+                            <span className={styles.trStatIcon} style={{background:"#FFFBEB",color:"#D97706"}}><Calendar size={16}/></span>
+                            <div style={{minWidth:0}}>
+                              <p className={styles.trStatLabel}>LAST REVIEWED</p>
+                              <p className={styles.trStatVal}>{str(fields.verifiedAsOf)||"—"}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className={styles.trCardBox}>
+                          <h4 className={styles.trCardTitle}>Compliance Status</h4>
+                          <div className={styles.trStatusRow}>
+                            <span className={styles.pvKvKey}><CheckCircle2 size={14} color="#059669"/> 80G Registration</span>
+                            <span className={`${styles.trCompliantPill} ${isVerified?"":styles.trPendingPill}`}>
+                              {isVerified?"Compliant":"Pending"}
+                            </span>
+                          </div>
+                          <div className={styles.trStatusRow}>
+                            <span className={styles.pvKvKey}><CheckCircle2 size={14} color="#059669"/> PAN Verification</span>
+                            <span className={`${styles.trCompliantPill} ${str(fields.pan)?"":styles.trPendingPill}`}>
+                              {str(fields.pan)?`Verified (${str(fields.pan)})`:"Pending"}
+                            </span>
+                          </div>
+                          <div className={styles.trStatusRow}>
+                            <span className={styles.pvKvKey}><CheckCircle2 size={14} color="#059669"/> Statutory Registration</span>
+                            <span className={`${styles.trCompliantPill} ${str(fields.registrationNumber)?"":styles.trPendingPill}`}>
+                              {str(fields.registrationNumber)?"Compliant":"Pending"}
+                            </span>
+                          </div>
+                          <div className={styles.trStatusRow}>
+                            <span className={styles.pvKvKey}><CheckCircle2 size={14} color="#059669"/> Issuing Authority</span>
+                            <span className={`${styles.trCompliantPill} ${str(fields.issuer)?"":styles.trPendingPill}`}>
+                              {str(fields.issuer)?"Verified":"Pending"}
+                            </span>
+                          </div>
+                        </div>
+                      </>;
+                    })():ngoView==="80G"&&(()=>{
                       const aboutAsset=draft.assets.find(a=>a.role==="ABOUT"&&a.order===0);
                       return <>
                         <div className={styles.pvNavyCard}>
@@ -1354,22 +1519,6 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                               <div className={styles.pvKvRow}>
                                 <span className={styles.pvKvKey}><Calendar size={14} color="#4F46E5"/> Validity</span>
                                 <span className={styles.pvKvVal}>{str(fields.validFrom)||"—"} → {str(fields.validUntil)||"—"}</span>
-                              </div>
-                            </>
-                          )}
-                          {ngoView==="TRANSPARENCY"&&(
-                            <>
-                              <div className={styles.pvKvRow}>
-                                <span className={styles.pvKvKey}><ShieldCheck size={14} color="#059669"/> Compliance Status</span>
-                                <span className={styles.pvKvVal}>{isVerified?"Verified & Active":"Under Review"}</span>
-                              </div>
-                              <div className={styles.pvKvRow}>
-                                <span className={styles.pvKvKey}><FileText size={14} color="#4F46E5"/> Registration No.</span>
-                                <span className={styles.pvKvVal}>{str(fields.registrationNumber)||str(fields.approvalNumber)||"—"}</span>
-                              </div>
-                              <div className={styles.pvKvRow}>
-                                <span className={styles.pvKvKey}><Calendar size={14} color="#4F46E5"/> Reviewed On</span>
-                                <span className={styles.pvKvVal}>{str(fields.verifiedAsOf)||"—"}</span>
                               </div>
                             </>
                           )}

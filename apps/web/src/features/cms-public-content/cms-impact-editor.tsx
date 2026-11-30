@@ -437,7 +437,11 @@ export function CmsImpactEditor({canManage,canPublish}:{canManage:boolean;canPub
       if(started.status!=="UPLOAD_READY"||!started.uploadUrl||!started.uploadHeaders)throw Error("Upload URL not ready. Retry with same file.");
       const written=await fetch(started.uploadUrl,{method:"PUT",body:file,headers:started.uploadHeaders,cache:"no-store"});
       if(!written.ok)throw Error("Image transfer failed. Retry with same file.");
-      const confirmed=await api<{cleanVerified:boolean;fileRef:string|null;validatedVersion:number|null}>("media/"+encodeURIComponent(started.uploadRef)+"/confirm",jsonInit({}));
+      const confirmed=await api<{cleanVerified:boolean;status?:string;fileRef:string|null;validatedVersion:number|null}>("media/"+encodeURIComponent(started.uploadRef)+"/confirm",jsonInit({}));
+      if(confirmed.status==="VERIFICATION_UNAVAILABLE"){
+        mediaAttempt.current=null;
+        throw Error("Security scan service is not configured/active on this server (VERIFICATION_UNAVAILABLE).");
+      }
       if(!confirmed.cleanVerified||!confirmed.fileRef||!confirmed.validatedVersion)throw Error("Verification pending. Re-select same file.");
       attach(confirmed.fileRef,confirmed.validatedVersion);
     }catch(e){
