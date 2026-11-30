@@ -10,6 +10,8 @@ export type VerifiedFoundationActor = Readonly<{
   membershipGuest?: true;
   /** Only returned by the volunteer-specific guest authorizer. */
   volunteerGuest?: true;
+  /** Actual staff authority for a scoped, staff-assisted application only. */
+  volunteerStaff?: VerifiedFoundationActor;
 }>;
 export interface IdentityAuthorization {
   verifySession(bearer: string): Promise<VerifiedFoundationActor>;
