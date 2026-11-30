@@ -78,7 +78,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
    <div className="cg04-card-face cg04-card-face-back"><small>FOUNDATION MEMBERSHIP</small><strong>Eligibility information</strong><p>Branch: {chosen.branch??"Foundation"}</p><p>Joined: {chosen.joinedOn}</p><p>Current status: {human(chosen.status)}</p><p>This preview is not an issued membership document.</p></div>
   </div>
  </section>
-  {canIssueDocs&&<MemberDocumentManager key={chosen.ref} mode="member" memberRef={chosen.ref} memberNumber={chosen.memberNumber}/>}
+  {canIssueDocs&&<MemberDocumentManager key={chosen.ref} mode="member" memberRef={chosen.ref} memberNumber={chosen.memberNumber} initiallyOpen/>}
  </section>;
  return <section className={`cg04-roster ${styles.roster}`} aria-label="Members">
  <div className={styles.metrics}>{stats.map(([label,value,color])=><div className={styles.metric} key={label}><span className={styles.metricIcon} style={{background:color}} aria-hidden="true">{label==="Pending"?"◷":label==="Cancelled Members"?"×":"◎"}</span><div><small>{label}</small><strong>{value??"—"}</strong></div></div>)}</div>
