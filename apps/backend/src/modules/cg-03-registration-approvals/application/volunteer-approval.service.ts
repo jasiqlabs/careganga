@@ -77,7 +77,7 @@ export class VolunteerApprovalService{
   });
  }
  private async assertIndependentIntake(tx:PoolClient,a:Actor,c:Case){
-  if(c.proposer_id===a.accountId||(await tx.query("SELECT 1 FROM volunteer_staff_registration i JOIN volunteer_application v ON v.root_realm_id=i.root_realm_id AND v.applicant_account_ref=i.applicant_account_id WHERE v.root_realm_id=$1 AND v.id=$2 AND i.created_by=$3",[a.realmId,c.volunteer_application_id,a.accountId])).rowCount)throw new ForbiddenException("Another Foundation reviewer must review this application.");
+  if(c.proposer_id===a.accountId)throw new ForbiddenException("Another Foundation reviewer must review this application.");
  }
  private async case(tx:PoolClient,a:Actor,id:string,write=false){const v=(await tx.query<Case>("SELECT * FROM cg03_case WHERE realm_id=$1 AND id=$2 AND case_kind='VOLUNTEER_APPLICATION'"+(write?" FOR UPDATE":" FOR SHARE"),[a.realmId,id])).rows[0];if(!v)throw unavailable();return v;}
  private async exact(tx:PoolClient,a:Actor,c:Case,current:boolean){
@@ -115,7 +115,7 @@ export class VolunteerApprovalService{
      s.display_name AS state,g.display_name AS district,vol.volunteer_no AS "volunteerNumber",vol.status AS "volunteerStatus",
      EXISTS(SELECT 1 FROM account owner JOIN identity_credential credential ON credential.account_id=owner.id JOIN account_role ar ON ar.account_id=owner.id AND ar.realm_id=owner.realm_id AND ar.revoked_at IS NULL JOIN role role ON role.id=ar.role_id AND role.realm_id=ar.realm_id AND role.active WHERE owner.id=v.applicant_account_ref AND owner.realm_id=v.root_realm_id AND owner.status='ACTIVE' AND (owner.normalized_mobile IS NOT NULL OR owner.normalized_email IS NOT NULL)) AS "loginConfigured",
      (SELECT max(decision.fresh_password_verified_at) FROM cg03_case_decision decision WHERE decision.realm_id=c.realm_id AND decision.case_id=c.id) AS "reviewedAt",
-     (c.status='SUBMITTED' AND c.proposer_id<>$2 AND NOT EXISTS(SELECT 1 FROM volunteer_staff_registration i WHERE i.root_realm_id=v.root_realm_id AND i.applicant_account_id=v.applicant_account_ref AND i.created_by=$2)) AS "canDecide"
+     (c.status='SUBMITTED' AND c.proposer_id<>$2) AS "canDecide"
      FROM cg03_case c
      JOIN volunteer_application v ON v.root_realm_id=c.realm_id AND v.id=c.volunteer_application_id
      JOIN department d ON d.root_realm_id=v.root_realm_id AND d.id=v.department_ref
@@ -185,7 +185,7 @@ export class VolunteerApprovalService{
    return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,
     applicationNumber:names?.applicationNumber??"",department:names?.department??"",branch:names?.branch??null,
     state:names?.state??"",district:names?.district??"",volunteerRef:names?.volunteerRef??null,volunteerNumber:names?.volunteerNumber??null,submittedAt:names?.submittedAt??null,guest:names?.guest??false,staffCreator:names?.staffCreator??null,
-    source:source.source,files:source.files.map(f=>{const review=reviews.find(r=>r.fileId===f.fileRef);return {...f,reviewStatus:review?.verdict??"PENDING",reviewRemarks:review?.remarks??"",reviewer:review?.reviewer??null,reviewedAt:review?.reviewedAt??null};}),timeline,notes,canDecide:c.status==="SUBMITTED"&&c.proposer_id!==a.accountId&&!names?.staffCreatedByViewer};
+    source:source.source,files:source.files.map(f=>{const review=reviews.find(r=>r.fileId===f.fileRef);return {...f,reviewStatus:review?.verdict??"PENDING",reviewRemarks:review?.remarks??"",reviewer:review?.reviewer??null,reviewedAt:review?.reviewedAt??null};}),timeline,notes,canDecide:c.status==="SUBMITTED"&&c.proposer_id!==a.accountId};
   });
  }
  async reviewDocument(token:string,ref:string,fileRef:string,raw:unknown){
