@@ -30,7 +30,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  useEffect(()=>setProofType(chosen?.identityProofType??""),[chosen?.ref,chosen?.identityProofType]);
  useEffect(()=>setRequestedPlan(new URLSearchParams(window.location.search).get("plan")??""),[]);
  const selectedPlan=plans.find(p=>p.planCode===requestedPlan);
- const [stepChoice,setStepChoice]=useState<{ref:string;step:1|2|3}|null>(null),[proofReady,setProofReady]=useState(false),[reviewAccepted,setReviewAccepted]=useState(false);
+ const [stepChoice,setStepChoice]=useState<{ref:string;step:1|2|3}|null>(null),[proofReady,setProofReady]=useState(false),[reviewAccepted,setReviewAccepted]=useState(false),[whatsappOptIn,setWhatsappOptIn]=useState(false);
  const editable=!!chosen&&["DRAFT","RETURNED"].includes(chosen.status);
  const step=!chosen?1:editable?(stepChoice?.ref===chosen.ref?stepChoice.step:1):4;
  const setStep=(next:1|2|3)=>{if(chosen)setStepChoice({ref:chosen.ref,step:next});setReviewAccepted(false);};
@@ -100,7 +100,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  const action=(kind:"submit"|"cancel"|"activate")=>{
   const current=chosenRef.current??chosen;
   if(!current||busy||pending.current||(kind==="submit"&&(!proofReady||!reviewAccepted||step!==3)))return;
-  send({path:"/applications/"+current.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:current.version})}});
+  send({path:"/applications/"+current.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:current.version}),...(kind==="submit"?{whatsappOptIn}:{})}});
  };
  const logout=()=>void act(async()=>{await api("/applications/session/logout","POST",{});pending.current=null;setSigned(false);setHasAccess(false);setGuestSession(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);});
  return <section className={`cg04-public cg04-self-service ${styles.wizard}`}><header className={styles.wizardHeader}><div className={styles.wizardBrand}><span aria-hidden="true">CG</span><div><strong>CareGanga Foundation</strong><p>Membership Registration{chosen?<>&nbsp;— <span className={styles.greenPlan}>{chosen.plan}</span> ({priceText(chosen.feeMinor)})</>:selectedPlan?<>&nbsp;— <span className={styles.greenPlan}>{selectedPlan.name}</span> ({priceText(selectedPlan.feeMinor)})</>:""}</p></div></div><a href="/membership">× Close</a></header>
@@ -217,6 +217,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
     <input type="checkbox" checked={reviewAccepted} onChange={e=>setReviewAccepted(e.target.checked)}/>
     <span>I have read and agree to the following: <b className={styles.requiredMark}>*</b></span>
    </label>
+   <p>Application updates will be sent to your supplied email address.</p><label className={styles.consentLabel}><input type="checkbox" checked={whatsappOptIn} disabled={busy||!!pending.current} onChange={e=>setWhatsappOptIn(e.target.checked)}/><span>Receive application and document updates on my WhatsApp number (optional).</span></label>
    <ul className={styles.policyList}>
     {[
      {slug:"mandatory-declaration",label:"Mandatory Declaration"},
