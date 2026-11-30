@@ -313,6 +313,8 @@ async function prepareDeployment(){
      await applyUpgrades(owner,pending);
      if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
       await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
+     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10007_cg19_application_notifications.sql"))
+      await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
      requireLedger(await ledger(owner),release.current);
     });
     console.log("CareGanga database upgraded and verified.");
