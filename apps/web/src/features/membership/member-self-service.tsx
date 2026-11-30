@@ -25,7 +25,7 @@ export function MemberSelfService(){
  const step=!chosen?1:editable?(stepChoice?.ref===chosen.ref?stepChoice.step:1):4;
  const setStep=(next:1|2|3)=>{if(chosen)setStepChoice({ref:chosen.ref,step:next});setReviewAccepted(false);};
  useEffect(()=>{setProofReady(false);setReviewAccepted(false);},[chosen?.ref,chosen?.version]);
- const refresh=useCallback(async()=>{
+ const refresh=useCallback(async(preferredRef?:string)=>{
   const n=++sequence.current;
   let phone:{verified:boolean};
   try{phone=await api<{verified:boolean}>("/mobile/status");}catch(e){if(n===sequence.current){setSigned(false);setVerified(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}throw e;}
@@ -35,7 +35,7 @@ export function MemberSelfService(){
   const [list,self,terms,documents]=await Promise.all([api<{items:CG04Application[]}>("/applications"),api<{member:CG04Member|null}>("/me"),api<CG04MemberHistory>("/me/history"),api<CG19OwnMemberPacks>("/documents/me").catch(()=>null)]);
   if(n!==sequence.current)return;
   setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);
-  setChosen(old=>list.items.find(x=>x.ref===old?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null);
+  setChosen(old=>list.items.find(x=>x.ref===preferredRef)??list.items.find(x=>x.ref===old?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null);
  },[]);
  useEffect(()=>{
   let live=true;
@@ -55,7 +55,7 @@ export function MemberSelfService(){
   return()=>document.removeEventListener("visibilitychange",onVisibility);
  },[refresh]);
  useEffect(()=>{if(!chosen){setFee(null);return;}let active=true;void api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee").then(x=>{if(active&&document.visibilityState==="visible")setFee({ref:chosen.ref,version:chosen.version,value:x});}).catch(()=>{if(active&&document.visibilityState==="visible")setFee(null);});return()=>{active=false;};},[chosen?.ref,chosen?.version]);
- const saveAndContinue=async(record?:CG04Application)=>{await refresh();if(record&&["DRAFT","RETURNED"].includes(record.status)){setChosen(record);setStepChoice({ref:record.ref,step:2});}setProofReady(false);setReviewAccepted(false);};
+ const saveAndContinue=async(record?:CG04Application)=>{await refresh(record?.ref);if(record&&["DRAFT","RETURNED"].includes(record.status)){setStepChoice({ref:record.ref,step:2});}setProofReady(false);setReviewAccepted(false);};
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError("");setNotice("");try{await job();}catch(e){setError(e instanceof Error?e.message:"Outcome uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;await refresh();setNotice("The original action has been confirmed. Review the updated status.");});
  const action=(kind:"submit"|"cancel"|"activate")=>{if(!chosen||busy||pending.current)return;send({path:"/applications/"+chosen.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:chosen.version})}});};
@@ -63,7 +63,7 @@ export function MemberSelfService(){
  const verify=()=>void act(async()=>{await api("/mobile/start","POST",{});setNotice("Verification code requested. Delivery is not guaranteed.");});
  const confirm=()=>void act(async()=>{const r=await api<{status:string}>("/mobile/confirm","POST",{code});if(r.status!=="VERIFIED")throw new Error("Mobile verification was not confirmed.");setCode("");await refresh();});
  return <section className={`cg04-public cg04-self-service ${styles.wizard}`}><header className={styles.wizardHeader}><div><strong>CareGanga Foundation</strong><p>Membership Registration{chosen?" — "+chosen.plan+" ("+priceText(chosen.feeMinor)+")":""}</p></div><a href="/membership">× Close</a></header>
- <nav className={styles.steps} aria-label="Registration progress">{["Personal Details","Documents","Review","Payment"].map((label,i)=><div key={label} aria-current={step===i+1?"step":undefined} data-done={step>i+1}><span>{step>i+1?"✓":i+1}</span><strong>{label}</strong></div>)}</nav><div className={styles.wizardBody}>
+ <nav className={styles.steps} aria-label="Registration progress">{["Personal Details","Documents","Review","Payment"].map((label,i)=><div key={label} aria-current={step===i+1?"step":undefined} data-done={step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"}><span>{step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"?"✓":i+1}</span><strong>{label}</strong></div>)}</nav><div className={styles.wizardBody}>
  {error&&<p className="cg04-error" role="alert">{error}</p>}{notice&&<p role="status" className="cg04-panel">{notice}</p>}
  {loading?<p role="status">Checking membership account…</p>:!signed?<CommunityAuth onSignedIn={refresh}/>:
  <><div className="cg04-panel cg04-buttons"><strong>Your private membership account</strong><button disabled={busy} onClick={logout}>Sign out</button></div>

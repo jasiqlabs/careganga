@@ -24,7 +24,7 @@ export function MemberApplicationForm({application,plans,onSaved}:{application:C
  const send=async(cmd:Command)=>{if(busy)return;setBusy(true);setError("");setNotice("");
   try{const r=await fetch("/api/community"+cmd.path,{method:cmd.method,headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd.body),cache:"no-store",signal:AbortSignal.timeout(15000)});
    const v=await r.json().catch(()=>null);if(!r.ok||!v)throw Error(typeof v?.message==="string"?v.message:"The result could not be confirmed. Refresh before retrying.");
-   pending.current=null;await onSaved(v.record as CG04Application|undefined);setNotice("Application saved. Upload and verify your identity proof before submission.");
+   const record=v.record as CG04Application|undefined;if(!record||typeof record.ref!=="string"||!Number.isInteger(record.version))throw Error("Saved application could not be confirmed. Refresh before retrying.");await onSaved(record);pending.current=null;setNotice("Application saved. Upload and verify your identity proof before submission.");
   }catch(e){setError(e instanceof Error?e.message:"Save result uncertain. Check your application status before retrying.");}
   finally{setBusy(false);}
  };

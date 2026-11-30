@@ -44,7 +44,7 @@ export function MembershipWorkspace({canViewMembers=false,initialCreate=false}:{
  async function send(cmd:Command){if(running.current)return;running.current=true;setBusy(true);setError("");setNotice("");try{
    const result=await api<CG04TierResult>(base+(cmd.ref?"/"+cmd.ref:""),{method:cmd.ref?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd.body)});
    setPending(null);setEditor(null);setSelected(null);if(initialCreate){router.replace("/admin/membership");return;}setNotice(result.record.status==="ACTIVE"?"Membership plan saved and active.":result.record.status==="DRAFT"?"Membership plan saved as a draft.":"Membership plan saved as inactive.");setEpoch(x=>x+1);
-  }catch(e){const err=e as Error&{status?:number};const s=err.status;setError(err.message);if(!s||s>=500||s===408||s===429)setPending(cmd);else{setPending(null);if(s===409||s===403||s===404){setEditor(null);setSelected(null);setEpoch(x=>x+1);}if(s===401)location.assign("/admin/login");}}
+  }catch(e){const err=e as Error&{status?:number};const s=err.status;setError(err.message);if(!s||s>=500||s===408||s===429)setPending(cmd);else{setPending(null);if(s===409||s===403||s===404){if(!initialCreate){setEditor(null);setSelected(null);}setEpoch(x=>x+1);}if(s===401)location.assign("/admin/login");}}
   finally{running.current=false;setBusy(false);}
  }
  function submit(e:FormEvent){e.preventDefault();if(locked||!editor)return;if(!minor(draft.price)||!draft.name.trim()||draft.benefits.some(b=>!b.title.trim())||!Number.isSafeInteger(draft.durationCount)||!Number.isSafeInteger(draft.displayOrder)){setError("Enter a valid plan name, INR price, validity and benefit titles.");return;}

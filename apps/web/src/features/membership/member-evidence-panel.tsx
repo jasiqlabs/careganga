@@ -14,10 +14,10 @@ export function MemberEvidencePanel({applicationRef,version,editable,onChange,on
  const list=source?.ref===applicationRef&&source.version===version?source.list:null;
  const ready=!!list&&!busy&&!list.pending.length&&list.files.some(f=>f.classification==="MEMBER_IDENTITY_PROOF");
  useEffect(()=>{onReady?.(ready);return()=>onReady?.(false);},[ready,onReady]);
- const refresh=useCallback(async()=>{const x=await api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files");setSource({ref:applicationRef,version,list:x});},[applicationRef,version]);
- useEffect(()=>{let alive=true;void api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files").then(v=>{if(alive)setSource({ref:applicationRef,version,list:v});}).catch(()=>{if(alive)setError("Original secure documents could not be confirmed. Refresh before submitting.");});return()=>{alive=false;};},[applicationRef,version]);
+ const refresh=useCallback(async()=>{setSource(null);const x=await api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files");setSource({ref:applicationRef,version,list:x});},[applicationRef,version]);
+ useEffect(()=>{let alive=true;void api<CG04MembershipEvidenceList>("/applications/"+applicationRef+"/files").then(v=>{if(alive)setSource({ref:applicationRef,version,list:v});}).catch(()=>{if(alive){setSource(null);setError("Original secure documents could not be confirmed. Refresh before submitting.");}});return()=>{alive=false;};},[applicationRef,version]);
  const upload=async(file:File,classification:"MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT")=>{
-  if(busy||!editable)return;setBusy(true);setError("");setNote("");
+  if(busy||!editable)return;setBusy(true);setSource(null);setError("");setNote("");
   try{
    if(file.size<1||file.size>10485760||!["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type)||classification==="MEMBER_PORTRAIT"&&file.type==="application/pdf")throw new Error("Choose a supported image or PDF under 10 MB.");
    const checksum=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,"0")).join("");
@@ -30,7 +30,7 @@ export function MemberEvidencePanel({applicationRef,version,editable,onChange,on
    await refresh();onChange();setNote("Document verified securely.");
   }catch(e){setError(e instanceof Error?e.message:"The protected file result is uncertain.");}finally{setBusy(false);}
  };
- const revoke=async(fileRef:string,fileVersion:number)=>{if(busy)return;setBusy(true);setError("");try{await api("/files/"+fileRef+"/revoke",{expectedVersion:fileVersion});await refresh();onChange();setNote("The previous document was revoked.");}catch(e){setError(e instanceof Error?e.message:"Revocation could not be confirmed.");}finally{setBusy(false);}};
+ const revoke=async(fileRef:string,fileVersion:number)=>{if(busy||!editable)return;setBusy(true);setSource(null);setError("");try{await api("/files/"+fileRef+"/revoke",{expectedVersion:fileVersion});await refresh();onChange();setNote("The previous document was revoked.");}catch(e){setError(e instanceof Error?e.message:"Revocation could not be confirmed.");}finally{setBusy(false);}};
  return <section className={`cg04-panel ${styles.evidence}`}><h3>Upload Documents</h3><p className="cg04-muted">Identity evidence must pass private malware scanning before submission. Your proof is not public.</p>
  {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
  {editable&&<div className={styles.uploadGrid}><label>Profile photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,"MEMBER_PORTRAIT");e.target.value="";}}/><small>Clear front-facing image · maximum 10 MB</small></label><label>Identity proof (PDF or image) *<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,"MEMBER_IDENTITY_PROOF");e.target.value="";}}/><small>Clear document · maximum 10 MB</small></label></div>}

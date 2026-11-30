@@ -20,6 +20,7 @@ export default async function MembershipPage({searchParams}:{searchParams:Promis
   const actions=access.actions.filter((x:unknown):x is {key:string}=>!!x&&typeof x==="object"&&"key" in x&&typeof x.key==="string").map((x:{key:string})=>x.key);
   const canTiers=actions.includes("membership.tier.manage"),canMembers=actions.includes("membership.members.view"),canExport=actions.includes("membership.members.export"),canIssueDocs=actions.includes("membership.documents.issue");
   const canReview=["membership.applications.review","approvals.review","documents.files.view"].every(k=>actions.includes(k));
+  if(params.create==="1"&&!canTiers)return <UnavailablePage title="Membership tier access unavailable" description="Your current role cannot create subscription tiers." linkLabel="Return to dashboard"/>;
   const membersView=requestedMembers||!canTiers;
   if(membersView&&!canMembers&&!canReview&&canIssueDocs)redirect("/admin/settings/documents");
   if((membersView&&!canMembers&&!canReview&&!canIssueDocs)||(!membersView&&!canTiers))return <UnavailablePage title="Membership access unavailable" description="Your current role cannot access membership plans or members." linkLabel="Return to dashboard"/>;
