@@ -5,9 +5,9 @@ type Attempt={id:string;root_realm_id:string;application_id:string;application_v
 type Merchant={id:string;secret:string;ref:string};
 const unavailable=()=>new ServiceUnavailableException("Membership online payment is not configured or could not be verified. Do not pay twice.");
 const changed=()=>new ConflictException("The membership payment source changed. Refresh the original application.");
-const safeUrl=(v:unknown):v is string=>{if(typeof v!=="string"||v.length>500)return false;try{const u=new URL(v);return u.protocol==="https:"&&u.hostname==="rzp.io"&&!u.username&&!u.password&&!u.port&&!u.hash&&u.pathname.length>1;}catch{return false;}};
+const safeUrl=(v:unknown):v is string=>{if(typeof v!=="string"||v.length>500)return false;try{const u=new URL(v);return u.protocol==="https:"&&(u.hostname==="rzp.io"||u.hostname.endsWith(".rzp.io")||u.hostname==="pages.razorpay.com")&&!u.username&&!u.password&&!u.port&&!u.hash&&u.pathname.length>1;}catch{return false;}};
 async function merchant(tx:PoolClient,realm:string):Promise<Merchant>{
- const id=process.env.CG04_RAZORPAY_KEY_ID?.trim()??"",secret=process.env.CG04_RAZORPAY_KEY_SECRET?.trim()??"",ref=process.env.CG04_RAZORPAY_SECRET_REF?.trim()??"";
+ const id=(process.env.CG04_RAZORPAY_KEY_ID||process.env.RAZORPAY_KEY_ID)?.trim()??"",secret=(process.env.CG04_RAZORPAY_KEY_SECRET||process.env.RAZORPAY_KEY_SECRET)?.trim()??"",ref=(process.env.CG04_RAZORPAY_SECRET_REF||"secretref:membership-razorpay-key")?.trim()??"";
  if(!/^rzp_(live|test)_[A-Za-z0-9]{8,}$/.test(id)||secret.length<16||!ref||(process.env.NODE_ENV==="production"&&!id.startsWith("rzp_live_")))throw unavailable();
  const q=await tx.query("SELECT 1 FROM integration_connection WHERE foundation_realm_id=$1 AND scope_kind='FOUNDATION' AND provider='razorpay' AND purpose='membership' AND secret_reference=$2 AND verification_status='VERIFIED' AND last_checked_credential_revision=credential_revision",[realm,ref]);
  if(q.rowCount!==1)throw unavailable();return {id,secret,ref};
