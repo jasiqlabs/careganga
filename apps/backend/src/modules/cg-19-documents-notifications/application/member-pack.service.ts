@@ -176,8 +176,9 @@ export class MemberPackService{
     SELECT m.application_ref AS "applicationNumber",m.display_name AS name,
      m.address_text AS address,m.contact_mobile AS mobile,m.contact_email AS email,v.name AS plan,
      m.accepted_fee_minor::text AS "feeMinor",
-     COALESCE(paid.statement_date,(m.submitted_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "paymentDate",
-     bank.bank_item_ref AS "bankReference",
+     COALESCE(paid.statement_date,(g.updated_at AT TIME ZONE 'Asia/Kolkata')::date,(m.submitted_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "paymentDate",
+     COALESCE(g.provider_payment_id,bank.bank_item_ref) AS "bankReference",
+     CASE WHEN g.id IS NOT NULL THEN 'RAZORPAY' ELSE 'BANK' END AS "paymentMode",
      p.legal_name AS "legalName",p.official_contact AS "officialContact",p.postal_address AS "postalAddress",
      p.legal_registration_ref AS "registrationRef",p.registration_authority AS "registrationAuthority"
     FROM membership_application m
@@ -194,8 +195,9 @@ export class MemberPackService{
     LEFT JOIN finance_membership_verified_collection paid ON paid.root_realm_id=fc.root_realm_id
       AND paid.application_id=fc.application_id AND paid.amount_minor=m.accepted_fee_minor AND paid.journal_id=fc.journal_id
     LEFT JOIN finance_bank_reconciliation bank ON bank.root_realm_id=paid.root_realm_id AND bank.id=paid.reconciliation_id
+    LEFT JOIN membership_online_attempt g ON g.root_realm_id=m.root_realm_id AND g.application_id=m.id AND g.status='CAPTURED' AND g.amount_minor=m.accepted_fee_minor AND g.source_digest=m.submitted_digest AND g.application_version=c.membership_application_version
     WHERE m.root_realm_id=$1 AND (($4='review' AND c.id=$2) OR ($4='self' AND m.id=$2 AND m.applicant_account_ref=$3))
-      AND (m.accepted_fee_minor=0 OR paid.application_id IS NOT NULL)
+      AND (m.accepted_fee_minor=0 OR paid.application_id IS NOT NULL OR g.id IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=m.root_realm_id AND f.application_id=m.id)
     LIMIT 1`,[a.realmId,id,a.accountId,mode])).rows[0];
    if(!row)throw new NotFoundException("A current verified membership payment slip is unavailable.");
