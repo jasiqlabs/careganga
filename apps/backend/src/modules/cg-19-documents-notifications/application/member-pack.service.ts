@@ -179,7 +179,7 @@ export class MemberPackService{
      COALESCE(paid.statement_date,(g.updated_at AT TIME ZONE 'Asia/Kolkata')::date,(m.submitted_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "paymentDate",
      COALESCE(g.provider_payment_id,bank.bank_item_ref) AS "bankReference",
      CASE WHEN g.id IS NOT NULL THEN 'RAZORPAY' ELSE 'BANK' END AS "paymentMode",
-     p.legal_name AS "legalName",p.official_contact AS "officialContact",p.postal_address AS "postalAddress",
+     COALESCE(p.legal_name,'CareGanga Foundation') AS "legalName",COALESCE(p.official_contact,'') AS "officialContact",COALESCE(p.postal_address,'') AS "postalAddress",
      p.legal_registration_ref AS "registrationRef",p.registration_authority AS "registrationAuthority"
     FROM membership_application m
     JOIN cg03_case c ON c.realm_id=m.root_realm_id AND c.membership_application_id=m.id
@@ -189,7 +189,7 @@ export class MemberPackService{
     JOIN membership_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.membership_review_ref
       AND snap.application_id=m.id AND snap.application_version=c.membership_application_version AND snap.source_digest=c.membership_review_digest
     JOIN membership_tier_version v ON v.root_realm_id=m.root_realm_id AND v.id=m.tier_version_id
-    JOIN foundation_profile p ON p.root_realm_id=m.root_realm_id
+    LEFT JOIN foundation_profile p ON p.root_realm_id=m.root_realm_id
     LEFT JOIN finance_membership_collection fc ON fc.root_realm_id=m.root_realm_id AND fc.application_id=m.id
       AND fc.submitted_digest=m.submitted_digest AND fc.submitted_version=c.membership_application_version
     LEFT JOIN finance_membership_verified_collection paid ON paid.root_realm_id=fc.root_realm_id
@@ -201,13 +201,16 @@ export class MemberPackService{
       AND NOT EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=m.root_realm_id AND f.application_id=m.id)
     LIMIT 1`,[a.realmId,id,a.accountId,mode])).rows[0];
    if(!row)throw new NotFoundException("A current verified membership payment slip is unavailable.");
-   return {row,brand:await this.brand(tx,a.realmId)};
+   // Payment acknowledgement is not a signed membership credential.
+   const brand=(await tx.query<{version:number;display_name:string;logo:BrandAsset}>(
+    "SELECT c.version,c.display_name,row_to_json(l) AS logo FROM cg19_member_brand_config c JOIN cg19_member_brand_asset l ON l.root_realm_id=c.root_realm_id AND l.id=c.logo_asset_id AND l.kind='LOGO' AND l.status='VALIDATED' WHERE c.root_realm_id=$1 AND c.status='APPROVED'",[a.realmId])).rows[0]??null;
+   return {row,brand};
   });
   const first=await load();
-  const brand={displayName:first.brand.config.display_name,logo:await this.readAsset(first.brand.assets.LOGO)};
+  const brand={displayName:first.brand?.display_name??first.row.legalName,logo:first.brand?await this.readAsset(first.brand.logo):undefined};
   const out=await renderMembershipPaymentSlip(first.row,brand);
   const latest=await load();
-  if(hash(JSON.stringify(first.row))!==hash(JSON.stringify(latest.row))||first.brand.config.version!==latest.brand.config.version)throw changed();
+  if(hash(JSON.stringify(first.row))!==hash(JSON.stringify(latest.row))||first.brand?.version!==latest.brand?.version)throw changed();
   return out;
  }
  private async readAsset(row:BrandAsset){
