@@ -82,8 +82,8 @@ export class MembershipApprovalService{
   return {source:s.source_snapshot.record as Record<string,unknown>,files:files.map(f=>({classification:f.classification,fileRef:f.fileRef,fileVersion:f.fileVersion,verified:!f.revoked&&f.currentVersion===f.fileVersion&&f.actualHash===f.sha256&&f.scan==="CLEAN_VERIFIED"}))};
  }
  async inbox(token:string,q:unknown){
-  const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo"]);
-  const status=pick(x.status??"ALL",["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
+  const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo","branch","state","feeClass"]);
+  const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
   const category=pick(x.category??"ALL",["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const,"membership category");
   const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","GATEWAY_CAPTURED","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
   const term=plain(x.q??"",0,100,"application search").toLowerCase(),offset=x.offset===undefined?0:int(Number(x.offset),0,10000,"page");
@@ -95,15 +95,18 @@ export class MembershipApprovalService{
    return v;
   };
   const from=submittedDate(x.submittedFrom,"start"),to=submittedDate(x.submittedTo,"end");
+  const branch=x.branch?uuid(x.branch):null,state=x.state?uuid(x.state):null,feeClass=pick(x.feeClass??"ALL",["ALL","GENERAL","PAID"] as const,"fee category");
   if(from&&to&&from>to)throw new BadRequestException("The start date must be on or before the end date.");
   return this.run(a,async tx=>{
    await this.authority(tx,a);
    const sql=[
     'SELECT c.id AS "caseRef",c.case_number AS reference,app.application_ref AS "applicationNumber",c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
-    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus"',
+    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.contact_mobile AS mobile,app.city,geo.display_name AS state,dist.display_name AS district',
     'FROM cg03_case c',
     'JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id',
     'JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id',
+    'LEFT JOIN geography_area geo ON geo.root_realm_id=app.root_realm_id AND geo.id=app.state_ref',
+    'LEFT JOIN geography_area dist ON dist.root_realm_id=app.root_realm_id AND dist.id=app.district_ref',
     'LEFT JOIN membership_application_effect eff ON eff.root_realm_id=app.root_realm_id AND eff.application_id=app.id',
     'LEFT JOIN member m ON m.root_realm_id=eff.root_realm_id AND m.id=eff.member_id',
     'CROSS JOIN LATERAL (SELECT CASE',
@@ -116,7 +119,7 @@ export class MembershipApprovalService{
     "WHEN EXISTS(SELECT 1 FROM finance_membership_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'AWAITING_BANK_VERIFICATION'",
     "ELSE 'PENDING' END AS status) pay",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'",
-    "AND ($3='ALL' OR c.status=$3)",
+    "AND ($3='ALL' OR c.status=$3 OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))",
     "AND ($4='' OR strpos(lower(c.case_number),$4)>0 OR strpos(lower(c.account_name_snapshot),$4)>0",
     "OR strpos(lower(app.application_ref),$4)>0 OR strpos(lower(app.contact_mobile),$4)>0",
     "OR strpos(lower(coalesce(app.contact_email,'')),$4)>0 OR strpos(lower(coalesce(m.member_no,'')),$4)>0)",
@@ -124,9 +127,12 @@ export class MembershipApprovalService{
     "AND ($6='ALL' OR pay.status=$6)",
     "AND ($7::date IS NULL OR c.submitted_at>=($7::date::timestamp AT TIME ZONE 'Asia/Kolkata'))",
     "AND ($8::date IS NULL OR c.submitted_at<(($8::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata'))",
+    "AND ($10::uuid IS NULL OR app.branch_ref=$10)",
+    "AND ($11::uuid IS NULL OR app.state_ref=$11)",
+    "AND ($12='ALL' OR ($12='GENERAL' AND app.accepted_fee_minor=0) OR ($12='PAID' AND app.accepted_fee_minor>0))",
     "ORDER BY c.submitted_at DESC,c.id DESC LIMIT 26 OFFSET $9"
    ].join(" ");
-   const rows=(await tx.query(sql,[a.realmId,a.accountId,status,term,category,payment,from,to,offset])).rows;
+   const rows=(await tx.query(sql,[a.realmId,a.accountId,status,term,category,payment,from,to,offset,branch,state,feeClass])).rows;
    const stats=(await tx.query<{
     total:number;pending:number;approved:number;rejected:number;today:number;average_hours:string|null;
    }>([
@@ -141,7 +147,9 @@ export class MembershipApprovalService{
     "WHERE e.realm_id=c.realm_id AND e.case_id=c.id AND e.action IN('FINAL_APPROVED','RETURNED','REJECTED')) decision ON true",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'"
    ].join(" "),[a.realmId])).rows[0];
-   return {items:rows.slice(0,25),hasMore:rows.length>25,offset,
+   const pendingSummary=(await tx.query<{plan:string;total:number;new_this_month:number}>("SELECT v.name AS plan,count(*)::int AS total,count(*) FILTER(WHERE c.submitted_at>=date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS new_this_month FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER') GROUP BY v.name ORDER BY total DESC,plan",[a.realmId])).rows;
+   const pendingStates=(await tx.query<{value:string;label:string}>("SELECT DISTINCT app.state_ref AS value,g.display_name AS label FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id JOIN geography_area g ON g.root_realm_id=app.root_realm_id AND g.id=app.state_ref WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER') ORDER BY label,value",[a.realmId])).rows;
+   return {items:rows.slice(0,25),hasMore:rows.length>25,offset,pendingStates,pendingPlans:pendingSummary.map(p=>({name:p.plan,count:p.total})),pendingNewThisMonth:pendingSummary.reduce((n,p)=>n+p.new_this_month,0),
     overview:{total:stats.total,pending:stats.pending,approved:stats.approved,rejected:stats.rejected,today:stats.today,
      averageDecisionHours:stats.average_hours===null?null:Number(stats.average_hours)}};
 
