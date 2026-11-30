@@ -99,7 +99,7 @@ export class MembershipApprovalService{
   return this.run(a,async tx=>{
    await this.authority(tx,a);
    const sql=[
-    'SELECT c.id AS "caseRef",c.case_number AS reference,c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
+    'SELECT c.id AS "caseRef",c.case_number AS reference,app.application_ref AS "applicationNumber",c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
     'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus"',
     'FROM cg03_case c',
     'JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id',
