@@ -2,11 +2,11 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {MemberPdfCard} from "./member-pdf-actions";
 import styles from "./members-reference.module.css";
-type Brand={configured:boolean;version:number;displayName?:string;signatoryName?:string};
+type Brand={configured:boolean;qrConfigured?:boolean;version:number;displayName?:string;signatoryName?:string};
 type AssetKind="LOGO"|"SIGNATURE"|"SEAL";
 type Asset={assetRef:string;kind:AssetKind;verified:boolean;status:string;uploadUrl?:string;uploadHeaders?:Record<string,string>};
 type Pack={packRef:string;status:string;issueRevision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean};
-type Pending={path:string;body:Record<string,unknown>;kind:"brand"|"issue"};
+type Pending={path:string;body:Record<string,unknown>;kind:"brand"|"issue"|"regenerate"};
 const base="/api/membership/documents";
 const kinds=["CARD","CERTIFICATE","WELCOME"] as const;
 async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
@@ -110,9 +110,10 @@ export function MemberDocumentManager(props:Props){
     {pack?<><p>Status: <strong>{pack.status==="ISSUED"?"Three verified documents issued":pack.status==="REVOKED"?"Revoked":pack.status==="UNKNOWN"?"Issue outcome uncertain":pack.status}</strong></p>
      {pack.canDownload&&!(props.mode==="member"&&props.hideCards)&&<div className={styles.generatedDocGrid}>{kinds.map(kind=><MemberPdfCard key={kind} href={base+"/packs/"+pack.packRef+"/"+kind+"/download"} title={kind==="CARD"?"Membership ID Card":kind==="CERTIFICATE"?"Membership Certificate":"Membership Welcome Letter"} description="Official issued membership document" status="Generated" fileName={"CareGanga-"+kind.toLowerCase()+".pdf"}/>)}</div>}
      {pack.canRetry&&<button type="button" disabled={busy||loading} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/reconcile",{});await refresh();onUpdated?.();setNote("Original document verification refreshed.");})}>Retry verification of original documents</button>}
-     {pack.status!=="REVOKED"&&<><label>Current Foundation password for revocation<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+     {pack.status!=="REVOKED"&&<><label>Current Foundation password for document changes<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      {pack.status==="ISSUED"&&<button type="button" className="cg04-primary" disabled={busy||loading||!!pending.current||password.length<8} onClick={()=>{if(window.confirm("Regenerate all three membership PDFs? The previous verification QR will be revoked."))void submit({kind:"regenerate",path:"/packs/"+pack.packRef+"/regenerate",body:{requestKey:crypto.randomUUID()}},password);}}>Regenerate documents</button>}
       <button type="button" disabled={busy||password.length<8} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/revoke",{currentPassword:password});await refresh();onUpdated?.();setNote("Original official document pack revoked.");})}>Revoke existing pack</button></>}
-    </>:<p>No original official member pack has been issued for this person.</p>}
+    </>:<p>Documents are not issued yet. Eligible active memberships are automatically processed after branding is approved.</p>}
     {brand?.configured&&(!pack||pack.status==="REVOKED")&&<><label>Confirm current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
      <button type="button" disabled={busy||loading||!!pending.current||password.length<8} className="cg04-primary" onClick={issue}>Issue three verified membership documents</button></>}
    </div>}
