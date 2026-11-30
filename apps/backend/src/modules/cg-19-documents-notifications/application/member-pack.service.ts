@@ -123,6 +123,7 @@ export class MemberPackService{
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)
    throw new BadRequestException("Enter your current Foundation password to issue official documents.");
   qrKey();
+  await this.sessions.limitFoundationRootProof(a);
   const pack=await this.transaction(async tx=>{
    await this.authorizedIssuer(tx,a);
    await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
@@ -198,6 +199,7 @@ export class MemberPackService{
   const a=await this.issuer(token),id=uuid(ref),x=object(raw,["requestKey","currentPassword"]),key=uuid(x.requestKey);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current Foundation password.");
   qrKey();
+  await this.sessions.limitFoundationRootProof(a);
   const next=await this.transaction(async tx=>{
    await this.authorizedIssuer(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    const old=await this.pack(tx,a.realmId,id);
@@ -395,6 +397,7 @@ export class MemberPackService{
  async revoke(token:string,ref:string,raw:unknown){
   const a=await this.issuer(token),id=uuid(ref),x=object(raw,["currentPassword"]);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password.");
+  await this.sessions.limitFoundationRootProof(a);
   return this.transaction(async tx=>{
    await this.authorizedIssuer(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    const p=await this.pack(tx,a.realmId,id,true);
