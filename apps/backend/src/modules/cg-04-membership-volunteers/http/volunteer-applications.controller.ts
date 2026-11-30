@@ -1,10 +1,15 @@
-import {Body,Controller,Get,Header,Headers,Param,Patch,Post,Query} from "@nestjs/common";
+import {Body,Controller,Get,Header,Headers,Param,Patch,Post,Query,Req} from "@nestjs/common";
+import type {CareGangaRequest} from "../../../core/observability/request-correlation";
 import {VolunteerApplicationsService} from "../application/volunteer-applications.service";
 import {VolunteerApprovalService} from "../../cg-03-registration-approvals/application/volunteer-approval.service";
 import {VolunteerActivationService} from "../application/volunteer-activation.service";
 @Controller("api/v1/volunteers/applications")
 export class VolunteerApplicationsController{
  constructor(private readonly apps:VolunteerApplicationsService,private readonly reviews:VolunteerApprovalService,private readonly activation:VolunteerActivationService){}
+ @Get("registration-options") @Header("Cache-Control","no-store")
+ publicOptions(@Query("stateRef")stateRef?:string){return this.apps.publicOptions({stateRef:stateRef??""});}
+ @Get("registration-postal-lookup") @Header("Cache-Control","no-store")
+ publicPostal(@Query("pin")pin:string,@Req()req:CareGangaRequest){return this.apps.publicPostalLookup(pin,req.ip??"unknown");}
  @Get("options") @Header("Cache-Control","private, no-store")
  options(@Headers("authorization")token:string,@Query("stateRef")stateRef?:string,@Query("branchRef")branchRef?:string){
   return this.apps.options(token,{stateRef:stateRef??"",branchRef:branchRef??""});

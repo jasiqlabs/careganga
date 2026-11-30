@@ -7,7 +7,8 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {object,uuid} from "../domain/tier-input";
-import {parseVolunteerCancel,parseVolunteerDraft} from "../domain/volunteer-application-input";
+import {parseVolunteerCancel,parseVolunteerDraft,volunteerAvailabilities} from "../domain/volunteer-application-input";
+import {parseVolunteerPostalPin,matchVolunteerPostalAreas} from "../domain/volunteer-public-options";
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const changed=()=>new ConflictException("This volunteer application changed. Refresh the original draft before continuing.");
 const projection=`v.id AS ref,v.application_ref AS "applicationNumber",v.status,v.version,
@@ -79,6 +80,39 @@ export class VolunteerApplicationsService{
     OR (d.scope_kind='BRANCH' AND d.branch_id=$3))
    FOR SHARE OF d`,[a.realmId,department,branch]);
   if(!verified.rowCount)throw new BadRequestException("Select an eligible current volunteer department.");
+ }
+ /** Only current public geography labels and Foundation-wide departments, never staff or applicant records. */
+ async publicOptions(raw:unknown){
+  const q=object(raw,["stateRef"]),state=q.stateRef===undefined||q.stateRef===""?null:uuid(q.stateRef);
+  const [geo,depts]=await Promise.all([
+   this.db.query<{value:string;label:string;level:string}>(`SELECT g.id AS value,g.display_name AS label,g.level FROM geography_area g
+    JOIN access_realm r ON r.id=g.root_realm_id AND r.realm_key='FOUNDATION_ROOT'
+    WHERE g.status='ACTIVE' AND (g.level='STATE' OR (g.level='DISTRICT' AND g.parent_area_id=$1 AND EXISTS(
+     SELECT 1 FROM geography_area p WHERE p.root_realm_id=g.root_realm_id AND p.id=$1 AND p.level='STATE' AND p.status='ACTIVE')))
+    ORDER BY g.display_name,g.id LIMIT 400`,[state]),
+   this.db.query<{value:string;label:string}>(`SELECT d.id AS value,d.name AS label FROM department d
+    JOIN access_realm r ON r.id=d.root_realm_id AND r.realm_key='FOUNDATION_ROOT'
+    WHERE d.active AND d.kind='DEPARTMENT' AND d.scope_kind='FOUNDATION'
+    ORDER BY d.name,d.id LIMIT 200`)
+  ]);
+  return {states:geo.rows.filter(x=>x.level==="STATE").map(({value,label})=>({value,label})),
+   districts:geo.rows.filter(x=>x.level==="DISTRICT").map(({value,label})=>({value,label})),
+   departments:depts.rows,availabilities:volunteerAvailabilities};
+ }
+ async publicPostalLookup(raw:unknown,remote:string){
+  const pin=parseVolunteerPostalPin(raw);
+  const bucket=hash(["CG04:VOLUNTEER_PUBLIC_POSTAL",remote]);
+  const limit=await this.db.query<{attempt_count:number}>(`INSERT INTO auth_login_attempt(key_digest,window_started_at,attempt_count) VALUES($1,now(),1)
+   ON CONFLICT(key_digest) DO UPDATE SET attempt_count=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 minute' THEN 1 ELSE LEAST(auth_login_attempt.attempt_count+1,2147483647) END,
+   window_started_at=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 minute' THEN now() ELSE auth_login_attempt.window_started_at END RETURNING attempt_count`,[bucket]);
+  if((limit.rows[0]?.attempt_count??121)>120)return {status:"UNAVAILABLE",matches:[]};
+  let data:unknown;
+  try{const r=await fetch("https://api.postalpincode.in/pincode/"+pin,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
+   if(!r.ok)return {status:"UNAVAILABLE",matches:[]};data=await r.json();
+  }catch{return {status:"UNAVAILABLE",matches:[]};}
+  const states=(await this.publicOptions({})).states;
+  const matches=await matchVolunteerPostalAreas(data,states,async state=>(await this.publicOptions({stateRef:state})).districts);
+  return {status:matches.length?"MATCHED":"NO_MATCH",matches};
  }
  async options(token:string,raw:unknown){
   const opts=object(raw,["stateRef","branchRef"]);
