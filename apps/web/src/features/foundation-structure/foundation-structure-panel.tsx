@@ -65,6 +65,11 @@ type Dept = {
   assignedOfficeholders?: number;
 };
 
+type DepartmentChild = { departmentRef:string; name:string; kind:string; active:boolean };
+type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;status:string;linkRef:string|null;linkedAt:string|null };
+type DepartmentDetail = {department:Dept;subdepartments:DepartmentChild[];moreSubdepartments:boolean};
+type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
+
 type DeptSummary = {
   total: number;
   active: number;
@@ -165,6 +170,8 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   const [participantsReadyFor,setParticipantsReadyFor]=useState<string|null>(null);
   const [focusedDept, setFocusedDept] = useState<string | null>(initialDepartmentRef??null);
   const [detailRecord,setDetailRecord]=useState<Dept|null>(null);
+  const [departmentChildren,setDepartmentChildren]=useState<DepartmentChild[]>([]);
+  const [moreDepartmentChildren,setMoreDepartmentChildren]=useState(false);
   const [detailRevision,setDetailRevision]=useState(0);
   const [detailFailed,setDetailFailed]=useState(false);
 
@@ -316,10 +323,10 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   }, [reload]);
 
   useEffect(()=>{
-    setDetailRecord(null);setDetailFailed(false);
+    setDetailRecord(null);setDetailFailed(false);setDepartmentChildren([]);setMoreDepartmentChildren(false);
     if(!focusedDept||!can("foundation.departments.view"))return;
     let active=true;
-    void json<{department:Dept}>("/departments/"+encodeURIComponent(focusedDept)).then(result=>{if(active)setDetailRecord(result.department);}).catch(()=>{if(active){setDetailFailed(true);setError("Department information cannot be verified.");}});
+    void json<DepartmentDetail>("/departments/"+encodeURIComponent(focusedDept)).then(result=>{if(active){setDetailRecord(result.department);setDepartmentChildren(result.subdepartments);setMoreDepartmentChildren(result.moreSubdepartments);}}).catch(()=>{if(active){setDetailFailed(true);setError("Department information cannot be verified.");}});
     return ()=>{active=false;};
   },[focusedDept,detailRevision,actions.join(",")]);
 
@@ -1482,6 +1489,12 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
               <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
             </div>
+            <section className="cg-reference-dept-card"><h2><Network size={16}/> Branches &amp; Units</h2>
+              <div className="cg-reference-dept-detail-grid">
+                <div><h3>Sub-departments</h3>{departmentChildren.length===0?<p>No sub-departments mapped.</p>:departmentChildren.map(child=><div className="cg-reference-dept-ranking" key={child.departmentRef}><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>{if(departmentRoute)router.push("/admin/departments/"+encodeURIComponent(child.departmentRef));else openDepartment(child.departmentRef);}}>{child.name}</button><span>{child.active?"Active":"Inactive"}</span></div>)}{moreDepartmentChildren&&<p>First 100 sub-departments shown. Use directory parent filter for additional records.</p>}</div>
+                {can("foundation.branches.view")&&<DepartmentBranchAssociations key={selectedDept.departmentRef} department={selectedDept} canManage={can("foundation.branches.manage")} blocked={busy||Boolean(pending)}/>}
+              </div>
+            </section>
             <section className="cg-f-card role-pane">
               <div className="cg-f-card-header">
                 <h2 className="cg-f-card-title">
@@ -1693,4 +1706,57 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
       )}
     </div>
   );
+}
+
+function DepartmentBranchAssociations({department,canManage,blocked}:{department:Dept;canManage:boolean;blocked:boolean}){
+  const [rows,setRows]=useState<DepartmentBranch[]>([]);
+  const [search,setSearch]=useState("");
+  const [applied,setApplied]=useState("");
+  const [next,setNext]=useState<number|null>(null);
+  const [offset,setOffset]=useState(0);
+  const [revision,setRevision]=useState(0);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [saving,setSaving]=useState(false);
+  const [pending,setPending]=useState<{path:string;body:Record<string,unknown>}|null>(null);
+  useEffect(()=>{
+    let current=true;
+    setLoading(true);setRows([]);setNext(null);setError("");
+    void json<BranchAssociationPage>("/operating-branches/department-associations/"+encodeURIComponent(department.departmentRef)+"?offset="+offset+"&search="+encodeURIComponent(applied))
+      .then(result=>{if(current){setRows(result.branches);setNext(result.nextOffset);}})
+      .catch(e=>{if(current)setError(e instanceof Error?e.message:"Branch associations cannot be verified.");})
+      .finally(()=>{if(current)setLoading(false);});
+    return()=>{current=false;};
+  },[department.departmentRef,applied,offset,revision]);
+  async function send(command:{path:string;body:Record<string,unknown>}){
+    if(saving||blocked)return;
+    setSaving(true);setPending(command);setError("");setNotice("");
+    try{
+      await json(command.path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command.body)});
+      setPending(null);setNotice("Branch association updated.");setRevision(x=>x+1);
+    }catch(e){
+      const status=e&&typeof e==="object"&&"status" in e?Number(e.status):503;
+      if([400,401,403,404,409,429].includes(status)){setPending(null);setRevision(x=>x+1);}
+      setError(e instanceof Error?e.message:"The original change cannot be confirmed. Retry the same request.");
+    }finally{setSaving(false);}
+  }
+  function change(row:DepartmentBranch){
+    if(!canManage||pending||saving||loading||blocked||row.status!=="ACTIVE"||(!row.linkRef&&!department.active))return;
+    if(row.linkRef&&!window.confirm("End the association with "+row.branchName+"? Its history will be retained."))return;
+    const base="/operating-branches/"+encodeURIComponent(row.branchRef)+"/department-links";
+    void send({path:row.linkRef?base+"/"+encodeURIComponent(row.linkRef)+"/end":base,body:row.linkRef?{requestKey:requestKey()}:{requestKey:requestKey(),departmentRef:department.departmentRef}});
+  }
+  return <div style={{gridColumn:"span 2",minWidth:0}} className="cg-reference-dept-branch-associations">
+    <h3>Branch / Location</h3>
+    <form className="cg-reference-dept-actions" onSubmit={e=>{e.preventDefault();setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}>
+      <input aria-label="Search branches" className="cg-f-input no-icon" value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Search branch name or code" disabled={saving||Boolean(pending)||blocked}/>
+      <button type="submit" className="cg-btn-secondary" disabled={saving||loading||Boolean(pending)||blocked}>Search</button>
+    </form>
+    {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
+    {pending&&<button type="button" className="cg-btn-secondary" disabled={saving||blocked} onClick={()=>void send(pending)}>Retry original branch change</button>}
+    {loading?<p role="status">Checking branch associations…</p>:!error&&rows.length===0?<p>No permitted branches match.</p>:null}
+    {rows.map(row=><div className="cg-reference-dept-ranking" key={row.branchRef}><span><strong>{row.branchName}</strong><small>{row.branchCode} · {row.status.toLowerCase()}</small></span><span>{row.linkRef?"Linked":"Not linked"}</span>{canManage&&row.status==="ACTIVE"&&(row.linkRef||department.active)&&<button type="button" className="cg-btn-secondary" disabled={saving||loading||Boolean(pending)||blocked} onClick={()=>change(row)}>{row.linkRef?"Unlink":"Link branch"}</button>}</div>)}
+    <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={offset===0||loading||saving||Boolean(pending)||blocked} onClick={()=>setOffset(Math.max(0,offset-50))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={next===null||loading||saving||Boolean(pending)||blocked} onClick={()=>next!==null&&setOffset(next)}>Next</button><button type="button" className="cg-btn-secondary" disabled={loading||saving||Boolean(pending)||blocked} onClick={()=>setRevision(x=>x+1)}>Refresh</button></div>
+  </div>;
 }

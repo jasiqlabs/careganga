@@ -346,7 +346,13 @@ export class FoundationStructureService {
     const result=await this.departments(bearer,"",undefined,0,{recordRef:id(departmentRef)});
     const department=result.departments[0];
     if(!department)throw new NotFoundException("Department is unavailable");
-    return {department};
+    const actor=await this.actor(bearer,"foundation.departments.view");
+    const children=await this.db.query<{id:string;name:string;kind:string;active:boolean}>(`
+      SELECT id,name,kind,active FROM department WHERE root_realm_id=$1
+        AND scope_kind='FOUNDATION' AND parent_department_id=$2
+      ORDER BY name,id LIMIT 101
+    `,[actor.realmId,department.departmentRef]);
+    return {department,subdepartments:children.rows.slice(0,100).map(d=>({departmentRef:d.id,name:d.name,kind:d.kind,active:d.active})),moreSubdepartments:children.rows.length>100};
   }
   private async departmentSources(client:PoolClient,actor:VerifiedFoundationActor,
     geographyRef:string|null,parentRef:string|null,headRef:string|null,excludeRef?:string){
