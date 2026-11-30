@@ -49,13 +49,13 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
   if(!pending.current||pending.current.ref!==volunteerRef)pending.current={ref:volunteerRef,requestKey:crypto.randomUUID()};
   const status=await api<CG19VolunteerCardStatus>("/volunteers/"+volunteerRef+"/issue",{requestKey:pending.current.requestKey,currentPassword:password});
   if(!current())return;
-  pending.current=null;setCard(status);setNote(status.status==="ISSUED"?"Original volunteer card issued.":"Issuance is pending verification. Check current status before retrying.");
+  pending.current=null;setCard(status);setNote(status.status==="ISSUED"?"Official volunteer documents issued.":"Issuance is pending verification. Check current status before retrying.");
  });
  const reconcile=()=>void act(async current=>{
   if(!card||!card.canRetry)throw Error("This original card is not currently retryable.");
   const status=await api<CG19VolunteerCardStatus>("/cards/"+card.cardRef+"/reconcile",{});
   if(!current())return;
-  setCard(status);setNote(status.status==="ISSUED"?"Original volunteer card now issued.":"The original card status is still pending.");
+  setCard(status);setNote(status.status==="ISSUED"?"Original volunteer card now issued.":"The document pack is still pending.");
  });
  const revoke=()=>void act(async current=>{
   if(!card||password.length<8)throw Error("Enter your current Foundation password to revoke the card.");
@@ -95,7 +95,7 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
    {card?.canDownload&&<><button type="button" disabled={busy} onClick={download}>Download ID card PDF</button>
     {(!card.documents?.includes("CERTIFICATE")||!card.documents?.includes("WELCOME"))&&<button type="button" disabled={busy||password.length<8} onClick={generate}>Generate missing documents</button>}</>}
    {card&&card.status!=="REVOKED"&&<>
-    <label>Current password to revoke<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+    <label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
     <button type="button" disabled={busy||password.length<8} onClick={revoke}>Revoke document pack</button></>}
    <button type="button" disabled={busy} onClick={()=>void act(refresh)}>Refresh official state</button>
   </div>

@@ -139,9 +139,8 @@ export class VolunteerCardService{
    await this.authorized(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG19:VOLUNTEERCARD:"+a.realmId+":"+volunteerId]);
    const source=await this.source(tx,a.realmId,volunteerId),brand=await this.brand(tx,a.realmId);
-   const digest=hash(JSON.stringify([source,brand.config.version]));
    const replay=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",[a.realmId,a.accountId,requestKey])).rows[0];
-   if(replay){if(replay.volunteer_id!==volunteerId||replay.source_digest!==digest)throw conflict();return replay;}
+   if(replay){if(replay.volunteer_id!==volunteerId)throw conflict();await this.check(tx,replay);return replay;}
    const prior=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND volunteer_id=$2 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",[a.realmId,volunteerId])).rows[0];
    if(prior&&prior.state!=="REVOKED")throw new ConflictException("The original volunteer card already exists; refresh its issued status before retrying.");
    return this.reserve(tx,a,source,brand,requestKey,prior?.issue_revision??0);
@@ -271,7 +270,7 @@ export class VolunteerCardService{
    if(!verified)throw conflict();
    const verifiedDocument=verified;
    const companions=p.source_snapshot.layoutVersion===2?await this.prepareCompanions(p,brand):[];
-   return this.run(async tx=>{
+   return await this.run(async tx=>{
     await authorize(tx);
     const current=await this.actual(tx,a.realmId,p.id,true);
     if(current.state!=="VERIFYING"||current.claim_token!==claim||!current.claim_expires_at||current.claim_expires_at.getTime()<=Date.now())throw conflict();

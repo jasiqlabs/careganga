@@ -23,6 +23,7 @@ function destination(parts:string[],method:string):string|null{
   return "/api/v1/volunteers/applications/"+parts[2]+"/"+parts[3];
  if(route==="volunteers/me"&&method==="GET")return "/api/v1/volunteers/me";
  if(route==="volunteers/documents/me"&&method==="GET")return "/api/v1/volunteers/documents/me";
+ if(parts.length===7&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="cards"&&UUID.test(parts[3])&&parts[4]==="documents"&&["CERTIFICATE","WELCOME"].includes(parts[5])&&parts[6]==="download"&&method==="GET")return "/api/v1/volunteers/documents/cards/"+parts[3]+"/documents/"+parts[5]+"/download";
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="cards"&&UUID.test(parts[3])&&parts[4]==="download"&&method==="GET")
   return "/api/v1/volunteers/documents/cards/"+parts[3]+"/download";
   if(route==="volunteers/documents/intents"&&method==="POST")return "/api/documents/volunteer/intents";

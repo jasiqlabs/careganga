@@ -72,9 +72,9 @@ export async function renderVolunteerCard(input:{
 }
 
 /** Shared member artwork/layout, with volunteer-only copy and no membership fee. */
-export function volunteerValidity(issued:Date){const date=issued.toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const [y,m,d]=date.split("-").map(Number);const next=new Date(Date.UTC(y+1,m-1,1));next.setUTCDate(Math.min(d,new Date(Date.UTC(y+1,m,0)).getUTCDate()));return next.toISOString().slice(0,10);}
+export function volunteerValidity(issued:Date){const date=issued.toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"});const [y,m,d]=date.split("-").map(Number);const next=new Date(Date.UTC(y+1,m-1,1));next.setUTCDate(Math.min(d,new Date(Date.UTC(y+1,m,0)).getUTCDate()));return next.toISOString().slice(0,10);}
 export async function renderVolunteerPackDocument(input:{kind:MemberDocumentKind;source:VolunteerCardSource;brand:VerifiedVolunteerBrand;portrait?:{bytes:Buffer;mime:string};code:string;cardRef:string;sourceDigest:string;createdAt:Date;issueRevision:number}){
  const s=input.source;
  if(!s.department)throw new ServiceUnavailableException("Verified volunteer department unavailable.");
- return renderMemberPackDocument({kind:input.kind,audience:"VOLUNTEER",source:{memberNumber:s.volunteerNumber,name:s.name,plan:"Volunteer",category:"VOLUNTEER",branch:s.branch,startsOn:s.joinedOn,expiresOn:volunteerValidity(input.createdAt),feeMinor:"0",currency:"INR",mobile:s.mobile,state:s.state,district:s.district,block:s.block},brand:input.brand,portrait:input.portrait,token:input.code,packRef:input.cardRef,sourceDigest:input.sourceDigest,createdAt:input.createdAt,issueRevision:input.issueRevision});
+ return renderMemberPackDocument({kind:input.kind,audience:"VOLUNTEER",source:{memberNumber:s.volunteerNumber,name:s.name,plan:"Volunteer",category:"VOLUNTEER",branch:s.branch,startsOn:s.joinedOn,expiresOn:s.layoutVersion===2?volunteerValidity(input.createdAt):null,feeMinor:"0",currency:"INR",mobile:s.mobile,state:s.state,district:s.district,block:s.block},brand:input.brand,portrait:input.portrait,token:input.code,packRef:input.cardRef,sourceDigest:input.sourceDigest,createdAt:input.createdAt,issueRevision:input.issueRevision});
 }
