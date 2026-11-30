@@ -16,7 +16,7 @@ function route(parts:string[],method:Method):{path:string;binary:boolean}|null{
  if(method==="GET"&&parts.length===2&&parts[0]==="members"&&uuid.test(parts[1]))return {path,binary:false};
  if(method==="POST"&&parts.length===3&&parts[0]==="members"&&uuid.test(parts[1])&&parts[2]==="issue")return {path,binary:false};
  if(method==="GET"&&parts.length===2&&parts[0]==="packs"&&uuid.test(parts[1]))return {path,binary:false};
- if(method==="POST"&&parts.length===3&&parts[0]==="packs"&&uuid.test(parts[1])&&["reconcile","revoke"].includes(parts[2]))return {path,binary:false};
+ if(method==="POST"&&parts.length===3&&parts[0]==="packs"&&uuid.test(parts[1])&&["reconcile","revoke","regenerate"].includes(parts[2]))return {path,binary:false};
  if(method==="GET"&&parts.length===4&&parts[0]==="packs"&&uuid.test(parts[1])&&kinds.includes(parts[2])&&parts[3]==="download")return {path,binary:true};
  return null;
 }
