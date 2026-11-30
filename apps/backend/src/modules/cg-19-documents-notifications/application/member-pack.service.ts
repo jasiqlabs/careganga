@@ -202,8 +202,7 @@ export class MemberPackService{
    return {row,brand:await this.brand(tx,a.realmId)};
   });
   const first=await load();
-  const brand:VerifiedMemberBrand={displayName:first.brand.config.display_name,signatoryName:first.brand.config.signatory_name,
-   logo:await this.readAsset(first.brand.assets.LOGO),signature:await this.readAsset(first.brand.assets.SIGNATURE),seal:await this.readAsset(first.brand.assets.SEAL)};
+  const brand={displayName:first.brand.config.display_name,logo:await this.readAsset(first.brand.assets.LOGO)};
   const out=await renderMembershipPaymentSlip(first.row,brand);
   const latest=await load();
   if(hash(JSON.stringify(first.row))!==hash(JSON.stringify(latest.row))||first.brand.config.version!==latest.brand.config.version)throw changed();

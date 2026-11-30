@@ -8,8 +8,8 @@ import {identityRequest} from "../identity-access/http-client";
 import {NativeMemberDocuments} from "./native-member-documents";
 import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
 
-type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string;joinedTo:string;branch:string};
-const empty=():Filter=>({q:"",status:"ALL",category:"ALL",feeClass:"ALL",joinedFrom:"",joinedTo:"",branch:""});
+type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string;joinedTo:string;branch:string;state:string};
+const empty=():Filter=>({q:"",status:"ALL",category:"ALL",feeClass:"ALL",joinedFrom:"",joinedTo:"",branch:"",state:""});
 const statuses=[["ALL","All"],["ACTIVE","Active"],["EXPIRED","Expired"],["SUSPENDED","Suspended"],["CANCELLED","Cancelled"]];
 const categories=[["ALL","All tiers"],["ANNUAL","Annual"],["LIFETIME","Lifetime"],["HONORARY","Honorary"],["STUDENT","Student"],["OTHER","Other"]];
 const feeClasses=[["ALL","All members"],["GENERAL","General · no fee"],["PAID","Paid"]];
@@ -40,13 +40,13 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
  },[token,filter,cursor,epoch]);
  const apply=()=>{if(draft.joinedFrom&&draft.joinedTo&&draft.joinedFrom>draft.joinedTo){setError("Start date must be on or before end date.");return;}setError("");setHistory([]);setCursor("");setFilter({...draft,q:draft.q.trim()});};
  const reset=()=>{setDraft(empty());setFilter(empty());setCursor("");setHistory([]);};
- const presets=[{key:"ALL",label:"All"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
+ const presets=[{key:"ALL",label:"All"},{key:"ACTIVE",label:"Active"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
  const preset=(key:typeof presets[number]["key"])=>{
-  const next:Filter={...empty(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
+  const next:Filter={...empty(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="ACTIVE"||key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
   if(key==="EXPIRED"||key==="CANCELLED")next.status=key;
   setDraft(next);setFilter(next);setHistory([]);setCursor("");setError("");
  };
- const selectedPreset=filter.q===""&&filter.category==="ALL"&&filter.branch===""&&filter.joinedFrom===""&&filter.joinedTo===""
+ const selectedPreset=filter.q===""&&filter.category==="ALL"&&filter.branch===""&&filter.state===""&&filter.joinedFrom===""&&filter.joinedTo===""
   ?filter.status==="EXPIRED"||filter.status==="CANCELLED"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
  const chip=(label:string,onPress:()=>void,selected=false,disabled=false)=>(
   <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[styles.chip,selected&&styles.chipSelected,disabled&&styles.disabled]}><Text style={[styles.chipText,selected&&styles.chipTextSelected]}>{label}</Text></Pressable>
@@ -89,6 +89,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
    <Text style={styles.label}>Joined through (YYYY-MM-DD)</Text>
    <TextInput accessibilityLabel="Joined through date, year month day" value={draft.joinedTo} placeholder="YYYY-MM-DD" maxLength={10} autoCapitalize="none" style={styles.input} editable={!disabled} onChangeText={v=>setDraft(x=>({...x,joinedTo:v}))}/>
    <Text style={styles.label}>Foundation branch</Text>
+   <Text style={styles.muted}>State</Text><View style={styles.buttons}>{chip("All permitted states",()=>setDraft(x=>({...x,state:""})),!draft.state,disabled)}{page?.stateOptions?.map(s=><React.Fragment key={s.value}>{chip(s.label,()=>setDraft(x=>({...x,state:s.value})),draft.state===s.value,disabled)}</React.Fragment>)}</View>
    <View style={styles.buttons}>{chip("All permitted",()=>setDraft(x=>({...x,branch:""})),!draft.branch,disabled)}
     {page?.branchOptions.map(b=><React.Fragment key={b.value}>{chip(b.label,()=>setDraft(x=>({...x,branch:b.value})),draft.branch===b.value,disabled)}</React.Fragment>)}</View>
    <View style={styles.buttons}>{chip("Search",apply,false,disabled)}{chip("Reset",reset,false,disabled)}</View>
@@ -98,7 +99,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
    <View style={styles.card} accessibilityLabel="Membership overview">
     <Text style={styles.title}>Membership overview</Text>
     <View style={styles.buttons}>
-     {([["Approved members",page.overview.total],["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled]] as const).map(([label,value])=>
+     {([["Approved members",page.overview.total],["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled],["New this month",page.overview.newThisMonth??"—"]] as const).map(([label,value])=>
       <View key={label} style={styles.metric}><Text style={styles.muted}>{label}</Text><Text style={styles.title}>{value}</Text></View>)}
     </View>
     <Text style={styles.muted}>Membership categories: {Object.entries(page.overview.byCategory).map(([type,count])=>human(type)+": "+count).join(" · ")||"No approved member records in your permitted scope."}</Text>
@@ -109,7 +110,7 @@ export function NativeMemberRoster({token,canExport,canIssueDocs,onExpired}:{tok
     <Text style={styles.title}>{m.name}</Text><Text style={styles.muted}>{m.memberNumber} · {human(m.status)}</Text>
     <Text>Plan: {m.plan} ({human(m.category)})</Text>
     <Text>Joined: {m.joinedOn} · Valid until: {m.expiresOn??"Lifetime"}</Text>
-    <Text>Location: {m.city}, {m.district} · {m.branch??"Foundation"}</Text>
+    <Text>Location: {m.city}, {m.district}{m.state?", "+m.state:""} · {m.branch??"Foundation"}</Text>
     <Text>Contact: {m.mobile}{m.email?" · "+m.email:""}</Text>
     {chip(selectedRef===m.ref?"Hide member details":canIssueDocs?"Card preview / official documents":"Preview card",()=>setSelectedRef(current=>current===m.ref?null:m.ref),selectedRef===m.ref,disabled)}
     {selectedRef===m.ref&&<View style={styles.preview} accessibilityLabel="Non-issued member card preview">

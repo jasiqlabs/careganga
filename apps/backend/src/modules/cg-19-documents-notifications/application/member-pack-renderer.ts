@@ -141,7 +141,7 @@ function amountWords(value:bigint):string{
  while(value>0n){const group=Number(value%1000n);if(group)parts.unshift(below(group)+(names[i]?" "+names[i]:""));value/=1000n;i++;}
  return parts.join(" ");
 }
-export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,brand:VerifiedMemberBrand):Promise<Buffer>{
+export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,brand:Pick<VerifiedMemberBrand,"displayName"|"logo">):Promise<Buffer>{
  if(!/^\d{1,15}$/.test(s.feeMinor)||!s.applicationNumber||!s.name||!s.plan||!s.legalName||!s.postalAddress)throw new ServiceUnavailableException("Verified membership payment slip details are incomplete.");
  const minor=BigInt(s.feeMinor),whole=minor/100n,paise=minor%100n;
  if(minor>0n&&!s.bankReference)throw new ServiceUnavailableException("Verified payment reference is unavailable.");

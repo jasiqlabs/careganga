@@ -8,8 +8,8 @@ import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {object,plain,uuid} from "../domain/tier-input";
 import {rosterCsvCell} from "../domain/roster-csv-cell";
-type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;at:string|null;id:string|null};
-type Row={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;branch:string|null;createdAt:string};
+type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;state:string|null;at:string|null;id:string|null};
+type Row={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
 const statuses=["ALL","ACTIVE","EXPIRED","SUSPENDED","CANCELLED"];
 const feeClasses=["ALL","GENERAL","PAID"];
@@ -21,7 +21,7 @@ function joinDate(value:unknown,label:string):string|null{
  return value;
 }
 function read(raw:unknown):Filter{
- const x=object(raw,["q","status","category","feeClass","joinedFrom","joinedTo","branch","cursor"]),status=x.status??"ALL",category=x.category??"ALL",feeClass=x.feeClass??"ALL";
+ const x=object(raw,["q","status","category","feeClass","joinedFrom","joinedTo","branch","state","cursor"]),status=x.status??"ALL",category=x.category??"ALL",feeClass=x.feeClass??"ALL";
  if(typeof status!=="string"||!statuses.includes(status))throw new BadRequestException("Choose a valid membership status.");
  if(typeof category!=="string"||!categories.includes(category))throw new BadRequestException("Choose a valid membership category.");
  if(typeof feeClass!=="string"||!feeClasses.includes(feeClass))throw new BadRequestException("Choose a valid general or paid membership filter.");
@@ -35,18 +35,19 @@ function read(raw:unknown):Filter{
    at=d.at;id=uuid(d.id);
   }catch{throw new BadRequestException("Reset the membership roster filters.");}
  }
- return {q:plain(x.q??"",0,100,"member search").toLowerCase(),status,category,feeClass,joinedFrom,joinedTo,branch:x.branch?uuid(x.branch):null,at,id};
+ return {q:plain(x.q??"",0,100,"member search").toLowerCase(),status,category,feeClass,joinedFrom,joinedTo,branch:x.branch?uuid(x.branch):null,state:x.state?uuid(x.state):null,at,id};
 }
 const cols=[
  'm.id AS ref,m.member_no AS "memberNumber",m.display_name AS name',
  'a.contact_email AS email,a.contact_mobile AS mobile,v.name AS plan,v.category',
  "((m.created_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS \"joinedOn\",t.expires_on::text AS \"expiresOn\"",
  "CASE WHEN m.status<>'ACTIVE' THEN m.status WHEN t.expires_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date THEN 'EXPIRED' ELSE 'ACTIVE' END AS status",
- 'a.city,g.display_name AS district,b.name AS branch,m.created_at AS "createdAt"'
+ 'a.city,g.display_name AS district,s.display_name AS state,b.name AS branch,m.created_at AS "createdAt"'
 ].join(",");
 const joins=[
  ' FROM member m JOIN membership_application a ON a.root_realm_id=m.root_realm_id AND a.id=m.original_application_id',
  ' JOIN geography_area g ON g.root_realm_id=a.root_realm_id AND g.id=a.district_ref',
+ ' JOIN geography_area s ON s.root_realm_id=a.root_realm_id AND s.id=a.state_ref',
  " JOIN LATERAL (SELECT x.* FROM membership_term x WHERE x.root_realm_id=m.root_realm_id AND x.member_id=m.id AND x.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY x.starts_on DESC,x.id DESC LIMIT 1) t ON true",
  ' JOIN membership_tier_version v ON v.root_realm_id=t.root_realm_id AND v.id=t.tier_version_id',
  ' LEFT JOIN branch b ON b.root_realm_id=m.root_realm_id AND b.id=m.branch_ref'
@@ -59,7 +60,8 @@ const where=[
  " AND ($6='' OR strpos(lower(m.member_no),$6)>0 OR strpos(lower(m.display_name),$6)>0 OR strpos(lower(a.contact_mobile),$6)>0 OR strpos(lower(coalesce(a.contact_email,'')),$6)>0)",
  " AND ($8='ALL' OR ($8='GENERAL' AND t.fee_minor=0) OR ($8='PAID' AND t.fee_minor>0))",
  " AND ($9::date IS NULL OR m.created_at>=($9::date::timestamp AT TIME ZONE 'Asia/Kolkata'))",
- " AND ($10::date IS NULL OR m.created_at < (($10::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata'))"
+ " AND ($10::date IS NULL OR m.created_at < (($10::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata'))",
+ " AND ($11::uuid IS NULL OR a.state_ref=$11)"
 ].join("");
 @Injectable()
 export class MembershipRosterService{
@@ -74,13 +76,14 @@ export class MembershipRosterService{
  private async rows(tx:PoolClient,a:Actor,f:Filter,exporting:boolean){
   const scope=await this.branches.projectBranchScope(tx,a),allowed=scope.branches.map(v=>v.value);
   if(f.branch&&!scope.all&&!allowed.includes(f.branch))throw new ForbiddenException("That branch is outside your membership scope.");
-  const args=[a.realmId,allowed,scope.all,f.status,f.category,f.q,f.branch,f.feeClass,f.joinedFrom,f.joinedTo];
+  const args=[a.realmId,allowed,scope.all,f.status,f.category,f.q,f.branch,f.feeClass,f.joinedFrom,f.joinedTo,f.state];
   const order=" ORDER BY m.created_at DESC,m.id DESC LIMIT "+(exporting?"501":"26");
-  const extra=exporting?"":" AND ($11::timestamptz IS NULL OR (m.created_at,m.id)<($11::timestamptz,$12::uuid))";
+  const extra=exporting?"":" AND ($12::timestamptz IS NULL OR (m.created_at,m.id)<($12::timestamptz,$13::uuid))";
   const rs=await tx.query<Row>("SELECT "+cols+joins+where+extra+order,exporting?args:[...args,f.at,f.id]);
   const rows=rs.rows.slice(0,exporting?501:25),last=rows.at(-1);
   const nextCursor=!exporting&&rs.rows.length>25&&last?Buffer.from(JSON.stringify({at:last.createdAt,id:last.ref})).toString("base64url"):null;
-  return {rows,nextCursor,hasMore:rs.rows.length>25&&!exporting,branchOptions:scope.branches.map(({value,label})=>({value,label}))};
+  const stateOptions=exporting?[]:(await tx.query<{value:string;label:string}>("SELECT DISTINCT a.state_ref AS value,s.display_name AS label"+joins+" WHERE m.root_realm_id=$1 AND ($3::boolean OR m.branch_ref=ANY($2::uuid[])) ORDER BY label,value LIMIT 100",[a.realmId,allowed,scope.all])).rows;
+  return {rows,nextCursor,hasMore:rs.rows.length>25&&!exporting,branchOptions:scope.branches.map(({value,label})=>({value,label})),stateOptions};
  }
  private async overview(tx:PoolClient,a:Actor){
   const scope=await this.branches.projectBranchScope(tx,a);
@@ -155,7 +158,7 @@ export class MembershipRosterService{
   const filter=read(raw);
   return this.run(token,"membership.members.view",async(tx,a)=>{
    const page=await this.rows(tx,a,filter,false);
-   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,overview:await this.overview(tx,a)};
+   return {items:page.rows.map(({createdAt,...r})=>r),nextCursor:page.nextCursor,hasMore:page.hasMore,branchOptions:page.branchOptions,stateOptions:page.stateOptions,overview:await this.overview(tx,a)};
   },true);
  }
  async export(token:string,raw:unknown){
@@ -168,7 +171,7 @@ export class MembershipRosterService{
    const header=["Member number","Name","Email","Mobile","Plan","Category","Joined","Expires","Status","City","District","Branch"];
    const rows=page.rows.map(x=>[x.memberNumber,x.name,x.email,x.mobile,x.plan,x.category,x.joinedOn,x.expiresOn,x.status,x.city,x.district,x.branch].map(rosterCsvCell).join(","));
    const csv=[header.map(rosterCsvCell).join(","),...rows].join("\r\n");
-   const scopeDigest=createHash("sha256").update(JSON.stringify([a.realmId,a.accountId,filter.q,filter.status,filter.category,filter.feeClass,filter.joinedFrom,filter.joinedTo,filter.branch])).digest("hex");
+   const scopeDigest=createHash("sha256").update(JSON.stringify([a.realmId,a.accountId,filter.q,filter.status,filter.category,filter.feeClass,filter.joinedFrom,filter.joinedTo,filter.branch,filter.state])).digest("hex");
    await tx.query("INSERT INTO membership_member_export_audit(root_realm_id,actor_ref,exported_rows,scope_digest) VALUES($1,$2,$3,$4)",[a.realmId,a.accountId,page.rows.length,scopeDigest]);
    return {csv,rows:page.rows.length};
   },false);
