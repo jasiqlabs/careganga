@@ -6,6 +6,7 @@ export class MembershipApplicationsController{
  constructor(private readonly applications:MembershipApplicationsService,private readonly reviews:MembershipApprovalService){}
  @Get() @Header("Cache-Control","private, no-store") list(@Headers("authorization")token:string){return this.applications.list(token);}
  @Get("options") @Header("Cache-Control","private, no-store") options(@Headers("authorization")token:string,@Query()q:Record<string,unknown>){return this.applications.options(token,q);}
+ @Get("postal-lookup") @Header("Cache-Control","private, no-store") postal(@Headers("authorization")token:string,@Query("pin")pin:string){return this.applications.postalLookup(token,pin);}
  @Get(":ref") @Header("Cache-Control","private, no-store") detail(@Headers("authorization")token:string,@Param("ref")ref:string){return this.applications.detail(token,ref);}
  @Post() @Header("Cache-Control","private, no-store") create(@Headers("authorization")token:string,@Body()body:unknown){return this.applications.save(token,body);}
  @Patch(":ref") @Header("Cache-Control","private, no-store") edit(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.applications.save(token,body,ref);}

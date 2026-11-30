@@ -33,6 +33,7 @@ function destination(parts:string[],method:string):string|null{
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="files"&&UUID.test(parts[3])&&["download","revoke"].includes(parts[4])&&((parts[4]==="download"&&method==="GET")||(parts[4]==="revoke"&&method==="POST")))
   return "/api/documents/volunteer/files/"+parts[3]+"/"+parts[4];
   if(route==="applications"&&["GET","POST"].includes(method))return "/api/v1/membership/applications";
+ if(route==="applications/postal-lookup"&&method==="GET")return "/api/v1/membership/applications/postal-lookup";
  if(route==="applications/options"&&method==="GET")return "/api/v1/membership/applications/options";
  if(parts.length===2&&parts[0]==="applications"&&UUID.test(parts[1])&&["GET","PATCH"].includes(method))
   return "/api/v1/membership/applications/"+parts[1];
@@ -72,6 +73,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  }
  try{
   const url=new URL(target,backend);
+  if(route==="applications/postal-lookup")url.searchParams.set("pin",request.nextUrl.searchParams.get("pin")??"");
   if(["applications/options","volunteers/applications/options"].includes(route)){
    for(const field of ["stateRef","branchRef"])if(request.nextUrl.searchParams.has(field))
     url.searchParams.set(field,request.nextUrl.searchParams.get(field)!);

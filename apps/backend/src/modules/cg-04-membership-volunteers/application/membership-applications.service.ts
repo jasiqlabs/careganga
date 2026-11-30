@@ -1,4 +1,4 @@
-import {ConflictException,Inject,Injectable,NotFoundException} from "@nestjs/common";
+import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -35,6 +35,36 @@ export class MembershipApplicationsService{
  async options(token:string,raw:unknown){
   const q=object(raw,["stateRef"]),state=q.stateRef===undefined||q.stateRef===""?null:uuid(q.stateRef);
   return this.run(token,async(tx,a,contact)=>({contact,branches:await this.branches.membershipApplicantBranches(tx,a),states:await this.branches.projectGeographyOptions(tx,a,null),districts:state?await this.branches.projectGeographyOptions(tx,a,state):[]}),true);
+ }
+ async postalLookup(token:string,pin:unknown){
+  if(typeof pin!=="string"||! /^[1-9][0-9]{5}$/.test(pin))throw new BadRequestException("Enter a valid six-digit PIN code.");
+  // Authenticate before calling the provider. Only the PIN leaves the application.
+  await this.run(token,async()=>true,true);
+  let pairs:{state:string;district:string}[]=[];
+  try{
+   const response=await fetch("https://api.postalpincode.in/pincode/"+pin,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
+   if(!response.ok)return {matches:[],status:"UNAVAILABLE"};
+   const raw:unknown=await response.json();
+   if(!Array.isArray(raw)||raw.length!==1||raw[0]?.Status!=="Success"||!Array.isArray(raw[0]?.PostOffice)||raw[0].PostOffice.length>500)return {matches:[],status:"NO_MATCH"};
+   const unique=new Map<string,{state:string;district:string}>();
+   for(const x of raw[0].PostOffice){
+    if(x?.Pincode!==pin||typeof x.State!=="string"||typeof x.District!=="string"||x.State.length>100||x.District.length>100)continue;
+    const state=x.State.trim(),district=x.District.trim();if(state&&district)unique.set(state.toLowerCase()+"|"+district.toLowerCase(),{state,district});
+   }
+   pairs=[...unique.values()];
+  }catch{return {matches:[],status:"UNAVAILABLE"};}
+  return this.run(token,async(tx,a)=>{
+   const matches:{stateRef:string;districtRef:string;state:string;district:string}[]=[];
+   const states=await this.branches.projectGeographyOptions(tx,a,null);
+   for(const pair of pairs){
+    const candidates=states.filter(x=>x.label.trim().toLowerCase()===pair.state.toLowerCase());
+    if(candidates.length!==1)continue;
+    const state=candidates[0],districts=await this.branches.projectGeographyOptions(tx,a,state.value);
+    const ds=districts.filter(x=>x.label.trim().toLowerCase()===pair.district.toLowerCase());
+    if(ds.length===1)matches.push({stateRef:state.value,districtRef:ds[0].value,state:state.label,district:ds[0].label});
+   }
+   return {matches,status:matches.length===1?"MATCH":matches.length>1?"AMBIGUOUS":"NO_MATCH"};
+  },true);
  }
  async list(token:string){
   return this.run(token,async(tx,a)=>({items:(await tx.query("SELECT "+projection+joins+" WHERE m.root_realm_id=$1 AND m.applicant_account_ref=$2 ORDER BY m.created_at DESC,m.id DESC LIMIT 20",[a.realmId,a.accountId])).rows}),true);
