@@ -38,8 +38,11 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
   let phone:{verified?:boolean;guest?:boolean};
   try{phone=await api<{verified?:boolean;guest?:boolean}>("/applications/session"+(new URLSearchParams(window.location.search).has("plan")?"?guestOnly=1":""));}catch(e){if(n===sequence.current){setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}if((e as {status?:number})?.status===401&&!preferredRef)return;throw e;}
   if(n!==sequence.current)return;
-  if(!phone.verified&&!phone.guest){if(preferredRef)throw Error("Your private application could not be loaded.");setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
-  const [list,self,terms,documents]=await Promise.all([api<{items:CG04Application[]}>("/applications"),api<{member:CG04Member|null}>("/me"),api<CG04MemberHistory>("/me/history"),api<CG19OwnMemberPacks>("/documents/me").catch(()=>null)]);
+  if(!phone.verified&&!phone.guest){if(preferredRef)throw Error("Your private application could not be loaded. Retry the original save request in this browser.");setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
+  // A public guest registration must not depend on member-only history or issued-document availability.
+  const list=await api<{items:CG04Application[]}>("/applications");
+  const self=phone.guest?await api<{member:CG04Member|null}>("/me").catch(()=>({member:null})):await api<{member:CG04Member|null}>("/me");
+  const [terms,documents]=phone.guest&&!self.member?[null,null]:await Promise.all([phone.guest?api<CG04MemberHistory>("/me/history").catch(()=>null):api<CG04MemberHistory>("/me/history"),api<CG19OwnMemberPacks>("/documents/me").catch(()=>null)]);
   if(n!==sequence.current)return;
   if(preferredRef&&!list.items.some(x=>x.ref===preferredRef))throw Error("Saved application is not available in this private session. Retry the original request.");
   setSigned(true);setHasAccess(true);setGuestSession(phone.guest===true);setError("");setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
