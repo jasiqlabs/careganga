@@ -117,7 +117,7 @@ export function UserCardItem({
           <View style={styles.infoRow}>
             <IconCalendar size={13} color="#64748B" />
             <Text style={styles.infoText}>
-              Joined {formatDisplayDate(account.assignedAt)}
+              Registered {formatDisplayDate(account.createdAt)}
             </Text>
           </View>
         </View>
@@ -139,7 +139,7 @@ export function UserCardItem({
               ]}
               numberOfLines={1}
             >
-              {account.roleName || "Staff"}
+              {account.roleName || "Unassigned"}
             </Text>
           </View>
 

@@ -1,9 +1,10 @@
-import type { CG01AccountView } from "@careganga/api-contracts";
+import type { CG01AccountView, CG01RoleAreaLevel } from "@careganga/api-contracts";
 
 export type RoleOption = {
   value: string;
   label: string;
   context: string;
+  areaLevel?:CG01RoleAreaLevel;
 };
 
 export type Notice = {
@@ -203,4 +204,8 @@ export function getAvatarColor(name?: string | null): { bg: string; text: string
     sum += name.charCodeAt(i);
   }
   return colors[sum % colors.length];
+}
+
+export function requiredAreaLabel(role:RoleOption|undefined):string|null {
+ switch(role?.areaLevel){case "STATE":return "State";case "DISTRICT":return "District";case "SUBDIVISION":return "Sub-Division";case "BLOCK":return "Block";default:return null;}
 }

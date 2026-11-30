@@ -12,6 +12,7 @@ import { RoleCardItem } from "./role-card-item";
 import { RolesListSkeleton } from "./roles-permissions-skeletons";
 import { useBottomNavPadding } from "../../dashboard/authenticated-bottom-navigation";
 import { IconSearch, IconFilter, IconClose } from "./roles-permissions-icons";
+import {emptyRoleOrigin,validRoleDate,type RoleOriginFilter,type CreatorChoice} from "./role-filter-query";
 import type { Role, RoleStatus, RoleKind } from "./roles-permissions-types";
 
 export interface ScreenRolesListProps {
@@ -22,6 +23,10 @@ export interface ScreenRolesListProps {
   status: RoleStatus;
   roleKind: RoleKind;
   search: string;
+  origin:RoleOriginFilter;
+  creators:CreatorChoice[];
+  creatorsTruncated:boolean;
+  onOriginChange:(filter:RoleOriginFilter)=>void;
   onSearchChange: (query: string) => void;
   onStatusChange: (status: RoleStatus) => void;
   onRoleKindChange: (kind: RoleKind) => void;
@@ -37,6 +42,7 @@ export function ScreenRolesList({
   status,
   roleKind,
   search,
+  origin,creators,creatorsTruncated,onOriginChange,
   onSearchChange,
   onStatusChange,
   onRoleKindChange,
@@ -46,6 +52,10 @@ export function ScreenRolesList({
   const bottomPadding = useBottomNavPadding(28);
   const [showSearchInput, setShowSearchInput] = useState(search.length > 0);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
+  const [draftDate,setDraftDate]=useState(origin.createdDate);
+  const [draftCreator,setDraftCreator]=useState(origin.createdBy);
+  const [chooseCreator,setChooseCreator]=useState(false);
+  const creatorChoices=[{value:"all",label:"All creators"},{value:"recorded",label:"Recorded user creator"},{value:"unrecorded",label:"No recorded creator"},...creators];
 
   // Status labels for dropdown pill
   const statusLabels: Record<RoleStatus, string> = {
@@ -136,7 +146,7 @@ export function ScreenRolesList({
           {/* Filter Options Toggle Button */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Filter by role type"
+            accessibilityLabel="Filter by role type, creator and creation date"
             onPress={() => setShowFilterSheet(prev => !prev)}
             style={[styles.filterIconButton, (roleKind !== "all" || showFilterSheet) && styles.filterIconButtonActive]}
           >
@@ -168,6 +178,19 @@ export function ScreenRolesList({
           </View>
         )}
 
+        {showFilterSheet&&<View style={{gap:10,padding:12,backgroundColor:"#FFFFFF",borderRadius:10,marginBottom:12,borderWidth:1,borderColor:"#E2E8F0"}}>
+          <Text style={styles.statusPillText}>Created By</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{expanded:chooseCreator}} onPress={()=>setChooseCreator(x=>!x)} style={styles.statusPillBtn}><Text>{creatorChoices.find(c=>c.value===draftCreator)?.label??"Select creator again"}</Text></Pressable>
+          {chooseCreator&&<ScrollView nestedScrollEnabled style={{maxHeight:200}} keyboardShouldPersistTaps="handled">{creatorChoices.map(c=><Pressable key={c.value} accessibilityRole="button" accessibilityState={{selected:c.value===draftCreator}} onPress={()=>{setDraftCreator(c.value);setChooseCreator(false);}} style={{padding:10}}><Text style={{color:c.value===draftCreator?"#1D4ED8":"#0F172A"}}>{c.label}</Text></Pressable>)}</ScrollView>}
+          {creatorsTruncated&&<Text style={styles.counterText}>First 200 recorded creators shown. Use the role name or date for other results.</Text>}
+          <Text style={styles.statusPillText}>Created Date (YYYY-MM-DD)</Text>
+          <TextInput accessibilityLabel="Created date" placeholder="YYYY-MM-DD" value={draftDate} onChangeText={setDraftDate} maxLength={10} autoCapitalize="none" style={[styles.searchBarWrap,{marginBottom:0}]}/>
+          {!validRoleDate(draftDate)&&<Text accessibilityRole="alert" style={{color:"#B91C1C"}}>Enter a valid date.</Text>}
+          <View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
+           <Pressable accessibilityRole="button" disabled={busy||!validRoleDate(draftDate)||!creatorChoices.some(c=>c.value===draftCreator)} onPress={()=>onOriginChange({createdBy:draftCreator,createdDate:draftDate})} style={styles.pageButton}><Text style={styles.pageButtonText}>Apply filters</Text></Pressable>
+           <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setDraftDate("");setDraftCreator("all");onOriginChange(emptyRoleOrigin);}} style={styles.pageButton}><Text style={styles.pageButtonText}>Reset creator/date</Text></Pressable>
+          </View>
+        </View>}
         {/* Loading Skeleton */}
         {busy && roles.length === 0 && (
           <RolesListSkeleton />

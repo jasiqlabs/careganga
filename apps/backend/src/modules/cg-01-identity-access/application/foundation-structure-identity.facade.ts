@@ -17,6 +17,7 @@ export class FoundationStructureIdentityFacade {
       JOIN access_realm realm ON realm.id=a.realm_id AND realm.realm_key='FOUNDATION_ROOT'
       JOIN account_role ar ON ar.account_id=a.id AND ar.realm_id=a.realm_id AND ar.revoked_at IS NULL
       JOIN role r ON r.id=ar.role_id AND r.active
+        AND cg01_role_area_ready(ar.realm_id,ar.account_id,r.area_level)
       LEFT JOIN auth_security_policy policy ON policy.access_realm_id=a.realm_id
       WHERE s.id=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
         AND s.password_authenticated_at IS NOT NULL

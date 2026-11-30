@@ -60,6 +60,13 @@ export function parseHrDraft(value:unknown,update=false):Command{
   accountRef:optional(x.accountRef,"existing account"),hireDate:x.hireDate,
   ...(update?{expectedRevision:Number(x.expectedRevision)}:{})};
 }
+function validDirectoryDate(value:unknown):string|null {
+ if(value===undefined||value==="")return null;
+ if(typeof value!=="string"||!/^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(value)||
+  Number.isNaN(Date.parse(value))||new Date(value+"T00:00:00Z").toISOString().slice(0,10)!==value)
+  throw new BadRequestException("Choose a valid joining date");
+ return value;
+}
 const iso=(v:Date|string)=>typeof v==="string"?v.slice(0,10):v.toISOString().slice(0,10);
 const view=(x:Row)=>({applicationRef:x.id,reference:x.application_no,name:x.legal_name,
  designation:x.designation,employmentType:x.employment_type,
@@ -902,9 +909,9 @@ export class HrEnrollmentService{
  }
 
  async employeeDirectory(token:string,offsetInput:unknown,branchInput?:unknown,
-  statusInput?:unknown,queryInput?:unknown,departmentInput?:unknown,stateInput?:unknown,districtInput?:unknown,roleInput?:unknown){
+  statusInput?:unknown,queryInput?:unknown,departmentInput?:unknown,stateInput?:unknown,districtInput?:unknown,roleInput?:unknown,
+  employeeCodeInput?:unknown,designationInput?:unknown,employmentInput?:unknown,joinedFromInput?:unknown,joinedToInput?:unknown){
   const actor=await this.sessions.requireAction(token,"hr.employees.view");
-  const scope=await this.branches.staffBranchScope(token,"hr.employees.view");
   const offset=Number(offsetInput??0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>10000)
    throw new BadRequestException("Check the staff directory page");
@@ -912,6 +919,11 @@ export class HrEnrollmentService{
   const department=departmentInput===undefined?null:uuid(departmentInput,"department");
   const filterName=(v:unknown)=>{if(v===undefined||v==="")return "";if(typeof v!=="string"||v.length>100||/[\u0000-\u001f\u007f]/.test(v))throw new BadRequestException("Check the directory filter");return v.trim().toLowerCase();};
   const state=filterName(stateInput),district=filterName(districtInput),role=filterName(roleInput);
+  const employeeCode=filterName(employeeCodeInput),designation=filterName(designationInput);
+  const employment=employmentInput===undefined||employmentInput===""?"":employmentInput;
+  if(typeof employment!=="string"||(employment!==""&&!TYPES.some(t=>t===employment)))throw new BadRequestException("Choose an employment type");
+  const joinedFrom=validDirectoryDate(joinedFromInput),joinedTo=validDirectoryDate(joinedToInput);
+  if(joinedFrom&&joinedTo&&joinedFrom>joinedTo)throw new BadRequestException("Check the joining date range");
   if(role)await this.sessions.requireAction(token,"roles.select");
   const status=statusInput===undefined?"ALL":statusInput;
   if(typeof status!=="string"||!["ALL","ACTIVE","PROBATION","ON_HOLD","PENDING_ACCESS","EXITED"].includes(status))
@@ -922,12 +934,15 @@ export class HrEnrollmentService{
   const query=typeof queryInput==="string"?queryInput.trim().toLowerCase():"";
   const pattern=query?"%"+query.replace(/[\\%_]/g,"\\$&")+"%":"";
   const tx=await this.db.connect();try{await tx.query("BEGIN");await this.identity.assertCurrent(tx,actor,"hr.employees.view");if(role)await this.identity.assertCurrent(tx,actor,"roles.select");
+  const scope=await this.branches.projectBranchScope(tx,actor);
+  let accountsVisible=true;
+  try{await this.identity.assertCurrent(tx,actor,"accounts.view");}catch(e){if(!(e instanceof ForbiddenException))throw e;accountsVisible=false;}
   const q=await tx.query<{employee_code:string;legal_name:string;
     designation:string;status:string;branch_name:string;employment_type:string;
-    department_name:string|null;manager_name:string|null;hire_date:string}>(
+    department_name:string|null;manager_name:string|null;hire_date:string;state_name:string|null;district_name:string|null;role_name:string|null;role_area_level:string|null;}>(
    "SELECT e.employee_code,a.legal_name,asg.designation,e.status,to_char(a.hire_date,'YYYY-MM-DD') AS hire_date,"+
    "b.name AS branch_name,asg.employment_type,d.name AS department_name,"+
-   "manager_app.legal_name AS manager_name FROM hr_employee e "+
+   "manager_app.legal_name AS manager_name,geo.state_name,geo.district_name,current_role.role_name,current_role.area_level AS role_area_level FROM hr_employee e "+
    "JOIN hr_employee_application a ON a.id=e.application_id "+
    "AND a.root_realm_id=e.root_realm_id "+
    "JOIN LATERAL (SELECT original.* FROM hr_employment_assignment original "+
@@ -941,26 +956,34 @@ export class HrEnrollmentService{
    "AND manager.root_realm_id=e.root_realm_id "+
    "LEFT JOIN hr_employee_application manager_app ON manager_app.id=manager.application_id "+
    "AND manager_app.root_realm_id=e.root_realm_id "+
+   "LEFT JOIN LATERAL (WITH RECURSIVE path(level,display_name,parent_area_id,root_realm_id,depth) AS ("+
+   "SELECT g.level,g.display_name,g.parent_area_id,g.root_realm_id,0 FROM geography_area g WHERE g.id=b.geography_area_id AND g.root_realm_id=b.root_realm_id "+
+   "UNION ALL SELECT g.level,g.display_name,g.parent_area_id,g.root_realm_id,p.depth+1 FROM path p JOIN geography_area g ON g.id=p.parent_area_id AND g.root_realm_id=p.root_realm_id WHERE p.depth<6) "+
+   "SELECT max(display_name) FILTER(WHERE level='STATE') AS state_name,max(display_name) FILTER(WHERE level='DISTRICT') AS district_name FROM path) geo ON true "+
+   "LEFT JOIN LATERAL (SELECT rr.name AS role_name,rr.area_level FROM account_role ar JOIN role rr ON rr.id=ar.role_id AND rr.realm_id=ar.realm_id AND rr.active WHERE $17::boolean AND ar.realm_id=e.root_realm_id AND ar.account_id=e.account_ref AND ar.revoked_at IS NULL LIMIT 1) current_role ON true "+
    "WHERE e.root_realm_id=$1 AND ($2::uuid IS NULL OR b.id=$2) "+
    "AND ($4::text='ALL' OR e.status=$4) "+
    "AND ($5::text='' OR lower(a.legal_name) LIKE $5 ESCAPE '\\' OR "+
    "lower(asg.designation) LIKE $5 ESCAPE '\\' OR lower(e.employee_code) LIKE $5 ESCAPE '\\') "+
    "AND ($6::uuid IS NULL OR asg.department_ref=$6) "+
-   "AND (($7='' AND $8='') OR EXISTS(WITH RECURSIVE path(level,display_name,parent_area_id,root_realm_id,depth) AS ("+
-   "SELECT g.level,g.display_name,g.parent_area_id,g.root_realm_id,0 FROM geography_area g WHERE g.id=b.geography_area_id AND g.root_realm_id=b.root_realm_id "+
-   "UNION ALL SELECT g.level,g.display_name,g.parent_area_id,g.root_realm_id,p.depth+1 FROM path p JOIN geography_area g ON g.id=p.parent_area_id AND g.root_realm_id=p.root_realm_id WHERE p.depth<6) "+
-   "SELECT 1 FROM path HAVING ($7='' OR bool_or(level='STATE' AND lower(display_name)=$7)) AND ($8='' OR bool_or(level='DISTRICT' AND lower(display_name)=$8)))) "+
+   "AND ($7='' OR lower(geo.state_name)=$7) AND ($8='' OR lower(geo.district_name)=$8) "+
    "AND ($9='' OR EXISTS(SELECT 1 FROM account_role assigned JOIN role rr ON rr.id=assigned.role_id AND rr.realm_id=assigned.realm_id AND rr.active WHERE assigned.realm_id=e.root_realm_id AND assigned.account_id=e.account_ref AND assigned.revoked_at IS NULL AND strpos(lower(rr.name),$9)>0)) "+
    "AND ($10::boolean OR b.id=ANY($11::uuid[])) "+
+   "AND ($12::text='' OR lower(e.employee_code)=$12) "+
+   "AND ($13::text='' OR strpos(lower(asg.designation),$13)>0) "+
+   "AND ($14::text='' OR asg.employment_type=$14) "+
+   "AND ($15::date IS NULL OR a.hire_date>=$15::date) "+
+   "AND ($16::date IS NULL OR a.hire_date<=$16::date) "+
    "ORDER BY a.legal_name,e.id LIMIT 26 OFFSET $3",
    [actor.realmId,branch,offset,status,pattern,department,state,district,role,
-    scope.all,scope.branchRefs]);
+    scope.all,scope.branches.map(x=>x.value),employeeCode,designation,employment,joinedFrom,joinedTo,accountsVisible]);
   await tx.query("COMMIT");
   return {items:q.rows.slice(0,25).map(x=>({
    reference:x.employee_code,name:x.legal_name,
    designation:x.designation,branch:x.branch_name,
    department:x.department_name,manager:x.manager_name,
-   employmentType:x.employment_type,status:x.status,hireDate:x.hire_date
+   employmentType:x.employment_type,status:x.status,hireDate:x.hire_date,
+   state:x.state_name,district:x.district_name,roleName:accountsVisible?x.role_name:null,roleAreaLevel:accountsVisible?x.role_area_level:null
   })),hasMore:q.rows.length>25,offset};
   }catch(e){await tx.query("ROLLBACK");throw e;}finally{tx.release();}
  }

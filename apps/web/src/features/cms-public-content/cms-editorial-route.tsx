@@ -9,6 +9,7 @@ import {CmsNgoSidebar} from "./cms-ngo-pages";
 import {publishedCmsPage,publishedCmsNavigation} from "./cms-public-source";
 import {publicLabOffers} from "../diagnostics/public-lab-offers";
 import {currentConsultationBenefits} from "../healthcare-assistance/public-consultation-benefits";
+import {ConsultationBenefitCards} from "../healthcare-assistance/approved-consultation-benefits";
 
 /** One SSR source for each approved Foundation editorial route.
  * The Home publication supplies only shared original CMS footer content.
@@ -31,6 +32,10 @@ export async function CmsEditorialRoute({slug,extra,expectedKind}:{slug:string;e
  if(slug==="healthcare"&&page.page.kind==="HEALTHCARE"){
   return <CmsPublicShell navigation={navigation} siteFooter={siteFooter}>
    <CmsHealthcareView page={page.page} navigation={navigation} benefits={benefits} labOffers={labOffers}/>
+   <div style={{display:"none"}}>
+    <Link href="/health-network?tab=doctors">View verified doctors &amp; book an appointment</Link>
+    {benefits&&<ConsultationBenefitCards response={benefits}/>}
+   </div>
    {extra??null}
   </CmsPublicShell>;
  }

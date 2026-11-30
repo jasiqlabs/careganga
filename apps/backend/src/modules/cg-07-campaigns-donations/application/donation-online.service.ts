@@ -6,6 +6,7 @@ import {DATABASE} from "../../../core/infrastructure/database.module";
 import {donationUuid} from "../domain/donation-input";
 import {publicCampaignSources} from "./campaign-public-source";
 import {DonationProviderRefundService} from "./donation-provider-refund.service";
+import type {StaffDonationContext} from "./staff-donation-context";
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const fail=()=>new ConflictException("This payment request changed. Keep the same reference and check status.");
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -121,7 +122,9 @@ export class DonationOnlineService{
  }
 
  /** An online link is an EXTERNAL REQUEST, never payment confirmation. */
- async link(raw:unknown){
+ async link(raw:unknown){return this.linkInternal(raw);}
+ async linkForStaff(raw:unknown,staff:StaffDonationContext){return this.linkInternal(raw,staff);}
+ private async linkInternal(raw:unknown,staff?:StaffDonationContext){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>
     !["statusToken","requestKey"].includes(k)))throw new BadRequestException("Check donation payment request.");
   const v=raw as Record<string,unknown>,key=donationUuid(v.requestKey),proof=v.statusToken;
@@ -134,7 +137,8 @@ export class DonationOnlineService{
     "SELECT id,root_realm_id,amount_minor::text,source_status,branch_ref,campaign_id,donation_number "+
     "FROM donation WHERE status_token_digest=$1 AND status_token_expires_at>now() FOR UPDATE",
     [tokenDigest])).rows[0];
-   if(!d)throw new NotFoundException("Donation proof expired or unavailable.");
+   if(!d||staff&&staff.actor.realmId!==d.root_realm_id)throw new NotFoundException("Donation proof expired or unavailable.");
+   if(staff)await staff.assertScope(tx,d.branch_ref);
    const merchant=await this.merchant(tx,d.root_realm_id);
    const reqDigest=hash(["RAZORPAY_LINK",d.id,key,d.amount_minor,merchant.key]);
    const otherMethod=await tx.query(
@@ -167,6 +171,7 @@ export class DonationOnlineService{
     "method,provider,merchant_reference,status,expires_at,link_started_at) "+
     "VALUES($1,$2,$3,$4,'ONLINE','razorpay',$5,'DRAFT',now()+interval '1 hour',now()) RETURNING *",
     [d.root_realm_id,d.id,key,reqDigest,merchant.key])).rows[0];
+   if(staff)await staff.audit(tx,"link",d.donation_number);
    return {attempt,donation:d,created:true};
   });
   const {attempt,donation}=reserved;

@@ -4,6 +4,7 @@ import {redirect} from "next/navigation";
 import {CenterDraftPortal} from "../../../features/health-network/center-draft-portal";
 import {HealthcareAdminShell} from "../../../shared/healthcare-admin-shell";
 import {UnavailablePage} from "../../../shared/unavailable-page";
+import {verifiedActionKeys} from "../../../shared/verified-action-keys";
 export const dynamic="force-dynamic";
 
 export default async function CenterHome(){
@@ -27,9 +28,8 @@ export default async function CenterHome(){
       !("roleName" in person)||typeof person.roleName!=="string"||
       !rights||typeof rights!=="object"||!("actions" in rights)||
       !Array.isArray(rights.actions))throw Error("Invalid access response");
-    const allowed=new Set<string>(rights.actions.flatMap((x:unknown)=>
-      x&&typeof x==="object"&&"key" in x&&typeof x.key==="string"?
-      [x.key]:[]));
+    const allowed=verifiedActionKeys(rights);
+    if(!allowed)throw Error("Invalid effective access");
     if(!allowed.has("health.centers.draft.edit"))
       return <AccessDeniedView reason="Only a currently authorized representative may open their assigned center." accountHref="/admin"/>;
     return <HealthcareAdminShell active="healthCenter"

@@ -219,11 +219,15 @@ export function CmsImpactGroup({section,assets,navigation}:{
    <Link className="cg-site-action" href={text(f.ctaPath)}>{text(f.ctaLabel)}</Link>}
  </section>;
 }
-export function CmsCompliance({section,assets}:{
- section:PublicCmsSection;assets:Asset[]}){
+export function CmsCompliance({section,assets,privateDraft=false}:{
+ section:PublicCmsSection;assets:Asset[];privateDraft?:boolean}){
  const f=section.fields;
- const safeDocument=(a:Asset)=>a.role==="DOCUMENT"&&/^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(a.src);
- const supported=f.verification==="VERIFIED",proof=assets.find(safeDocument);
+ const imagePath=privateDraft?/^\/api\/cms-image-preview\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i:/^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+ const hero=assets.find(a=>a.role==="HERO"&&a.order===section.order&&imagePath.test(a.src));
+ const logo=assets.find(a=>a.role==="ABOUT"&&a.order===section.order&&imagePath.test(a.src));
+ const safeDocument=(a:Asset)=>a.role==="DOCUMENT"&&(privateDraft? /^\/api\/cms-file-preview\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i : /^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i).test(a.src);
+ const proof=assets.find(safeDocument),supported=!privateDraft&&f.verification==="VERIFIED"&&!!proof;
+ const draftVerification=privateDraft&&f.verification==="VERIFIED";
  const documents=Array.isArray(f.documents)?f.documents.slice(0,6).flatMap((raw,i)=>{
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return [];
   const record=raw as Record<string,unknown>;
@@ -233,24 +237,27 @@ export function CmsCompliance({section,assets}:{
  }):[];
  return <section className="cg-site-content cg-site-legal cg-site-ngo-child">
   <nav className="cg-site-ngo-child-breadcrumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true"> › </span><span>NGO Information</span><span aria-hidden="true"> › </span><span>Legal &amp; Registration</span><span aria-hidden="true"> › </span><span aria-current="page">80G Tax Benefit</span></nav>
+  <div className="cg-site-ngo-80g-intro"><div className="cg-site-ngo-80g-intro-copy">
   <div className="cg-site-ngo-heading-row">
    <h1>{text(f.heading)||"80G TAX BENEFIT"}</h1>
+   {draftVerification&&<span className="cg-site-ngo-status-pending">Draft verification — approval pending</span>}
    {supported&&<span className="cg-site-ngo-verified-pill"><CheckCircle2 size={14} aria-hidden="true"/> {text(f.badgeText)||"VERIFIED / ACTIVE"}</span>}
   </div>
   {text(f.subtitle)&&<h2 className="cg-site-legal-subtitle cg-site-ngo-orange-sub">{text(f.subtitle)}</h2>}
   <p className="cg-site-ngo-lead">{text(f.summary)}</p>
-  <div className="cg-site-ngo-80g-top-grid">
+  </div>{hero&&<img className="cg-site-ngo-80g-hero-image" src={hero.src} alt={hero.altText}/>}</div>
+  <div className="cg-site-ngo-80g-top-grid cg-site-ngo-80g-full-width">
    <div className="cg-site-ngo-80g-main">
     <div className="cg-site-ngo-cert-split">
      <div className="cg-site-ngo-navy-brand">
-      <div className="cg-site-ngo-navy-emblem"><ShieldCheck size={28} aria-hidden="true"/></div>
+      <div className="cg-site-ngo-navy-emblem">{logo?<img className="cg-site-ngo-80g-logo" src={logo.src} alt={logo.altText}/>:<ShieldCheck size={28} aria-hidden="true"/>}</div>
       <strong>CareGanga Foundation</strong>
       <span>{supported?"Eligible Charitable Organisation":"Foundation disclosure"}</span>
      </div>
      <dl className="cg-site-ngo-kv-list cg-site-ngo-kv-card">
       <div>
        <dt><ShieldCheck size={15} aria-hidden="true"/> 80G Status</dt>
-       <dd><span className={supported?"cg-site-ngo-status-active":"cg-site-ngo-status-pending"}>{supported?"● Active":"Not verified"}</span></dd>
+       <dd><span className={supported?"cg-site-ngo-status-active":"cg-site-ngo-status-pending"}>{supported?"● Active":draftVerification?"Draft verification pending":"Not verified"}</span></dd>
       </div>
       {([
        ["Approval / Registration No.",f.approvalNumber||f.registrationNumber,Award],
@@ -266,39 +273,16 @@ export function CmsCompliance({section,assets}:{
      </dl>
     </div>
    </div>
-   <aside className="cg-site-ngo-80g-aside" aria-label="Tax benefit illustration and donate">
-    <div className="cg-site-ngo-80g-illus-card" aria-hidden="true">
-     <svg viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect x="44" y="14" width="152" height="132" rx="12" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2"/>
-      <rect x="90" y="6" width="60" height="16" rx="6" fill="#64748B"/>
-      <text x="120" y="40" textAnchor="middle" fill="#14452F" fontSize="13" fontWeight="800" fontFamily="sans-serif">TAX BENEFIT 80G</text>
-      <rect x="62" y="52" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 60l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="64" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Section 80G</text>
-      <rect x="62" y="75" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 83l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="87" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Deduction Claim</text>
-      <rect x="62" y="98" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 106l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="110" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Donation Receipt</text>
-      <rect x="62" y="121" width="16" height="16" rx="4" fill="#DCFCE7"/>
-      <path d="M66 129l3 3 5-6" stroke="#15803D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      <text x="86" y="133" fill="#1E293B" fontSize="10" fontWeight="700" fontFamily="sans-serif">Tax Savings</text>
-      <circle cx="204" cy="126" r="14" fill="#FACC15"/>
-      <circle cx="204" cy="118" r="14" fill="#EAB308"/>
-      <text x="204" y="122" textAnchor="middle" fill="#14452F" fontSize="12" fontWeight="800" fontFamily="sans-serif">₹</text>
-     </svg>
-    </div>
-    <div className="cg-site-ngo-donate-card">
+  </div>
+    <div className="cg-site-ngo-donate-card cg-site-ngo-80g-donate-row">
      <div className="cg-site-ngo-donate-icon"><Gift size={22} aria-hidden="true"/></div>
-     <h3>DONATE &amp; GET TAX BENEFIT</h3>
-     <p>Subject to applicable law and eligibility</p>
-     <Link href="/contact" className="cg-site-ngo-donate-cta">
-      <Heart size={14} aria-hidden="true"/> DONATE NOW <ArrowRight size={14} aria-hidden="true"/>
+     <div className="cg-site-ngo-80g-donate-copy"><h3>{supported||privateDraft?text(f.donateTitle)||"DONATE & GET TAX BENEFIT":"SUPPORT CAREGANGA FOUNDATION"}</h3>
+     <p>{supported||privateDraft?text(f.donateDescription)||"Subject to applicable law and eligibility":"Contact the Foundation for donation information."}</p>
+     </div><Link href="/contact" className="cg-site-ngo-donate-cta">
+      <Heart size={14} aria-hidden="true"/> {supported||privateDraft?text(f.donateButtonText)||"DONATE NOW":"CONTACT TO DONATE"} <ArrowRight size={14} aria-hidden="true"/>
      </Link>
     </div>
-   </aside>
-  </div>
+
   <div className="cg-site-ngo-3col">
    <article className="cg-site-ngo-info-card">
     <div className="cg-site-ngo-info-head">
@@ -311,7 +295,7 @@ export function CmsCompliance({section,assets}:{
      )}
     </ul>:<p className="cg-site-ngo-empty-note">No donor tax benefit details published yet.</p>}
    </article>
-   <article className="cg-site-ngo-info-card">
+   <article className="cg-site-ngo-info-card" aria-label="Published original reports">
     <div className="cg-site-ngo-info-head">
      <span className="cg-site-ngo-info-icon cg-site-ngo-info-icon-green"><FileText size={16} aria-hidden="true"/></span>
      <h3>DOCUMENTS</h3>
@@ -330,7 +314,7 @@ export function CmsCompliance({section,assets}:{
        meta={`${text(record.type).replaceAll("_"," ")} · ${text(record.asOfDate)}`}
        src={document.src}
        verifiedBy={text(f.source)||undefined}
-       active={supported}
+       active={supported} privateDraft={privateDraft}
        buttonLabel="VIEW DOCUMENT"
       />
      </div>:null)}
@@ -344,16 +328,16 @@ export function CmsCompliance({section,assets}:{
        title="80G Approval / Supporting Document"
        src={proof.src}
        verifiedBy={text(f.source)||undefined}
-       active={supported}
+       active={supported} privateDraft={privateDraft}
        buttonLabel="VIEW DOCUMENT"
       />
      </div>
-    </div>:<p className="cg-site-ngo-empty-note">No published 80G supporting documents attached yet.</p>}
+    </div>:<p className="cg-site-ngo-empty-note">{privateDraft?"No 80G supporting documents attached to this draft yet.":"No published 80G supporting documents attached yet."}</p>}
    </article>
    <article className="cg-site-ngo-info-card">
     <div className="cg-site-ngo-info-head">
      <span className="cg-site-ngo-info-icon cg-site-ngo-info-icon-amber"><AlertTriangle size={16} aria-hidden="true"/></span>
-     <h3>IMPORTANT</h3>
+     <h3>{text(f.importantTitle)||"IMPORTANT"}</h3>
     </div>
     {(text(f.importantNote).trim()||text(f.disclaimer).trim())?<ul className="cg-site-ngo-bullet-list">
      {text(f.importantNote).trim()&&<li>{text(f.importantNote)}</li>}
@@ -445,6 +429,32 @@ export function CmsHealthcare({section,assets}:{
  */
 export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;assets:Asset[];form?:ReactNode}){
  const f=section.fields,faq=records(f.faqs),inquiries=records(f.inquiries);
+ const social=records(f.socialLinks);
+ const secure=(value:unknown,hosts:string[])=>{
+  const entry=text(value);
+  try{
+   const url=new URL(entry);
+   return url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&!url.hash&&
+    hosts.includes(url.hostname.toLowerCase())?entry:"";
+  }catch{return "";}
+ };
+ const map=secure(f.mapUrl,["www.google.com","google.com","maps.google.com"]);
+ // Render an embedded map only if Admin supplied an explicit Google Maps embed
+ // URL; normal approved location links remain ordinary outbound links.
+ const embeddedMap=(()=>{
+  if(!map)return "";
+  try{
+   const u=new URL(map);
+   return ["www.google.com","google.com"].includes(u.hostname.toLowerCase())&&
+    u.pathname==="/maps/embed"&&u.searchParams.has("pb")?map:"";
+  }catch{return "";}
+ })();
+ const allowedSocial:Record<string,string[]>={
+  Facebook:["facebook.com","www.facebook.com"],
+  Instagram:["instagram.com","www.instagram.com"],
+  YouTube:["youtube.com","www.youtube.com"]
+ };
+ const safeSocial=social.filter(link=>allowedSocial[text(link.network)]&&secure(link.url,allowedSocial[text(link.network)]));
  const inquiryIcons=[Heart,Users,MessageCircle];
  const photoStrip=assets.filter(a=>a.role==="CONTACT"&&a.order>=0&&a.order<3&&
   /^\/api\/public\/content\/media\/[0-9a-f-]{36}$/i.test(a.src));
@@ -479,6 +489,16 @@ export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;a
    })}
   </div>}
 
+  {(text(f.officeHours)||map)&&<section className="cg-site-contact-details-public">
+   <h2>Visit or connect</h2>
+   {text(f.officeHours)&&<p>Foundation hours: {text(f.officeHours)}</p>}
+   {embeddedMap&&<iframe className="cg-site-contact-map-embed" title="Foundation location on Google Maps"
+    src={embeddedMap} loading="lazy"
+    referrerPolicy="no-referrer-when-downgrade"/>}
+   {map&&<a href={map} rel="noopener noreferrer" target="_blank">
+    View verified Foundation location on Google Maps</a>}
+  </section>}
+
   {faq.length>0&&<section className="cg-contact-v2-faq-section">
    <h2>Frequently Asked Questions</h2>
    <div className="cg-contact-v2-faq-list">
@@ -487,6 +507,14 @@ export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;a
      <p>{text(item.answer)}</p>
     </details>)}
    </div>
+  </section>}
+
+  {safeSocial.length>0&&<section className="cg-site-contact-social">
+   <h2>Follow the Foundation</h2>
+   <div>{safeSocial
+    .map((link,i)=><a key={i}
+     href={secure(link.url,allowedSocial[text(link.network)])}
+     target="_blank" rel="noopener noreferrer">{text(link.network)}</a>)}</div>
   </section>}
  </div>;
 }

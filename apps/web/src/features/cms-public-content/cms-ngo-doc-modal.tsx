@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   FileText,
   ShieldCheck,
@@ -16,6 +16,7 @@ export function CmsNgoDocModalButton({
   src,
   verifiedBy,
   active = true,
+  privateDraft = false,
   buttonLabel = "VIEW DOCUMENT",
   className = "cg-site-ngo-view-doc-btn",
 }: {
@@ -24,19 +25,21 @@ export function CmsNgoDocModalButton({
   src: string;
   verifiedBy?: string;
   active?: boolean;
+  privateDraft?: boolean;
   buttonLabel?: string;
   className?: string;
 }) {
+  const titleId = useId();
   const [open, setOpen] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [open]);
 
   return (
@@ -62,7 +65,7 @@ export function CmsNgoDocModalButton({
             className="cg-site-ngo-doc-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="ngo-doc-modal-title"
+            aria-labelledby={titleId}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="cg-site-ngo-doc-modal-header">
@@ -71,7 +74,7 @@ export function CmsNgoDocModalButton({
                   <FileText size={18} aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 id="ngo-doc-modal-title">{title}</h3>
+                  <h3 id={titleId}>{title}</h3>
                   {meta && <p>{meta}</p>}
                 </div>
               </div>
@@ -89,11 +92,11 @@ export function CmsNgoDocModalButton({
               <div className="cg-site-ngo-doc-auth-left">
                 <ShieldCheck size={18} aria-hidden="true" />
                 <div>
-                  <strong>Official Authenticated Record</strong>
-                  <span>{verifiedBy || "Verified by CareGanga Foundation Secretariat"}</span>
+                  <strong>{privateDraft?"Private draft attachment":active?"Official Authenticated Record":"Published supporting document"}</strong>
+                  <span>{verifiedBy || (privateDraft?"Publication not approved":"Verification source not supplied")}</span>
                 </div>
               </div>
-              {active && (
+              {active && !privateDraft && (
                 <span className="cg-site-ngo-doc-auth-pill">
                   <CheckCircle2 size={13} aria-hidden="true" /> Active &amp; Valid
                 </span>
@@ -114,7 +117,7 @@ export function CmsNgoDocModalButton({
                   <strong>{title}</strong>
                   <p>
                     Use <strong>Open Original</strong> or <strong>Download</strong> below to view
-                    the complete certified PDF document.
+                    the complete original document.
                   </p>
                 </div>
               )}
@@ -122,7 +125,7 @@ export function CmsNgoDocModalButton({
 
             <div className="cg-site-ngo-doc-modal-footer">
               <span className="cg-site-ngo-doc-readonly">
-                <Lock size={13} aria-hidden="true" /> Read-only certified copy
+                <Lock size={13} aria-hidden="true" /> {privateDraft?"Private read-only copy":"Read-only original copy"}
               </span>
               <div className="cg-site-ngo-doc-footer-btns">
                 <a

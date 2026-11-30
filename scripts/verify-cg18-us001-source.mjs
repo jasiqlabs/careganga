@@ -19,6 +19,9 @@ const files={
  header:read("apps/web/src/features/cms-public-content/cms-site-header.tsx"),
  carousel:read("apps/web/src/features/cms-public-content/cms-hero-carousel.tsx"),
  admin:read("apps/web/src/features/cms-public-content/cms-admin-workspace.tsx"),
+ visibility:read("apps/web/src/features/cms-public-content/cms-visibility-controls.tsx"),
+ visibilityDraft:read("apps/web/src/features/cms-public-content/cms-visibility-draft.ts"),
+ foundationDashboard:read("apps/web/src/app/(admin)/admin/dashboard/page.tsx"),
  adminStyles:read("apps/web/src/app/globals.css"),
  proxy:read("apps/web/src/app/api/cms-image-preview/[fileRef]/route.ts"),
  android:read("apps/android-public/src/features/cms/public-cms-screen.tsx"),
@@ -450,9 +453,19 @@ checks.push(["Unresolved CG19 private media keeps same-page Web editors recovera
  files.adminExtended.includes("disabled={!!mediaAttempt.current||!!pending||busy}")]);
 checks.push(["CMS dashboard visibility and live route labels use the effective public source",
  files.adminRoute.includes("await publishedCmsNavigation()")&&files.adminRoute.includes("navigation={navigation}")&&
- files.admin.includes("navigation?.login?.visible")&&files.admin.includes("disabled={!editingHome}")&&
+ files.visibility.includes("published?.login?.visible")&&files.visibility.includes("disabled={!editable}")&&
+ files.admin.includes("editable={editingHome}")&&files.admin.includes("homeSelected&&canManage&&!busy&&!pending&&!mediaAttempt.current")&&
  files.admin.includes("allPages.filter(isLive)")&&!files.admin.includes("Instantly toggle")&&
  files.ngoChildren.includes("navigation?.login.visible&&navigation.login.path")]);
+checks.push(["U01/C20 visibility dashboard reuses protected CG18 owner; preserves other Home content",
+ files.foundationDashboard.includes('includes("cms.content.view")')&&files.foundationDashboard.includes('canManage={verifiedActions.includes("cms.content.manage")}')&&
+ files.foundationDashboard.includes("<CmsPageListProvider><CmsAdminWorkspace visibilityOnly")&&
+ files.foundationDashboard.includes("canPublish={false} canReview={false}")&&
+ files.admin.includes("visibilityDraftContent(selected,draft)")&&files.admin.includes("content:visibilityContent,expectedVersion:selected.version")&&
+ files.admin.includes("if(visibilityContent&&editingHome&&unsaved)command")&&files.admin.includes("if(visibilityContent&&editingHome&&!unsaved&&!heroPhotoMissing)command")&&
+ files.visibilityDraft.includes("sections:source.sections,assets:source.assets")&&files.visibilityDraft.includes("confirmedVisibility(source.navigation)")&&
+ files.backend.includes('this.sessions.requireAction(bearer,"cms.content.manage")')&&files.backend.includes("Number(page.version)!==expected")&&
+ files.visibility.includes('typeof row.value==="boolean"')&&files.visibility.includes("Public status unavailable")]);
 checks.push(["Both web CMS editors share one authenticated page-list read",
  files.adminRoute.includes("<CmsPageListProvider>")&&files.adminRoute.includes("</CmsPageListProvider>")&&
  files.admin.includes("useCmsPageList()")&&files.adminExtended.includes("useCmsPageList()")&&

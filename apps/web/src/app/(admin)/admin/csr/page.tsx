@@ -9,7 +9,9 @@ import {CsrFundingReviewWorkspace} from "../../../../features/csr/csr-funding-re
 import {CsrFundingReportsWorkspace} from "../../../../features/csr/csr-funding-reports-workspace";
 export const dynamic="force-dynamic";
 export const metadata={title:"CSR & Partnerships | CareGanga Foundation",robots:{index:false,follow:false}};
-export default async function CsrPage(){
+export default async function CsrPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const requested=(await searchParams).view;
+ const showPartners=requested!=="funds",showFunds=requested!=="partners";
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -28,24 +30,24 @@ export default async function CsrPage(){
   const canReview=actions.includes("csr.partners.review")&&actions.includes("approvals.review");
   if(!actions.includes("csr.partners.view")&&!canReview)
    return <UnavailablePage title="CSR access unavailable" description="Your current role cannot view CSR partner records." linkLabel="Return to dashboard"/>;
-  return <div className="shell"><FoundationAdminNav active="csr" initialActions={actions}
+  return <div className="shell"><FoundationAdminNav active={requested==="funds"?"csrFunds":"csr"} initialActions={actions}
    displayName={actor.displayName} roleName={actor.roleName}
    canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")}
    canViewBranches={actions.includes("foundation.branches.view")} canViewFoundation={actions.includes("foundation.profile.view")}/>
-   <main className="workspace" style={{display:"grid",gap:22}}>{actions.includes("csr.partners.view")&&<CsrPartnersWorkspace canManage={actions.includes("csr.partners.manage")}
+   <main className="workspace" style={{display:"grid",gap:22}}>{showPartners&&actions.includes("csr.partners.view")&&<CsrPartnersWorkspace canManage={actions.includes("csr.partners.manage")}
     canReadAgreement={actions.includes("documents.files.view")}
     canUploadAgreement={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")}
     canManagePublic={actions.includes("cms.content.manage")&&actions.includes("csr.partners.manage")&&actions.includes("documents.files.view")}/>}
-   {actions.includes("csr.partners.view")&&<CsrFundingWorkspace canManage={actions.includes("csr.partners.manage")}
+   {showFunds&&actions.includes("csr.partners.view")&&<CsrFundingWorkspace canManage={actions.includes("csr.partners.manage")}
     canReadAgreement={actions.includes("documents.files.view")}
     canUploadAgreement={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")}
     canReadFinance={actions.includes("finance.reports.view")}
     canLinkFinance={actions.includes("finance.reconciliation.manage")}
     canBudgetManage={actions.includes("finance.budgets.manage")}/>}
-   {actions.includes("csr.partners.view")&&actions.includes("finance.reports.view")&&
+   {showFunds&&actions.includes("csr.partners.view")&&actions.includes("finance.reports.view")&&
     <CsrFundingReportsWorkspace/>}
-   {canReview&&<CsrReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
-   {canReview&&<CsrFundingReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
+   {showPartners&&canReview&&<CsrReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
+   {showFunds&&canReview&&<CsrFundingReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
    </main></div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;

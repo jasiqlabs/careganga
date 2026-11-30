@@ -4,12 +4,13 @@ import {HealthPublicRequestThrottleService} from "../../cg-14-healthcare-network
 @Controller("api/hr")
 export class HrIssuedDocumentController{
  constructor(private readonly documents:HrIssuedDocumentService){}
- @Get("document-requests") list(@Headers("authorization")t:string,@Query("offset")offset?:string){return this.documents.list(t,false,offset);}
+ @Get("document-requests") list(@Headers("authorization")t:string,@Query("offset")offset?:string,@Query()query:Record<string,unknown>={}){return this.documents.list(t,false,offset,query);}
  @Get("document-templates") templates(@Headers("authorization")t:string){return this.documents.templates(t);}
  @Post("document-templates/assets") templateAssetUpload(@Headers("authorization")t:string,@Body()body:unknown){return this.documents.initiateTemplateAsset(t,body);}
  @Get("document-templates/assets/:upload") templateAssetStatus(@Headers("authorization")t:string,@Param("upload")upload:string){return this.documents.templateAssetStatus(t,upload);}
  @Post("document-templates/assets/:upload/confirm") templateAssetConfirm(@Headers("authorization")t:string,@Param("upload")upload:string){return this.documents.confirmTemplateAsset(t,upload);}
  @Post("document-templates/approve") template(@Headers("authorization")t:string,@Body()body:unknown){return this.documents.approveTemplate(t,body);}
+ @Get("document-requests/:ref") detail(@Headers("authorization")t:string,@Param("ref")ref:string){return this.documents.detail(t,ref);}
  @Get("document-requests/:ref/preview")
  @Header("X-Content-Type-Options","nosniff") @Header("X-Robots-Tag","noindex, nofollow")
  async preview(@Headers("authorization")t:string,@Param("ref")ref:string){return new StreamableFile(await this.documents.preview(t,ref),{type:"application/pdf",disposition:'inline; filename="CareGanga-draft-not-valid.pdf"'});}

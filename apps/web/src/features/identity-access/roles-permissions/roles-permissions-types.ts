@@ -3,11 +3,16 @@
  * Strictly preserves all existing data schemas, RBAC entities and state models.
  */
 
+export type RoleAreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
+export const roleAreaChoices:readonly {value:RoleAreaLevel;label:string}[]=[{value:"ORGANISATION",label:"Organisation-wide (no area)"},{value:"STATE",label:"State"},{value:"DISTRICT",label:"District"},{value:"SUBDIVISION",label:"Sub-Division"},{value:"BLOCK",label:"Block"}];
 export type Role = {
   roleRef: string;
   name: string;
   description: string;
   colorKey: string | null;
+  areaLevel?:RoleAreaLevel;
+  createdAt?:string|null;
+  creatorDisplay?:string|null;
   protected: boolean;
   active: boolean;
   revision: number;
@@ -15,6 +20,9 @@ export type Role = {
   actionKeys: string[];
 };
 
+export function roleAreaDisplay(level:RoleAreaLevel|undefined):string {
+  return roleAreaChoices.find(x=>x.value===level)?.label??"Not recorded";
+}
 export type Capability = {
   key: string;
   businessLabel: string;
@@ -43,6 +51,8 @@ export type RoleList = {
   offset: number;
   limit: number;
   summary: RoleSummary;
+  creators?: {value:string;label:string}[];
+  creatorsTruncated?: boolean;
 };
 
 export type AuditEvent = {

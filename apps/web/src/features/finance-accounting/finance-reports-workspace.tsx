@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 type Year={ref:string;name:string};
 type Account={ref:string;name:string;code:string;kind:string};
 type Ledger={accountName:string;accountCode:string;category:string;postingDate:string;
@@ -34,13 +34,15 @@ function csvCell(s:string){
  const clean=s.replace(/[\r\n]/g," ").replace(/"/g,'""');
  return '"'+(/^\s*[=+\-@]/.test(clean)?"'"+clean:clean)+'"';
 }
-export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement}:{
- canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean}){
- const [view,setView]=useState<View>("summary");
+export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,initialView="summary",entryTitle="Financial Statements & Ledger"}:{
+ canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string}){
+ const [view,setView]=useState<View>(initialView);
  const [years,setYears]=useState<Year[]>([]);
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [branches,setBranches]=useState<Branch[]>([]);
-  const [allBranches,setAllBranches]=useState(true);
+ const [allBranches,setAllBranches]=useState(false);
+ const [optionsReady,setOptionsReady]=useState(false);
+ const reportGeneration=useRef(0);
  const [branch,setBranch]=useState("");
  const [year,setYear]=useState("");
  const [account,setAccount]=useState("");
@@ -81,15 +83,19 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(!Array.isArray(data.years)||!Array.isArray(data.accounts)||!Array.isArray(data.branches))
      throw Error("Current report options unavailable.");
     if(live){setYears(data.years);setAccounts(data.accounts);setBranches(data.branches);
-      setAllBranches(data.allBranches===true);
+      setAllBranches(data.allBranches===true);setOptionsReady(true);
       if(data.allBranches!==true)setBranch(current=>data.branches!.some(x=>x.branchRef===current)?current:(data.branches![0]?.branchRef??""));
      }
    }catch(e){if(live)setError(e instanceof Error?e.message:"Financial period options unavailable.");}
   })();return()=>{live=false;};
  },[]);
  const load=useCallback(async()=>{
-  setBusy(true);setError("");setTrialTotal(null);
+  if(!optionsReady)return;
+  const generation=++reportGeneration.current;
+  const current=()=>generation===reportGeneration.current;
+  setBusy(true);setError("");setTrialTotal(null);setSummary(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
   try{
+   if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("No permitted branch is available for this report.");
    if(view==="reconciliation"){
     const [a,b]=await Promise.all([
      fetch("/api/finance/reports/reconciliation/banks",{cache:"no-store"}),
@@ -99,6 +105,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     const status=await b.json() as {items?:Match[];nextOffset?:number|null};
     if(!Array.isArray(options.banks)||!Array.isArray(status.items))
      throw Error("Bank reconciliation register unavailable.");
+    if(!current())return;
     setBanks(options.banks);setMatches(status.items);setNext(status.nextOffset??null);
    }else if(view==="summary"){
     const q=new URLSearchParams();
@@ -108,6 +115,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(!res.ok)throw Error(await message(res));
     const data=await res.json() as Record<string,string>;
     if(!data||typeof data.incomeMinor!=="string")throw Error("Posted GL summary unavailable.");
+    if(!current())return;
     setSummary(data);setRows([]);setNext(null);
    }else{
     if(view==="trial-balance"&&!year){
@@ -127,15 +135,18 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      totalCreditMinor?:string;balanced?:boolean};
     const records=data.lines??data.accounts??data.items;
     if(!Array.isArray(records))throw Error("Cannot verify posted ledger lines.");
+    if(!current())return;
     setRows(records);setNext(data.nextOffset??null);
-    if(view==="trial-balance")setTrialTotal({
-     debit:data.totalDebitMinor??"0",credit:data.totalCreditMinor??"0",balanced:data.balanced===true});
+    if(view==="trial-balance"){
+     if(typeof data.totalDebitMinor!=="string"||typeof data.totalCreditMinor!=="string"||typeof data.balanced!=="boolean")throw Error("Trial balance totals unavailable.");
+     setTrialTotal({debit:data.totalDebitMinor,credit:data.totalCreditMinor,balanced:data.balanced});
+    }
    }
-  }catch(e){setError(e instanceof Error?e.message:"Original posted report unavailable.");
-   setRows([]);setNext(null);}
-  finally{setBusy(false);}
- },[view,year,branch,account,from,to,offset]);
- useEffect(()=>{void load();},[load]);
+  }catch(e){if(current()){setError(e instanceof Error?e.message:"Original posted report unavailable.");
+   setRows([]);setSummary(null);setTrialTotal(null);setNext(null);}}
+  finally{if(current())setBusy(false);}
+ },[view,year,branch,account,from,to,offset,optionsReady,allBranches]);
+ useEffect(()=>{void load();return()=>{reportGeneration.current++;};},[load]);
  useEffect(()=>{
   let live=true;setStatementFiles([]);setStatementFileRef("");setInspectedStatement(false);
   if(!reviewMatch||!canVerify)return;
@@ -230,7 +241,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   finally{setBusy(false);}
  }
  async function exportFull(){
-  if(busy||view==="reconciliation")return;
+  if(busy||!optionsReady||(!allBranches&&!branch)||view==="reconciliation")return;
   if(view==="trial-balance"&&!year){
    setError("Choose a financial year to export the trial balance.");return;
   }
@@ -271,9 +282,9 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   URL.revokeObjectURL(href);
  }
  return <section className="cg-fin-manual">
-  <div className="cg-fin-toolbar"><div><h1>Financial Statements & Ledger</h1>
+  <div className="cg-fin-toolbar"><div><h1>{entryTitle}</h1>
    <p>Original posted double-entry lines. No sample amounts or future partner-project masters.</p></div>
-   <button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button></div>
+   <button type="button" disabled={busy||!optionsReady} onClick={()=>void load()}>Refresh</button></div>
   {error&&<p className="cg-fin-notice" role="alert">{error}</p>}
   {notice&&<p className="cg-fin-notice" role="status">{notice}</p>}
   {pending&&<p role="alert" className="cg-fin-card">
@@ -285,7 +296,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     ["trial-balance","Trial Balance"],["receivables","Invoice Receivables"],
     ["reconciliation","Bank Reconciliation"]
    ] as [View,string][]).map(([key,name])=><button type="button" key={key}
-    aria-current={key===view?"page":undefined} onClick={()=>{setView(key);setOffset(0);}}>
+    aria-current={key===view?"page":undefined} disabled={busy||!!pending||!!uploadRef} onClick={()=>{setView(key);setOffset(0);}}>
     {name}</button>)}
   </div>
   {view!=="reconciliation"&&<div className="cg-fin-filters">
@@ -322,11 +333,13 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    Total debit {format(trialTotal.debit)} · total credit {format(trialTotal.credit)} ·
    {trialTotal.balanced?" Posted trial balance reconciles.":" Discrepancy — verify the journal source."}
   </p>}
+  {!optionsReady&&!error&&<p role="status">Checking permitted financial report options…</p>}
+  {busy&&<p role="status">Loading current financial report…</p>}
   {!["summary","reconciliation"].includes(view)&&<div className="cg-fin-table-wrap">
    <div className="cg-fin-toolbar"><h3>{view.replaceAll("-"," ").toUpperCase()}</h3>
-    <button type="button" disabled={busy} onClick={()=>void exportFull()}>
+    <button type="button" disabled={busy||!optionsReady||(!allBranches&&!branch)} onClick={()=>void exportFull()}>
      Export all filtered rows (CSV)</button>
-    <button type="button" disabled={!rows.length||busy} onClick={exportCurrent}>
+    <button type="button" disabled={!rows.length||busy||!optionsReady||(!allBranches&&!branch)} onClick={exportCurrent}>
      Export visible page (CSV)</button></div>
    <table className="cg-fin-table"><thead><tr>
     <th>{view==="trial-balance"?"Account":"Date / Account"}</th>
@@ -356,7 +369,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
       <td>{x.description} · {x.postingKind}</td><td>{format(x.debitMinor)}</td>
       <td>{format(x.creditMinor)}</td></tr>;
     })}</tbody></table>
-   {!rows.length&&!error&&<p className="cg-fin-empty">No matching posted journal lines.</p>}
+   {!rows.length&&!error&&!busy&&optionsReady&&(allBranches||!!branch)&&<p className="cg-fin-empty">No matching posted journal lines.</p>}
    <div className="cg-fin-paging">
     <button type="button" disabled={offset===0||busy} onClick={()=>setOffset(v=>Math.max(0,v-50))}>Previous</button>
     <button type="button" disabled={next===null||busy} onClick={()=>setOffset(next??0)}>Next</button>

@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {CmsPublicPage,type PublicCmsPage} from "./cms-public-page";
+import {CmsNgoEditorLayout,NgoEditorCard,NgoEditorGrid,NgoPreviewFrame,type NgoPreviewDevice} from "./ngo-editor-layout";
 import {useCmsPageList} from "./cms-admin-workspace";
 import {CustomDropdown} from "../../shared/custom-dropdown";
 import {
@@ -61,6 +62,7 @@ function initial(kind:Kind):Draft{
  const sections:Section[]=kind==="IMPACT"?groups.map(group):
   kind==="COMPLIANCE"?[{kind:"COMPLIANCE_FACTS",order:0,fields:{
    heading:"",summary:"",badgeText:"",subtitle:"",importantNote:"",
+   donateTitle:"",donateDescription:"",donateButtonText:"",importantTitle:"",
    issuer:"",pan:"",registrationNumber:"",
    approvalNumber:"",validFrom:"",validUntil:"",verifiedAsOf:today(),
    source:"",verification:"NOT_VERIFIED",
@@ -139,21 +141,25 @@ function NumberField({name,value,onChange,max}:{name:string;value:unknown;
 /** Reuses the ONE CG18 revision/CG03 independent approval/CG19 scanned media.
  * These are separate editorial forms for US-002–US-004, NOT a second CMS.
  */
-export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}:{
- canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean}){
- const [kind,setKind]=useState<Kind>("IMPACT");
+export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,sectionKind,ngoView}:{
+ canManage:boolean;canPublish:boolean;canViewNoticeSources:boolean;sectionKind?:"IMPACT"|"COMPLIANCE"|"GALLERY"|"ARTICLE";ngoView?:"80G"|"PAN"|"REGISTRATION"|"ANNUAL_REPORT"|"FINANCIAL"|"TRANSPARENCY"}){
+ const ngoHeading=ngoView?{"80G":"80G Tax Benefit",PAN:"PAN Details",REGISTRATION:"Registration Certificates",ANNUAL_REPORT:"Annual Reports",FINANCIAL:"Financial Reports",TRANSPARENCY:"Transparency & Compliance"}[ngoView]:undefined;
+ const documentFocus=ngoView==="REGISTRATION"?"REGISTRATION":ngoView==="ANNUAL_REPORT"?"ANNUAL_REPORT":undefined;
+ const galleryFocus=ngoView==="FINANCIAL"?"Financial Reports":"ALL";
+ const [kind,setKind]=useState<Kind>(sectionKind??"IMPACT");
  const {pages:allPages,error:listError,available:listAvailable,refresh}=useCmsPageList();
- const pages=allPages.filter(p=>kinds.includes(p.kind as Kind));
+ const pages=allPages.filter(p=>kinds.includes(p.kind as Kind)&&(!sectionKind||p.kind===sectionKind));
  const [listSearch,setListSearch]=useState("");
  const [listKind,setListKind]=useState<Kind|"ALL">("ALL");
  const [listStatus,setListStatus]=useState("ALL");
- const [galleryCategory,setGalleryCategory]=useState("ALL");
+ const [galleryCategory,setGalleryCategory]=useState(galleryFocus);
  const [galleryVisibility,setGalleryVisibility]=useState("ALL");
  const [editorOpen,setEditorOpen]=useState(false);
  const [loadingDetail,setLoadingDetail]=useState(false);
  const [closePrompt,setClosePrompt]=useState(false);
  const [selected,setSelected]=useState<Detail|null>(null);
- const [draft,setDraft]=useState<Draft>(initial("IMPACT"));
+ const [draft,setDraft]=useState<Draft>(initial(sectionKind??"IMPACT"));
+ const editorBaseline=useRef<Draft|null>(null);
  const [busy,setBusy]=useState(false),[preview,setPreview]=useState(false);
  const [previewMediaScope,setPreviewMediaScope]=useState<"PHOTO"|"VIDEO"|"PUBLICATION">("PHOTO");
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -169,9 +175,11 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
  const [uploadAlt,setUploadAlt]=useState(""),[rights,setRights]=useState(false);
  const [docRights,setDocRights]=useState<Record<number,boolean>>({});
  const [docAlt,setDocAlt]=useState<Record<number,string>>({});
+ const [ngoImageRights,setNgoImageRights]=useState<Partial<Record<"HERO"|"ABOUT",boolean>>>({});
+ const [ngoImageAlt,setNgoImageAlt]=useState<Partial<Record<"HERO"|"ABOUT",string>>>({});
  const [withdrawReason,setWithdrawReason]=useState("");
  const [publishWhen,setPublishWhen]=useState("");
- const [previewDevice,setPreviewDevice]=useState<"DESKTOP"|"MOBILE">("DESKTOP");
+ const [previewDevice,setPreviewDevice]=useState<NgoPreviewDevice>("DESKTOP");
  
  const open=async(p:Item)=>{
   if(busy)return;
@@ -183,10 +191,12 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   if(editorOpen&&dirty&&!window.confirm("Discard unsaved changes?"))return;
   setEditorOpen(true);setClosePrompt(false);setLoadingDetail(true);
   setSelected(null);setBusy(true);setError("");setNotice("");
+  editorBaseline.current=null;setPreview(false);setPublishWhen("");setWithdrawReason("");
+  setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   try{
    const detail=await api<Detail>("pages/"+p.pageRef);
    setSelected(detail);setKind(detail.kind);
-   setPreviewMediaScope("PHOTO");setGalleryCategory("ALL");setGalleryVisibility("ALL");
+   setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);setGalleryVisibility("ALL");
    setUploadRole(detail.kind==="PARTNERS"?"FEATURE":detail.kind==="IMPACT"?"IMPACT":detail.kind==="GALLERY"?"GALLERY":
     detail.kind==="COMPLIANCE"?"DOCUMENT":detail.kind==="ARTICLE"?"ARTICLE":
     detail.kind==="CONTACT"?"CONTACT":"HERO");
@@ -208,24 +218,33 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
      };
     })}};
    });
-   setDraft({kind:detail.kind,slug:detail.slug,title:detail.title,
+   const loaded:Draft={kind:detail.kind,slug:detail.slug,title:detail.title,
     seoTitle:detail.seoTitle,seoDescription:detail.seoDescription,
-    sections:normalizedSections,assets:detail.assets});
+    sections:normalizedSections,assets:detail.assets};
+   editorBaseline.current=loaded;setDraft(loaded);
    setPreview(!canManage);setPending(null);
-  }catch(e){setError(e instanceof Error?e.message:"Page could not be loaded.")}
+  }catch(e){
+   // A failed read must not turn the previous page into a new create form.
+   editorBaseline.current=null;setSelected(null);setEditorOpen(false);
+   setDraft(initial(sectionKind??"IMPACT"));setPreview(false);
+   setError(e instanceof Error?e.message:"Page could not be loaded.");
+  }
   finally{setBusy(false);setLoadingDetail(false);}
  };
  const begin=(k:Kind)=>{
-  if(busy||!canManage)return;
+  if(busy||!canManage||(sectionKind&&sectionKind!==k))return;
   if(pending||mediaAttempt.current){
    setError("Resolve the original uncertain CMS request before a new page.");
    return;
   }
   if(editorOpen&&dirty&&!window.confirm("Discard unsaved changes?"))return;
-  setKind(k);setSelected(null);setDraft(initial(k));setPreview(false);
-  setPreviewMediaScope("PHOTO");
+  const fresh=initial(k);editorBaseline.current=fresh;
+  setKind(k);setSelected(null);setDraft(fresh);setPreview(false);
+  setPublishWhen("");setWithdrawReason("");
+  setPreviewMediaScope(ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO");setGalleryCategory(galleryFocus);
   setEditorOpen(true);setClosePrompt(false);
   setPending(null);setError("");setNotice("");
+  setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
   setUploadRole(k==="PARTNERS"?"FEATURE":k==="IMPACT"?"IMPACT":k==="GALLERY"?"GALLERY":
    k==="COMPLIANCE"?"DOCUMENT":k==="ARTICLE"?"ARTICLE":
    k==="CONTACT"?"CONTACT":"HERO");
@@ -251,11 +270,28 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
    [key]:[...items(draft.sections[sectionIndex].fields[key]),starter]});
  };
  const removeItem=(sectionIndex:number,key:string,itemIndex:number,role?:string)=>{
+  if(key==="documents"){
+   if(!canManage||busy||pending||mediaAttempt.current)return;
+   // Row-specific consent and descriptions must never transfer to another document.
+   setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+  }
   const current=items(draft.sections[sectionIndex].fields[key]);
   setDraft(d=>({...d,sections:d.sections.map((v,i)=>i===sectionIndex?
    {...v,fields:{...v.fields,[key]:current.filter((_,j)=>j!==itemIndex)}}:v),
    assets:role?d.assets.filter(a=>a.role!==role||a.order!==itemIndex)
     .map(a=>a.role===role&&a.order>itemIndex?{...a,order:a.order-1}:a):d.assets}));
+ };
+ const moveDocumentFirst=(sectionIndex:number,itemIndex:number)=>{
+  if(!canManage||busy||pending||mediaAttempt.current||itemIndex<=0)return;
+  setDraft(d=>{
+   const documents=items(d.sections[sectionIndex]?.fields.documents);
+   if(itemIndex>=documents.length)return d;
+   const orderAfterMove=(old:number)=>old===itemIndex?0:old<itemIndex?old+1:old;
+   return {...d,sections:d.sections.map((section,i)=>i===sectionIndex?
+    {...section,fields:{...section.fields,documents:[documents[itemIndex],...documents.slice(0,itemIndex),...documents.slice(itemIndex+1)]}}:section),
+    assets:d.assets.map(a=>a.role==="DOCUMENT"?{...a,order:orderAfterMove(a.order)}:a)};
+  });
+  setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
  };
  const moveImpact=(index:number,shift:number)=>{
   const newIndex=index+shift;
@@ -282,15 +318,18 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     if(ref){
      const detail=await api<Detail>("pages/"+ref);
      setSelected(detail);
-     setDraft({kind:detail.kind,slug:detail.slug,title:detail.title,
+     const refreshed:Draft={kind:detail.kind,slug:detail.slug,title:detail.title,
       seoTitle:detail.seoTitle,seoDescription:detail.seoDescription,
-      sections:detail.sections,assets:detail.assets});
+      sections:detail.sections,assets:detail.assets};
+     editorBaseline.current=refreshed;setDraft(refreshed);
+     setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});setRights(false);setUploadAlt("");setUploadOrder(0);
+     setPublishWhen("");setWithdrawReason("");
     }
    }catch{
     // Do not leave an old CREATE/EDIT drawer active after a confirmed write.
     // Without the current revision the same text could be submitted again
     // under a different request key, despite the original action succeeding.
-    setSelected(null);setEditorOpen(false);setClosePrompt(false);
+    editorBaseline.current=null;setSelected(null);setEditorOpen(false);setClosePrompt(false);
     setError("Your original CMS action was CONFIRMED, but its latest page "+
      "could not be refreshed. Refresh the list before editing again.");
    }
@@ -376,9 +415,19 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   }
   void command({path,method,body:{requestKey:crypto.randomUUID(),...body}});
  };
- const allowedForCurrentPlacement=(roleOverride?:string,orderOverride?:number)=>{
-  const role=roleOverride??uploadRole;
-  const order=orderOverride??uploadOrder;
+ const allowedForCurrentPlacement=()=>{
+  const role=uploadRole;
+  const order=uploadOrder;
+  const image=["image/jpeg","image/png","image/webp"];
+  if(role==="GALLERY"){
+   const media=items(draft.sections.find(s=>s.kind==="GALLERY_GRID")?.fields.items)
+    [order]?.mediaType;
+   return media==="PHOTO"?image:media==="VIDEO"?["video/mp4"]:
+    media==="PUBLICATION"?["application/pdf"]:[];
+  }
+  return role==="DOCUMENT"?[...image,"application/pdf"]:image;
+ };
+ const allowedForPlacement=(role:string,order:number)=>{
   const image=["image/jpeg","image/png","image/webp"];
   if(role==="GALLERY"){
    const media=items(draft.sections.find(s=>s.kind==="GALLERY_GRID")?.fields.items)
@@ -389,7 +438,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   return role==="DOCUMENT"?[...image,"application/pdf"]:image;
  };
  async function upload(file:File,target?:{role:string;order:number;alt:string;rightsConfirmed:boolean}){
-  if(!selected||selected.status!=="DRAFT"||busy||pending)return;
+  if(!canManage||!selected||selected.status!=="DRAFT"||busy||pending)return;
   const role=target?.role??uploadRole;
   const order=target?.order??uploadOrder;
   const alt=(target?.alt??uploadAlt).trim();
@@ -398,8 +447,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
    setError("Confirm publication rights and original media description (at least 3 characters).");return;
   }
   const cap=file.type==="video/mp4"?26214400:10485760;
-  const allowed=allowedForCurrentPlacement(role,order);
-  if(!allowed.includes(file.type)||file.size<1||file.size>cap){
+  const allowed=allowedForCurrentPlacement();
+  const effectiveAllowed=target?allowedForPlacement(role,order):allowed;
+  if(!effectiveAllowed.includes(file.type)||file.size<1||file.size>cap){
    setError("Select an allowed original image/PDF (10 MB) or video (25 MB).");
    return;
   }
@@ -421,7 +471,9 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     setDraft(d=>({...d,assets:[...d.assets.filter(a=>
      a.role!==role||a.order!==order),placement]}));
     mediaAttempt.current=null;
-    if(target){
+    if(target&&draft.kind==="COMPLIANCE"&&(role==="HERO"||role==="ABOUT")){
+     setNgoImageRights(prev=>({...prev,[role]:false}));setNgoImageAlt(prev=>({...prev,[role]:""}));
+    }else if(target){
      setDocAlt(prev=>{const next={...prev};delete next[order];return next;});
      setDocRights(prev=>{const next={...prev};delete next[order];return next;});
     }else{
@@ -480,6 +532,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   }catch(e){setError(e instanceof Error?e.message:"Original CG19 media upload uncertain.");}
   finally{setBusy(false);}
  }
+ const ngoImageSlot=(role:"HERO"|"ABOUT",order:number)=>{
+  const label=role==="HERO"?"Hero image":"Organisation logo";
+  const asset=draft.assets.find(a=>a.role===role&&a.order===order);
+  const editable=canManage&&selected?.status==="DRAFT";
+  const alt=ngoImageAlt[role]??"";
+  const acknowledged=ngoImageRights[role]===true;
+  const ready=editable&&!busy&&!pending&&acknowledged&&alt.trim().length>=3;
+  return <div style={{display:"grid",gap:8,minWidth:0}} aria-label={label}>
+   <strong>{label}</strong>
+   {asset?<><img src={"/api/cms-image-preview/"+asset.fileRef} alt={asset.altText} style={{width:"100%",maxHeight:160,objectFit:"contain",border:"1px solid #E2E8F0",borderRadius:8}}/>
+    {editable&&<button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending||!!mediaAttempt.current} onClick={()=>{setDraft(d=>({...d,assets:d.assets.filter(a=>a!==asset)}));setNgoImageRights(prev=>({...prev,[role]:false}));setNgoImageAlt(prev=>({...prev,[role]:""}));}}>Remove {label.toLowerCase()}</button>}</>:<p className="cg-cms-muted">No image attached.</p>}
+   {editable?<><Field name={label+" description"} value={alt} onChange={v=>setNgoImageAlt(prev=>({...prev,[role]:v}))}/><label className="cg-cms-consent"><input type="checkbox" checked={acknowledged} onChange={e=>setNgoImageRights(prev=>({...prev,[role]:e.target.checked}))}/>The Foundation owns the public-use rights</label><label className={`cg-cms-upload-dropzone${ready?"":" cg-cms-upload-disabled"}`}><UploadCloud size={18}/><span>{asset?"Replace":"Upload"} {label.toLowerCase()} (JPG, PNG or WebP)</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={!ready} onChange={e=>{const file=e.target.files?.[0];e.currentTarget.value="";if(file)void upload(file,{role,order,alt,rightsConfirmed:acknowledged});}}/></label></>:<p className="cg-cms-muted">Create or open an editable draft before uploading.</p>}
+  </div>;
+ };
  const galleryItems=items(draft.sections.find(section=>section.kind==="GALLERY_GRID")?.fields.items);
  const previewPage:PublicCmsPage={schemaVersion:1,effectiveGeneration:"PRIVATE_DRAFT",
   kind:draft.kind,slug:draft.slug,title:draft.title,seoTitle:draft.seoTitle,
@@ -504,6 +570,13 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
  });
  const dirty=selected?Boolean(unsaved):
   JSON.stringify(draft)!==JSON.stringify(initial(draft.kind));
+ const resetNgoEdits=()=>{
+  if(!ngoView||!canManage||busy||pending||mediaAttempt.current||!editorBaseline.current)return;
+  if(!window.confirm("Discard unsaved edits and restore the loaded draft? The public website will not change."))return;
+  setDraft(editorBaseline.current);setDocRights({});setDocAlt({});setNgoImageRights({});setNgoImageAlt({});
+  setRights(false);setUploadAlt("");setUploadOrder(0);
+  setPublishWhen("");setWithdrawReason("");setError("");setNotice("Unsaved edits reset. Nothing was published or saved.");
+ };
  const visible=pages.filter(p=>
   (listKind==="ALL"||p.kind===listKind)&&
   (listStatus==="ALL"||
@@ -539,11 +612,36 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
   document.addEventListener("keydown",onKey);
   return()=>document.removeEventListener("keydown",onKey);
  },[editorOpen,close]);
+ const privatePreview=<div className="cg-cms-preview">
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"0.5rem",marginBottom:"0.75rem",padding:"0.5rem 0.75rem",background:"#F8FAFC",borderRadius:"8px",border:"1px solid #E2E8F0"}}>
+     <span style={{fontSize:"0.8rem",color:"#64748B",fontWeight:500}}>Private preview — matches public website layout (unpublished draft).</span>
+     <div style={{display:"flex",gap:"0.4rem"}}>
+      <button type="button" className={`cg-cms-admin-btn${previewDevice==="DESKTOP"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("DESKTOP")}>
+       <Monitor size={13}/> Desktop
+      </button>
+      {ngoView&&<button type="button" aria-pressed={previewDevice==="TABLET"} className={`cg-cms-admin-btn${previewDevice==="TABLET"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("TABLET")}>Tablet (up to 768px)</button>}
+      <button type="button" className={`cg-cms-admin-btn${previewDevice==="MOBILE"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("MOBILE")}>
+       <Smartphone size={13}/> Mobile (390px)
+      </button>
+     </div>
+    </div>
+    {draft.kind==="GALLERY"&&<div className="cg-cms-actions" role="group"
+      aria-label="Preview the three original public media URLs">
+     {([["PHOTO","Gallery /gallery"],["VIDEO","Videos /videos"],
+       ["PUBLICATION","Publications /publications"]] as const)
+      .map(([mode,label])=><button type="button" key={mode}
+       aria-pressed={previewMediaScope===mode}
+       onClick={()=>setPreviewMediaScope(mode)}>{label}</button>)}
+    </div>}
+    <NgoPreviewFrame device={previewDevice}>
+     <CmsPublicPage page={previewPage} privateDraft mediaScope={
+      draft.kind==="GALLERY"?previewMediaScope:undefined}/>
+    </NgoPreviewFrame></div>;
  return <section className="cg-cms-admin-root" style={{paddingTop:"0.5rem"}} aria-label="Impact, media and healthcare editor">
-  <div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
+  {!(ngoView&&editorOpen)&&<div className="cg-cms-admin-card" style={{display:"flex",flexDirection:"column",gap:"1.15rem"}}>
    <div className="cg-cms-admin-visibility-header">
     <div>
-     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>Impact, media &amp; healthcare content</h2>
+     <h2 style={{fontSize:"1.25rem",fontWeight:800,margin:0}}>{ngoHeading??(sectionKind==="IMPACT"?"Our Impact Page":sectionKind==="COMPLIANCE"?"NGO Information":sectionKind==="GALLERY"?"Website Gallery":sectionKind==="ARTICLE"?"Blog Management":"Impact, media & healthcare content")}</h2>
      <p style={{fontSize:"0.8125rem",color:"#64748B",margin:"0.25rem 0 0 0"}}>
       Editable original content. One private draft, independent review and public publication.
      </p>
@@ -552,7 +650,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
      <button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>void refresh().catch(e=>setError(e.message))}>
       <RefreshCw size={14}/> Refresh pages
      </button>
-     {canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>begin(kind)}>
+     {canManage&&<button type="button" className="primary" disabled={busy} onClick={()=>begin(kind)}>
       <Plus size={14}/> New editorial page
      </button>}
     </div>
@@ -619,7 +717,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
      onChange={v=>setListKind(v as Kind|"ALL")}
      options={[
       {value:"ALL",label:"All editorial content"},
-      ...kinds.map(k=>({value:k,label:k==="COMPLIANCE"?"80G / Reports":k}))
+      ...kinds.filter(k=>!sectionKind||k===sectionKind).map(k=>({value:k,label:k==="COMPLIANCE"?"80G / Reports":k}))
      ]}
     />
     <CustomDropdown
@@ -686,20 +784,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     {visible.length===0&&<p role="status" className="cg-module-empty" style={{textAlign:"center",padding:"1.5rem",color:"#64748B"}}>
      No actual editorial pages match. Change the filters or create a new page.</p>}
    </div>
-  </div>
-  {editorOpen&&(canManage||selected)&&<>
-   <button type="button" className="cg-cms-drawer-backdrop" disabled={busy}
-    aria-label="Close editorial drawer" onClick={close}/>
-   <section className={`cg-cms-card cg-cms-drawer${preview?" cg-cms-drawer-preview":""}`} role="dialog" aria-modal="true"
-    style={{borderRadius:"16px 0 0 16px",boxShadow:"0 25px 50px -12px rgba(15, 23, 42, 0.25)"}}
+  </div>}
+  {editorOpen&&(loadingDetail||canManage||selected)&&<>
+   {!ngoView&&<button type="button" className="cg-cms-drawer-backdrop" disabled={busy}
+    aria-label="Close editorial drawer" onClick={close}/>}
+   <section className={`cg-cms-card cg-cms-drawer${preview?" cg-cms-drawer-preview":""}${ngoView?" cg-cms-inline-editor":""}`} role={ngoView?"region":"dialog"} aria-modal={ngoView?undefined:true}
+    style={ngoView?{borderRadius:12,boxShadow:"none"}:{borderRadius:"16px 0 0 16px",boxShadow:"0 25px 50px -12px rgba(15, 23, 42, 0.25)"}}
     aria-label={selected?"Edit Foundation editorial content":"Create Foundation editorial content"}>
    <div className="cg-cms-toolbar" style={{borderBottom:"1px solid #E2E8F0",paddingBottom:"0.85rem",alignItems:"center"}}>
     <h3 style={{fontFamily:"'Roboto Slab', Georgia, serif",fontWeight:800,color:"#0F172A",margin:0}}>
-     {selected?"Edit source draft":"Create editorial page"}
+     {ngoHeading?(selected?"Edit "+ngoHeading+" Section":"Create "+ngoHeading+" draft"):selected?"Edit source draft":"Create editorial page"}
     </h3>
     <div className="cg-cms-actions">
      {canManage&&<button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>setPreview(x=>!x)}>
-      <Eye size={14}/> {preview?"Back to editor":"Preview"}
+      <Eye size={14}/> {preview?"Back to editor":ngoView?"Full preview":"Preview"}
      </button>}
      <button type="button" className="cg-cms-admin-btn" autoFocus disabled={busy} onClick={close}
       aria-label="Close editorial editor" style={{width:"36px",height:"36px",padding:0,borderRadius:"50%"}}>
@@ -731,30 +829,8 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     <div style={{height:"2.5rem",width:"100%",borderRadius:"8px",background:"#F1F5F9",border:"1px solid #E2E8F0"}}/>
     <div style={{height:"7rem",width:"100%",borderRadius:"10px",background:"#F1F5F9",border:"1px solid #E2E8F0"}}/>
     <p style={{margin:0,fontSize:"0.82rem",color:"#64748B",fontWeight:600}}>Loading latest draft from server…</p>
-   </div>:preview?<div className="cg-cms-preview">
-    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"0.5rem",marginBottom:"0.75rem",padding:"0.5rem 0.75rem",background:"#F8FAFC",borderRadius:"8px",border:"1px solid #E2E8F0"}}>
-     <span style={{fontSize:"0.8rem",color:"#64748B",fontWeight:500}}>Private preview — matches public website layout (unpublished draft).</span>
-     <div style={{display:"flex",gap:"0.4rem"}}>
-      <button type="button" className={`cg-cms-admin-btn${previewDevice==="DESKTOP"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("DESKTOP")}>
-       <Monitor size={13}/> Desktop
-      </button>
-      <button type="button" className={`cg-cms-admin-btn${previewDevice==="MOBILE"?" cg-cms-admin-btn-primary":""}`} style={{minHeight:"32px",padding:"0.25rem 0.65rem",fontSize:"0.75rem"}} onClick={()=>setPreviewDevice("MOBILE")}>
-       <Smartphone size={13}/> Mobile (390px)
-      </button>
-     </div>
-    </div>
-    {draft.kind==="GALLERY"&&<div className="cg-cms-actions" role="group"
-      aria-label="Preview the three original public media URLs">
-     {([["PHOTO","Gallery /gallery"],["VIDEO","Videos /videos"],
-       ["PUBLICATION","Publications /publications"]] as const)
-      .map(([mode,label])=><button type="button" key={mode}
-       aria-pressed={previewMediaScope===mode}
-       onClick={()=>setPreviewMediaScope(mode)}>{label}</button>)}
-    </div>}
-    <div className={previewDevice==="MOBILE"?"cg-cms-preview-mobile":"cg-cms-preview-desktop"}>
-     <CmsPublicPage page={previewPage} mediaScope={
-      draft.kind==="GALLERY"?previewMediaScope:undefined}/>
-    </div></div>:<div className="cg-cms-form">
+   </div>:preview?privatePreview:<CmsNgoEditorLayout preview={ngoView?privatePreview:undefined}><div className="cg-cms-form" inert={busy||!!pending}>
+    {ngoHeading&&<section aria-label="Selected NGO editor" className="cg-cms-notice"><strong>{ngoHeading}</strong><p>Editing the existing approved content owner. All required fields, documents and independent publication review remain available.</p>{draft.kind==="COMPLIANCE"&&<button type="button" className="cg-cms-admin-btn" onClick={()=>document.getElementById(ngoView==="PAN"?"cg-ngo-identifiers":documentFocus?"cg-ngo-documents":"cg-ngo-main")?.scrollIntoView({block:"start"})}>Go to {ngoHeading} fields</button>}</section>}
     {draft.kind==="IMPACT"&&<section className="cg-cms-impact-facts"
      aria-label="Original U23 Page Facts, from current unsaved editorial draft">
       <h4>Page Facts</h4>
@@ -776,10 +852,10 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     <CustomDropdown
      id="cg-ext-draft-kind"
      label="Content type"
-     disabled={!!selected||!canManage}
+     disabled={!!selected||!canManage||!!sectionKind}
      value={draft.kind}
      onChange={v=>begin(v as Kind)}
-     options={kinds.map(k=>({value:k,label:k==="COMPLIANCE"?"80G / registration":k.replaceAll("_"," ")}))}
+     options={kinds.filter(k=>!sectionKind||k===sectionKind).map(k=>({value:k,label:k==="COMPLIANCE"?"80G / registration":k.replaceAll("_"," ")}))}
     />
     {draft.kind==="POLICY"&&<>
      <p>Only Foundation-approved original legal wording may be published.
@@ -800,19 +876,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     </>}
     {draft.kind==="ARTICLE"&&<Field name="Article URL name (lowercase letters, digits, hyphens)"
      value={draft.slug} onChange={v=>setDraft(d=>({...d,slug:v}))}/>}
+    {ngoView&&draft.kind==="COMPLIANCE"?<NgoEditorCard title="Section Settings"><NgoEditorGrid><div><strong>Publication</strong><p>{selected?.publicationStatus==="EFFECTIVE"?"Currently published":selected?.scheduledAt?"Scheduled for publication":"Not currently published"}</p></div><div><strong>Editing status</strong><p>{selected?selected.status.replaceAll("_"," "):"New draft"}</p></div></NgoEditorGrid><p className="cg-cms-muted">Publication and withdrawal remain controlled by the existing approval workflow below.</p></NgoEditorCard>:<>
     <Field name="Page title" value={draft.title}
      onChange={v=>setDraft(d=>({...d,title:v}))}/>
     <Field name="Search title" value={draft.seoTitle}
      onChange={v=>setDraft(d=>({...d,seoTitle:v}))}/>
     <Field name="Search description" value={draft.seoDescription} large
-     onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/>
+     onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/></>}
     {draft.sections.map((section,index)=>{
      const f=section.fields,groupName=str(f.group);
      const change=(key:string,value:unknown)=>setField(index,key,value);
      return <fieldset key={section.kind+"-"+index}>
       <legend>{section.kind==="IMPACT_GROUP"?"Impact: "+groupName.replaceAll("_"," "):
        section.kind.replaceAll("_"," ")}</legend>
-      {typeof f.sourceEventRef==="string"?<p><strong>{str(f.heading)}</strong> · {str(f.category)}<br/>{str(f.body)}</p>:<Field name="Heading" value={f.heading} onChange={v=>change("heading",v)}/>}
+      {typeof f.sourceEventRef==="string"?<p><strong>{str(f.heading)}</strong> · {str(f.category)}<br/>{str(f.body)}</p>:section.kind==="COMPLIANCE_FACTS"?null:<Field name="Heading" value={f.heading} onChange={v=>change("heading",v)}/>}
       {section.kind==="HERO"&&<>
        <Field name={draft.kind==="PARTNERS"?"Corporate partnership hero subtitle":"Healthcare hero subtitle"} value={f.subtitle}
         onChange={v=>change("subtitle",v)}/>
@@ -908,43 +985,51 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
         Add {groupName.toLowerCase()} item</button>}
       </>}
       {section.kind==="COMPLIANCE_FACTS"&&<>
-       <Field name="Client-approved status badge (shown only with valid proof)"
-        value={f.badgeText} onChange={v=>change("badgeText",v)}/>
-       <Field name="Original orange subheading" value={f.subtitle}
-        onChange={v=>change("subtitle",v)}/>
-       <Field name="Original Important note (subject to legal review)" large
-        value={f.importantNote} onChange={v=>change("importantNote",v)}/>
-       <Field name="Public summary (no unverified tax promises)" value={f.summary} large
-        onChange={v=>change("summary",v)}/>
-       {(["issuer","pan","registrationNumber","approvalNumber","source"] as const)
-        .map(key=><Field key={key} name={key.replace(/([A-Z])/g," $1")}
-         value={f[key]} onChange={v=>change(key,v)}/>)}
-       <Field name="Source reviewed on" type="date" value={f.verifiedAsOf}
-        onChange={v=>change("verifiedAsOf",v)}/>
-       <Field name="Valid from" type="date" value={f.validFrom}
-        onChange={v=>change("validFrom",v)}/>
-       <Field name="Valid until" type="date" value={f.validUntil}
-        onChange={v=>change("validUntil",v)}/>
-       <CustomDropdown
-        label="Public verification status"
-        value={str(f.verification)||"NOT_VERIFIED"}
-        onChange={val=>change("verification",val)}
-        options={[
+       <NgoEditorCard title="Main Content" id="cg-ngo-main">
+        {ngoView&&<Field name="Page title" value={draft.title} onChange={v=>setDraft(d=>({...d,title:v}))}/>}
+        <NgoEditorGrid>
+         <Field name="Title" value={f.heading} onChange={v=>change("heading",v)}/>
+         <Field name="Badge text (shown only with valid proof)" value={f.badgeText} onChange={v=>change("badgeText",v)}/>
+        </NgoEditorGrid>
+        <Field name="Subtitle / heading (orange text)" value={f.subtitle} onChange={v=>change("subtitle",v)}/>
+        <NgoEditorGrid min={190}><Field name="Description" value={f.summary} large onChange={v=>change("summary",v)}/>{ngoImageSlot("HERO",section.order)}</NgoEditorGrid>
+        {ngoView&&<details><summary>Search appearance</summary><Field name="Search title" value={draft.seoTitle} onChange={v=>setDraft(d=>({...d,seoTitle:v}))}/><Field name="Search description" value={draft.seoDescription} large onChange={v=>setDraft(d=>({...d,seoDescription:v}))}/></details>}
+       </NgoEditorCard>
+       <NgoEditorCard title="Organisation Information Card" id="cg-ngo-identifiers">
+        {ngoImageSlot("ABOUT",section.order)}
+        <CustomDropdown label="80G status" value={str(f.verification)||"NOT_VERIFIED"}
+         onChange={val=>change("verification",val)} options={[
          {value:"NOT_VERIFIED",label:"Not verified — no active tax benefit promised"},
-         {value:"VERIFIED",label:"Verified against actual current official proof"}
-        ]}
-       />
-       <Field name="Required disclaimer" value={f.disclaimer} large
-        onChange={v=>change("disclaimer",v)}/>
+         {value:"VERIFIED",label:"Verified against actual current official proof"}]}/>
+        <NgoEditorGrid>
+         {([["approvalNumber","Approval number"],["registrationNumber","Registration number"],["pan","PAN"],["issuer","Issuing authority"]] as const).map(([key,label])=><Field key={key} name={label} value={f[key]} onChange={v=>change(key,v)}/>)}
+         <Field name="Valid from / approval validity start" type="date" value={f.validFrom} onChange={v=>change("validFrom",v)}/>
+         <Field name="Valid until" type="date" value={f.validUntil} onChange={v=>change("validUntil",v)}/>
+         <Field name="Source reviewed on" type="date" value={f.verifiedAsOf} onChange={v=>change("verifiedAsOf",v)}/>
+         <Field name="Official verification source" value={f.source} onChange={v=>change("source",v)}/>
+        </NgoEditorGrid>
+       </NgoEditorCard>
+       <NgoEditorCard title="Donate Card">
+        <Field name="Title" value={f.donateTitle} onChange={v=>change("donateTitle",v)}/>
+        <Field name="Description" value={f.donateDescription} onChange={v=>change("donateDescription",v)}/>
+        <Field name="Button text" value={f.donateButtonText} onChange={v=>change("donateButtonText",v)}/>
+        <p className="cg-cms-muted">The existing Foundation contact destination is retained. Tax benefit wording is shown publicly only with approved valid proof.</p>
+       </NgoEditorCard>
+       <NgoEditorCard title="Documents Section" id="cg-ngo-documents">
        <p>Verified 80G claims require a current approved 80G document in the first position.
         Registration certificates and annual reports may be added as separate scanned documents.</p>
-       {items(f.documents).map((document,j)=>{
+       {documentFocus&&<p>Showing {ngoHeading} first; other documents remain part of this same draft.</p>}
+       {items(f.documents).map((document,j)=>({document,j})).sort((a,b)=>documentFocus?Number(b.document.type===documentFocus)-Number(a.document.type===documentFocus):a.j-b.j).map(({document,j})=>{
         const docAsset=draft.assets.find(a=>a.role==="DOCUMENT"&&a.order===j);
         const rowAlt=(docAlt[j]??str(document.title)).trim();
         const rowRights=docRights[j]===true;
-        const rowCanUpload=!busy&&rowRights&&rowAlt.length>=3;
+        const rowCanUpload=canManage&&!busy&&!pending&&rowRights&&rowAlt.length>=3;
         return <div className="cg-cms-team" key={j}>
+         <strong>Document {j+1}{j===0?" · First proof position":""}</strong>
+         {canManage&&j>0&&str(document.type)==="80G"&&<button type="button" className="cg-cms-admin-btn"
+          disabled={busy||!!pending||!!mediaAttempt.current} onClick={()=>moveDocumentFirst(index,j)}>Move 80G approval to first position</button>}
          <CustomDropdown
+          disabled={!canManage||busy||!!pending||!!mediaAttempt.current}
           label="Document kind"
           value={str(document.type)||"OTHER"}
           onChange={val=>changeItem(index,j,{type:val},"documents")}
@@ -980,14 +1065,20 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
             onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void upload(file,{role:"DOCUMENT",order:j,alt:rowAlt,rightsConfirmed:rowRights});}}/>
           </label>
          </div>:null}
-         {canManage&&<button type="button"
+         {canManage&&<button type="button" disabled={busy||!!pending||!!mediaAttempt.current}
           onClick={()=>removeItem(index,"documents",j,"DOCUMENT")}>Remove document</button>}
         </div>;
        })}
-       {canManage&&items(f.documents).length<6&&<button type="button"
+       {canManage&&items(f.documents).length<6&&<button type="button" disabled={busy||!!pending||!!mediaAttempt.current}
         onClick={()=>addItem(index,"documents",{
-         type:items(f.documents).length===0?"80G":"ANNUAL_REPORT",
-         title:"",asOfDate:today()})}>Add 80G / report document</button>}
+         type:items(f.documents).length===0&&(ngoView==="80G"||str(f.verification)==="VERIFIED"||!documentFocus)?"80G":documentFocus??"ANNUAL_REPORT",
+         title:"",asOfDate:today()})}>{documentFocus?"Add "+ngoHeading+" document":"Add 80G / report document"}</button>}
+       </NgoEditorCard>
+       <NgoEditorCard title="Important Section">
+        <Field name="Title" value={f.importantTitle} onChange={v=>change("importantTitle",v)}/>
+        <Field name="Important note (subject to legal review)" large value={f.importantNote} onChange={v=>change("importantNote",v)}/>
+        <Field name="Required disclaimer" value={f.disclaimer} large onChange={v=>change("disclaimer",v)}/>
+       </NgoEditorCard>
       </>}
       {section.kind==="GALLERY_GRID"&&<>
        <Field name="Intro" value={f.description} large onChange={v=>change("description",v)}/>
@@ -1080,8 +1171,8 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
          onClick={()=>removeItem(index,"items",j,"GALLERY")}>Remove item</button>}
        </div>;})}
        {canManage&&items(f.items).length<12&&<button type="button"
-        onClick={()=>addItem(index,"items",{title:"",caption:"",category:"",
-         source:"",asOfDate:today(),mediaType:"PHOTO",visible:true})}>Add gallery item</button>}
+        onClick={()=>addItem(index,"items",{title:"",caption:"",category:ngoView==="FINANCIAL"?"Financial Reports":"",
+         source:"",asOfDate:today(),mediaType:ngoView==="FINANCIAL"?"PUBLICATION":"PHOTO",visible:true})}>{ngoView==="FINANCIAL"?"Add financial report":"Add gallery item"}</button>}
       </>}
       {section.kind==="ARTICLE_BODY"&&<>
        {canManage&&<details className="cg-cms-card" open={typeof f.sourceEventRef==="string"}><summary>Approved Foundation event</summary><p>Select a current reviewed event to publish as an article. The original event stays the operational record. CMS approval is still required.</p><button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending} onClick={()=>{setEventSourceError("");void api<{sources:EventSource[]}>("event-sources").then(v=>setEventSources(v.sources)).catch(()=>{setEventSources([]);setEventSourceError("Approved event sources unavailable.");});}}>Refresh approved events</button>{eventSourceError&&<div className="cg-cms-admin-inline-error" role="alert"><AlertCircle size={16}/> {eventSourceError}</div>}<CustomDropdown label="Approved event" disabled={busy||!!pending||!!mediaAttempt.current} value={str(f.sourceEventRef)} onChange={val=>{const chosen=eventSources.find(x=>x.sourceRef===val);if(!chosen)return;setDraft(d=>({...d,slug:selected?d.slug:chosen.slug.slice(0,70),title:chosen.title,seoTitle:(chosen.title+" | CareGanga Foundation").slice(0,180),seoDescription:chosen.summary.slice(0,300),assets:[],sections:d.sections.map((s,i)=>i===index?{...s,fields:{heading:chosen.title,category:chosen.category,excerpt:chosen.summary.slice(0,400).trim(),body:chosen.summary,authorLabel:"CareGanga Foundation",source:"Approved Foundation event",asOfDate:today(),tags:[],sourceEventRef:chosen.sourceRef}}:s)}));}} options={[{value:"",label:"Choose approved event"},...(typeof f.sourceEventRef==="string"&&!eventSources.some(x=>x.sourceRef===f.sourceEventRef)?[{value:str(f.sourceEventRef),label:"Current selection — refresh to verify"}]:[]),...eventSources.map(v=>({value:v.sourceRef,label:`${v.title} · ${v.category} · ${new Date(v.scheduledStart).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}`}))]}/>{typeof f.sourceEventRef==="string"&&<p>Event title, category, summary and consented image are locked to the reviewed source. To update, select its latest eligible revision. Withdrawal or cancellation hides the article.</p>}</details>}
@@ -1280,7 +1371,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
        Create next draft revision
       </button>
      </div>}
-    {selected?.status==="DRAFT"&&draft.kind!=="POLICY"&&!draft.sections.some(s=>typeof s.fields.sourceEventRef==="string")&&
+    {selected?.status==="DRAFT"&&draft.kind!=="POLICY"&&draft.kind!=="COMPLIANCE"&&!draft.sections.some(s=>typeof s.fields.sourceEventRef==="string")&&
      <fieldset><legend>Verified original media</legend>
       <p>Only original CG-19 scanned, consented media. Attach one per matching section or item.</p>
       <CustomDropdown
@@ -1346,10 +1437,12 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources}
     {!!selected?.bundledAssets?.length&&<p className="cg-cms-muted">Bundled editorial illustrations: {selected.bundledAssets.length}. Preview them above; upload replacements in a new draft.</p>}
     <p className="cg-cms-muted">Contact submissions use the existing CG-19 private support form.
      Publication cannot create a separate inbox, event, provider or patient record.</p>
-   </div>}
+   </div></CmsNgoEditorLayout>}
    {!!error&&<div className="cg-cms-admin-inline-error" role="alert"><AlertCircle size={16}/> {error}</div>}
-   <div className="cg-cms-actions">
-    {!selected&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
+   <div className="cg-cms-actions" style={ngoView?{position:"sticky",bottom:0,zIndex:2,background:"#fff",borderTop:"1px solid #E2E8F0",padding:"10px 12px",boxShadow:"0 -2px 8px rgba(15,23,42,.06)",flexWrap:"wrap"}:undefined}>
+    {ngoView&&canManage&&!loadingDetail&&<button type="button" className="cg-cms-admin-btn" disabled={!dirty||busy||!!pending||!!mediaAttempt.current} onClick={resetNgoEdits}>Reset unsaved changes</button>}
+    {ngoView&&!loadingDetail&&canManage&&<button type="button" className="cg-cms-admin-btn" disabled={busy} onClick={()=>setPreview(x=>!x)}><Eye size={14}/> {preview?"Back to editor":"Preview"}</button>}
+    {!loadingDetail&&!selected&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
      onClick={()=>act("pages","POST",{content:content(draft)})}>Create draft</button>}
     {selected?.status==="DRAFT"&&canManage&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy||!!pending}
      onClick={()=>act("pages/"+selected.pageRef+"/draft","PUT",{

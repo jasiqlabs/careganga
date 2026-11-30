@@ -8,6 +8,7 @@ import {
   UserXIcon,
   TrendingUpIcon
 } from "./users-management-icons";
+import {directoryMetric} from "./account-directory-display";
 import { EmployeeStatsCardsSkeleton } from "./users-management-skeletons";
 
 interface EmployeeStatsCardsProps {
@@ -17,80 +18,83 @@ interface EmployeeStatsCardsProps {
     suspended: number;
     deactivated: number;
     assigned: number;
+    newThisMonth?:number;
   };
   loading?: boolean;
+  employment?:boolean;
+  employmentSummary?:{total:number;statuses:Record<string,number>;newJoinersThisMonth:number};
 }
 
-export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCardsProps) {
-  if (loading && !summary) {
+export function EmployeeStatsCards({ summary, loading = false,employment=false,employmentSummary }: EmployeeStatsCardsProps) {
+  if (loading && !(employment?employmentSummary:summary)) {
     return <EmployeeStatsCardsSkeleton />;
   }
 
   const cards = [
     {
       id: "total",
-      label: "Total Employees",
-      value: summary?.total ?? 0,
+      label: employment?"Total Employees":"Total Accounts",
+      value: directoryMetric(employment?employmentSummary?.total:summary?.total),
       icon: UsersIcon,
       bg: "#EFF6FF",
       iconColor: "#2563EB",
-      trend: "↑ 25% vs last mo.",
-      trendColor: "#16A34A"
+      trend: employment?"Permitted employees":"Account directory",
+      trendColor: "#64748B"
     },
     {
       id: "active",
-      label: "Active Employees",
-      value: summary?.active ?? 0,
+      label: employment?"Active Employees":"Active Accounts",
+      value: directoryMetric(employment?employmentSummary?.statuses.ACTIVE:summary?.active),
       icon: UserCheckIcon,
       bg: "#ECFDF5",
       iconColor: "#059669",
-      trend: "↑ 25% vs last mo.",
-      trendColor: "#16A34A"
+      trend: employment?"Permitted employees":"Account directory",
+      trendColor: "#64748B"
     },
     {
       id: "probation",
       label: "On Probation",
-      value: 0,
+      value: employment?directoryMetric(employmentSummary?.statuses.PROBATION):null,
       icon: ClipboardListIcon,
       bg: "#FFFBEB",
       iconColor: "#D97706",
-      trend: "0% vs last mo.",
+      trend: employment?"Permitted employees":"Employment data required",
       trendColor: "#64748B"
     },
     {
       id: "suspended",
-      label: "On Hold",
-      value: summary?.suspended ?? 0,
+      label: employment?"On Hold":"Suspended Accounts",
+      value: directoryMetric(employment?employmentSummary?.statuses.ON_HOLD:summary?.suspended),
       icon: HourglassIcon,
       bg: "#F5F3FF",
       iconColor: "#7C3AED",
-      trend: "0% vs last mo.",
+      trend: employment?"Employment status":"Account status",
       trendColor: "#64748B"
     },
     {
       id: "inactive",
-      label: "Resigned / Inactive",
-      value: summary?.deactivated ?? 0,
+      label: employment?"Resigned / Inactive":"Deactivated Accounts",
+      value: directoryMetric(employment?employmentSummary?.statuses.EXITED:summary?.deactivated),
       icon: UserXIcon,
       bg: "#FFF1F2",
       iconColor: "#E11D48",
-      trend: "0% vs last mo.",
+      trend: employment?"Employment status":"Account status",
       trendColor: "#64748B"
     },
     {
       id: "new-month",
-      label: "New This Month",
-      value: summary?.assigned ?? 0,
+      label: employment?"New Joiners This Month":"New Accounts This Month",
+      value: directoryMetric(employment?employmentSummary?.newJoinersThisMonth:summary?.newThisMonth),
       icon: TrendingUpIcon,
       bg: "#ECFEFF",
       iconColor: "#0891B2",
-      trend: "↑ 75% vs last mo.",
-      trendColor: "#16A34A"
+      trend: employment?"Current new joiners":"Accounts created this month",
+      trendColor: "#64748B"
     }
   ];
 
   return (
-    <section className="cg-um-stats-grid" aria-label="Employee Statistics Overview">
+    <section className="cg-um-stats-grid" aria-label={employment?"Employee statistics":"Staff account statistics"}>
       {cards.map(card => {
         const IconComponent = card.icon;
         return (
@@ -106,7 +110,7 @@ export function EmployeeStatsCards({ summary, loading = false }: EmployeeStatsCa
               <span className="cg-um-stat-label">{card.label}</span>
               <div className="cg-um-stat-value-row">
                 <span className="cg-um-stat-number">
-                  {loading ? "…" : card.value}
+                  {loading ? "…" : card.value ?? "—"}
                 </span>
               </div>
               <div

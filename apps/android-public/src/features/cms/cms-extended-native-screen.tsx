@@ -177,7 +177,7 @@ export function CmsPublicExtendedSection({section,assets,mediaUrl,onContact,
  }
  if(section.kind==="COMPLIANCE_FACTS"){
   const url=documentUrl(0);
-  const supported=f.verification==="VERIFIED";
+  const supported=f.verification==="VERIFIED"&&!!url;
   return <View style={styles.section}>
    <View style={styles.ngoHeadRow}>
     <Text accessibilityRole="header" style={styles.title}>{text(f.heading)||"80G TAX BENEFIT"}</Text>
@@ -185,7 +185,9 @@ export function CmsPublicExtendedSection({section,assets,mediaUrl,onContact,
    </View>
    {!!text(f.subtitle)&&<Text style={styles.orangeHeading}>{text(f.subtitle)}</Text>}
    <Text style={styles.body}>{text(f.summary)}</Text>
+   {picture("HERO")}
    <View style={styles.panCard}>
+    {picture("ABOUT")}
     <Text style={styles.panEntity}>CareGanga Foundation</Text>
     <Text style={styles.panLabel}>{supported?"Eligible Charitable Organisation":"Foundation disclosure"}</Text>
    </View>
@@ -211,16 +213,16 @@ export function CmsPublicExtendedSection({section,assets,mediaUrl,onContact,
    {supported&&url&&(f.documents===undefined||Array.isArray(f.documents)&&f.documents.length===0)&&
     <Action title="Open approved proof" onPress={()=>open(url)}/>}
    <View style={{backgroundColor:"#0F4229",borderRadius:12,padding:16,alignItems:"center",gap:8}}>
-    <Text style={{color:"#FACC15",fontWeight:"800",fontSize:14,textAlign:"center"}}>DONATE &amp; GET TAX BENEFIT</Text>
-    <Text style={{color:"#D1FAE5",fontSize:12,textAlign:"center"}}>Subject to applicable law and eligibility</Text>
-    <Action title="Donate Now" onPress={onContact}/>
+    <Text style={{color:"#FACC15",fontWeight:"800",fontSize:14,textAlign:"center"}}>{supported?text(f.donateTitle)||"DONATE & GET TAX BENEFIT":"SUPPORT CAREGANGA FOUNDATION"}</Text>
+    <Text style={{color:"#D1FAE5",fontSize:12,textAlign:"center"}}>{supported?text(f.donateDescription)||"Subject to applicable law and eligibility":"Contact the Foundation for donation information."}</Text>
+    <Action title={supported?text(f.donateButtonText)||"Donate Now":"Contact to donate"} onPress={onContact}/>
    </View>
    {!!text(f.summary).trim()&&<View style={styles.item}>
     <Text style={styles.itemTitle}>DONOR TAX BENEFIT</Text>
     <Text style={styles.body}>{text(f.summary)}</Text>
    </View>}
    {!!text(f.importantNote)&&<View style={styles.item}>
-    <Text style={styles.itemTitle}>IMPORTANT</Text>
+    <Text style={styles.itemTitle}>{text(f.importantTitle)||"IMPORTANT"}</Text>
     <Text style={styles.body}>{text(f.importantNote)}</Text>
    </View>}
    <Text style={styles.source}>{text(f.disclaimer)}</Text>

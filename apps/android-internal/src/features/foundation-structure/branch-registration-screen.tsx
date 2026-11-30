@@ -572,7 +572,7 @@ export function BranchRegistrationScreen({
   }
 
   return (
-    <SafeAreaView style={styles.page} edges={["left", "right"]}>
+    <SafeAreaView style={styles.page} edges={["left","right"]}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {/* Header Row */}
@@ -2108,7 +2108,7 @@ export function BranchRegistrationScreen({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: "#F8FAFC" },
-  content: { padding: 16, gap: 14, paddingBottom: 96 },
+  content: { padding: 16, gap: 14, paddingBottom:96 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   backBtn: {
     width: 36,
@@ -2202,12 +2202,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    borderRadius: 12,
+    borderRadius:14,
     padding: 14,
     gap: 10,
     elevation: 2,
     shadowColor: "#0F172A",
-    shadowOpacity: 0.04,
+    shadowOpacity:0.045,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 }
   },

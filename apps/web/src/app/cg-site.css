@@ -4068,3 +4068,12 @@
     max-height: 320px;
   }
 }
+/* Original U30: heading/hero above the full-width organisation facts and donation bar. */
+.cg-site-ngo-80g-intro{display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;min-width:0}
+.cg-site-ngo-80g-intro-copy{flex:1 1 230px;min-width:0}
+.cg-site-ngo-80g-hero-image{flex:0 1 150px;width:min(100%,150px);max-height:150px;object-fit:contain;border:1px solid #e2e8f0;border-radius:.8rem}
+.cg-site-ngo-80g-logo{width:100%;height:100%;object-fit:contain;border-radius:50%}
+.cg-site-ngo-80g-top-grid.cg-site-ngo-80g-full-width{grid-template-columns:minmax(0,1fr)}
+.cg-site-ngo-donate-card.cg-site-ngo-80g-donate-row{margin-top:1rem;display:flex;flex-direction:row;flex-wrap:wrap;text-align:left;justify-content:space-between;gap:.7rem;padding:.8rem 1rem}
+.cg-site-ngo-80g-donate-copy{flex:1 1 155px;min-width:0;overflow-wrap:anywhere}
+.cg-site-ngo-80g-donate-row .cg-site-ngo-donate-cta{width:auto;max-width:100%;margin:0;white-space:normal}

@@ -64,10 +64,10 @@ const panel={border:"1px solid var(--cg-border)",borderRadius:12,padding:18,back
 const field={display:"grid",gap:6,fontSize:14,fontWeight:600} as const;
 const entry={minHeight:42,borderRadius:8,border:"1px solid var(--cg-border)",padding:"10px 12px",width:"100%",background:"var(--cg-surface,#fff)",color:"inherit"} as const;
 const actions={display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center" as const};
-export function CampaignDraftsWorkspace({canManage}:{canManage:boolean}){
+export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canManage:boolean;initialCreate?:boolean}){
  const [rows,setRows]=useState<Row[]>([]),[offset,setOffset]=useState(0),[hasMore,setHasMore]=useState(false),
   [q,setQ]=useState(""),[applied,setApplied]=useState(""),[selected,setSelected]=useState<Row|null>(null),
-  [draft,setDraft]=useState<Draft>(blank),[step,setStep]=useState(0),[editing,setEditing]=useState(false),
+  [draft,setDraft]=useState<Draft>(blank),[step,setStep]=useState(0),[editing,setEditing]=useState(initialCreate&&canManage),
   [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[notice,setNotice]=useState(""),
   [failure,setFailure]=useState(""),[choices,setChoices]=useState<Choices|null>(null),
   [savedDraft,setSavedDraft]=useState<Draft>(blank),

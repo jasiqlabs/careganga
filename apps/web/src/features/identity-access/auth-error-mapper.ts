@@ -33,6 +33,7 @@ export interface MappedAuthError {
   field?: "identifier" | "password" | null;
   /** Normalized category */
   category:
+    | "ACCESS_DENIED"
     | "ACCOUNT_SUSPENDED"
     | "ACCOUNT_DISABLED"
     | "ACCOUNT_LOCKED"
@@ -102,7 +103,7 @@ export function mapAuthError(
     /suspend/i.test(payload.message) &&
     !/cannot be confirmed|connection/i.test(payload.message);
 
-  if (isSuspendedCode || (status === 403 && (reason || messageIndicatesSuspended))) {
+  if (isSuspendedCode || (status === 403 && code !== "FORBIDDEN" && messageIndicatesSuspended)) {
     return {
       category: "ACCOUNT_SUSPENDED",
       notificationTitle: "Account Suspended",
@@ -152,17 +153,13 @@ export function mapAuthError(
     };
   }
 
-  // 4. Other 403 Forbidden
-  // In the CareGanga system, a 403 Forbidden on the login endpoint indicates an account-level
-  // access restriction. Map safely without claiming a connection error.
+  // A rejected origin or generic forbidden response does not prove suspension.
   if (status === 403) {
     return {
-      category: "ACCOUNT_SUSPENDED",
-      notificationTitle: "Account Suspended",
+      category: "ACCESS_DENIED",
+      notificationTitle: "Access Denied",
       notificationType: "ERROR",
-      message: reason
-        ? `Your account has been suspended. Reason: ${reason}. Please contact your administrator for assistance.`
-        : "Your account is currently suspended. Please contact your administrator for assistance."
+      message: "Sign-in was not permitted. Try again from the CareGanga sign-in page or contact your administrator."
     };
   }
 

@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {HrEvidenceUploader} from "./hr-evidence-uploader";
 import {HrPrivateDetails} from "./hr-private-details";
+import {EmployeeStatsCards} from "../identity-access/users-management/employee-stats-cards";
 
 type Choice={label:string;branchRef?:string;departmentRef?:string;managerRef?:string;accountRef?:string;geography?:string;state?:string|null;district?:string|null};
 type RoleChoice={value:string;label:string;context:string};
@@ -38,10 +39,11 @@ function isChoices(x:unknown):x is {items:Choice[]} {
  return x!==null&&typeof x==="object"&&"items" in x&&
   Array.isArray((x as {items:unknown}).items);
 }
-export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,canSelectAccounts,canSelectRoles,canViewPrivate,canManagePrivate}:{
+export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,canSelectAccounts,canSelectRoles,canViewPrivate,canManagePrivate,verificationOnly=false,referenceLayout=false,onAddStaff}:{
   canViewApps:boolean;canManage:boolean;canViewEmployees:boolean;canSelectAccounts:boolean;
-  canSelectRoles:boolean;canViewPrivate:boolean;canManagePrivate:boolean}){
+  canSelectRoles:boolean;canViewPrivate:boolean;canManagePrivate:boolean;verificationOnly?:boolean;referenceLayout?:boolean;onAddStaff?:()=>void}){
  const [apps,setApps]=useState<Application[]>([]);
+ const visibleApps=verificationOnly?apps.filter(app=>["SUBMITTED","IN_REVIEW","FINAL_APPROVED_PENDING_ACTIVATION"].includes(app.status)):apps;
  const [branches,setBranches]=useState<Choice[]>([]);
  const [departments,setDepartments]=useState<Choice[]>([]);
  const [managers,setManagers]=useState<Choice[]>([]);
@@ -64,17 +66,20 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
  const enrollmentRead=useRef(0);const [enrollmentLoading,setEnrollmentLoading]=useState(false);
  const [caseStatus,setCaseStatus]=useState<{status:string;caseRef:string|null;reference:string|null}|null>(null);
  const [staff,setStaff]=useState<Array<{reference:string;name:string;designation:string;
-  branch:string;status:string;department?:string|null;employmentType?:string;hireDate?:string}>>([]);
+  branch:string;status:string;department?:string|null;employmentType?:string;hireDate?:string;state?:string|null;district?:string|null;roleName?:string|null;roleAreaLevel?:string|null}>>([]);
  const [staffError,setStaffError]=useState("");
  const staffRead=useRef(0);const [staffLoading,setStaffLoading]=useState(false);
  const [employeeDetail,setEmployeeDetail]=useState<{reference:string;name:string;designation:string;
   employmentType:string;branch:string;department:string|null;manager:string|null;
   status:string;effectiveFrom:string;effectiveTo:string|null}|null>(null);
  const [detailBusy,setDetailBusy]=useState(false);
+ const detailRead=useRef(0),summaryRead=useRef(0);const [summaryLoading,setSummaryLoading]=useState(false);
  const [headcounts,setHeadcounts]=useState<{total:number;statuses:Record<string,number>;newJoinersThisMonth:number;attendance:{onApprovedLeaveToday:number;employeesWithPendingLeave:number}|null}|null>(null);
  const [empBranches,setEmpBranches]=useState<Choice[]>([]);
  const [empDepartments,setEmpDepartments]=useState<Choice[]>([]);
- const [empFilter,setEmpFilter]=useState({q:"",status:"ALL",branch:"",department:"",state:"",district:"",role:""});
+ const emptyEmployeeFilter={q:"",status:"ALL",branch:"",department:"",state:"",district:"",role:"",employeeCode:"",designation:"",employmentType:"",joinedFrom:"",joinedTo:""};
+ const [empFilter,setEmpFilter]=useState(emptyEmployeeFilter);
+ const [appliedEmployeeFilter,setAppliedEmployeeFilter]=useState(emptyEmployeeFilter);
  const [empOffset,setEmpOffset]=useState(0);
  const [empMore,setEmpMore]=useState(false);
  const enrollmentKeys=useRef(new Map<string,string>());
@@ -194,6 +199,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   finally{setBusy(false);}
  };
  const viewEmployee=async(reference:string)=>{
+  const generation=++detailRead.current;
   setDetailBusy(true);setStaffError("");setEmployeeDetail(null);
   try{
    const value=await request("employees/"+encodeURIComponent(reference));
@@ -201,37 +207,41 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
      typeof value.reference!=="string"||!("name" in value)||
      typeof value.name!=="string")
     throw Error("Original employee details cannot be verified.");
+   if(generation!==detailRead.current||value.reference!==reference)return;
    setEmployeeDetail(value as NonNullable<typeof employeeDetail>);
-  }catch(e){setStaffError(e instanceof Error?e.message:
+  }catch(e){if(generation===detailRead.current)setStaffError(e instanceof Error?e.message:
     "Selected employee is outside your current permitted branches.");}
-  finally{setDetailBusy(false);}
+  finally{if(generation===detailRead.current)setDetailBusy(false);}
  };
  const loadHeadcounts=async()=>{
   if(!canViewEmployees)return;
+  const generation=++summaryRead.current;setSummaryLoading(true);setHeadcounts(null);
   try{
    const value=await request("summary");
    if(!value||typeof value!=="object"||!("statuses" in value)||
     !("total" in value)||typeof value.total!=="number"||!("newJoinersThisMonth" in value)||typeof value.newJoinersThisMonth!=="number"||!("attendance" in value))
     throw Error("Approved staff summary unavailable.");
-   setHeadcounts(value as {total:number;statuses:Record<string,number>;newJoinersThisMonth:number;attendance:{onApprovedLeaveToday:number;employeesWithPendingLeave:number}|null});
-  }catch(e){setHeadcounts(null);
+   if(generation===summaryRead.current)setHeadcounts(value as {total:number;statuses:Record<string,number>;newJoinersThisMonth:number;attendance:{onApprovedLeaveToday:number;employeesWithPendingLeave:number}|null});
+  }catch(e){if(generation===summaryRead.current){setHeadcounts(null);
     setStaffError(e instanceof Error?e.message:
-      "Approved employee headcounts cannot be confirmed.");}
+      "Approved employee headcounts cannot be confirmed.");}}
+  finally{if(generation===summaryRead.current)setSummaryLoading(false);}
  };
- const loadEmployees=async(page=0)=>{
+ const loadEmployees=async(page=0,filters=appliedEmployeeFilter)=>{
   if(!canViewEmployees)return;
-  const seq=++staffRead.current;setStaffError("");setStaffLoading(true);setStaff([]);setEmpMore(false);setEmployeeDetail(null);
+  const seq=++staffRead.current;++detailRead.current;setDetailBusy(false);setStaffError("");setStaffLoading(true);setStaff([]);setEmpMore(false);setEmployeeDetail(null);
   try{
-   const opts=new URLSearchParams({offset:String(page),status:empFilter.status,
-     q:empFilter.q.trim()});
-   if(empFilter.branch)opts.set("branch",empFilter.branch);
-   if(empFilter.department)opts.set("department",empFilter.department);
-   if(empFilter.state)opts.set("state",empFilter.state);if(empFilter.district)opts.set("district",empFilter.district);if(canSelectRoles&&empFilter.role.trim())opts.set("role",empFilter.role.trim());
+   const opts=new URLSearchParams({offset:String(page),status:filters.status,q:filters.q.trim()});
+   for(const key of ["branch","department","state","district","employeeCode","designation","employmentType","joinedFrom","joinedTo"] as const){
+    if(filters[key].trim())opts.set(key,filters[key].trim());
+   }
+   if(canSelectRoles&&filters.role.trim())opts.set("role",filters.role.trim());
    const res=await request("employees?"+opts.toString());
    if(!res||typeof res!=="object"||!("items" in res)||!Array.isArray(res.items))
     throw Error("The approved employee directory is unavailable");
    if(seq!==staffRead.current)return;
    setStaff(res.items as typeof staff);
+   setAppliedEmployeeFilter(filters);
    setEmpMore("hasMore" in res&&res.hasMore===true);setEmpOffset(page);
   }catch(e){if(seq!==staffRead.current)return;
    setStaff([]);setEmpMore(false);setStaffError(e instanceof Error?e.message:
@@ -240,6 +250,12 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   finally{if(seq===staffRead.current)setStaffLoading(false);}
  };
 
+ useEffect(()=>{
+  if(!canViewEmployees)return;
+  void loadEmployees(0,emptyEmployeeFilter);
+  void loadHeadcounts();
+  return()=>{++staffRead.current;++detailRead.current;++summaryRead.current;};
+ },[canViewEmployees,canSelectRoles]);
  useEffect(()=>{
   if(!canViewEmployees)return;
   let active=true;
@@ -311,19 +327,19 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   }finally{setBusy(false);}
  };
  return <div style={{display:"grid",gap:"1.3rem"}}>
-  <div style={{padding:"1rem 1.2rem",background:"#F1F5F9",borderRadius:12,color:"var(--cg-text)"}}>
+  {canViewApps&&<div style={{padding:"1rem 1.2rem",background:"#F1F5F9",borderRadius:12,color:"var(--cg-text)"}}>
    <strong>Employee applications</strong>
    <p style={{margin:".35rem 0 0"}}>
     Saving a draft does not create a staff account, grant permissions or activate employment.
     Submission requires original scanned evidence and an independent Foundation review. An approved application must still be finalized before employment becomes active.
    </p>
-  </div>
+  </div>}
   {status&&<p role={status.error?"alert":"status"} style={{borderRadius:10,
    background:status.error?"#FEF2F2":"#ECFDF5",
    color:status.error?"#991B1B":"#166534",padding:".85rem 1rem",margin:0}}>
    {status.message}{status.error&&attempt?" Retry the original save before changing details if its result is uncertain.":""}
   </p>}
-  {canViewApps&&canManage&&<form onSubmit={e=>void save(e)} style={{border:"1px solid var(--cg-border)",
+  {canViewApps&&canManage&&!verificationOnly&&<form onSubmit={e=>void save(e)} style={{border:"1px solid var(--cg-border)",
    borderRadius:16,padding:"1.1rem",display:"grid",gap:15,background:"#fff"}}>
    <header><h2 style={{margin:0,fontSize:"1.15rem"}}>{selected?"Edit employee registration":"Employee Registration"}</h2>
     <p style={{color:"var(--cg-muted)",margin:"5px 0 0"}}>Registration → Protected details and documents → Independent approval → Activation. Actual review stages are governed by the configured approval process.</p></header>
@@ -391,14 +407,14 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
   {canViewApps&&<section aria-label="Employee draft list" style={{background:"#fff",
    border:"1px solid var(--cg-border)",borderRadius:16,padding:"1rem"}}>
    <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
-    <h2 style={{margin:0,fontSize:"1.15rem"}}>Current applications</h2>
+    <h2 style={{margin:0,fontSize:"1.15rem"}}>{verificationOnly?"Applications awaiting verification or activation":"Current applications"}</h2>
     <button type="button" onClick={()=>void load(offset)} disabled={loading}
      style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>Refresh</button>
    </header>
    {loading?<p role="status">Checking current HR records…</p>:
-    apps.length===0?<p>No applications found in your permitted branches.</p>:
+    visibleApps.length===0?<p>{verificationOnly?"No applications awaiting verification on this page. Use Next if more records are available.":"No applications found in your permitted branches."}</p>:
     <ul style={{padding:0,listStyle:"none",display:"grid",gap:9}}>
-     {apps.map(app=><li key={app.applicationRef}
+     {visibleApps.map(app=><li key={app.applicationRef}
       style={{border:"1px solid var(--cg-border)",padding:13,borderRadius:10}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
        <span><strong>{app.name}</strong> · {app.designation}
@@ -410,7 +426,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
         background:"#EEF4FF",color:"var(--cg-accent)"}}>
         {["DRAFT","RETURNED"].includes(app.status)?"Manage private evidence":"Review status"}
        </button>}
-      {canManage&&["DRAFT","RETURNED"].includes(app.status)&&
+      {canManage&&!verificationOnly&&["DRAFT","RETURNED"].includes(app.status)&&
        <button type="button" disabled={busy||uncertain} onClick={()=>beginEdit(app)}
         style={{marginTop:8,...buttonStyle,padding:".45rem .7rem"}}>Edit draft</button>}
      </li>)}
@@ -436,7 +452,7 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
      canManage={canManagePrivate&&["DRAFT","RETURNED"].includes(fileApplication.status)}/>}
    {caseStatus&&<p role="status">Review state: {caseStatus.status.replaceAll("_"," ")}
     {caseStatus.reference?" · "+caseStatus.reference:""}</p>}
-   {["DRAFT","RETURNED"].includes(fileApplication.status)&&<>
+   {!verificationOnly&&["DRAFT","RETURNED"].includes(fileApplication.status)&&<>
     <HrEvidenceUploader applicationRef={fileApplication.applicationRef}
       revision={fileApplication.revision} canManage={canManage}/>
     <button type="button" onClick={()=>void submit(fileApplication)} disabled={busy||enrollmentLoading||!fileApplication.summary||!caseStatus}
@@ -449,17 +465,18 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
     Only an original CG-03 independent decision and current CG-19 clean scan can activate employment.
    </p>
   </section>}
-  {canViewEmployees&&<section style={{padding:16,border:"1px solid var(--cg-border)",
+  {canViewEmployees&&<section className={referenceLayout?"cg-um-hr-reference":undefined} style={{padding:16,border:"1px solid var(--cg-border)",
     borderRadius:14,background:"#fff"}}>
-    <div style={{display:"flex",justifyContent:"space-between",gap:10}}>
-      <h2 style={{margin:0,fontSize:"1.1rem"}}>Approved employee directory</h2>
+    <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+      <h2 style={{margin:0,fontSize:"1.1rem"}}>{referenceLayout?"Advanced Digital Search":"Employee Directory"}</h2>
+      {onAddStaff&&<button type="button" className="cg-um-btn cg-um-btn-primary" onClick={onAddStaff}>+ Add Staff</button>}
       <button type="button" onClick={()=>void loadHeadcounts()}
         style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>
         Refresh actual headcount</button>
       <button type="button" onClick={()=>void loadEmployees()}
        style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>Refresh directory</button>
     </div>
-    {headcounts&&<div role="status" style={{display:"flex",gap:10,flexWrap:"wrap",
+    {!referenceLayout&&headcounts&&<div role="status" style={{display:"flex",gap:10,flexWrap:"wrap",
      color:"var(--cg-text)",fontSize:13}}>
      {Object.entries(headcounts.statuses).map(([key,count])=>
       <span key={key} style={{padding:9,borderRadius:9,background:"#F1F5F9"}}>
@@ -470,12 +487,24 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
      {headcounts.attendance&&<><span style={{padding:9}}>On approved leave today: <strong>{headcounts.attendance.onApprovedLeaveToday}</strong></span>
       <span style={{padding:9}}>Employees with pending leave: <strong>{headcounts.attendance.employeesWithPendingLeave}</strong></span></>}
     </div>}
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(175px,1fr))",
-      gap:10,margin:"12px 0"}}>
+    <div className={referenceLayout?"cg-um-filter-grid":undefined} style={referenceLayout?undefined:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,175px),1fr))",gap:10,margin:"12px 0"}}>
       <label style={fieldStyle}>Search employees
        <input style={inputStyle} value={empFilter.q} maxLength={80}
-        placeholder="Name or designation"
+        placeholder="Name, employee ID or designation"
         onChange={e=>setEmpFilter(x=>({...x,q:e.target.value}))}/></label>
+      <label style={fieldStyle}>Employee ID<input style={inputStyle} value={empFilter.employeeCode} maxLength={100}
+       onChange={e=>setEmpFilter(x=>({...x,employeeCode:e.target.value}))}/></label>
+      <label style={fieldStyle}>Designation<input style={inputStyle} value={empFilter.designation} maxLength={100}
+       onChange={e=>setEmpFilter(x=>({...x,designation:e.target.value}))}/></label>
+      <label style={fieldStyle}>Employment Type<select style={inputStyle} value={empFilter.employmentType}
+       onChange={e=>setEmpFilter(x=>({...x,employmentType:e.target.value}))}>
+       <option value="">All Employment Types</option>
+       {["FULL_TIME","PART_TIME","CONTRACT","VOLUNTEER_STAFF"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
+      </select></label>
+      <label style={fieldStyle}>Joined From<input style={inputStyle} type="date" value={empFilter.joinedFrom}
+       onChange={e=>setEmpFilter(x=>({...x,joinedFrom:e.target.value}))}/></label>
+      <label style={fieldStyle}>Joined To<input style={inputStyle} type="date" value={empFilter.joinedTo}
+       onChange={e=>setEmpFilter(x=>({...x,joinedTo:e.target.value}))}/></label>
       <label style={fieldStyle}>Status
        <select style={inputStyle} value={empFilter.status}
         onChange={e=>setEmpFilter(x=>({...x,status:e.target.value}))}>
@@ -499,12 +528,17 @@ export function HrEnrollmentWorkspace({canViewApps,canManage,canViewEmployees,ca
          {v.label}</option>)}
        </select></label>}
     </div>
-    <button type="button" onClick={()=>void loadEmployees(0)}
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+     <button type="button" disabled={staffLoading} onClick={()=>void loadEmployees(0,empFilter)}
       style={{...buttonStyle,background:"var(--cg-accent)"}}>Apply directory filters</button>
+     <button type="button" disabled={staffLoading} onClick={()=>{setEmpFilter(emptyEmployeeFilter);void loadEmployees(0,emptyEmployeeFilter);}}
+      style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)"}}>Clear All</button>
+    </div>
+    {referenceLayout&&<><EmployeeStatsCards employmentSummary={headcounts??undefined} employment loading={summaryLoading}/><h2 style={{margin:"1rem 0 .5rem",fontSize:"1.1rem"}}>Employee List</h2></>}
     {staffError&&<p role="alert" style={{color:"#991B1B"}}>{staffError}</p>}
-    {staffLoading&&<p role="status">Loading employee directory…</p>}{!staffLoading&&!staffError&&staff.length===0&&<p>No employees match the filters.</p>}<div style={{overflowX:"auto"}}><table style={{width:"100%",textAlign:"left",borderCollapse:"collapse",minWidth:680}}><thead><tr>{["Employee","Designation","Department","Branch","Joining date","Status","Actions"].map(h=><th key={h} style={{padding:10,background:"#F8FAFC"}} scope="col">{h}</th>)}</tr></thead><tbody>
+    {staffLoading&&<p role="status">Loading employee directory…</p>}{!staffLoading&&!staffError&&staff.length===0&&<p>No employees match the filters.</p>}<div className={referenceLayout?"cg-um-table-wrapper":undefined} style={{overflowX:"auto"}}><table className={referenceLayout?"cg-um-table":undefined} style={{width:"100%",textAlign:"left",borderCollapse:"collapse",minWidth:referenceLayout?1100:680}}><thead><tr>{(referenceLayout?["Employee","Designation / Department","State / District / Branch","Assigned role","Employment type","Joining date","Status","Current level","Actions"]:["Employee","Designation","Department","Branch","Joining date","Status","Actions"]).map(h=><th key={h} style={{padding:10,background:"#F8FAFC"}} scope="col">{h}</th>)}</tr></thead><tbody>
      {staff.map(row=><tr key={row.reference} style={{borderTop:"1px solid var(--cg-border)"}}><td style={{padding:"10px 8px"}}>
-       <strong>{row.name}</strong><small style={{display:"block",color:"var(--cg-muted)"}}>{row.reference}</small></td><td>{row.designation}</td><td>{row.department??"Not assigned"}</td><td>{row.branch}</td><td>{row.hireDate??"Not available"}</td><td><span style={{padding:5,borderRadius:6,background:row.status==="ACTIVE"?"#DCFCE7":"#F1F5F9"}}>{row.status.replaceAll("_"," ")}</span></td><td>
+       <strong>{row.name}</strong><small style={{display:"block",color:"var(--cg-muted)"}}>{row.reference}</small></td>{referenceLayout?<><td>{row.designation}<small style={{display:"block"}}>{row.department??"Not assigned"}</small></td><td>{row.branch}<small style={{display:"block"}}>{[row.district,row.state].filter(Boolean).join(", ")||"Not recorded"}</small></td><td>{row.roleName??"—"}</td><td>{row.employmentType?.replaceAll("_"," ")??"—"}</td></>:<><td>{row.designation}</td><td>{row.department??"Not assigned"}</td><td>{row.branch}</td></>}<td>{row.hireDate??"Not available"}</td><td><span style={{padding:5,borderRadius:6,background:row.status==="ACTIVE"?"#DCFCE7":"#F1F5F9"}}>{row.status.replaceAll("_"," ")}</span></td>{referenceLayout&&<td>{row.roleAreaLevel?.replaceAll("_"," ")??"—"}</td>}<td>
        <button type="button" onClick={()=>void viewEmployee(row.reference)}
          disabled={detailBusy}
          style={{...buttonStyle,background:"var(--cg-border)",color:"var(--cg-text)",

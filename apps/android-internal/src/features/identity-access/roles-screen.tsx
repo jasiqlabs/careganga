@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useMemo } from "react";
+import React, { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import {
   View,
   StyleSheet,
@@ -8,8 +8,10 @@ import {
   Alert
 } from "react-native";
 import * as Crypto from "expo-crypto";
-import type { CG01SessionView } from "@careganga/api-contracts";
+import type { CG01SessionView, CG01AccountList } from "@careganga/api-contracts";
 import { identityRequest } from "./http-client";
+import {roleEditorCommand,roleCommandFingerprint,confirmedRoleOutcome} from "./roles-permissions/role-editor-command";
+import {emptyRoleOrigin,roleOriginParams,explicitReadKeys,type RoleOriginFilter,type CreatorChoice} from "./roles-permissions/role-filter-query";
 import { AuthenticatedScreenHeader } from "../dashboard/authenticated-screen-header";
 import {
   AuthenticatedBottomNavigation,
@@ -152,6 +154,12 @@ export function RolesScreen({
   const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<RoleSummary | null>(null);
+  const [origin,setOrigin]=useState<RoleOriginFilter>(emptyRoleOrigin);
+  const [creators,setCreators]=useState<CreatorChoice[]>([]);
+  const [creatorsTruncated,setCreatorsTruncated]=useState(false);
+  const requestGeneration=useRef(0),mutating=useRef(false);
+  const pendingEditor=useRef<{fingerprint:string;requestKey:string}|null>(null);
+  const [editorUncertain,setEditorUncertain]=useState(false);
 
   // Create / Edit wizard modal state
   const [editor, setEditor] = useState<{ mode: FormMode; source?: Role } | null>(null);
@@ -162,12 +170,27 @@ export function RolesScreen({
   const [history, setHistory] = useState<AuditEvent[] | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyRole,setHistoryRole]=useState<Role|null>(null);
+  const auditRead=useRef(0);
+  const [auditBusy,setAuditBusy]=useState(false);
+  const [assignedUsers,setAssignedUsers]=useState<{roleRef:string;accounts:CG01AccountList['accounts'];error?:boolean}|null>(null);
 
   // Effective permissions
-  const canEdit = allowed.includes("roles.manage");
+  const canEdit = allowed.includes("roles.manage")&&allowed.includes("roles.view");
   const canAudit = allowed.includes("access.audit.view");
-  const canViewRoles = allowed.includes("roles.view") || allowed.length === 0;
+  const canViewRoles = allowed.includes("roles.view");
+  useEffect(()=>{if(!canAudit){++auditRead.current;setHistory(null);setHistoryCursor(null);setHistoryRole(null);setAuditBusy(false);setHistoryOpen(false);}return()=>{++auditRead.current;};},[token,canAudit]);
   const canViewNotifications = allowed.includes("communications.notifications.view");
+  const canViewAssigned=allowed.includes("accounts.view")&&canViewRoles;
+  useEffect(()=>{
+    setAssignedUsers(null);
+    if(!detailsRole||!canViewAssigned)return;
+    let active=true;const roleRef=detailsRole.roleRef;
+    void call(token,"accounts?"+new URLSearchParams({roleRef,limit:"5",offset:"0"}))
+      .then(value=>{const data=value as CG01AccountList;if(!Array.isArray(data?.accounts)||data.accounts.some(row=>row.roleRef!==roleRef))throw Error("INVALID");if(active)setAssignedUsers({roleRef,accounts:data.accounts});})
+      .catch(error=>{if(active){setAssignedUsers({roleRef,accounts:[],error:true});if(error instanceof Error&&error.message==="SESSION_EXPIRED")onExpired();}});
+    return()=>{active=false;};
+  },[token,detailsRole?.roleRef,detailsRole?.revision,canViewAssigned,onExpired]);
 
   // Load roles & capabilities from real backend
   const load = useCallback(
@@ -175,8 +198,10 @@ export function RolesScreen({
       q = "",
       skip = 0,
       filter: RoleStatus = "all",
-      kind: RoleKind = "all"
+      kind: RoleKind = "all",
+      filters:RoleOriginFilter=emptyRoleOrigin
     ) => {
+      const generation=++requestGeneration.current;
       setBusy(true);
       setError("");
       try {
@@ -185,22 +210,26 @@ export function RolesScreen({
           limit: "30",
           offset: String(skip),
           status: filter,
-          type: kind
+          type: kind,...roleOriginParams(filters)
         });
         const [list, cap, effective] = await Promise.all([
           call(token, "roles?" + query),
           call(token, "capabilities"),
           call(token, "effective")
         ]);
-        const a = list as { roles: Role[]; total: number; summary: RoleSummary };
+        if(generation!==requestGeneration.current)return;
+        const a = list as { roles: Role[]; total: number; summary: RoleSummary;creators?:CreatorChoice[];creatorsTruncated?:boolean };
         const c = cap as { groups: Group[] };
         const eff = effective as { actions: { key: string }[] };
 
-        if (!Array.isArray(a.roles) || !Array.isArray(c.groups) || !Array.isArray(eff.actions)) {
+        if (!Array.isArray(a.roles) || !Array.isArray(c.groups) || !Array.isArray(eff.actions)||eff.actions.some(x=>!x||typeof x.key!=="string"||!x.key.trim())||!eff.actions.some(x=>x.key==="roles.view")) {
           throw new Error("INVALID");
         }
 
         setRoles(a.roles);
+        setDetailsRole(previous=>previous?a.roles.find(role=>role.roleRef===previous.roleRef)??null:null);
+        setCreators(Array.isArray(a.creators)?a.creators.filter(x=>x&&typeof x.value==="string"&&typeof x.label==="string"):[]);
+        setCreatorsTruncated(a.creatorsTruncated===true);
         setGroups(c.groups);
         setAllowed(eff.actions.map(x => x.key));
         setOffset(skip);
@@ -212,7 +241,8 @@ export function RolesScreen({
           a.roles.find(r => r.roleRef === prev?.roleRef) ?? a.roles[0] ?? null
         );
       } catch (e) {
-        setRoles([]);
+        if(generation!==requestGeneration.current)return;
+        setRoles([]);setCreators([]);setCreatorsTruncated(false);setSelectedRole(null);
         setGroups([]);
         setAllowed([]);
         setHistory(null);
@@ -231,7 +261,7 @@ export function RolesScreen({
             : "Roles cannot be verified right now."
         );
       } finally {
-        setBusy(false);
+        if(generation===requestGeneration.current)setBusy(false);
       }
     },
     [token, onExpired]
@@ -239,6 +269,7 @@ export function RolesScreen({
 
   useEffect(() => {
     void load();
+    return()=>{requestGeneration.current++;};
   }, [load]);
 
   // Hardware Back Handler
@@ -248,6 +279,7 @@ export function RolesScreen({
         setIsDrawerOpen(false);
         return true;
       }
+      if(editor&&(saving||editorUncertain))return true;
       if (editor && !saving) {
         setEditor(null);
         return true;
@@ -270,7 +302,7 @@ export function RolesScreen({
 
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => sub.remove();
-  }, [isDrawerOpen, editor, saving, detailsRole, historyOpen, activeTab, onExit]);
+  }, [isDrawerOpen, editor, saving, editorUncertain, detailsRole, historyOpen, activeTab, onExit]);
 
   // Search candidate roles to copy permissions from
   const findCopySources = async (query: string) => {
@@ -308,7 +340,8 @@ export function RolesScreen({
 
   // Open Create/Edit/Copy Wizard
   const openEditor = (mode: FormMode, source?: Role) => {
-    if (!canEdit || source?.protected) return;
+    if (!canEdit || source?.protected || mutating.current || pendingEditor.current) return;
+    setEditorUncertain(false);
     setEditor({ mode, source });
     setError("");
     if (mode !== "edit") {
@@ -322,62 +355,38 @@ export function RolesScreen({
     description: string;
     colorKey: string;
     actionKeys: string[];
+    copySource?:Role|null;
+    areaLevel:import("@careganga/api-contracts").CG01RoleAreaLevel;
   }) => {
-    if (!editor || saving || data.name.trim().length < 2) return;
-    setSaving(true);
-    setError("");
-
-    const source = editor.source;
-    const url =
-      editor.mode === "create"
-        ? "roles"
-        : editor.mode === "copy" && source
-        ? "roles/" + source.roleRef + "/copy"
-        : "roles/" + source?.roleRef;
-    const method = editor.mode === "edit" ? "PATCH" : "POST";
-
-    try {
-      await call(token, url, method, {
-        name: data.name.trim(),
-        description: data.description.trim(),
-        colorKey: data.colorKey,
-        actionKeys: data.actionKeys,
-        requestKey: Crypto.randomUUID(),
-        ...(editor.mode !== "create" && source
-          ? { expectedRevision: source.revision }
-          : {})
-      });
-      setEditor(null);
-      await load(search, offset, status, roleKind);
-      Alert.alert("Success", "Role successfully saved.");
-    } catch (e) {
-      if (e instanceof Error && e.message === "SESSION_EXPIRED") {
-        onExpired();
-        return;
-      }
-      if (e instanceof Error && e.message === "PERMISSION_DENIED") {
-        setRoles([]);
-        setGroups([]);
-        setAllowed([]);
-        setHistory(null);
-        setEditor(null);
-      }
-      const msg =
-        e instanceof Error && e.message === "DUPLICATE_ROLE"
-          ? "A role with this name already exists. Choose another name."
-          : e instanceof Error && e.message === "REPLAY_CONFLICT"
-          ? "This request reference was already used. Refresh before retrying."
-          : e instanceof Error &&
-            ["STALE_ROLE", "ROLE_RETIRED", "CONFLICT"].includes(e.message)
-          ? "This role changed elsewhere. Refresh before saving."
-          : e instanceof Error && e.message === "PERMISSION_DENIED"
-          ? "You don't have permission for this change."
-          : "Check the role details and try again.";
-      setError(msg);
-      Alert.alert("Error", msg);
-    } finally {
-      setSaving(false);
+    if (!editor || !canEdit || saving || mutating.current || data.name.trim().length < 2) return;
+    const command=roleEditorCommand(editor,data);
+    if(!command){setError("Choose an active, permitted source role again.");return;}
+    const fingerprint=roleCommandFingerprint(command);
+    if(pendingEditor.current&&pendingEditor.current.fingerprint!==fingerprint){
+      setError("The previous save is unconfirmed. Retry the original role details without changing them.");return;
     }
+    if(!pendingEditor.current)pendingEditor.current={fingerprint,requestKey:Crypto.randomUUID()};
+    const requestKey=pendingEditor.current.requestKey;
+    mutating.current=true;setSaving(true);setError("");
+    try {
+      const result=await call(token,command.url,command.method,{...command.body,requestKey});
+      if(!confirmedRoleOutcome(result))throw new Error("UNKNOWN");
+      pendingEditor.current=null;setEditorUncertain(false);setEditor(null);
+      await load(search,offset,status,roleKind,origin);
+      Alert.alert("Success","Role successfully saved.");
+    }catch(e){
+      const code=e instanceof Error?e.message:"UNKNOWN";
+      if(code==="SESSION_EXPIRED"){pendingEditor.current=null;setEditorUncertain(false);onExpired();return;}
+      if(code==="PERMISSION_DENIED"){pendingEditor.current=null;setEditorUncertain(false);setRoles([]);setGroups([]);setAllowed([]);setHistory(null);setEditor(null);}
+      const uncertain=!["INVALID","DUPLICATE_ROLE","STALE_ROLE","ROLE_RETIRED","CONFLICT","REPLAY_CONFLICT","PERMISSION_DENIED"].includes(code);
+      if(!uncertain)pendingEditor.current=null;
+      setEditorUncertain(uncertain);
+      const msg=uncertain?"Role save could not be confirmed. Retry the original save with the same details."
+        :code==="DUPLICATE_ROLE"?"A role with this name already exists."
+        :code==="PERMISSION_DENIED"?"You don't have permission for this change."
+        :"The role or permissions may have changed. Check the original details before saving.";
+      setError(msg);Alert.alert("Role save",msg);
+    }finally{mutating.current=false;setSaving(false);}
   };
 
   // Retire Role
@@ -393,7 +402,7 @@ export function RolesScreen({
         requestKey: Crypto.randomUUID()
       });
       setDetailsRole(null);
-      await load(search, offset, status, roleKind);
+      await load(search, offset, status, roleKind,origin);
       Alert.alert("Success", "Role successfully retired.");
     } catch (e) {
       if (e instanceof Error && e.message === "SESSION_EXPIRED") {
@@ -413,18 +422,13 @@ export function RolesScreen({
 
   // Toggle single action on a role (Permission Matrix / Module / Set)
   const handleToggleAction = async (role: Role, actionKey: string, grant: boolean) => {
-    if (!canEdit || role.protected || saving) return;
-
+    if (!canEdit || !role.active || role.protected || saving || mutating.current || busy) return;
+    const capability=groups.flatMap(g=>g.actions).find(a=>a.key===actionKey);
+    if(!capability||(!capability.assignable&&capability.key!=="roles.manage"))return;
+    mutating.current=true;setSaving(true);
     const newKeys = grant
       ? Array.from(new Set([...role.actionKeys, actionKey]))
       : role.actionKeys.filter(k => k !== actionKey);
-
-    // Optimistically update
-    const updatedRole: Role = { ...role, actionKeys: newKeys };
-    setRoles(prev => prev.map(r => (r.roleRef === role.roleRef ? updatedRole : r)));
-    if (selectedRole?.roleRef === role.roleRef) {
-      setSelectedRole(updatedRole);
-    }
 
     try {
       await call(token, "roles/" + role.roleRef, "PATCH", {
@@ -435,21 +439,21 @@ export function RolesScreen({
         requestKey: Crypto.randomUUID(),
         expectedRevision: role.revision
       });
-      await load(search, offset, status, roleKind);
+      await load(search, offset, status, roleKind,origin);
     } catch (e) {
       if (e instanceof Error && e.message === "SESSION_EXPIRED") {
         onExpired();
         return;
       }
       Alert.alert("Error", "Permission change could not be saved. Refreshing…");
-      await load(search, offset, status, roleKind);
-    }
+      await load(search, offset, status, roleKind,origin);
+    }finally{mutating.current=false;setSaving(false);}
   };
 
   // Quick action apply (e.g. Grant view, Grant all, Revoke all)
   const handleQuickActionApply = async (role: Role, actionType: string) => {
-    if (!canEdit || role.protected || saving) return;
-
+    if (!canEdit || !role.active || role.protected || saving || busy || mutating.current || !["grant_view","grant_all","revoke_all"].includes(actionType)) return;
+    mutating.current=true;setSaving(true);
     let targetKeys = [...role.actionKeys];
     const allAssignable = groups
       .flatMap(g => g.actions)
@@ -457,10 +461,7 @@ export function RolesScreen({
       .map(a => a.key);
 
     if (actionType === "grant_view") {
-      const viewKeys = allAssignable.filter(
-        k => k.toLowerCase().includes("view") || k.toLowerCase().includes("read")
-      );
-      targetKeys = Array.from(new Set([...targetKeys, ...viewKeys]));
+      targetKeys = explicitReadKeys(groups.flatMap(g=>g.actions));
     } else if (actionType === "grant_all") {
       targetKeys = Array.from(new Set([...targetKeys, ...allAssignable]));
     } else if (actionType === "revoke_all") {
@@ -476,23 +477,28 @@ export function RolesScreen({
         requestKey: Crypto.randomUUID(),
         expectedRevision: role.revision
       });
-      await load(search, offset, status, roleKind);
+      await load(search, offset, status, roleKind,origin);
       Alert.alert("Success", "Quick action successfully applied.");
     } catch {
-      Alert.alert("Error", "Quick action could not be completed.");
-    }
+      Alert.alert("Error", "Quick action could not be confirmed. Check the current role before retrying.");
+      await load(search,offset,status,roleKind,origin);
+    }finally{mutating.current=false;setSaving(false);}
   };
 
   // Load audit history
-  const loadHistory = async () => {
-    setBusy(true);
+  const loadHistory = async (role:Role|null=null) => {
+    if(!canAudit)return;
+    const generation=++auditRead.current;
+    setHistoryRole(role);setHistory(null);setHistoryCursor(null);
+    setAuditBusy(true);
     setError("");
     try {
-      const result = (await call(token, "audit?limit=30")) as {
+      const result = (await call(token, "audit?limit=30"+(role?"&roleRef="+encodeURIComponent(role.roleRef):""))) as {
         events: AuditEvent[];
         nextCursor: string | null;
       };
       if (!Array.isArray(result.events)) throw new Error("INVALID");
+      if(generation!==auditRead.current)return;
       setHistory(result.events);
       setHistoryCursor(result.nextCursor);
     } catch (e) {
@@ -500,21 +506,23 @@ export function RolesScreen({
         onExpired();
         return;
       }
-      setError("Security history is unavailable.");
+      if(generation===auditRead.current)setError("Security history is unavailable.");
     } finally {
-      setBusy(false);
+      if(generation===auditRead.current)setAuditBusy(false);
     }
   };
 
   const moreHistory = async () => {
-    if (!historyCursor || busy) return;
-    setBusy(true);
+    if (!canAudit || !historyCursor || auditBusy) return;
+    const generation=++auditRead.current;
+    setAuditBusy(true);
     try {
       const data = (await call(
         token,
-        "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)
+        "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)+(historyRole?"&roleRef="+encodeURIComponent(historyRole.roleRef):"")
       )) as { events: AuditEvent[]; nextCursor: string | null };
       if (!Array.isArray(data.events)) throw new Error("INVALID");
+      if(generation!==auditRead.current)return;
       setHistory(old => [...(old ?? []), ...data.events]);
       setHistoryCursor(data.nextCursor);
     } catch (e) {
@@ -522,9 +530,9 @@ export function RolesScreen({
         onExpired();
         return;
       }
-      setError("Additional history could not be confirmed.");
+      if(generation===auditRead.current)setError("Additional history could not be confirmed.");
     } finally {
-      setBusy(false);
+      if(generation===auditRead.current)setAuditBusy(false);
     }
   };
 
@@ -532,9 +540,7 @@ export function RolesScreen({
   const handleOpenHistoryTab = () => {
     if (!canAudit) return;
     setActiveTab("history");
-    if (!history) {
-      void loadHistory();
-    }
+    void loadHistory();
   };
 
   // Drawer handlers
@@ -580,7 +586,7 @@ export function RolesScreen({
             roles={roles}
             busy={busy}
             error={error}
-            canEdit={canEdit}
+            canEdit={canEdit&&!saving&&!busy}
             canAudit={canAudit}
             onCreateRole={() => openEditor("create")}
             onOpenHistory={handleOpenHistoryTab}
@@ -599,20 +605,22 @@ export function RolesScreen({
             status={status}
             roleKind={roleKind}
             search={search}
+            origin={origin} creators={creators} creatorsTruncated={creatorsTruncated}
+            onOriginChange={filter=>{setOrigin(filter);void load(search,0,status,roleKind,filter);}}
             onSearchChange={q => {
               setSearch(q);
-              void load(q, 0, status, roleKind);
+              void load(q, 0, status, roleKind,origin);
             }}
             onStatusChange={s => {
               setStatus(s);
-              void load(search, 0, s, roleKind);
+              void load(search, 0, s, roleKind,origin);
             }}
             onRoleKindChange={k => {
               setRoleKind(k);
-              void load(search, 0, status, k);
+              void load(search, 0, status, k,origin);
             }}
             onSelectRole={role => setDetailsRole(role)}
-            onPageChange={newOffset => void load(search, newOffset, status, roleKind)}
+            onPageChange={newOffset => void load(search, newOffset, status, roleKind,origin)}
           />
         )}
 
@@ -625,7 +633,7 @@ export function RolesScreen({
                 selectedRole={selectedRole}
                 groups={groups}
                 busy={busy}
-                canEdit={canEdit}
+                canEdit={canEdit&&!saving&&!busy}
                 onSelectRole={setSelectedRole}
                 onSelectTab={setPermissionTab}
                 onToggleAction={handleToggleAction}
@@ -638,7 +646,7 @@ export function RolesScreen({
                 roles={roles}
                 selectedRole={selectedRole}
                 groups={groups}
-                canEdit={canEdit}
+                canEdit={canEdit&&!saving&&!busy}
                 onSelectTab={setPermissionTab}
                 onToggleAction={handleToggleAction}
               />
@@ -649,7 +657,7 @@ export function RolesScreen({
                 roles={roles}
                 selectedRole={selectedRole}
                 groups={groups}
-                canEdit={canEdit}
+                canEdit={canEdit&&!saving&&!busy}
                 onSelectRole={setSelectedRole}
                 onSelectTab={setPermissionTab}
                 onToggleAction={handleToggleAction}
@@ -661,9 +669,10 @@ export function RolesScreen({
         {/* Screen 10: Access History (as Tab 4) */}
         {activeTab === "history" && canAudit && (
           <ScreenAccessHistory
+            roleName={historyRole?.name}
             history={history}
             historyCursor={historyCursor}
-            busy={busy}
+            busy={auditBusy}
             error={error}
             onClose={() => setActiveTab("overview")}
             onLoadMore={() => void moreHistory()}
@@ -678,7 +687,7 @@ export function RolesScreen({
         activeTab={activeTab}
         onSelectTab={tab => {
           setActiveTab(tab);
-          if (tab === "history" && !history) {
+          if (tab === "history" && (!history||historyRole)) {
             void loadHistory();
           }
         }}
@@ -698,7 +707,7 @@ export function RolesScreen({
         {detailsRole && (
           <ScreenRoleDetails
             role={detailsRole}
-            canEdit={canEdit}
+            canEdit={canEdit&&!saving&&!busy}
             canAudit={canAudit}
             onClose={() => setDetailsRole(null)}
             onViewPermissions={role => {
@@ -716,9 +725,12 @@ export function RolesScreen({
               openEditor("copy", role);
             }}
             onRetireRole={handleRetireRole}
-            onViewActivity={() => {
+            canViewAssigned={canViewAssigned}
+            assignedUsers={assignedUsers?.roleRef===detailsRole.roleRef?assignedUsers:null}
+            onViewActivity={role => {
               setDetailsRole(null);
-              handleOpenHistoryTab();
+              setActiveTab("history");
+              void loadHistory(role);
             }}
           />
         )}
@@ -732,7 +744,7 @@ export function RolesScreen({
         animationType="slide"
         transparent={false}
         onRequestClose={() => {
-          if (!saving) setEditor(null);
+          if (!saving&&!editorUncertain) setEditor(null);
         }}
       >
         {editor && (
@@ -742,6 +754,7 @@ export function RolesScreen({
             sourceRole={editor.source}
             groups={groups}
             saving={saving}
+            uncertain={editorUncertain}
             error={error}
             initialName={
               editor.mode === "copy"
@@ -765,7 +778,7 @@ export function RolesScreen({
             }}
             onSubmit={handleWizardSubmit}
             onCancel={() => {
-              if (!saving) setEditor(null);
+              if (!saving&&!editorUncertain) setEditor(null);
             }}
           />
         )}
@@ -775,15 +788,16 @@ export function RolesScreen({
       {/* SCREEN 10: STANDALONE ACCESS HISTORY MODAL (IF TRIGGERED)     */}
       {/* ------------------------------------------------------------- */}
       <Modal
-        visible={historyOpen}
+        visible={historyOpen&&canAudit}
         animationType="slide"
         transparent={false}
         onRequestClose={() => setHistoryOpen(false)}
       >
         <ScreenAccessHistory
+            roleName={historyRole?.name}
           history={history}
           historyCursor={historyCursor}
-          busy={busy}
+          busy={auditBusy}
           error={error}
           onClose={() => setHistoryOpen(false)}
           onLoadMore={() => void moreHistory()}

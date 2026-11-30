@@ -943,6 +943,8 @@ export function FoundationSupportWorkspace({
 
                 {!loading && items.length === 0 && (
                   <div
+                    className="cg-module-empty"
+                    role="status"
                     style={{
                       padding: "3rem 1rem",
                       textAlign: "center",

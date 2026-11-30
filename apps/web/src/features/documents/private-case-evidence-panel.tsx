@@ -892,6 +892,8 @@ export function PrivateCaseEvidencePanel({
                 </p>
               ) : !media.length ? (
                 <div
+                  className="cg-module-empty"
+                  role="status"
                   style={{
                     textAlign: "center",
                     padding: "2rem 1rem",

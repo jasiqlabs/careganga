@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useEffect,useState} from "react";
 type Assignment={doctorRef:string;doctorName:string;centerRef:string;
  centerName:string;timeZone:string};
 type Summary={centerRef:string;doctorRef:string;day:string;
@@ -14,9 +14,9 @@ const safeToday=(zone:string)=>{
   return parts.year+"-"+parts.month+"-"+parts.day;
  }catch{return new Date().toISOString().slice(0,10);}
 };
-async function get<T>(part:string):Promise<T>{
+async function get<T>(part:string,signal?:AbortSignal):Promise<T>{
  const response=await fetch("/api/appointments/queue/"+part,{
-  cache:"no-store",credentials:"same-origin"});
+  cache:"no-store",credentials:"same-origin",signal});
  if(!response.ok)throw Error(response.status===403?
   "Your current clinical role or center assignment cannot be verified.":
   "The original assigned consultations are currently unavailable.");
@@ -31,52 +31,52 @@ export function MyClinicianActivity(){
  const [day,setDay]=useState("");
  const [data,setData]=useState<Summary|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
- const [error,setError]=useState("");
+ const [assignmentError,setAssignmentError]=useState("");
+ const [summaryError,setSummaryError]=useState("");
+ const [reload,setReload]=useState(0);
  useEffect(()=>{
   let active=true;
-  void get<{assignments:Assignment[]}>("my-clinician/assignments").then(x=>{
+  const controller=new AbortController();
+  void get<{assignments:Assignment[]}>("my-clinician/assignments",controller.signal).then(x=>{
    if(!active)return;
-   if(!Array.isArray(x.assignments)||x.assignments.length>50)
+   if(!Array.isArray(x.assignments)||x.assignments.length>50||x.assignments.some(a=>!a||![a.doctorRef,a.centerRef].every(v=>typeof v==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v))||![a.doctorName,a.centerName,a.timeZone].every(v=>typeof v==="string"&&v.trim()))||new Set(x.assignments.map(a=>a.doctorRef+"|"+a.centerRef)).size!==x.assignments.length)
     throw Error("Doctor assignments cannot be verified.");
    setAssignments(x.assignments);
    const first=x.assignments[0];
    if(first){setSelected(first.doctorRef+"|"+first.centerRef);
     setDay(safeToday(first.timeZone));}
-  }).catch(e=>{if(active)setError(e instanceof Error?e.message:
-   "Your own doctor assignments are unavailable.");})
+  }).catch(()=>{if(active)setAssignmentError("Your own doctor assignments are unavailable.");})
    .finally(()=>{if(active)setLoading(false)});
-  return()=>{active=false};
+  return()=>{active=false;controller.abort();};
  },[]);
  const current=assignments.find(x=>x.doctorRef+"|"+x.centerRef===selected);
- const refresh=useCallback(async()=>{
-  if(!current||!/^(20[2-9]\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day))
-   throw Error("Choose a valid consultation date.");
-  const x=await get<Summary>("my-clinician/centers/"+current.centerRef+
-   "/doctors/"+current.doctorRef+"/summary?date="+encodeURIComponent(day));
-  if(x.centerRef!==current.centerRef||x.doctorRef!==current.doctorRef||
-   x.day!==day||x.containsPatientDetails!==false||
-   x.paymentNotIncluded!==true)
-   throw Error("Current doctor's source activity cannot be verified.");
-  setData(x);
- },[current?.centerRef,current?.doctorRef,day]);
+ const centerRef=current?.centerRef,doctorRef=current?.doctorRef;
+ const dateValid=/^20[2-9]\d-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+"T00:00:00Z"))&&new Date(day+"T00:00:00Z").toISOString().slice(0,10)===day;
  useEffect(()=>{
-  let active=true;setData(null);setError("");
-  if(!current||!day)return;
+  let active=true;const controller=new AbortController();setData(null);setSummaryError("");
+  if(!centerRef||!doctorRef||!dateValid){setBusy(false);return;}
   setBusy(true);
-  void refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:
-   "Current professional activity is unavailable.");})
-   .finally(()=>{if(active)setBusy(false)});
-  return()=>{active=false};
- },[refresh]);
+  void get<Summary>("my-clinician/centers/"+centerRef+"/doctors/"+doctorRef+"/summary?date="+encodeURIComponent(day),controller.signal).then(x=>{
+   if(!active)return;
+   if(!x||x.centerRef!==centerRef||x.doctorRef!==doctorRef||x.day!==day||x.containsPatientDetails!==false||x.paymentNotIncluded!==true||
+    ![x.confirmed,x.waiting,x.inConsultation,x.completed,x.cancelled,x.noShow].every(n=>Number.isSafeInteger(n)&&n>=0))
+    throw Error("Unverified consultation response");
+   setData(x);
+  }).catch(()=>{if(active)setSummaryError("Current professional activity is unavailable or cannot be verified. Try again.");})
+   .finally(()=>{if(active)setBusy(false);});
+  return()=>{active=false;controller.abort();};
+ },[centerRef,doctorRef,day,dateValid,reload]);
+ const currentData=data&&data.centerRef===centerRef&&data.doctorRef===doctorRef&&data.day===day?data:null;
  return <section className="cg-health-workspace">
   <header className="topbar"><div>
-   <h1>My consultations</h1>
+   <h1>My Consultations</h1>
    <p>Appointments and visits assigned to your verified doctor identity.
     Other doctors' patients and Foundation financial records are not shown.</p>
   </div></header>
   {loading&&<p role="status">Checking your current professional assignments…</p>}
-  {!!error&&<p role="alert">{error}</p>}
-  {!loading&&!assignments.length&&
+  {!!assignmentError&&<p role="alert">{assignmentError}</p>}
+  {!!summaryError&&<p role="alert">{summaryError}</p>}
+  {!loading&&!assignmentError&&!assignments.length&&
    <p>No active approved healthcare center is linked to your current
     doctor account. Ask the Foundation to verify your affiliation.</p>}
   {!!assignments.length&&<div className="toolbar">
@@ -92,19 +92,18 @@ export function MyClinicianActivity(){
    <label htmlFor="my-clinician-day">Consultation day</label>
    <input id="my-clinician-day" type="date" value={day}
     onChange={e=>setDay(e.target.value)}/>
-   <button type="button" disabled={busy}
-    onClick={()=>{setBusy(true);setError("");void refresh().catch(e=>
-     setError(e instanceof Error?e.message:"Unable to refresh."))
-      .finally(()=>setBusy(false))}}>Refresh</button>
+   <button type="button" disabled={busy||!dateValid||!current}
+    onClick={()=>setReload(n=>n+1)}>Refresh</button>
+   {!dateValid&&<p role="alert">Choose a valid consultation date.</p>}
   </div>}
-  {busy&&<p role="status">Checking today's original appointment records…</p>}
-  {data&&<dl className="cg-health-summary">
-   <dt>Confirmed consultations</dt><dd>{data.confirmed}</dd>
-   <dt>Waiting</dt><dd>{data.waiting}</dd>
-   <dt>With doctor</dt><dd>{data.inConsultation}</dd>
-   <dt>Completed visits</dt><dd>{data.completed}</dd>
-   <dt>Cancelled</dt><dd>{data.cancelled}</dd>
-   <dt>No-shows</dt><dd>{data.noShow}</dd>
+  {busy&&<p role="status">Checking the selected day's original appointment records…</p>}
+  {!busy&&currentData&&<dl className="cg-health-summary">
+   <dt>Confirmed consultations</dt><dd>{currentData.confirmed}</dd>
+   <dt>Waiting</dt><dd>{currentData.waiting}</dd>
+   <dt>With doctor</dt><dd>{currentData.inConsultation}</dd>
+   <dt>Completed visits</dt><dd>{currentData.completed}</dd>
+   <dt>Cancelled</dt><dd>{currentData.cancelled}</dd>
+   <dt>No-shows</dt><dd>{currentData.noShow}</dd>
   </dl>}
  </section>;
 }

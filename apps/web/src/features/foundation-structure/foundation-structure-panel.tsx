@@ -132,7 +132,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
     ...(can("foundation.departments.view") ? ["departments" as const] : []),
   ];
 
-  const [tab, setTab] = useState<Tab>(available[0] ?? "profile");
+  const [tab, setTab] = useState<Tab>(() => available.includes("departments") ? "departments" : available[0] ?? "profile");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [form, setForm] = useState(initialProfile);
   const [areas, setAreas] = useState<Area[]>([]);
@@ -533,7 +533,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
         <div className="cg-foundation-title-group">
           <h1>
             <ShieldCheck size={26} color="#2563EB" />
-            Foundation Structure
+            {tab === "departments" ? "Departments / Committees" : tab === "geography" ? "Geography" : "Foundation Profile"}
           </h1>
           <p>Official profile, geography, departments and committees</p>
         </div>
@@ -565,16 +565,16 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
             {key === "profile" && <Building2 size={16} />}
             {key === "geography" && <MapPin size={16} />}
             {key === "departments" && <Network size={16} />}
-            {key === "profile" ? "Foundation Profile" : key === "geography" ? "Geography" : "Departments & Committees"}
+            {key === "profile" ? "Foundation Profile" : key === "geography" ? "Geography" : "Departments / Committees"}
           </button>
         ))}
       </div>
 
       {/* Status & Alerts */}
       {loading && (
-        <div className="cg-alert-banner cg-alert-notice cg-module-loading" role="status">
+        <div className="cg-alert-banner cg-alert-notice" role="status">
           <RefreshCw size={16} className="animate-spin" />
-          <span>Checking current Foundation records…</span>
+          <span className="cg-module-loading">Checking current Foundation records…</span>
         </div>
       )}
       {notice && (
@@ -916,7 +916,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
             </div>
 
             {visibleAreas.length === 0 && (
-              <p className="cg-empty-state cg-module-empty" role="status">
+              <p className="cg-module-empty" role="status">
                 No recorded areas match the loaded filter.
               </p>
             )}
@@ -1257,7 +1257,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
             </div>
 
             {visibleDepartments.length === 0 && (
-              <p className="cg-empty-state cg-module-empty" role="status">
+              <p className="cg-module-empty" role="status">
                 No recorded departments match the loaded filter.
               </p>
             )}

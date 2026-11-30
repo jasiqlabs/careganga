@@ -5,7 +5,7 @@ import {
   TextInput,
   StyleSheet,
   Pressable,
-  Modal
+  Modal, ScrollView
 } from "react-native";
 import {
   IconSearch,
@@ -17,9 +17,10 @@ import {
 export interface UsersSearchFilterProps {
   search: string;
   onSearchChange: (q: string) => void;
-  onSubmitSearch: () => void;
+  onSubmitSearch: (keyword:string) => void;
   filter: string;
-  onFilterChange: (status: string) => void;
+  roleFilter:string;roles:readonly {value:string;label:string}[];rolesTruncated?:boolean;
+  onFilterChange: (status: string,role:string) => void;
   loading?: boolean;
 }
 
@@ -27,12 +28,14 @@ export function UsersSearchFilter({
   search,
   onSearchChange,
   onSubmitSearch,
-  filter,
+  filter,roleFilter,roles,rolesTruncated=false,
   onFilterChange,
   loading = false
 }: UsersSearchFilterProps) {
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [pendingFilter, setPendingFilter] = useState(filter);
+  const [pendingRole,setPendingRole]=useState(roleFilter);
+  const roleOptions=[{value:"all",label:"All Roles"},...roles,...(roleFilter!=="all"&&!roles.some(x=>x.value===roleFilter)?[{value:roleFilter,label:"Previously selected role"}]:[])];
 
   const filterOptions = [
     { value: "all", label: "All Statuses" },
@@ -41,21 +44,21 @@ export function UsersSearchFilter({
     { value: "DEACTIVATED", label: "Deactivated Only" }
   ];
 
-  const activeFilterCount = filter !== "all" ? 1 : 0;
+  const activeFilterCount = Number(filter!=="all")+Number(roleFilter!=="all");
 
   const handleOpenModal = () => {
-    setPendingFilter(filter);
+    setPendingFilter(filter);setPendingRole(roleFilter);
     setFilterModalOpen(true);
   };
 
   const handleApply = () => {
-    onFilterChange(pendingFilter);
+    onFilterChange(pendingFilter,pendingRole);
     setFilterModalOpen(false);
   };
 
   const handleClear = () => {
     setPendingFilter("all");
-    onFilterChange("all");
+    setPendingRole("all");onFilterChange("all","all");
     setFilterModalOpen(false);
   };
 
@@ -73,7 +76,7 @@ export function UsersSearchFilter({
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={onSearchChange}
-          onSubmitEditing={onSubmitSearch}
+          onSubmitEditing={()=>onSubmitSearch(search)}
           returnKeyType="search"
           autoCapitalize="none"
           autoCorrect={false}
@@ -86,7 +89,7 @@ export function UsersSearchFilter({
             accessibilityLabel="Clear search input"
             onPress={() => {
               onSearchChange("");
-              onSubmitSearch();
+              onSubmitSearch("");
             }}
             style={styles.clearBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -99,7 +102,7 @@ export function UsersSearchFilter({
       {/* Filter Button */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Filter accounts by status"
+        accessibilityLabel="Filter accounts by status and role"
         onPress={handleOpenModal}
         style={[
           styles.filterBtn,
@@ -175,6 +178,9 @@ export function UsersSearchFilter({
               })}
             </View>
 
+            <Text style={styles.filterSectionTitle}>Role / Designation Level</Text>
+            <ScrollView style={{maxHeight:180}} nestedScrollEnabled keyboardShouldPersistTaps="handled">{roleOptions.map(opt=><Pressable key={opt.value} accessibilityRole="radio" accessibilityState={{checked:pendingRole===opt.value}} onPress={()=>setPendingRole(opt.value)} style={[styles.filterOptionItem,pendingRole===opt.value&&styles.filterOptionItemSelected]}><Text style={styles.filterOptionLabel}>{opt.label}</Text>{pendingRole===opt.value&&<IconCheck size={16} color="#1D4ED8"/>}</Pressable>)}</ScrollView>
+            {rolesTruncated&&<Text>First 200 assigned roles shown.</Text>}
             <View style={styles.sheetActionsRow}>
               <Pressable
                 accessibilityRole="button"

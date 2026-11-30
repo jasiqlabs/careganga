@@ -17,7 +17,7 @@ import {
   IconCheck,
   IconSearch
 } from "./users-management-icons";
-import type { RoleOption, UserNotice } from "./users-management-types";
+import {requiredAreaLabel,type RoleOption,type UserNotice} from "./users-management-types";
 
 export interface ScreenAddStaffModalProps {
   isOpen: boolean;
@@ -275,6 +275,7 @@ export function ScreenAddStaffModal({
                   )}
                 </View>
               )}
+              {requiredAreaLabel(roles.find(r=>r.value===roleRef))&&<Text style={styles.fieldHint}>Assign the required {requiredAreaLabel(roles.find(r=>r.value===roleRef))} area in Branches / Locations → Staff Access before this account can sign in.</Text>}
             </View>
 
             {/* Form Error */}

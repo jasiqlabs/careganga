@@ -44,6 +44,7 @@ export default async function AdminHome() {
         if(permissions.status===401) invalidSession=true;
         if(permissions.ok){
           const effective=await permissions.json() as {actions?:{key?:string}[]};
+          if(!Array.isArray(effective.actions)||!effective.actions.every(x=>typeof x?.key==="string"))throw Error("Current permissions cannot be verified");
           verifiedActions=Array.isArray(effective.actions)
             ? effective.actions.flatMap(a=>typeof a?.key==="string"?[a.key]:[])
             : [];
@@ -82,7 +83,7 @@ export default async function AdminHome() {
     }catch { /* Offline is not permission to show protected data. */ }
   }
   if (invalidSession) redirect("/admin/login");
-  if (!current) return <AccessVerificationView mode="unconfirmed-session" />;
+  if (!current || verifiedActions === undefined) return <AccessVerificationView mode="unconfirmed-session" />;
   return <div className="shell">
     <AuthWelcomeListener displayName={current.displayName} roleName={current.roleName} />
     <FoundationAdminNav initialActions={verifiedActions} active="account" displayName={current.displayName} roleName={current.roleName} canViewRoles={canViewRoles} canViewAccounts={canViewAccounts} canManageSecurityPolicy={canManageSecurityPolicy}

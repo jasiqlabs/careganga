@@ -19,7 +19,7 @@ type Props = {
   groups: Group[];
   canManage: boolean;
   onSelectRole: (roleRef: string) => void;
-  onSaveRolePermissions: (role: Role, newActionKeys: string[]) => Promise<void>;
+  onSaveRolePermissions: (role: Role, newActionKeys: string[]) => Promise<boolean>;
   saving: boolean;
 };
 
@@ -35,16 +35,11 @@ export function PermissionManagerPanel({
   const [activeTab, setActiveTab] = useState<PermissionManagerTab>("matrix");
   const [quickAction, setQuickAction] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-  const [localActionKeys, setLocalActionKeys] = useState<string[]>([]);
+  const [localActionKeys, setLocalActionKeys] = useState<string[]>(()=>[...(selectedRole?.actionKeys??[])]);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  // Sync local keys when selectedRole changes
-  useEffect(() => {
-    if (selectedRole) {
-      setLocalActionKeys([...selectedRole.actionKeys]);
-      setHasUnsavedChanges(false);
-    }
-  }, [selectedRole]);
+  // The parent keys this workspace by role and revision. Preserve unsaved
+  // changes during unrelated reads of the same role revision.
 
   // Tab 2 State: selected module group
   const [selectedModuleGroup, setSelectedModuleGroup] = useState<string>("");
@@ -91,14 +86,16 @@ export function PermissionManagerPanel({
     if (k.endsWith(".delete") || k.endsWith(".retire") || k.endsWith(".revoke")) return "delete";
     if (k.endsWith(".approve") || k.endsWith(".review") || k.endsWith(".authorize") || k.endsWith(".assign")) return "approve";
     if (k.includes(".export") || k.includes(".download")) return "export";
-    return "view";
+    // Unclassified actions may mutate records; never present them as read-only.
+    return "edit";
   };
 
   const allCapabilities = useMemo(() => groups.flatMap((g) => g.actions), [groups]);
   const totalActionsCount = allCapabilities.length;
+  const displayedActionKeys=selectedRole?.protected?allCapabilities.map(c=>c.key):localActionKeys;
   const grantedCount = useMemo(() => {
-    return localActionKeys.filter((k) => allCapabilities.some((c) => c.key === k)).length;
-  }, [localActionKeys, allCapabilities]);
+    return displayedActionKeys.filter((k) => allCapabilities.some((c) => c.key === k)).length;
+  }, [displayedActionKeys, allCapabilities]);
 
   const toggleGroupCollapse = (groupName: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }));
@@ -114,7 +111,9 @@ export function PermissionManagerPanel({
   };
 
   const handleToggleKey = (key: string) => {
-    if (!selectedRole || selectedRole.protected || !canManage) return;
+    if (!selectedRole || !selectedRole.active || selectedRole.protected || !canManage || saving) return;
+    const capability=allCapabilities.find(c=>c.key===key);
+    if(!capability||(!capability.assignable&&capability.key!=="roles.manage"))return;
     setLocalActionKeys((prev) => {
       const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
       setHasUnsavedChanges(true);
@@ -123,7 +122,7 @@ export function PermissionManagerPanel({
   };
 
   const handleQuickAction = () => {
-    if (!selectedRole || selectedRole.protected || !canManage || !quickAction) return;
+    if (!selectedRole || !selectedRole.active || selectedRole.protected || !canManage || saving || !quickAction) return;
 
     if (quickAction === "grant_all") {
       const allAssignable = allCapabilities
@@ -136,7 +135,7 @@ export function PermissionManagerPanel({
       setHasUnsavedChanges(true);
     } else if (quickAction === "view_only") {
       const viewKeys = allCapabilities
-        .filter((c) => (c.assignable || c.key === "roles.manage") && getActionColumn(c.key) === "view")
+        .filter((c) => c.assignable && /\.(view|read)$/.test(c.key))
         .map((c) => c.key);
       setLocalActionKeys(viewKeys);
       setHasUnsavedChanges(true);
@@ -145,27 +144,29 @@ export function PermissionManagerPanel({
   };
 
   const handleApplyChanges = async () => {
-    if (!selectedRole || selectedRole.protected || !canManage) return;
-    await onSaveRolePermissions(selectedRole, localActionKeys);
-    setHasUnsavedChanges(false);
+    if (!selectedRole || !selectedRole.active || selectedRole.protected || !canManage || saving || !hasUnsavedChanges) return;
+    const confirmed=await onSaveRolePermissions(selectedRole, localActionKeys);
+    if(confirmed)setHasUnsavedChanges(false);
   };
 
   // Tab 3 handler
   const handleTab3Apply = async () => {
-    if (!selectedRole || selectedRole.protected || !canManage || !tab3CapabilityKey) return;
-    const isGranted = localActionKeys.includes(tab3CapabilityKey);
+    if (!selectedRole || !selectedRole.active || selectedRole.protected || !canManage || !tab3CapabilityKey || saving || hasUnsavedChanges) return;
+    const capability=allCapabilities.find(c=>c.key===tab3CapabilityKey);
+    if(!capability||(!capability.assignable&&capability.key!=="roles.manage"))return;
+    const isGranted = selectedRole.actionKeys.includes(tab3CapabilityKey);
     let next: string[];
     if (tab3GrantChoice && !isGranted) {
-      next = [...localActionKeys, tab3CapabilityKey];
+      next = [...selectedRole.actionKeys, tab3CapabilityKey];
     } else if (!tab3GrantChoice && isGranted) {
-      next = localActionKeys.filter((k) => k !== tab3CapabilityKey);
+      next = selectedRole.actionKeys.filter((k) => k !== tab3CapabilityKey);
     } else {
       return; // Already in desired state
     }
     await onSaveRolePermissions(selectedRole, next);
   };
 
-  const isRoleEditable = Boolean(selectedRole && !selectedRole.protected && canManage);
+  const isRoleEditable = Boolean(selectedRole && selectedRole.active && !selectedRole.protected && canManage);
 
   return (
     <section aria-labelledby="permissions-title" className="cg-rp-panel">
@@ -234,7 +235,8 @@ export function PermissionManagerPanel({
                   id="cg-rp-matrix-select-role"
                   className="cg-rp-select"
                   value={selectedRole?.roleRef ?? ""}
-                  onChange={(e) => onSelectRole(e.target.value)}
+                  disabled={saving}
+                  onChange={(e) => {if(!hasUnsavedChanges||window.confirm("Discard unsaved permission changes?"))onSelectRole(e.target.value);}}
                 >
                   {roles.map((r) => (
                     <option key={r.roleRef} value={r.roleRef}>
@@ -303,7 +305,7 @@ export function PermissionManagerPanel({
             {selectedRole?.protected && (
               <div className="cg-rp-notice uncertain">
                 <IconShield size={16} />
-                <span>This is a protected Foundation system role. Its permissions are enforced by identity policy and cannot be altered here.</span>
+                <span>This protected Foundation system role has policy-defined authority across the implemented catalog. Actual availability also depends on enabled modules and access scope. It cannot be altered here.</span>
               </div>
             )}
 
@@ -324,7 +326,7 @@ export function PermissionManagerPanel({
                 <tbody>
                   {groups.map((group) => {
                     const isCollapsed = Boolean(collapsedGroups[group.group]);
-                    const grantedInGroup = group.actions.filter((a) => localActionKeys.includes(a.key)).length;
+                    const grantedInGroup = group.actions.filter((a) => displayedActionKeys.includes(a.key)).length;
                     const totalInGroup = group.actions.length;
 
                     return (
@@ -350,7 +352,7 @@ export function PermissionManagerPanel({
                         {!isCollapsed &&
                           group.actions.map((cap) => {
                             const actionCol = getActionColumn(cap.key);
-                            const isGranted = localActionKeys.includes(cap.key);
+                            const isGranted = displayedActionKeys.includes(cap.key);
                             const canToggleThis = isRoleEditable && (cap.assignable || cap.key === "roles.manage");
 
                             return (
@@ -472,7 +474,7 @@ export function PermissionManagerPanel({
             {(() => {
               const currentGroup = groups.find((g) => g.group === selectedModuleGroup);
               const groupActions = currentGroup?.actions ?? [];
-              const grantedInGroup = groupActions.filter((a) => localActionKeys.includes(a.key)).length;
+              const grantedInGroup = groupActions.filter((a) => displayedActionKeys.includes(a.key)).length;
               const notGrantedInGroup = groupActions.length - grantedInGroup;
 
               return (
@@ -505,7 +507,7 @@ export function PermissionManagerPanel({
                   {/* Module Permission List */}
                   <div className="cg-rp-module-permission-list">
                     {groupActions.map((cap) => {
-                      const isGranted = localActionKeys.includes(cap.key);
+                      const isGranted = displayedActionKeys.includes(cap.key);
                       const canToggleThis = isRoleEditable && (cap.assignable || cap.key === "roles.manage");
 
                       return (
@@ -593,7 +595,8 @@ export function PermissionManagerPanel({
                   className="cg-rp-select"
                   style={{ width: "auto", minWidth: "11rem" }}
                   value={selectedRole?.roleRef ?? ""}
-                  onChange={(e) => onSelectRole(e.target.value)}
+                  disabled={saving}
+                  onChange={(e) => {if(!hasUnsavedChanges||window.confirm("Discard unsaved permission changes?"))onSelectRole(e.target.value);}}
                 >
                   {roles.map((r) => (
                     <option key={r.roleRef} value={r.roleRef}>
@@ -629,7 +632,7 @@ export function PermissionManagerPanel({
                   >
                     {tab3GroupCapabilities.map((c) => (
                       <option key={c.key} value={c.key}>
-                        {c.businessLabel} ({c.key})
+                        {c.businessLabel}
                       </option>
                     ))}
                   </select>
@@ -639,23 +642,20 @@ export function PermissionManagerPanel({
               {/* Step 4: Current Status & Info */}
               {(() => {
                 const cap = allCapabilities.find((c) => c.key === tab3CapabilityKey);
-                const isGranted = Boolean(selectedRole && localActionKeys.includes(tab3CapabilityKey));
-                const canEdit = isRoleEditable && Boolean(cap && (cap.assignable || cap.key === "roles.manage"));
+                const isGranted = Boolean(selectedRole && displayedActionKeys.includes(tab3CapabilityKey));
+                const canEdit = isRoleEditable && !hasUnsavedChanges && Boolean(cap && (cap.assignable || cap.key === "roles.manage"));
 
                 return (
                   <div className="cg-rp-current-status-box">
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "#0F172A" }}>
-                          {cap?.businessLabel ?? tab3CapabilityKey}
+                          {cap?.businessLabel ?? "Select a permission"}
                         </span>
                         <span className={`cg-rp-badge ${isGranted ? "active" : "retired"}`}>
                           {isGranted ? "Currently Granted" : "Currently Revoked / Not Granted"}
                         </span>
                       </div>
-                      <span style={{ fontSize: "0.725rem", color: "#64748B", fontFamily: "monospace" }}>
-                        {tab3CapabilityKey}
-                      </span>
                       {!canEdit && (
                         <span style={{ fontSize: "0.7rem", color: "#DC2626", marginTop: "0.2rem" }}>
                           {selectedRole?.protected
@@ -693,11 +693,12 @@ export function PermissionManagerPanel({
               })()}
 
               {/* Apply Button */}
+              {hasUnsavedChanges&&<p role="status">Save or discard your matrix changes before applying a single permission.</p>}
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
                   type="button"
                   className="cg-rp-btn cg-rp-btn-primary"
-                  disabled={!isRoleEditable || saving}
+                  disabled={!isRoleEditable || saving || hasUnsavedChanges || !allCapabilities.some(c=>c.key===tab3CapabilityKey&&(c.assignable||c.key==="roles.manage"))}
                   onClick={() => void handleTab3Apply()}
                 >
                   {saving && <IconSpinner size={13} />}

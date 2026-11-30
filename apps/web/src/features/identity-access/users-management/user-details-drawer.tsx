@@ -248,22 +248,22 @@ export function UserDetailsDrawer({
                   type="button"
                   className={`cg-um-status-pill clickable ${account.status.toLowerCase()}`}
                   onClick={() => {
-                    if (canStatus && !account.roleProtected) {
+                    if (canStatus && !account.roleProtected && account.status !== "DEACTIVATED") {
                       setStatusDropdownOpen(prev => !prev);
                     }
                   }}
-                  title={canStatus && !account.roleProtected ? "Change account status" : "Current account status"}
+                  title={canStatus && !account.roleProtected && account.status !== "DEACTIVATED" ? "Change account status" : "Current account status"}
                   aria-haspopup="menu"
                   aria-expanded={statusDropdownOpen}
                 >
                   <span className="cg-um-status-dot" aria-hidden="true" />
                   <span>{accountStatusLabel(account.status)}</span>
-                  {canStatus && !account.roleProtected && (
+                  {canStatus && !account.roleProtected && account.status !== "DEACTIVATED" && (
                     <ChevronDownIcon size={12} className="cg-um-status-chevron" />
                   )}
                 </button>
 
-                {statusDropdownOpen && canStatus && !account.roleProtected && (
+                {statusDropdownOpen && canStatus && !account.roleProtected && account.status !== "DEACTIVATED" && (
                   <div className="cg-um-status-menu" role="menu" aria-label="Account status options">
                     <button
                       type="button"
@@ -347,7 +347,7 @@ export function UserDetailsDrawer({
                     </span>
                   )}
                   <span className="cg-um-role-chip primary">
-                    {account.roleName || "Staff"}
+                    {account.roleName || "Unassigned"}
                   </span>
                   {account.roleProtected && (
                     <span className="cg-um-role-chip protected">
@@ -448,8 +448,8 @@ export function UserDetailsDrawer({
                     <UserIcon size={16} />
                   </div>
                   <div className="cg-um-metric-info">
-                    <span className="cg-um-metric-label">User Type</span>
-                    <strong className="cg-um-metric-val">{account.roleName || "Staff"}</strong>
+                    <span className="cg-um-metric-label">Role</span>
+                    <strong className="cg-um-metric-val">{account.roleName || "Unassigned"}</strong>
                   </div>
                 </div>
 
@@ -483,8 +483,8 @@ export function UserDetailsDrawer({
                     <CalendarIcon size={16} />
                   </div>
                   <div className="cg-um-metric-info">
-                    <span className="cg-um-metric-label">Joined On</span>
-                    <strong className="cg-um-metric-val">{formatDisplayDate(account.assignedAt, "—")}</strong>
+                    <span className="cg-um-metric-label">Registered On</span>
+                    <strong className="cg-um-metric-val">{formatDisplayDate(account.createdAt, "—")}</strong>
                   </div>
                 </div>
               </div>
@@ -719,7 +719,7 @@ export function UserDetailsDrawer({
                         <span className="key">Assigned Role</span>
                         <span className="val">
                           <span className="cg-um-role-chip primary">
-                            {account.roleName || "Staff"}
+                            {account.roleName || "Unassigned"}
                           </span>
                         </span>
                       </div>
@@ -765,7 +765,7 @@ export function UserDetailsDrawer({
                           <CalendarIcon size={14} className="cg-um-key-icon" />
                           <span>Registered On</span>
                         </span>
-                        <span className="val">{formatDisplayDateTime(account.assignedAt, "Not recorded")}</span>
+                        <span className="val">{formatDisplayDateTime(account.createdAt, "Not recorded")}</span>
                       </div>
                       <div className="cg-um-keyval-row">
                         <span className="key">
@@ -889,7 +889,7 @@ export function UserDetailsDrawer({
                 </div>
                 <div className="cg-um-keyval-row">
                   <span className="key">Registration Date</span>
-                  <span className="val">{formatDisplayDateTime(account.assignedAt, "Not recorded")}</span>
+                  <span className="val">{formatDisplayDateTime(account.createdAt, "Not recorded")}</span>
                 </div>
                 <div className="cg-um-keyval-row">
                   <span className="key">Account Version</span>
@@ -926,7 +926,7 @@ export function UserDetailsDrawer({
                 <div className="cg-um-personal-info-grid">
                   <div className="cg-um-keyval-row">
                     <span className="key">Designation / Role</span>
-                    <span className="val bold">{account.roleName || "Staff"}</span>
+                    <span className="val bold">{account.roleName || "Unassigned"}</span>
                   </div>
                   <div className="cg-um-keyval-row">
                     <span className="key">Role Reference</span>
@@ -991,7 +991,7 @@ export function UserDetailsDrawer({
                   <span className="key">Assigned Role</span>
                   <span className="val">
                     <span className="cg-um-role-chip primary">
-                      {account.roleName || "Staff"}
+                      {account.roleName || "Unassigned"}
                     </span>
                   </span>
                 </div>

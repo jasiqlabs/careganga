@@ -8,12 +8,13 @@ export interface CG01SafeError { status:"error"; message:string; requestId:strin
 export interface CG01Capability {
   key:string;businessLabel:string;group:string;assignable:boolean;sensitive:boolean;
 }
+export type CG01RoleAreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
 export interface CG01RoleSummary {
-  roleRef:string;name:string;description:string;colorKey:string|null;
+  roleRef:string;name:string;description:string;colorKey:string|null;areaLevel?:CG01RoleAreaLevel;
   protected:boolean;active:boolean;revision:number;assignedCount:number;actionKeys:string[];
 }
 export interface CG01RoleChange {
-  name:string;description:string;colorKey:string|null;actionKeys:string[];
+  name:string;description:string;colorKey:string|null;actionKeys:string[];areaLevel?:CG01RoleAreaLevel;
   requestKey:string;expectedRevision?:number;
 }
 export interface CG01RoleChangeOutcome {roleRef:string;revision:number;message:string}
@@ -26,13 +27,14 @@ export interface CG01AuditEvent {
 export type CG01AccountStatus="ACTIVE"|"SUSPENDED"|"DEACTIVATED";
 export interface CG01AccountView {
   accountRef:string;displayName:string;email:string|null;phone:string|null;status:CG01AccountStatus;
-  revision:number;roleName:string|null;roleRef:string|null;roleProtected:boolean;assignedAt:string|null;
+  revision:number;roleName:string|null;roleRef:string|null;roleProtected:boolean;assignedAt:string|null;createdAt?:string;
 }
 export interface CG01AccountList {
   accounts:CG01AccountView[];total:number;offset:number;limit:number;
-  summary:{total:number;active:number;suspended:number;deactivated:number;assigned:number};
+  summary:{total:number;active:number;suspended:number;deactivated:number;assigned:number;newThisMonth?:number};
+  filterRoles?:{value:string;label:string}[];filterRolesTruncated?:boolean;
 }
-export interface CG01AccountOption {value:string;label:string;context:"Foundation"}
+export interface CG01AccountOption {value:string;label:string;context:"Foundation";areaLevel?:CG01RoleAreaLevel}
 export interface CG01AccountChangeOutcome {accountRef:string;revision:number;status:string;message:string}
 export interface CG01AccountCreate {
   displayName:string;mobile:string;email?:string;password:string;
@@ -292,7 +294,7 @@ export type CG04MemberHistory={terms:{plan:string;category:CG04TierCategory;feeM
 export type CG04MembershipActivationResult={member:CG04Member;replayed:boolean};
 
 export type CG04RosterRow={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:CG04TierCategory;joinedOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED";city:string;district:string;branch:string|null};
-export type CG04RosterPage={items:CG04RosterRow[];nextCursor:string|null;hasMore:boolean;branchOptions:{value:string;label:string}[];overview:{total:number;active:number;expired:number;cancelled:number;suspended:number;byCategory:Record<string,number>}};
+export type CG04RosterPage={items:CG04RosterRow[];nextCursor:string|null;hasMore:boolean;branchOptions:{value:string;label:string}[];overview:{total:number;active:number;expired:number;cancelled:number;suspended:number;byCategory:Record<string,number>;byPlan?:{name:string;count:number}[];byPlanTruncated?:boolean}};
 export type CG04RosterExport={csv:string;rows:number};
 
 /** Protected CG03 membership review. Caller must currently hold all reviewer rights. */

@@ -1,5 +1,5 @@
 "use client";
-import {useState,type FormEvent} from "react";
+import {useRef,useState,type FormEvent} from "react";
 type Kind="HOSPITAL"|"CLINIC"|"DIAGNOSTIC_LAB"|"DOCTOR"|"PHARMACY"|"NURSING"|"SURGERY_CENTER";
 type Fields={partnerType:Kind;applicantName:string;contactName:string;
  contactPhone:string;contactEmail:string;registrationNumber:string;
@@ -45,38 +45,39 @@ export function HealthcarePartnerApplication(){
  const [tracking,setTracking]=useState("");
  const [checked,setChecked]=useState<Receipt|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ const inFlight=useRef(false),pending=useRef<Sent|null>(null);
  const update=<K extends keyof Fields,>(key:K,value:Fields[K])=>{
   if(!sent&&!result)setFields(prev=>({...prev,[key]:value}));
  };
  async function send(payload:Sent){
-  if(busy)return;
-  setError("");setBusy(true);
+  if(inFlight.current)return;
+  inFlight.current=true;setError("");setBusy(true);
   try{
    const r=await call("apply",payload);
    if(!r.receipt||!/^[A-Za-z0-9_-]{43}$/.test(r.receipt))throw Error("Unverified receipt");
-   setResult(r);setSent(null);
+   setResult(r);setSent(null);pending.current=null;
   }catch(e){
    setError(e instanceof Error?e.message:"The result is uncertain.");
-  }finally{setBusy(false);}
+  }finally{inFlight.current=false;setBusy(false);}
  }
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(busy||result||sent)return;
+  if(inFlight.current||result||pending.current)return;
   const payload={...fields,requestKey:crypto.randomUUID()};
-  setSent(payload);
+  pending.current=payload;setSent(payload);
   void send(payload);
  }
  async function check(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(busy)return;
+  if(inFlight.current)return;
   setError("");setChecked(null);
   if(!/^[A-Za-z0-9_-]{43}$/.test(tracking.trim())){setError("Enter the complete 43-character private tracking code.");return;}
-  setBusy(true);
+  inFlight.current=true;setBusy(true);
   try{
    const data=await call("status",{receipt:tracking.trim()});
    setChecked(data);
   }catch(e){setError(e instanceof Error?e.message:"Unable to verify the application.");}
-  finally{setBusy(false);}
+  finally{inFlight.current=false;setBusy(false);}
  }
  const txt=(key:Exclude<keyof Fields,"partnerType"|"consentAccepted">,
   title:string,required=false,extra:{type?:string;maxLength?:number;minLength?:number;pattern?:string;placeholder?:string}={})=>
@@ -100,8 +101,8 @@ export function HealthcarePartnerApplication(){
     className="cg-partner-received">
    <h2>Application received</h2>
    <p>Your reference: <strong>{result.reference}</strong></p>
-   <p>Status: <strong>Pending Foundation review</strong>.
-    We will contact you using the details you supplied.</p>
+   <p>Status: <strong>{result.statusLabel??result.status.replaceAll("_"," ")}</strong>.
+    {result.message??"The Foundation will contact you using the details you supplied."}</p>
    <p>Save your private tracking code. It is needed to check the application status.
     Do not share it publicly.</p>
    <p style={{overflowWrap:"anywhere",fontFamily:"monospace"}}>{result.receipt}</p>

@@ -98,9 +98,9 @@ const fromProduct=(v:Reward):RewardDraft=>({type:v.type,name:v.name,category:v.c
  imageUrl:v.imageUrl??"",itemRef:v.itemRef??"",storeRef:v.storeRef??"",
  digitalFulfillmentMethod:v.digitalFulfillmentMethod??"PENDING_EXTERNAL_PROOF"});
 export function ReferralRewardsWorkspace({canViewPolicy,canViewRewards,canManagePolicy,canManageRewards,
- canIssueStock,canViewMemberRoster,canViewVolunteerRoster}:{
+ canIssueStock,canViewMemberRoster,canViewVolunteerRoster,fixedSection}:{
  canViewPolicy:boolean;canViewRewards:boolean;canManagePolicy:boolean;canManageRewards:boolean;
- canIssueStock:boolean;canViewMemberRoster:boolean;canViewVolunteerRoster:boolean}){
+ canIssueStock:boolean;canViewMemberRoster:boolean;canViewVolunteerRoster:boolean;fixedSection?:"PROGRAMMES"|"REWARDS"}){
  const [programmes,setProgrammes]=useState<ProgrammeSummary[]>([]);
  const [selected,setSelected]=useState(""),[detail,setDetail]=useState<Programme|null>(null);
  const [products,setProducts]=useState<Reward[]>([]),[edition,setEdition]=useState<Reward|null>(null);
@@ -109,7 +109,7 @@ export function ReferralRewardsWorkspace({canViewPolicy,canViewRewards,canManage
  const [programmePage,setProgrammePage]=useState(2),[productPage,setProductPage]=useState(2);
  const [pagingBusy,setPagingBusy]=useState(false);
  const pagingLock=useRef(false),programmeGeneration=useRef(0),productGeneration=useRef(0);
- const [section,setSection]=useState<"PROGRAMMES"|"REWARDS">(canViewPolicy?"PROGRAMMES":"REWARDS");
+ const [section,setSection]=useState<"PROGRAMMES"|"REWARDS">(fixedSection??(canViewPolicy?"PROGRAMMES":"REWARDS"));
  const [rankTab,setRankTab]=useState<"MEMBER"|"VOLUNTEER">("MEMBER");
  const [selectedRank,setSelectedRank]=useState(0);
  const [summary,setSummary]=useState<RealReferralSummary|null>(null);
@@ -352,12 +352,12 @@ export function ReferralRewardsWorkspace({canViewPolicy,canViewRewards,canManage
      Verified referral points, rank policy and rewards catalogue</p></div>
    <button type="button" style={css.button} onClick={refresh} disabled={busy}>Refresh current sources</button>
   </header>
-  <nav aria-label="Referral workspace sections" style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+  {!fixedSection&&<nav aria-label="Referral workspace sections" style={{display:"flex",gap:8,flexWrap:"wrap"}}>
    {canViewPolicy&&<button type="button" style={section==="PROGRAMMES"?css.primary:css.button}
     onClick={()=>setSection("PROGRAMMES")}>Referral Programme & Ranks</button>}
    {canViewRewards&&<button type="button" style={section==="REWARDS"?css.primary:css.button}
     onClick={()=>setSection("REWARDS")}>Rewards Store</button>}
-  </nav>
+  </nav>}
   {!!notice&&<p role="status" style={{padding:12,border:"1px solid #86EFAC",borderRadius:8}}>{notice}</p>}
   {!!error&&<p role="alert" style={{padding:12,border:"1px solid #FCA5A5",borderRadius:8,color:"#B91C1C"}}>{error}</p>}
   {loading?<p role="status">Loading authorized Foundation source…</p>:<>
@@ -483,7 +483,7 @@ export function ReferralRewardsWorkspace({canViewPolicy,canViewRewards,canManage
          <h3 style={{margin:0,fontSize:15}}>Reward / Gift</h3>
          <p style={{fontSize:12,margin:0}}>Only actual eligible catalog products are shown; no invented certificates or vouchers.</p>
          {canViewRewards&&<button type="button" style={css.button}
-          onClick={()=>setSection("REWARDS")}>View recorded rewards</button>}
+          disabled={busy||!!pending||!!drawer} onClick={()=>{if(fixedSection)window.location.assign("/admin/referrals?view=rewards");else setSection("REWARDS");}}>View recorded rewards</button>}
         </div>
        </aside>
       </div>

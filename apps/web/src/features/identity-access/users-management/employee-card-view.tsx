@@ -103,7 +103,7 @@ export function EmployeeCardView({
       {/* Header Bar */}
       <div className="cg-um-list-header">
         <div className="cg-um-list-title-wrap">
-          <h3 className="cg-um-list-title">Employee List</h3>
+          <h3 className="cg-um-list-title">Staff Account List</h3>
           <span className="cg-um-count-badge">{total}</span>
         </div>
 
@@ -238,7 +238,7 @@ export function EmployeeCardView({
                   <div className="cg-um-card-info-item">
                     <CalendarIcon size={14} className="cg-um-card-icon" />
                     <span className="cg-um-card-text">
-                      Joined {formatDisplayDate(row.assignedAt)}
+                      Registered {formatDisplayDate(row.createdAt)}
                     </span>
                   </div>
                 </div>
@@ -247,7 +247,7 @@ export function EmployeeCardView({
                 <div className="cg-um-card-footer">
                   <div className="cg-um-card-badges">
                     <span className="cg-um-role-chip" title={row.roleName || "Unassigned"}>
-                      {row.roleName || "Volunteer"}
+                      {row.roleName || "Unassigned"}
                     </span>
                     <span className={`cg-um-status-pill ${row.status.toLowerCase()}`}>
                       <span className="cg-um-status-dot" aria-hidden="true" />

@@ -91,7 +91,7 @@ function allowedSectionFields(kind:string):string[]{
   kind==="COMPLIANCE_FACTS"?
   ["heading","summary","issuer","pan","registrationNumber","approvalNumber",
    "validFrom","validUntil","verifiedAsOf","source","verification","disclaimer","documents",
-   "badgeText","subtitle","importantNote"]:
+   "badgeText","subtitle","importantNote","donateTitle","donateDescription","donateButtonText","importantTitle"]:
   kind==="GALLERY_GRID"?
   ["heading","description","items","videosHeading","videosDescription",
    "publicationsHeading","publicationsDescription","photosEmptyText",
@@ -207,6 +207,10 @@ export function parseExtendedSection(kind:string,raw:unknown):Record<string,unkn
    badgeText:str(x.badgeText??"","badgeText",70),
    subtitle:str(x.subtitle??"","subtitle",180),
    importantNote:str(x.importantNote??"","importantNote",650),
+   donateTitle:str(x.donateTitle??"","donateTitle",100),
+   donateDescription:str(x.donateDescription??"","donateDescription",300),
+   donateButtonText:str(x.donateButtonText??"","donateButtonText",60),
+   importantTitle:str(x.importantTitle??"","importantTitle",100),
    issuer:str(x.issuer??"","issuer",160),
    pan,registrationNumber:str(x.registrationNumber??"","registrationNumber",100),
    approvalNumber:str(x.approvalNumber??"","approvalNumber",100),
@@ -250,7 +254,7 @@ export function parseExtendedSection(kind:string,raw:unknown):Record<string,unkn
    publicationsEmptyText:str(x.publicationsEmptyText??"","publicationsEmptyText",300),
    items:x.items.map((v,i)=>{
     const f="items["+i+"]",item=obj(v,f,
-     ["title","caption","category","mediaType","source","asOfDate","visible","date"]);
+     ["title","caption","category","mediaType","source","asOfDate","date","visible"]);
     const mediaType=str(item.mediaType,f+".mediaType",12,3);
     if(!["PHOTO","VIDEO","PUBLICATION"].includes(mediaType))
      return error(f+".mediaType");

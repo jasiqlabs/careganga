@@ -56,7 +56,7 @@ export function ScreenModulePermissions({
 
   // Module stats
   const totalInModule = selectedGroup?.actions.length ?? 0;
-  const grantedInModule = selectedGroup?.actions.filter(a => activeRole?.actionKeys.includes(a.key)).length ?? 0;
+  const grantedInModule = selectedGroup?.actions.filter(a => (activeRole?.protected||activeRole?.actionKeys.includes(a.key))).length ?? 0;
   const notGrantedInModule = totalInModule - grantedInModule;
 
   return (
@@ -157,9 +157,9 @@ export function ScreenModulePermissions({
       {/* Individual Permission Cards */}
       <View style={styles.cardsStack}>
         {selectedGroup?.actions.map(action => {
-          const isGranted = activeRole?.actionKeys.includes(action.key) ?? false;
+          const isGranted = Boolean(activeRole?.protected||activeRole?.actionKeys.includes(action.key));
           const isAssignable = action.assignable || action.key === "roles.manage";
-          const canModify = canEdit && !activeRole?.protected && isAssignable;
+          const canModify = canEdit && Boolean(activeRole?.active && !activeRole.protected) && isAssignable;
 
           const keyLower = action.key.toLowerCase();
           const isView = keyLower.includes("view") || keyLower.includes("read");

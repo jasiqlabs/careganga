@@ -5,7 +5,7 @@ import { RolesService } from "../application/roles.service";
 import { SessionService } from "../application/session.service";
 
 type RoleBody={
-  name:string;description?:string;colorKey?:string|null;actionKeys:unknown;
+  name:string;description?:string;colorKey?:string|null;areaLevel?:"ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";actionKeys:unknown;
   requestKey:string;expectedRevision?:number;
 };
 @Controller("api/access")
@@ -21,7 +21,8 @@ export class RolesController {
   }
   @Get("roles")
   async list(@Headers("authorization") bearer:string,
-    @Query("search") search?:string,@Query("limit") limit?:string,@Query("offset") offset?:string,@Query("status") status?:string,@Query("type") type?:string){
+    @Query("search") search?:string,@Query("limit") limit?:string,@Query("offset") offset?:string,@Query("status") status?:string,@Query("type") type?:string,
+    @Query("createdBy") createdBy?:string,@Query("createdDate") createdDate?:string,@Query("includeCreators") includeCreators?:string){
     const numberOr=(v:string|undefined,d:number)=>{
       if(v===undefined)return d;
       if(!/^(0|[1-9]\d{0,4})$/.test(v))throw new BadRequestException();
@@ -32,7 +33,7 @@ export class RolesController {
       throw new BadRequestException();
     return this.roles.list(bearer,{search,limit:numberOr(limit,20),offset:numberOr(offset,0),
       status:(status??"all") as "all"|"active"|"retired",
-      type:(type??"all") as "all"|"system"|"custom"});
+      type:(type??"all") as "all"|"system"|"custom",createdBy,createdDate,includeCreators});
   }
   @Get("roles/options")
   async options(@Headers("authorization") bearer:string,@Query("search") search?:string){

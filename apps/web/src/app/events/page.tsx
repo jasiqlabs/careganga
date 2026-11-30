@@ -17,7 +17,7 @@ export default async function EventsPage({
 }) {
   const raw = (await searchParams).cursor;
   const cursor = typeof raw === "string" && /^[a-z0-9][a-z0-9-]{0,69}$/.test(raw) ? raw : "";
-  const feed = await publishedCmsArticles("", cursor, true);
+  const feed = await publishedCmsArticles("",cursor,true);
 
   return (
     <HealthcarePublicChrome>

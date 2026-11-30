@@ -13,7 +13,7 @@ async function request<T>(url:string):Promise<T>{
  if(!r.ok||data===null)throw Object.assign(new Error(typeof data?.message==="string"?data.message:"Membership roster could not be confirmed."),{status:r.status});
  return data as T;
 }
-export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:boolean;canIssueDocs?:boolean}){
+export function MemberRoster({canExport=false,canIssueDocs=false,onOverview}:{canExport?:boolean;canIssueDocs?:boolean;onOverview?:(value:CG04RosterPage["overview"]|null)=>void}){
  const [draft,setDraft]=useState<Filter>(initial),[filter,setFilter]=useState<Filter>(initial),[cursor,setCursor]=useState(""),[history,setHistory]=useState<string[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0);
@@ -24,6 +24,8 @@ export function MemberRoster({canExport=false,canIssueDocs=false}:{canExport?:bo
   return()=>{seq.current++;};
  },[filter,cursor,epoch]);
  useEffect(()=>{const changed=()=>{if(document.visibilityState!=="visible"){seq.current++;setPage(null);setSelectedRef(null);setLoading(true);}else setEpoch(x=>x+1);};document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed);},[]);
+ useEffect(()=>{onOverview?.(page?.overview??null);},[page,onOverview]);
+ useEffect(()=>()=>onOverview?.(null),[onOverview]);
  const chosen=page?.items.find(m=>m.ref===selectedRef)??null;
  const apply=(e?:FormEvent)=>{e?.preventDefault();if(draft.joinedFrom&&draft.joinedTo&&draft.joinedFrom>draft.joinedTo){setError("Start date must be on or before the end date.");return;}setError("");setHistory([]);setCursor("");setFilter({...draft,q:draft.q.trim()});};
  const reset=()=>{setDraft(initial());setFilter(initial());setHistory([]);setCursor("");};

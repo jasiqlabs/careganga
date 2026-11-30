@@ -1,0 +1,47 @@
+.cg-hr-letter-register{display:grid;gap:18px;color:#10264a;min-width:0;font-family:inherit}
+.cg-hr-letter-register *{box-sizing:border-box}
+.cg-hr-register-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
+.cg-hr-register-kpi{display:flex;align-items:center;gap:12px;background:white;border:1px solid #e3e7ed;border-radius:14px;box-shadow:0 1px 2px #10182812;padding:14px;min-width:0;min-height:78px}
+.cg-hr-register-icon{width:42px;height:42px;display:grid;place-items:center;flex:0 0 42px;border-radius:50%}
+.cg-hr-register-kpi div{min-width:0;display:grid;gap:4px}
+.cg-hr-register-kpi small{font-size:11px;font-weight:600;color:#526175;overflow-wrap:anywhere}
+.cg-hr-register-kpi strong{font-size:22px;line-height:1.2;color:#11243d}
+.cg-hr-register-panel{border:1px solid #e1e5eb;border-radius:15px;box-shadow:0 1px 3px #10182813;background:#fff;padding:16px;min-width:0}
+.cg-hr-register-heading,.cg-hr-register-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cg-hr-register-heading h3{font-size:16px;font-weight:700;margin:0;display:flex;align-items:center;gap:8px;color:#10264a}
+.cg-hr-register-heading h3 span{display:flex}
+.cg-hr-letter-register button,.cg-hr-letter-register select,.cg-hr-letter-register input:not([type=checkbox]){font:inherit;font-size:12px;line-height:1.4;min-height:34px;border:1px solid #e3e8ef;border-radius:7px;background:#fff;color:#24364c;padding:7px 10px;max-width:100%}
+.cg-hr-letter-register button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
+.cg-hr-letter-register button:disabled{opacity:.48;cursor:not-allowed}
+.cg-hr-letter-register button:focus-visible,.cg-hr-letter-register input:focus-visible,.cg-hr-letter-register select:focus-visible{outline:2px solid #1b57f3;outline-offset:2px}
+.cg-hr-letter-register .cg-hr-register-primary{background:#1b57f3;color:white;border:1px solid #1b57f3;border-radius:10px;padding:9px 15px}
+.cg-hr-register-tabs{display:flex;flex-wrap:wrap;gap:5px;border-bottom:1px solid #e9edf3;margin:14px 0 12px}
+.cg-hr-register-tabs button{border:0;border-radius:0;background:transparent;padding:9px 12px;border-bottom:2px solid transparent;color:#516173}
+.cg-hr-register-tabs button[aria-pressed=true]{border-bottom-color:#1b57f3;color:#1b57f3;font-weight:700}
+.cg-hr-register-filters{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.cg-hr-register-search{display:flex;flex:2 1 230px;align-items:center;gap:7px;border:1px solid #e3e8ef;border-radius:7px;padding:0 8px;color:#8392a6;min-width:0}
+.cg-hr-register-search input:not([type=checkbox]){border:0;width:100%;min-width:0;padding-left:0}
+.cg-hr-register-filters>select{flex:1 1 120px;min-width:0}
+.cg-hr-register-date{display:flex;align-items:center;gap:5px;flex:1 1 245px;min-width:0;color:#64748b}
+.cg-hr-register-date input{flex:1 1 0;width:0;min-width:0}
+.cg-hr-register-filters button{color:#1b57f3}
+.cg-hr-register-filters svg{width:15px;height:15px;flex:none}
+.cg-hr-register-table-wrap{overflow-x:auto;max-width:100%}
+.cg-hr-register-table-wrap table{border-collapse:collapse;width:100%;min-width:820px;text-align:left;font-size:12px;table-layout:auto}
+.cg-hr-register-table-wrap thead{background:#f7f8fb;color:#46576c;font-size:11px}
+.cg-hr-register-table-wrap th,.cg-hr-register-table-wrap td{padding:11px 10px;vertical-align:middle;overflow-wrap:anywhere}
+.cg-hr-register-table-wrap tbody tr{border-bottom:1px solid #eef0f3}
+.cg-hr-register-table-wrap th:first-child{border-radius:7px 0 0 7px}
+.cg-hr-register-table-wrap th:last-child{border-radius:0 7px 7px 0}
+.cg-hr-register-table-wrap input[type=checkbox]{accent-color:#1b57f3}
+.cg-hr-register-status{background:#f1f5f9;color:#34455c;padding:4px 7px;border-radius:6px;display:inline-block}
+.cg-hr-register-empty{min-height:108px;display:flex;justify-content:center;align-items:center;gap:9px;flex-wrap:wrap;text-align:center;color:#64748b;font-size:12px;padding:16px}
+.cg-hr-register-spinner{width:15px;height:15px;border-radius:50%;border:2px solid #d6dfec;border-top-color:#1b57f3;animation:cg-hr-register-spin .8s linear infinite}
+@keyframes cg-hr-register-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cg-hr-register-spinner{animation:none}}
+.cg-hr-register-message{font-size:12px;color:#9a3412;margin:8px 0}
+.cg-hr-register-footer{margin-top:14px;color:#64748b;font-size:11px}
+.cg-hr-register-footer>div,.cg-hr-register-footer label{display:flex;align-items:center;gap:6px}
+.cg-hr-register-footer button{min-width:28px;min-height:28px;padding:4px 8px}
+.cg-hr-register-footer select{min-height:28px;padding:4px 6px}
+.cg-hr-register-page{display:inline-grid;place-items:center;min-width:27px;height:28px;border-radius:6px;background:#1b57f3;color:#fff;font-weight:600;padding:0 5px}

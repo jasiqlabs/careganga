@@ -9,40 +9,43 @@ import {
   DownloadIcon,
   CalendarIcon
 } from "./users-management-icons";
-import type { AdvancedFilterState, RoleOption } from "./users-management-types";
+import type { AdvancedFilterState } from "./users-management-types";
 import { initialFilters } from "./users-management-types";
 
 interface AdvancedSearchPanelProps {
   loading: boolean;
-  roles: RoleOption[];
-  onSearch: (keyword: string, status: string) => void;
+  exporting?: boolean;
+  canViewEmployeeDirectory?: boolean;
+  roles: {value:string;label:string}[];
+  rolesTruncated?:boolean;
+  onSearch: (keyword: string, status: string,role:string) => void;
   onClear: () => void;
   onExport: () => void;
   initialQuery?: string;
   initialStatus?: string;
+  initialRole?:string;
 }
 
 export function AdvancedSearchPanel({
-  loading,
-  roles,
+  loading, exporting = false, canViewEmployeeDirectory = false,
+  roles,rolesTruncated=false,
   onSearch,
   onClear,
   onExport,
   initialQuery = "",
-  initialStatus = "all"
+  initialStatus = "all",initialRole="all"
 }: AdvancedSearchPanelProps) {
   const [filters, setFilters] = useState<AdvancedFilterState>({
     ...initialFilters,
     keyword: initialQuery,
-    status: initialStatus
+    status: initialStatus,roleLevel:initialRole
   });
 
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const effectiveQuery = (filters.keyword.trim() || filters.employeeId.trim());
-    onSearch(effectiveQuery, filters.status);
+    onSearch(filters.keyword.trim(), filters.status,filters.roleLevel);
   };
 
   const handleClear = () => {
@@ -95,7 +98,7 @@ export function AdvancedSearchPanel({
               onChange={e => updateField("employeeId", e.target.value)}
               placeholder="Enter Employee ID"
               autoComplete="off"
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             />
           </div>
 
@@ -106,13 +109,9 @@ export function AdvancedSearchPanel({
               id="um-filter-emptype"
               value={filters.employeeType}
               onChange={e => updateField("employeeType", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All Types</option>
-              <option value="staff">Staff</option>
-              <option value="volunteer">Volunteer</option>
-              <option value="member">Member</option>
-            </select>
+              <option value="all">All Types</option></select>
           </div>
 
           {/* 4. Employment Type */}
@@ -122,14 +121,9 @@ export function AdvancedSearchPanel({
               id="um-filter-employment"
               value={filters.employmentType}
               onChange={e => updateField("employmentType", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All Employment Types</option>
-              <option value="full-time">Full-Time</option>
-              <option value="part-time">Part-Time</option>
-              <option value="contract">Contract</option>
-              <option value="volunteer">Honorary Volunteer</option>
-            </select>
+              <option value="all">All Employment Types</option></select>
           </div>
 
           {/* 5. Department */}
@@ -139,15 +133,9 @@ export function AdvancedSearchPanel({
               id="um-filter-dept"
               value={filters.department}
               onChange={e => updateField("department", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All Departments</option>
-              <option value="field">Field Operations</option>
-              <option value="admin">Administration</option>
-              <option value="finance">Finance & Accounts</option>
-              <option value="healthcare">Healthcare Assistance</option>
-              <option value="programs">District Programs</option>
-            </select>
+              <option value="all">All Departments</option></select>
           </div>
 
           {/* 6. Designation */}
@@ -157,15 +145,9 @@ export function AdvancedSearchPanel({
               id="um-filter-designation"
               value={filters.designation}
               onChange={e => updateField("designation", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All Designations</option>
-              <option value="director">Project Director</option>
-              <option value="coordinator">District Coordinator</option>
-              <option value="officer">Executive Officer</option>
-              <option value="manager">District Manager</option>
-              <option value="staff">Field Staff</option>
-            </select>
+              <option value="all">All Designations</option></select>
           </div>
         </div>
 
@@ -178,14 +160,9 @@ export function AdvancedSearchPanel({
               id="um-filter-state"
               value={filters.state}
               onChange={e => updateField("state", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All States</option>
-              <option value="wb">West Bengal</option>
-              <option value="br">Bihar</option>
-              <option value="jh">Jharkhand</option>
-              <option value="od">Odisha</option>
-            </select>
+              <option value="all">All States</option></select>
           </div>
 
           {/* 8. District */}
@@ -195,15 +172,9 @@ export function AdvancedSearchPanel({
               id="um-filter-district"
               value={filters.district}
               onChange={e => updateField("district", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All Districts</option>
-              <option value="murshidabad">Murshidabad</option>
-              <option value="kolkata">Kolkata</option>
-              <option value="nadia">Nadia</option>
-              <option value="malda">Malda</option>
-              <option value="birbhum">Birbhum</option>
-            </select>
+              <option value="all">All Districts</option></select>
           </div>
 
           {/* 9. Branch / Office */}
@@ -213,14 +184,9 @@ export function AdvancedSearchPanel({
               id="um-filter-branch"
               value={filters.branch}
               onChange={e => updateField("branch", e.target.value)}
-              disabled={loading}
+              disabled aria-describedby="um-owner-filter-note"
             >
-              <option value="all">All Branches</option>
-              <option value="ho">Head Office - Kolkata</option>
-              <option value="murshidabad-br">Murshidabad Branch</option>
-              <option value="malda-br">Malda Regional Office</option>
-              <option value="siliguri-br">Siliguri Center</option>
-            </select>
+              <option value="all">All Branches</option></select>
           </div>
 
           {/* 10. Role / Designation Level */}
@@ -233,6 +199,7 @@ export function AdvancedSearchPanel({
               disabled={loading}
             >
               <option value="all">All Roles</option>
+              {filters.roleLevel!=="all"&&!roles.some(r=>r.value===filters.roleLevel)&&<option value={filters.roleLevel}>Previously selected role</option>}
               {roles.map(r => (
                 <option key={r.value} value={r.value}>
                   {r.label}
@@ -268,7 +235,7 @@ export function AdvancedSearchPanel({
                   value={filters.joinedFrom}
                   onChange={e => updateField("joinedFrom", e.target.value)}
                   placeholder="dd-mm-yyyy"
-                  disabled={loading}
+                  disabled aria-describedby="um-owner-filter-note"
                   aria-label="Joined From Date"
                 />
               </div>
@@ -280,7 +247,7 @@ export function AdvancedSearchPanel({
                   value={filters.joinedTo}
                   onChange={e => updateField("joinedTo", e.target.value)}
                   placeholder="dd-mm-yyyy"
-                  disabled={loading}
+                  disabled aria-describedby="um-owner-filter-note"
                   aria-label="Joined To Date"
                 />
               </div>
@@ -288,6 +255,8 @@ export function AdvancedSearchPanel({
           </div>
         </div>
 
+        {rolesTruncated&&<p className="cg-um-owner-filter-note">First 200 assigned roles shown.</p>}
+        <p id="um-owner-filter-note" className="cg-um-owner-filter-note">Keyword, role and account status search are available. Employee and location filters require the authorized employment directory. {canViewEmployeeDirectory&&<a href="/admin/hr?view=directory">Open Employee Directory</a>}</p>
         {/* Action Row */}
         <div className="cg-um-search-actions">
           <div className="cg-um-search-actions-left">
@@ -324,11 +293,11 @@ export function AdvancedSearchPanel({
               type="button"
               className="cg-um-btn cg-um-btn-outline"
               onClick={onExport}
-              disabled={loading}
-              title="Export staff records as CSV"
+              disabled={loading || exporting}
+              title="Export matching staff accounts as CSV"
             >
               <DownloadIcon size={15} />
-              <span>Export</span>
+              <span>{exporting ? "Exporting…" : "Export"}</span>
             </button>
           </div>
         </div>

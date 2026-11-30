@@ -7,6 +7,8 @@ import {isCmsCtaRoute} from "./cms-cta-route";
 import {clientScreenshotHome} from "./cms-client-screenshot-reference";
 import {CustomDropdown} from "../../shared/custom-dropdown";
 import "./cms-admin.css";
+import {CmsVisibilityControls} from "./cms-visibility-controls";
+import {confirmedVisibility,visibilityDraftChanged,visibilityDraftContent} from "./cms-visibility-draft";
 import {
   FileText,
   BookOpen,
@@ -14,10 +16,6 @@ import {
   Menu,
   Users,
   CheckCircle2,
-  Globe,
-  LogIn,
-  UserPlus,
-  Heart,
   Eye,
   Edit2,
   MoreHorizontal,
@@ -259,8 +257,8 @@ export function useCmsPageList(){
  if(!value)throw Error("CMS page list provider is missing.");
  return value;
 }
-export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=null}:{
- canManage:boolean;canPublish:boolean;canReview:boolean;navigation?:PublicCmsNavigation|null}){
+export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=null,initialTab="OVERVIEW",editorEntry,visibilityOnly=false}:{
+ canManage:boolean;canPublish:boolean;canReview:boolean;navigation?:PublicCmsNavigation|null;initialTab?:"OVERVIEW"|"PAGES"|"BLOG"|"MEDIA"|"MENUS"|"SLIDERS"|"BANNERS"|"SETTINGS"|"APPROVALS";editorEntry?:"TEAM"|"PROJECTS";visibilityOnly?:boolean}){
  const {pages:allPages,available:listAvailable,error:listError,refresh:refreshShared}=useCmsPageList();
  const [projectChoices,setProjectChoices]=useState<ProjectSource[]>([]),[projectError,setProjectError]=useState("");
  const [projectLoaded,setProjectLoaded]=useState(false);
@@ -282,13 +280,13 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   if(el){el.scrollIntoView({behavior:"smooth",block:"start"});}
  };
  const routeFor=(p:PageItem)=>p.kind==="HOME"?"/":p.kind==="COMPLIANCE"?"/ngo-information":p.kind==="ARTICLE"?"/blog/"+p.slug:p.kind==="POLICY"?"/policies/"+p.slug:"/"+p.slug;
- const [activeWorkspaceTab,setActiveWorkspaceTab]=useState<"OVERVIEW"|"PAGES"|"BLOG"|"MEDIA"|"MENUS"|"SLIDERS"|"BANNERS"|"SETTINGS"|"APPROVALS">("OVERVIEW");
+ const [activeWorkspaceTab,setActiveWorkspaceTab]=useState<"OVERVIEW"|"PAGES"|"BLOG"|"MEDIA"|"MENUS"|"SLIDERS"|"BANNERS"|"SETTINGS"|"APPROVALS">(initialTab);
  const [formSectionStep,setFormSectionStep]=useState<"BASIC"|"BANNERS"|"STORY"|"SOURCES"|"CARDS"|"FOOTER">("BASIC");
  const [searchQuery,setSearchQuery]=useState("");
  const [campaignChoices,setCampaignChoices]=useState<CampaignSource[]>([]),[campaignError,setCampaignError]=useState("");
  const refreshProjects=()=>{setProjectLoaded(false);setProjectError("");void read<{sources:ProjectSource[]}>("project-sources").then(v=>{setProjectChoices(v.sources);setProjectLoaded(true);}).catch(()=>setProjectError("Current approved project sources unavailable."));};
  const refreshCampaigns=()=>{setCampaignError("");void read<{sources:CampaignSource[]}>("campaign-sources").then(v=>setCampaignChoices(v.sources)).catch(()=>setCampaignError("Approved campaigns are unavailable. Refresh after CG-03 review."));};
- useEffect(()=>{if(canManage){refreshProjects();refreshCampaigns();}},[canManage]);
+ useEffect(()=>{if(canManage&&!visibilityOnly){refreshProjects();refreshCampaigns();}},[canManage,visibilityOnly]);
  const [selected,setSelected]=useState<PageDetail|null>(null);
  const [creating,setCreating]=useState(false);
  const [previewDevice,setPreviewDevice]=useState<"DESKTOP"|"MOBILE">("DESKTOP");
@@ -305,7 +303,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
  const [teamChoices,setTeamChoices]=useState<Team[]>([]),[teamError,setTeamError]=useState("");
  const [teamLoaded,setTeamLoaded]=useState(false);
  const refreshTeam=()=>{setTeamLoaded(false);setTeamError("");void read<{sources:Team[]}>("team-sources").then(v=>{setTeamChoices(v.sources);setTeamLoaded(true);}).catch(()=>{setTeamChoices([]);setTeamError("Current consented staff sources require HR viewing permission.");});};
- useEffect(()=>{if(canManage)refreshTeam();},[canManage]);
+ useEffect(()=>{if(canManage&&!visibilityOnly)refreshTeam();},[canManage,visibilityOnly]);
  const [uploadRole,setUploadRole]=useState<Asset["role"]>("HERO");
  const [uploadOrder,setUploadOrder]=useState(0);
  const [uploadAlt,setUploadAlt]=useState(""),[rights,setRights]=useState(false);
@@ -318,7 +316,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
  const refresh=useCallback(async()=>{
   try{await refreshShared();}catch(e){setError(e instanceof Error?e.message:"Could not load website pages.");}
  },[refreshShared]);
- async function open(ref:string){
+ async function open(ref:string,step:typeof formSectionStep="BASIC"){
   if(busy)return;
   if(pending||mediaAttempt.current){
    setError("An earlier CMS request may have committed. Retry the original "+
@@ -327,7 +325,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   }
   if(!canLeaveDraft())return;
   setBusy(true);setError("");setNotice("");
-  try{const x=await read<PageDetail>("pages/"+ref);setSelected(x);setCreating(false);setFormSectionStep("BASIC");setDraft(fromPage(x));
+  try{const x=await read<PageDetail>("pages/"+ref);setSelected(x);setCreating(false);setFormSectionStep(step);setDraft(fromPage(x));
    setReviewing(false);setReview(null);setPreview(false);setPublishWhen("");}
   catch(e){setError(e instanceof Error?e.message:"Page detail unavailable.");}
   finally{setBusy(false);}
@@ -368,8 +366,9 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   setDraft(v=>({...v,slides,assets}));
   setActiveHeroIndex(v=>Math.min(v,Math.max(0,slides.length-1)));
  }
- const unsaved=selected!==null&&
-  JSON.stringify(payload(draft))!==JSON.stringify(payload(fromPage(selected)));
+ const visibilityContent=visibilityOnly?visibilityDraftContent(selected,draft):null;
+ const unsaved=selected!==null&&(visibilityOnly?visibilityDraftChanged(selected.navigation,draft):
+  JSON.stringify(payload(draft))!==JSON.stringify(payload(fromPage(selected))));
  function canLeaveDraft(){
   if(busy||pending||mediaAttempt.current){setError("Resolve the current CMS action before switching records.");return false;}
   return !(unsaved||(creating&&JSON.stringify(draft)!==JSON.stringify(blank(draft.kind))))||window.confirm("Discard unsaved changes?");
@@ -380,7 +379,8 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   if(reference)setNotice("Reference starter content loaded. Verify the content before saving a draft.");
   setTimeout(()=>document.getElementById("cg-cms-page-editor-card")?.scrollIntoView({behavior:"smooth",block:"start"}),60);
  }
- const editingHome=selected?.kind==="HOME"&&canManage&&!busy&&!pending&&!mediaAttempt.current;
+ const homeSelected=selected?.kind==="HOME"&&confirmedVisibility(selected.navigation);
+ const editingHome=homeSelected&&canManage&&!busy&&!pending&&!mediaAttempt.current&&(!visibilityOnly||visibilityContent!==null);
  const heroPhotoMissing=draft.kind==="HOME"&&(
   !draft.slides.some(slide=>slide.visible)||draft.slides.some((slide,index)=>
   slide.visible&&!slide.textOnly&&
@@ -600,7 +600,41 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
   seoTitle:draft.seoTitle||draft.title,seoDescription:draft.seoDescription,
   canonicalPath:previewData.canonicalPath,lastPublishedAt:"",
   sections:previewData.sections,assets:selected?[...draft.assets.map(a=>({role:a.role,order:a.order,altText:a.altText,src:"/api/cms-image-preview/"+a.fileRef})),...(selected.bundledAssets??[]).filter(a=>!draft.assets.some(x=>x.role===a.role&&x.order===a.order)&&!(a.role==="HERO"&&draft.slides[a.order]?.textOnly)&&!(a.role==="ABOUT"&&draft.bodyVariant!=="SPLIT")).map(a=>({role:a.role,order:a.order,altText:a.altText,src:"/api/cms-image-preview/release-"+a.key}))]:[]};
+
+ const visibilityCard=<CmsVisibilityControls published={navigation} draft={homeSelected?draft:null}
+  editable={editingHome} canOpen={canManage&&listAvailable&&!homeSelected&&pages.some(p=>p.kind==="HOME")}
+  openDisabled={busy||!!pending||!!mediaAttempt.current} onOpen={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){setActiveWorkspaceTab("PAGES");void openPage(home.pageRef);}}}
+  onToggle={key=>{if(editingHome)edit(key,!draft[key]);}}/>;
+ if(visibilityOnly)return <div className="cg-cms-admin-root">
+   {visibilityCard}
+   {!listAvailable&&!listError&&<p role="status">Checking Home draft availability…</p>}
+   {listAvailable&&!pages.some(p=>p.kind==="HOME")&&<p role="status">No Home page is available to edit.</p>}
+   {!!listError&&!error&&<p role="alert">{listError}</p>}
+   {!!error&&<p role="alert">{error}</p>}
+   {!!notice&&<p role="status">{notice}</p>}
+   {pending&&<div className="cg-cms-notice" role="status">
+     <p>Result not confirmed. Retry only the original request.</p>
+     <button type="button" disabled={busy} onClick={()=>void send(pending)}>Retry original action</button>
+     <button type="button" disabled={busy} onClick={()=>void refresh()}>Check current records</button>
+   </div>}
+   {selected?.kind==="HOME"&&canManage&&<div className="cg-cms-actions" style={{marginBlock:12}}>
+     <button type="button" disabled={busy||!visibilityContent||!unsaved||!!pending||!!mediaAttempt.current}
+       onClick={()=>{if(visibilityContent&&editingHome&&unsaved)command(selected.status==="DRAFT"?"Draft saved":"New draft revision created","pages/"+selected.pageRef+"/draft","PUT",{content:visibilityContent,expectedVersion:selected.version});}}>
+       {selected.status==="DRAFT"?"Save draft":"Create next draft revision"}
+     </button>
+     {selected.status==="DRAFT"&&<button type="button" disabled={busy||!!pending||!visibilityContent||unsaved||heroPhotoMissing||!!mediaAttempt.current}
+       onClick={()=>{if(visibilityContent&&editingHome&&!unsaved&&!heroPhotoMissing)command("Submitted for approval","pages/"+selected.pageRef+"/submit","POST",{expectedVersion:selected.version});}}>Send for review</button>}
+     {!visibilityContent&&<p role="status">The current Home content or visibility settings could not be verified. Open the full CMS editor before saving.</p>}
+     {heroPhotoMissing&&<p role="status">Complete the required Home banner media in CMS before submitting.</p>}
+   </div>}
+   {canManage&&<p><a href="/admin/website#website-visibility-controls" onClick={event=>{if(!canLeaveDraft())event.preventDefault();}}>Open full CMS editor</a></p>}
+ </div>;
  return <div className="cg-cms-admin-root"><div className="cg-cms-workspace">
+  <header className="cg-cms-toolbar"><div>
+   <h1>Website content</h1><p>Draft → independent approval → publish. Public visitors see only approved pages.</p>
+  </div><div className="cg-cms-actions" style={{display:"none"}}>
+   <button className="primary" type="button" onClick={()=>{setSelected(null);setReviewing(false);beginPage();}}>New page</button>
+  </div></header>
   {/* Top Action Toolbar */}
   <div className="cg-cms-admin-top-bar">
     <button type="button" className="cg-cms-admin-btn" onClick={()=>void refresh()} disabled={busy}>
@@ -609,8 +643,8 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
     {canReview&&<button type="button" className="cg-cms-admin-btn" onClick={()=>{setActiveWorkspaceTab("APPROVALS");void showInbox();}} disabled={busy}>
       Review approvals
     </button>}
-    {canManage&&<button className="cg-cms-admin-btn cg-cms-admin-btn-primary" type="button" disabled={busy||!!pending||!!mediaAttempt.current}
-      onClick={()=>beginPage()}>
+    {canManage&&<button className="cg-cms-admin-btn cg-cms-admin-btn-primary primary" type="button" disabled={busy||!!pending||!!mediaAttempt.current}
+      onClick={()=>{setSelected(null);setReviewing(false);beginPage();}}>
       <Plus size={14}/> New page
     </button>}
     {canManage&&!selected&&!reviewing&&<button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending||!!mediaAttempt.current}
@@ -686,115 +720,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
     </div>
   </div>
 
-  {/* Frontend Website Visibility Controls Card (Screenshot 2) */}
-  <div className="cg-cms-admin-visibility-card">
-    <div className="cg-cms-admin-visibility-header">
-      <div className="cg-cms-admin-visibility-title-row">
-        <div className="cg-cms-admin-visibility-globe">
-          <Globe size={20} />
-        </div>
-        <div>
-          <div style={{display:"flex",alignItems:"center"}}>
-            <h3 style={{fontSize:"1rem",fontWeight:700,margin:0,color:"#0F172A"}}>Frontend Website Visibility Controls</h3>
-            <span className="cg-cms-admin-badge-live">Draft Controls</span>
-          </div>
-          <p style={{fontSize:"0.8125rem",color:"#64748B",margin:"0.15rem 0 0 0"}}>
-            Current public settings are shown below. Open the Home page to edit its draft, then save, submit for approval and publish.
-          </p>
-        </div>
-      </div>
-      <a href="/" target="_blank" rel="noopener noreferrer" className="cg-cms-admin-btn">
-        Preview Website <ExternalLink size={13} />
-      </a>
-    </div>
-
-    {canManage&&!editingHome&&pages.some(p=>p.kind==="HOME")&&<button type="button" className="cg-cms-admin-btn" disabled={busy||!!pending||!!mediaAttempt.current} onClick={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){setActiveWorkspaceTab("PAGES");void openPage(home.pageRef);}}}>Open Home draft</button>}
-    <div className="cg-cms-admin-visibility-grid">
-      {/* Card 1 */}
-      <div className="cg-cms-admin-visibility-item">
-        <div className="cg-cms-admin-visibility-item-top">
-          <div className="cg-cms-admin-item-icon" style={{background:"#EFF6FF",color:"#2563EB",border:"1px solid #DBEAFE"}}>
-            <LogIn size={18} />
-          </div>
-          <span className={navigation?.login?.visible ? "cg-cms-admin-pill-green" : "cg-cms-admin-pill-grey"}>
-            {!navigation?"Public status unavailable":navigation.login?.visible?"● Login Button Visible":"Hidden"}
-          </span>
-        </div>
-        <div>
-          <h4 className="cg-cms-admin-item-title">Frontend Login Button</h4>
-          <p className="cg-cms-admin-item-desc">
-            Show or hide the Member Profile &amp; Login button in the website header and mobile drawer.
-          </p>
-        </div>
-        <div className="cg-cms-admin-toggle-row">
-          <span style={{fontSize:"0.8125rem",color:"#64748B"}}>
-            Draft: <strong style={{color: editingHome&&draft.loginDesired ? "#059669" : "#64748B"}}>{editingHome?(draft.loginDesired?"Requested visible":"Requested hidden"):"Open Home to edit"}</strong>
-          </span>
-          <button type="button" role="switch" aria-checked={editingHome?draft.loginDesired:navigation?.login?.visible===true}
-            className={`cg-cms-admin-toggle-switch ${(editingHome?draft.loginDesired:navigation?.login?.visible) ? "active" : ""}`}
-            disabled={!editingHome} onClick={() => edit("loginDesired", !draft.loginDesired)}>
-            <span className="cg-cms-admin-toggle-slider" />
-          </button>
-        </div>
-      </div>
-
-      {/* Card 2 */}
-      <div className="cg-cms-admin-visibility-item">
-        <div className="cg-cms-admin-visibility-item-top">
-          <div className="cg-cms-admin-item-icon" style={{background:"#FFFBEB",color:"#D97706",border:"1px solid #FDE68A"}}>
-            <UserPlus size={18} />
-          </div>
-          <span className={navigation?.memberJoin?.visible ? "cg-cms-admin-pill-green" : "cg-cms-admin-pill-grey"}>
-            {!navigation?"Public status unavailable":navigation.memberJoin?.visible?"● Membership Open":"Membership Closed"}
-          </span>
-        </div>
-        <div>
-          <h4 className="cg-cms-admin-item-title">Member Join &amp; Registration</h4>
-          <p className="cg-cms-admin-item-desc">
-            Show or hide "Become a Member" in the Join menu, and request membership link visibility in the Home revision.
-          </p>
-        </div>
-        <div className="cg-cms-admin-toggle-row">
-          <span style={{fontSize:"0.8125rem",color:"#64748B"}}>
-            Draft: <strong style={{color: editingHome&&draft.memberJoinDesired ? "#059669" : "#64748B"}}>{editingHome?(draft.memberJoinDesired?"Requested visible":"Requested hidden"):"Open Home to edit"}</strong>
-          </span>
-          <button type="button" role="switch" aria-checked={editingHome?draft.memberJoinDesired:navigation?.memberJoin?.visible===true}
-            className={`cg-cms-admin-toggle-switch ${(editingHome?draft.memberJoinDesired:navigation?.memberJoin?.visible) ? "active" : ""}`}
-            disabled={!editingHome} onClick={() => edit("memberJoinDesired", !draft.memberJoinDesired)}>
-            <span className="cg-cms-admin-toggle-slider" />
-          </button>
-        </div>
-      </div>
-
-      {/* Card 3 */}
-      <div className="cg-cms-admin-visibility-item">
-        <div className="cg-cms-admin-visibility-item-top">
-          <div className="cg-cms-admin-item-icon" style={{background:"#F0FDFA",color:"#0D9488",border:"1px solid #CCFBF1"}}>
-            <Heart size={18} />
-          </div>
-          <span className={navigation?.volunteerJoin?.visible ? "cg-cms-admin-pill-green" : "cg-cms-admin-pill-grey"}>
-            {!navigation?"Public status unavailable":navigation.volunteerJoin?.visible?"● Volunteer Open":"Volunteer Closed"}
-          </span>
-        </div>
-        <div>
-          <h4 className="cg-cms-admin-item-title">Volunteer Join &amp; Registration</h4>
-          <p className="cg-cms-admin-item-desc">
-            Show or hide "Become a Volunteer" in the Join menu, and request volunteer link visibility in the Home revision.
-          </p>
-        </div>
-        <div className="cg-cms-admin-toggle-row">
-          <span style={{fontSize:"0.8125rem",color:"#64748B"}}>
-            Draft: <strong style={{color: editingHome&&draft.volunteerJoinDesired ? "#059669" : "#64748B"}}>{editingHome?(draft.volunteerJoinDesired?"Requested visible":"Requested hidden"):"Open Home to edit"}</strong>
-          </span>
-          <button type="button" role="switch" aria-checked={editingHome?draft.volunteerJoinDesired:navigation?.volunteerJoin?.visible===true}
-            className={`cg-cms-admin-toggle-switch ${(editingHome?draft.volunteerJoinDesired:navigation?.volunteerJoin?.visible) ? "active" : ""}`}
-            disabled={!editingHome} onClick={() => edit("volunteerJoinDesired", !draft.volunteerJoinDesired)}>
-            <span className="cg-cms-admin-toggle-slider" />
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
+  {visibilityCard}
 
   {/* Segmented Horizontal Tab Navigation Bar (Screenshot 2) */}
   <div className="cg-cms-admin-tabs" role="tablist">
@@ -1464,7 +1390,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
       <span className="cg-cms-admin-card-title">Homepage Hero Sliders &amp; Banners</span>
       <p style={{fontSize:"0.8rem",color:"#64748B",margin:"0.2rem 0 0 0"}}>Manage hero carousel slides, headlines, buttons, and CG-19 verified banner images.</p>
      </div>
-     {pages.find(p=>p.kind==="HOME")&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){void openPage(home.pageRef);setActiveWorkspaceTab("PAGES");}}}>
+     {pages.find(p=>p.kind==="HOME")&&<button type="button" className="cg-cms-admin-btn cg-cms-admin-btn-primary" disabled={busy} onClick={()=>{const home=pages.find(p=>p.kind==="HOME");if(home){void openPage(home.pageRef,"BANNERS");setActiveWorkspaceTab("PAGES");}}}>
       <Sliders size={14}/> Open Homepage Banner Editor
      </button>}
     </div>
@@ -1490,6 +1416,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
    </section>}
 
    {activeWorkspaceTab==="PAGES"&&<>
+   {editorEntry&&<section className="cg-cms-admin-card" aria-label={editorEntry==="TEAM"?"Team Members":"Upcoming Projects"}><div className="cg-cms-admin-card-header"><div><span className="cg-cms-admin-card-title">{editorEntry==="TEAM"?"Team Members":"Upcoming Projects"}</span><p style={{margin:0,color:"#64748B",fontSize:13}}>{editorEntry==="TEAM"?"Select existing consented staff profiles for publication.":"Select independently approved project sources for publication. Project records remain in Projects."}</p></div></div><div className="cg-cms-actions">{pages.map(p=><button type="button" key={p.pageRef} className="cg-cms-admin-btn" disabled={busy||!!pending} onClick={()=>void openPage(p.pageRef,"SOURCES")}>{canManage?"Edit ":"View "}{p.title}</button>)}{pages.length===0&&<p>No Home or About page is available.</p>}</div></section>}
    <div className="cg-cms-admin-search-wrapper" style={{marginBottom:"0.75rem"}}>
     <Search size={16} className="cg-cms-admin-search-icon" aria-hidden="true"/>
     <input type="search" className="cg-cms-admin-search-input"
@@ -1870,7 +1797,7 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
        value={draft.footerNewsletterText}
        onChange={e=>edit("footerNewsletterText",e.target.value)}/></label>
      </fieldset>:<p style={{color:"#64748B",fontSize:"0.875rem",padding:"0.75rem",background:"#F8FAFC",borderRadius:"8px",border:"1px solid #E2E8F0"}}>Site-wide footer contact info is managed on Homepage. Review status below and save your About page.</p>)}
-    {formSectionStep==="SOURCES"&&<fieldset><legend>Public team directory</legend>
+    {formSectionStep==="SOURCES"&&<><fieldset><legend>Public team directory</legend>
       <p>Only the current CG-10 self-consented name and designation may be selected. Photos, biography and location are not covered by that consent.</p>
       <label>Section heading<input disabled={!canManage||busy||!!pending} value={draft.teamHeading}
        onChange={e=>edit("teamHeading",e.target.value)}/></label>
@@ -1882,7 +1809,19 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
        <button type="button" disabled={!canManage||busy||!!pending} onClick={()=>removeIndexedContent("TEAM",i)}>Remove profile</button></div>)}
       {teamChoices.filter(p=>!draft.team.some(x=>x.sourceRef===p.sourceRef)).map(p=><button type="button" key={p.sourceRef}
        disabled={!canManage||busy||!!pending||draft.team.length>=15} onClick={()=>edit("team",[...draft.team,p])}>Add {p.name} · {p.designation}</button>)}
-     </fieldset>}
+     </fieldset>
+     <fieldset><legend>Upcoming Projects — approved public sources</legend>
+      <p>Choose up to 12 independently approved, current project sources. Publication still requires the original CMS approval.</p>
+      <label>Section heading<input maxLength={160} disabled={!canManage||busy||!!pending} value={draft.projectHeading} onChange={e=>edit("projectHeading",e.target.value)}/></label>
+      <label><input type="checkbox" checked={draft.projectEnabled||draft.projectSources.length>0} disabled={!canManage||busy||!!pending} onChange={e=>setDraft(v=>({...v,projectEnabled:e.target.checked,projectSources:e.target.checked?v.projectSources:[]}))}/> Show approved projects on this page after publication</label>
+      <button type="button" className="cg-cms-admin-btn" disabled={!canManage||busy||!!pending} onClick={refreshProjects}>Refresh approved project sources</button>
+      {projectError&&<p role="alert">{projectError}</p>}
+      {canManage&&!projectLoaded&&!projectError&&<p role="status">Loading approved sources…</p>}
+      <p>{draft.projectSources.length} of 12 selected</p>
+      {draft.projectSources.filter(ref=>!projectChoices.some(p=>p.sourceRef===ref)).map((ref,i)=><div key={ref}><span>Previously selected project {i+1} — current source not confirmed.</span> <button type="button" disabled={!canManage||busy||!!pending} onClick={()=>edit("projectSources",draft.projectSources.filter(v=>v!==ref))}>Remove selection</button></div>)}
+      {projectChoices.map(p=><label key={p.sourceRef} style={{display:"flex",gap:8,alignItems:"start"}}><input type="checkbox" checked={draft.projectSources.includes(p.sourceRef)} disabled={!canManage||busy||!!pending||(!draft.projectSources.includes(p.sourceRef)&&draft.projectSources.length>=12)} onChange={e=>setDraft(v=>({...v,projectEnabled:e.target.checked||v.projectEnabled,projectSources:e.target.checked?(v.projectSources.includes(p.sourceRef)||v.projectSources.length>=12?v.projectSources:[...v.projectSources,p.sourceRef]):v.projectSources.filter(ref=>ref!==p.sourceRef)}))}/><span><strong>{p.title}</strong> · {p.category} · {p.status}{p.launch?" · "+p.launch:""}<br/>{p.area}</span></label>)}
+      {projectLoaded&&!projectChoices.length&&<p>No currently approved project sources are available.</p>}
+     </fieldset></>}
     </div>}
     {canManage&&draftIssue&&<p className={stepIdx===5||draft.title.trim().length>0?"cg-cms-error":"cg-cms-notice"} role="status">{draftIssue}</p>}
     {selected?.status==="DRAFT"&&unsaved&&<p role="status">

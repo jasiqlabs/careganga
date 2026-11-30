@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
+import {directoryCsvCell} from "./users-management/account-directory-display";
 import type {
   Role,
   Group,
@@ -11,6 +12,7 @@ import type {
   FormMode,
   RoleStatus,
   RoleKind,
+  RoleAreaLevel,
   Notice
 } from "./roles-permissions/roles-permissions-types";
 import { roleColorOptions } from "../../../../../packages/design-tokens/src/index";
@@ -52,6 +54,12 @@ export function RolesPanel() {
   const [actions, setActions] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
+  const [createdBy,setCreatedBy]=useState("all");
+  const [createdDate,setCreatedDate]=useState("");
+  const [appliedCreator,setAppliedCreator]=useState("all");
+  const [appliedDate,setAppliedDate]=useState("");
+  const [creators,setCreators]=useState<{value:string;label:string}[]>([]);
+  const [creatorsTruncated,setCreatorsTruncated]=useState(false);
   const [tab, setTab] = useState<RoleStatus>("all");
   const [roleKind, setRoleKind] = useState<RoleKind>("all");
   const [total, setTotal] = useState(0);
@@ -70,9 +78,11 @@ export function RolesPanel() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [colorKey, setColorKey] = useState("blue");
+  const [areaLevel,setAreaLevel]=useState<RoleAreaLevel>("ORGANISATION");
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<AuditEvent[] | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyRole,setHistoryRole]=useState<{ref:string;name:string}|null>(null);
 
   const searchInput = useRef<HTMLInputElement>(null);
   const requestKey = useRef("");
@@ -89,10 +99,13 @@ export function RolesPanel() {
     setGroups([]);
     setActions([]);
     setCopyCandidates([]);
+    setCreators([]);setCreatorsTruncated(false);
+    setCreatedBy("all");setCreatedDate("");setAppliedCreator("all");setAppliedDate("");
     setSummary(null);
     setSelectedRoleRef(null);
     setHistory(null);
     setHistoryCursor(null);
+    setHistoryRole(null);
     setEditor(null);
     setPendingRetire(null);
     setDetails(null);
@@ -102,7 +115,7 @@ export function RolesPanel() {
   }, []);
 
   const load = useCallback(
-    async (searchText: string, skip: number, status: RoleStatus = "all", kind: RoleKind = "all") => {
+    async (searchText: string, skip: number, status: RoleStatus = "all", kind: RoleKind = "all", creator="all", date="") => {
       const generation = ++latestRead.current;
       setLoading(true);
       setNotice(null);
@@ -113,7 +126,7 @@ export function RolesPanel() {
           limit: "30",
           offset: String(skip),
           status,
-          type: kind
+          type: kind,createdBy:creator,includeCreators:"true",...(date?{createdDate:date}:{})
         });
         const [list, catalog, effective] = await Promise.all([
           read<RoleList>("roles?" + params),
@@ -122,6 +135,7 @@ export function RolesPanel() {
         ]);
         if (generation !== latestRead.current) return;
         setRoles(list.roles);
+        setCreators(Array.isArray(list.creators)?list.creators:[]);setCreatorsTruncated(list.creatorsTruncated===true);
         setGroups(catalog.groups);
         setSelectedRoleRef((previous) =>
           list.roles.some((r) => r.roleRef === previous) ? previous : list.roles[0]?.roleRef ?? null
@@ -151,7 +165,7 @@ export function RolesPanel() {
       const now = Date.now();
       if (now - lastResumeCheck.current < 1200) return;
       lastResumeCheck.current = now;
-      void load(appliedSearch, offset, tab, roleKind);
+      void load(appliedSearch, offset, tab, roleKind, appliedCreator, appliedDate);
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -159,7 +173,7 @@ export function RolesPanel() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [load, appliedSearch, offset, tab, roleKind]);
+  }, [load, appliedSearch, offset, tab, roleKind, appliedCreator, appliedDate]);
 
   // Ctrl+K keyboard shortcut
   useEffect(() => {
@@ -202,11 +216,13 @@ export function RolesPanel() {
       (editor.source?.roleRef === roleRef ? editor.source : undefined);
     if (!roleRef) {
       setEditor({ mode: "create" });
+      setAreaLevel("ORGANISATION");
       setSelected([]);
       return;
     }
     if (!source || source.protected || !source.active) return;
     setEditor({ mode: "copy", source });
+    setAreaLevel(source.areaLevel??"ORGANISATION");
     const eligible = new Set(
       groups.flatMap((g) => g.actions.filter((c) => c.assignable || c.key === "roles.manage").map((c) => c.key))
     );
@@ -217,6 +233,7 @@ export function RolesPanel() {
     if (!actions.includes("roles.manage")) return;
     if (source?.protected) return;
     setEditor({ mode, source });
+    setAreaLevel(source?.areaLevel??"ORGANISATION");
     if (mode !== "edit") {
       setCopySearch("");
       void findCopySources("");
@@ -257,6 +274,7 @@ export function RolesPanel() {
           STALE_ROLE: "This role changed elsewhere. Refresh before saving.",
           ROLE_RETIRED: "This role was already retired.",
           ROLE_ASSIGNED: "Reassign assigned accounts before retiring this role.",
+          ROLE_AREA_ASSIGNED:"Reassign current users before changing this role area level.",
           REPLAY_CONFLICT: "This request reference was already used. Refresh before retrying."
         };
         throw new Error(
@@ -281,6 +299,7 @@ export function RolesPanel() {
       name: name.trim(),
       description: description.trim(),
       colorKey,
+      areaLevel,
       actionKeys: selected,
       requestKey: requestKey.current,
       ...(editor.mode !== "create" && source ? { expectedRevision: source.revision } : {})
@@ -296,7 +315,7 @@ export function RolesPanel() {
       await mutate(path, method, payload);
       setEditor(null);
       requestKey.current = "";
-      await load(appliedSearch, offset, tab, roleKind);
+      await load(appliedSearch, offset, tab, roleKind, appliedCreator, appliedDate);
       setNotice({ kind: "success", text: "Role change saved." });
     } catch (error) {
       if (error instanceof Error && /session expired|permission/i.test(error.message)) {
@@ -315,7 +334,7 @@ export function RolesPanel() {
   }
 
   async function handleSaveRolePermissions(role: Role, newActionKeys: string[]) {
-    if (!canManage || role.protected) return;
+    if (!canManage || !role.active || role.protected || saving) return false;
     setSaving(true);
     setNotice(null);
     const payload = {
@@ -328,8 +347,9 @@ export function RolesPanel() {
     };
     try {
       await mutate("roles/" + role.roleRef, "PATCH", payload);
-      await load(appliedSearch, offset, tab, roleKind);
+      await load(appliedSearch, offset, tab, roleKind, appliedCreator, appliedDate);
       setNotice({ kind: "success", text: `Permissions updated successfully for "${role.name}".` });
+      return true;
     } catch (error) {
       if (error instanceof Error && /session expired|permission/i.test(error.message)) {
         purgeProtected(error.message);
@@ -344,6 +364,7 @@ export function RolesPanel() {
           text: error instanceof Error ? error.message : "Unable to update role permissions."
         });
       }
+      return false;
     } finally {
       setSaving(false);
     }
@@ -358,7 +379,7 @@ export function RolesPanel() {
         expectedRevision: role.revision,
         requestKey: crypto.randomUUID()
       });
-      await load(appliedSearch, offset, tab, roleKind);
+      await load(appliedSearch, offset, tab, roleKind, appliedCreator, appliedDate);
       setPendingRetire(null);
       setNotice({ kind: "success", text: "Role retired." });
     } catch (error) {
@@ -380,13 +401,15 @@ export function RolesPanel() {
     }
   }
 
-  async function audit() {
+  async function audit(role?:Role) {
     const identityGeneration = latestRead.current;
     const request = ++auditRead.current;
     setHistory(null);
+    setHistoryRole(role?{ref:role.roleRef,name:role.name}:null);
     setNotice(null);
     try {
-      const result = await read<{ events: AuditEvent[]; nextCursor: string | null }>("audit?limit=30");
+      const params=new URLSearchParams({limit:"30",...(role?{roleRef:role.roleRef}:{})});
+      const result = await read<{ events: AuditEvent[]; nextCursor: string | null }>("audit?"+params);
       if (identityGeneration !== latestRead.current || request !== auditRead.current) return;
       setHistory(result.events);
       setHistoryCursor(result.nextCursor);
@@ -406,7 +429,7 @@ export function RolesPanel() {
     const request = ++auditRead.current;
     try {
       const result = await read<{ events: AuditEvent[]; nextCursor: string | null }>(
-        "audit?limit=30&cursor=" + encodeURIComponent(historyCursor)
+        "audit?"+new URLSearchParams({limit:"30",cursor:historyCursor,...(historyRole?{roleRef:historyRole.ref}:{})})
       );
       if (identityGeneration !== latestRead.current || request !== auditRead.current) return;
       setHistory((old) => [...(old ?? []), ...result.events]);
@@ -424,23 +447,10 @@ export function RolesPanel() {
   const handleExportRoles = () => {
     if (!roles.length) return;
     const headers = ["Role Name", "Type", "Status", "Assigned Accounts", "Allowed Actions Count", "Description"];
-    const rows = roles.map((r) => [
-      `"${r.name.replace(/"/g, '""')}"`,
-      `"${r.protected ? "System" : "Custom"}"`,
-      `"${r.active ? "Active" : "Retired"}"`,
-      r.assignedCount,
-      r.actionKeys.length,
-      `"${(r.description || "").replace(/"/g, '""')}"`
-    ]);
-    const csvContent =
-      "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `careganga-roles-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const rows=roles.map(r=>[r.name,r.protected?"System":"Custom",r.active?"Active":"Retired",r.assignedCount,r.protected?"Protected":r.actionKeys.length,r.description??""]);
+    const href=URL.createObjectURL(new Blob([[headers,...rows].map(row=>row.map(directoryCsvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=href;link.download="careganga-roles-current-page-"+new Date().toISOString().slice(0,10)+".csv";
+    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
   };
 
   return (
@@ -474,7 +484,8 @@ export function RolesPanel() {
           history={history}
           historyCursor={historyCursor}
           onMoreHistory={moreHistory}
-          onBackToDashboard={() => setHistory(null)}
+          roleName={historyRole?.name}
+          onBackToDashboard={() => {setHistory(null);setHistoryRole(null);}}
         />
       ) : (
         /* Main Roles & Permissions Dashboard (Reference 1) */
@@ -487,27 +498,29 @@ export function RolesPanel() {
             search={search}
             setSearch={setSearch}
             searchInputRef={searchInput}
+            createdBy={createdBy} setCreatedBy={setCreatedBy} createdDate={createdDate} setCreatedDate={setCreatedDate}
+            creators={creators} creatorsTruncated={creatorsTruncated}
             roleKind={roleKind}
             setRoleKind={(kind) => {
               setRoleKind(kind);
-              void load(appliedSearch, 0, tab, kind);
+              void load(appliedSearch, 0, tab, kind, appliedCreator, appliedDate);
             }}
             tab={tab}
             setTab={(newTab) => {
               setTab(newTab);
-              void load(appliedSearch, 0, newTab, roleKind);
+              void load(appliedSearch, 0, newTab, roleKind, appliedCreator, appliedDate);
             }}
             loading={loading}
             canManage={canManage}
             canAudit={canAudit}
             onSearchSubmit={(e) => {
               e.preventDefault();
-              setAppliedSearch(search);
-              void load(search, 0, tab, roleKind);
+              setAppliedSearch(search);setAppliedCreator(createdBy);setAppliedDate(createdDate);
+              void load(search, 0, tab, roleKind, createdBy, createdDate);
             }}
             onClearAll={() => {
               setSearch("");
-              setAppliedSearch("");
+              setAppliedSearch("");setCreatedBy("all");setCreatedDate("");setAppliedCreator("all");setAppliedDate("");
               setTab("all");
               setRoleKind("all");
               void load("", 0, "all", "all");
@@ -526,12 +539,13 @@ export function RolesPanel() {
               offset={offset}
               selectedRoleRef={selectedRoleRef}
               onSelectRole={(ref) => setSelectedRoleRef(ref)}
-              onPageChange={(newOffset) => void load(appliedSearch, newOffset, tab, roleKind)}
+              onPageChange={(newOffset) => void load(appliedSearch, newOffset, tab, roleKind, appliedCreator, appliedDate)}
               loading={loading}
             />
 
             {/* C2. CENTER PANEL — PERMISSION MANAGER */}
             <PermissionManagerPanel
+              key={selectedRole ? selectedRole.roleRef+":"+selectedRole.revision : "no-role"}
               roles={roles}
               selectedRole={selectedRole}
               groups={groups}
@@ -547,12 +561,13 @@ export function RolesPanel() {
                 selectedRole={selectedRole}
                 canManage={canManage}
                 canAudit={canAudit}
+                canViewAccounts={actions.includes("accounts.view")} canAssign={actions.includes("roles.assign")} totalActions={groups.reduce((n,g)=>n+g.actions.length,0)}
                 saving={saving}
                 onViewDetails={(role) => setDetails(role)}
                 onEditRole={(role) => open("edit", role)}
                 onCopyRole={(role) => open("copy", role)}
                 onRetireRole={(role) => setPendingRetire(role)}
-                onViewActivity={() => void audit()}
+                onViewActivity={() => {if(selectedRole)void audit(selectedRole);}}
               />
             </div>
           </div>
@@ -564,6 +579,7 @@ export function RolesPanel() {
         {editor && (
           <CreateRoleDrawer
             editor={editor}
+            areaLevel={areaLevel} setAreaLevel={setAreaLevel}
             groups={groups}
             copyCandidates={copyCandidates}
             copyLoading={copyLoading}

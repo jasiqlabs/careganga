@@ -8,10 +8,12 @@ import type { VerifiedFoundationActor } from "../public-api";
 
 type Row = {
   id:string;realm_id:string;name:string;normalized_name:string;description:string;
-  color_key:string|null;is_protected:boolean;active:boolean;revision:number;
+  color_key:string|null;area_level:AreaLevel;is_protected:boolean;active:boolean;revision:number;
 };
-type ListRow = Row & {assigned_count:string;grant_keys:string[]|null};
-type Change = {name:string;description?:string;colorKey?:string|null;actionKeys:unknown;requestKey:string;expectedRevision?:number};
+type ListRow = Row & {assigned_count:string;grant_keys:string[]|null;created_at:Date;creator_display:string|null};
+type AreaLevel="ORGANISATION"|"STATE"|"DISTRICT"|"SUBDIVISION"|"BLOCK";
+const areaLevels=new Set<string>(["ORGANISATION","STATE","DISTRICT","SUBDIVISION","BLOCK"]);
+type Change = {name:string;description?:string;colorKey?:string|null;areaLevel?:AreaLevel;actionKeys:unknown;requestKey:string;expectedRevision?:number};
 type Outcome = {roleRef:string;revision:number;message:string};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Keep wire keys stable: values and visible labels live in packages/design-tokens.
@@ -28,7 +30,7 @@ function normalName(value:unknown):{name:string;normalized:string}{
   if(name.length<2||name.length>80)throw new BadRequestException();
   return {name,normalized:name.toLowerCase()};
 }
-function parseChange(input:Change):{name:string;normalized:string;description:string;colorKey:string|null;keys:string[];requestKey:string}{
+function parseChange(input:Change):{name:string;normalized:string;description:string;colorKey:string|null;keys:string[];requestKey:string;areaLevel?:AreaLevel}{
   if(!input||typeof input!=="object")throw new BadRequestException();
   const {name,normalized}=normalName(input.name);
   if(input.description!==undefined&&typeof input.description!=="string")throw new BadRequestException();
@@ -48,7 +50,8 @@ function parseChange(input:Change):{name:string;normalized:string;description:st
     keys=assignableKeys(input.actionKeys.filter((key:unknown)=>key!=="roles.manage"));
     if(hasSensitive)keys=[...keys,"roles.manage"].sort();
   }catch{throw new BadRequestException("Invalid permission selection");}
-  return {name,normalized,description,colorKey,keys,requestKey:input.requestKey};
+  if(input.areaLevel!==undefined&&(typeof input.areaLevel!=="string"||!areaLevels.has(input.areaLevel)))throw new BadRequestException("Choose a valid area level");
+  return {name,normalized,description,colorKey,keys,requestKey:input.requestKey,...(input.areaLevel!==undefined?{areaLevel:input.areaLevel}:{})};
 }
 function revision(value:unknown):number{
   if(!Number.isInteger(value)||Number(value)<1||Number(value)>2147483647)throw new BadRequestException();
@@ -56,8 +59,9 @@ function revision(value:unknown):number{
 }
 function toView(row:ListRow){
   return {
-    roleRef:row.id,name:row.name,description:row.description,colorKey:row.color_key,
+    roleRef:row.id,name:row.name,description:row.description,colorKey:row.color_key,areaLevel:row.area_level,
     protected:row.is_protected,active:row.active,revision:Number(row.revision),
+    createdAt:row.created_at?.toISOString()??null,creatorDisplay:row.creator_display??null,
     assignedCount:Number(row.assigned_count),actionKeys:(row.grant_keys??[])
       .filter(k=>capabilitiesInUse().some(cap=>cap.key===k)).sort()
   };
@@ -73,7 +77,7 @@ export class RolesService {
       group,actions:capabilitiesInUse().filter(c=>c.group===group)
     }))};
   }
-  async list(bearer:string,query:{search?:string;offset?:number;limit?:number;status?:"all"|"active"|"retired";type?:"all"|"system"|"custom"}={}){
+  async list(bearer:string,query:{search?:string;offset?:number;limit?:number;status?:"all"|"active"|"retired";type?:"all"|"system"|"custom";createdBy?:string;createdDate?:string;includeCreators?:string}={}){
     const actor=await this.sessions.requireAction(bearer,"roles.view");
     if(query.search!==undefined&&typeof query.search!=="string"||
        query.status!==undefined&&typeof query.status!=="string"||
@@ -83,8 +87,36 @@ export class RolesService {
     const offset=query.offset??0,limit=query.limit??20,status=query.status??"all",kind=query.type??"all";
     if(search.length>80||!["all","active","retired"].includes(status)||!["all","system","custom"].includes(kind)||!Number.isInteger(offset)||offset<0||offset>10000||
        !Number.isInteger(limit)||limit<1||limit>50)throw new BadRequestException();
+    // Only original completed CREATE/COPY commands prove the role creator.
+    const creator=query.createdBy??"all",date=query.createdDate??"";
+    if(typeof creator!=="string"||!(["all","recorded","unrecorded"].includes(creator)||UUID.test(creator))||
+       typeof date!=="string"||(date!==""&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<"0001-01-01"||
+       !Number.isFinite(Date.parse(date+"T00:00:00Z"))||new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date))||
+       (query.includeCreators!==undefined&&query.includeCreators!=="true"))
+      throw new BadRequestException("Check the creator and creation date filters.");
+    let canViewCreators=false;
+    if(query.includeCreators==="true"||UUID.test(creator)){
+      try{
+        const viewer=await this.sessions.requireAction(bearer,"accounts.view");
+        canViewCreators=viewer.realmId===actor.realmId&&viewer.accountId===actor.accountId;
+      }catch(error){if(!(error instanceof ForbiddenException))throw error;}
+      if(UUID.test(creator)&&!canViewCreators)throw new ForbiddenException();
+    }
+    // Same scoped predicate for both the rows and pagination count.
+    const originFilter=(creatorParam:string,dateParam:string)=>`
+      AND (${creatorParam}='all' OR (${creatorParam}='unrecorded' AND NOT EXISTS(
+        SELECT 1 FROM role_command rc JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id
+        WHERE rc.role_id=r.id AND rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL
+      )) OR EXISTS(
+        SELECT 1 FROM role_command rc JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id
+        WHERE rc.role_id=r.id AND rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL
+          AND (${creatorParam}='recorded' OR ca.id::text=${creatorParam})
+      ))
+      AND (${dateParam}::date IS NULL OR (r.created_at>= (${dateParam}::date::timestamp AT TIME ZONE 'Asia/Kolkata')
+        AND r.created_at<((${dateParam}::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata')))`;
     const result=await this.db.query<ListRow>(`
-      SELECT r.*,coalesce(count(DISTINCT ar.id),0)::text AS assigned_count,
+      SELECT r.*,CASE WHEN $9::boolean THEN (SELECT ca.display_name FROM role_command rc JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id WHERE rc.role_id=r.id AND rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL ORDER BY rc.id LIMIT 1) ELSE NULL END AS creator_display,
+        coalesce(count(DISTINCT ar.id),0)::text AS assigned_count,
         coalesce(array_agg(DISTINCT rg.capability_key)
           FILTER(WHERE rg.capability_key IS NOT NULL),'{}'::text[]) AS grant_keys
       FROM role r
@@ -93,15 +125,17 @@ export class RolesService {
       WHERE r.realm_id=$1 AND ($2='' OR r.normalized_name LIKE $2)
         AND ($5='all' OR r.active=($5='active'))
         AND ($6='all' OR r.is_protected=($6='system'))
+      ${originFilter('$7','$8')}
       GROUP BY r.id
       ORDER BY r.normalized_name,r.id
-      LIMIT $3 OFFSET $4`,[actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",limit,offset,status,kind]);
+      LIMIT $3 OFFSET $4`,[actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",limit,offset,status,kind,creator,date||null,canViewCreators]);
     const total=await this.db.query<{n:string}>(`
-      SELECT count(*)::text AS n FROM role WHERE realm_id=$1
-      AND ($2='' OR normalized_name LIKE $2)
-      AND ($3='all' OR active=($3='active'))
-      AND ($4='all' OR is_protected=($4='system'))`,
-      [actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",status,kind]);
+      SELECT count(*)::text AS n FROM role r WHERE r.realm_id=$1
+      AND ($2='' OR r.normalized_name LIKE $2)
+      AND ($3='all' OR r.active=($3='active'))
+      AND ($4='all' OR r.is_protected=($4='system'))
+      ${originFilter('$5','$6')}`,
+      [actor.realmId,search?("%"+search.toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",status,kind,creator,date||null]);
     // Six factual Foundation-role summaries corresponding to the original U05/U06 KPI row.
     // This queries only CG-01 roles; do not invent future module permission counts.
     const overall=await this.db.query<{
@@ -115,7 +149,14 @@ export class RolesService {
         count(*) FILTER (WHERE NOT is_protected)::text AS custom_roles
       FROM role WHERE realm_id=$1`,[actor.realmId]);
     const summary=overall.rows[0];
-    return {roles:result.rows.map(toView),total:Number(total.rows[0].n),offset,limit,
+    const creatorRows=canViewCreators&&query.includeCreators==="true"?(await this.db.query<{id:string;display_name:string}>(`
+      SELECT DISTINCT ca.id,ca.display_name FROM role_command rc
+      JOIN role r ON r.id=rc.role_id AND r.realm_id=$1
+      JOIN account ca ON ca.id=rc.actor_account_id AND ca.realm_id=r.realm_id
+      WHERE rc.action IN ('CREATE','COPY') AND rc.result_revision IS NOT NULL
+      ORDER BY ca.display_name,ca.id LIMIT 201`,[actor.realmId])).rows:[];
+    return {creators:creatorRows.slice(0,200).map(row=>({value:row.id,label:row.display_name})),
+      creatorsTruncated:creatorRows.length>200,roles:result.rows.map(toView),total:Number(total.rows[0].n),offset,limit,
       summary:{
         totalRoles:Number(summary.total_roles),
         implementedActions:capabilitiesInUse().length,
@@ -138,8 +179,8 @@ export class RolesService {
       }
     }
     if(typeof search!=="string"||search.length>80)throw new BadRequestException();
-    const rows=await this.db.query<{id:string;name:string}>(`
-      SELECT r.id,r.name FROM role r WHERE r.realm_id=$1 AND r.active=true AND r.is_protected=false
+    const rows=await this.db.query<{id:string;name:string;area_level:AreaLevel}>(`
+      SELECT r.id,r.name,r.area_level FROM role r WHERE r.realm_id=$1 AND r.active=true AND r.is_protected=false
       AND NOT EXISTS(
         SELECT 1 FROM role_grant g WHERE g.role_id=r.id
           AND g.capability_key IN ('roles.manage','identity.security-policy.manage')
@@ -147,7 +188,7 @@ export class RolesService {
       AND ($2='' OR r.normalized_name LIKE $2)
       ORDER BY r.normalized_name,r.id LIMIT 30`,
       [actor.realmId,search?("%"+search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):""]);
-    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation"}))};
+    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation",areaLevel:r.area_level}))};
   }
 
   /** CG10 may freeze only an original active, non-protected role proposal;
@@ -201,6 +242,7 @@ export class RolesService {
         AND a.access_version=s.account_access_version
       JOIN account_role ar ON ar.account_id=a.id AND ar.realm_id=a.realm_id AND ar.revoked_at IS NULL
       JOIN role r ON r.id=ar.role_id AND r.active=true
+        AND cg01_role_area_ready(ar.realm_id,ar.account_id,r.area_level)
       LEFT JOIN auth_security_policy policy ON policy.access_realm_id=a.realm_id
       WHERE s.id=$1 AND a.id=$2 AND a.realm_id=$3 AND s.revoked_at IS NULL
         AND s.expires_at>now()
@@ -233,11 +275,11 @@ export class RolesService {
   private async finishCommand(client:PoolClient,id:string,roleRef:string,rev:number){
     await client.query("UPDATE role_command SET role_id=$2,result_revision=$3 WHERE id=$1",[id,roleRef,rev]);
   }
-  private async audit(client:PoolClient,actor:VerifiedFoundationActor,action:string,roleName:string,correlationRef:string){
+  private async audit(client:PoolClient,actor:VerifiedFoundationActor,action:string,roleName:string,roleRef:string,correlationRef:string){
     await client.query(`INSERT INTO access_audit
       (realm_id,actor_account_id,action_key,outcome,safe_context,correlation_ref)
       VALUES($1,$2,$3,'SUCCESS',$4::jsonb,$5)`,
-      [actor.realmId,actor.accountId,action,JSON.stringify({targetDisplay:roleName.slice(0,80)}),correlationRef]);
+      [actor.realmId,actor.accountId,action,JSON.stringify({targetDisplay:roleName.slice(0,80),roleRef}),correlationRef]);
   }
   private async replaceGrants(client:PoolClient,roleRef:string,keys:string[]){
     await client.query("DELETE FROM role_grant WHERE role_id=$1",[roleRef]);
@@ -273,7 +315,7 @@ export class RolesService {
         return command.replay;
       }
       const result=await work(client,actor,root);
-      await this.audit(client,actor,"identity.role."+action.toLowerCase(),result.name,correlationRef);
+      await this.audit(client,actor,"identity.role."+action.toLowerCase(),result.name,result.roleRef,correlationRef);
       await this.finishCommand(client,command.id!,result.roleRef,result.revision);
       await client.query("COMMIT");
       return {roleRef:result.roleRef,revision:result.revision,message:"Role change confirmed."};
@@ -289,9 +331,9 @@ export class RolesService {
     return this.perform(bearer,"CREATE",x.requestKey,x,async(client,actor,root)=>{
       if(!root&&x.keys.includes("roles.manage"))throw new ForbiddenException();
       const result=await client.query<{id:string;revision:number}>(`
-        INSERT INTO role(realm_id,name,normalized_name,description,color_key)
-        VALUES($1,$2,$3,$4,$5) RETURNING id,revision`,
-        [actor.realmId,x.name,x.normalized,x.description,x.colorKey]);
+        INSERT INTO role(realm_id,name,normalized_name,description,color_key,area_level)
+        VALUES($1,$2,$3,$4,$5,$6) RETURNING id,revision`,
+        [actor.realmId,x.name,x.normalized,x.description,x.colorKey,x.areaLevel??"ORGANISATION"]);
       await this.replaceGrants(client,result.rows[0].id,x.keys);
       return {roleRef:result.rows[0].id,revision:result.rows[0].revision,name:x.name};
     },correlationRef);
@@ -314,9 +356,9 @@ export class RolesService {
       // Protected managers may include roles.manage; non-root editors are denied.
       const safeKeys=x.keys;
       const result=await client.query<{id:string;revision:number}>(`
-        INSERT INTO role(realm_id,name,normalized_name,description,color_key)
-        VALUES($1,$2,$3,$4,$5) RETURNING id,revision`,
-        [actor.realmId,x.name,x.normalized,x.description,x.colorKey]);
+        INSERT INTO role(realm_id,name,normalized_name,description,color_key,area_level)
+        VALUES($1,$2,$3,$4,$5,$6) RETURNING id,revision`,
+        [actor.realmId,x.name,x.normalized,x.description,x.colorKey,x.areaLevel??source.rows[0].area_level]);
       await this.replaceGrants(client,result.rows[0].id,safeKeys);
       return {roleRef:result.rows[0].id,revision:result.rows[0].revision,name:x.name};
     },correlationRef);
@@ -335,10 +377,15 @@ export class RolesService {
         if(sensitive.rowCount)throw new ForbiddenException("Protected role definitions require Foundation root");
       }
       if(found.rows[0].revision!==expected)throw new ConflictException({code:"STALE_ROLE"});
+      const area=x.areaLevel??found.rows[0].area_level;
+      if(area!==found.rows[0].area_level){
+        const assigned=await client.query("SELECT 1 FROM account_role WHERE role_id=$1 AND revoked_at IS NULL LIMIT 1",[roleRef]);
+        if(assigned.rowCount)throw new ConflictException({code:"ROLE_AREA_ASSIGNED",message:"Reassign current users before changing this role area level."});
+      }
       const saved=await client.query<{revision:number}>(`
-        UPDATE role SET name=$3,normalized_name=$4,description=$5,color_key=$6,revision=revision+1
+        UPDATE role SET name=$3,normalized_name=$4,description=$5,color_key=$6,area_level=$7,revision=revision+1
         WHERE id=$1 AND realm_id=$2 RETURNING revision`,
-        [roleRef,actor.realmId,x.name,x.normalized,x.description,x.colorKey]);
+        [roleRef,actor.realmId,x.name,x.normalized,x.description,x.colorKey,area]);
       await this.replaceGrants(client,roleRef,x.keys);
       await this.revokeAssignedSessions(client,roleRef,actor.realmId);
       return {roleRef,revision:saved.rows[0].revision,name:x.name};

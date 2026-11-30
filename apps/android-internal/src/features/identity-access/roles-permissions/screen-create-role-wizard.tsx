@@ -35,6 +35,8 @@ import {
   IconCategoryMembers,
   IconCategoryVolunteers
 } from "./roles-permissions-icons";
+import type {CG01RoleAreaLevel} from "@careganga/api-contracts";
+import {roleAreaChoices} from "./role-editor-command";
 import type { Role, Group, FormMode } from "./roles-permissions-types";
 
 export interface ScreenCreateRoleWizardProps {
@@ -42,6 +44,7 @@ export interface ScreenCreateRoleWizardProps {
   sourceRole?: Role;
   groups: Group[];
   saving: boolean;
+  uncertain?:boolean;
   error?: string;
   initialName?: string;
   initialDescription?: string;
@@ -56,6 +59,8 @@ export interface ScreenCreateRoleWizardProps {
     description: string;
     colorKey: string;
     actionKeys: string[];
+    copySource?:Role|null;
+    areaLevel:CG01RoleAreaLevel;
   }) => void;
   onCancel: () => void;
 }
@@ -72,6 +77,7 @@ export function ScreenCreateRoleWizard({
   sourceRole,
   groups,
   saving,
+  uncertain=false,
   error,
   initialName = "",
   initialDescription = "",
@@ -95,6 +101,7 @@ export function ScreenCreateRoleWizard({
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [colorKey, setColorKey] = useState(initialColorKey);
+  const [areaLevel,setAreaLevel]=useState<CG01RoleAreaLevel>(sourceRole?.areaLevel??"ORGANISATION");
   const [selectedActions, setSelectedActions] = useState<string[]>(initialSelectedActions);
   const [selectedCopyRole, setSelectedCopyRole] = useState<Role | null>(
     sourceRole ?? null
@@ -107,6 +114,7 @@ export function ScreenCreateRoleWizard({
       setName(initialName);
       setDescription(initialDescription);
       setColorKey(initialColorKey);
+      setAreaLevel(sourceRole?.areaLevel??"ORGANISATION");
       setSelectedActions(initialSelectedActions);
       setSelectedCopyRole(sourceRole ?? null);
       setCurrentStep(1);
@@ -169,6 +177,7 @@ export function ScreenCreateRoleWizard({
   };
 
   const handleStepBack = () => {
+    if(saving||uncertain)return;
     if (currentStep === 3) setCurrentStep(2);
     else if (currentStep === 2) setCurrentStep(1);
     else onCancel();
@@ -195,7 +204,8 @@ export function ScreenCreateRoleWizard({
       name: name.trim(),
       description: description.trim(),
       colorKey,
-      actionKeys: selectedActions
+      actionKeys: selectedActions,
+      areaLevel,copySource: mode==="edit"?undefined:selectedCopyRole
     });
   };
 
@@ -245,7 +255,7 @@ export function ScreenCreateRoleWizard({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Step ${step}: ${step === 1 ? "Basic Info & Scope" : step === 2 ? "Permission Assignment" : "Review & Save"}`}
-                  disabled={step > currentStep}
+                  disabled={saving||uncertain||step > currentStep}
                   onPress={() => setCurrentStep(step)}
                   style={[
                     styles.stepCircle,
@@ -350,10 +360,9 @@ export function ScreenCreateRoleWizard({
 
             {/* Scope Information Card */}
             <View style={styles.scopeCard}>
-              <Text style={styles.scopeCardTitle}>Scope: Entire Foundation</Text>
-              <Text style={styles.scopeCardText}>
-                Roles apply Foundation-wide with strict default-deny boundary enforcement across accounts and centers.
-              </Text>
+              <Text style={styles.scopeCardTitle}>Area Level</Text>
+              {roleAreaChoices.map(choice=><Pressable key={choice.value} accessibilityRole="radio" accessibilityState={{checked:areaLevel===choice.value,disabled:saving||uncertain||!!(mode==="edit"&&sourceRole?.assignedCount)}} disabled={saving||uncertain||!!(mode==="edit"&&sourceRole?.assignedCount)} onPress={()=>setAreaLevel(choice.value)} style={{paddingVertical:10}}><Text style={{color:areaLevel===choice.value?"#1D4ED8":"#334155",fontWeight:areaLevel===choice.value?"700":"400"}}>{areaLevel===choice.value?"●  ":"○  "}{choice.label}</Text></Pressable>)}
+              <Text style={styles.scopeCardText}>Users given this role must be assigned to an area at this level.</Text>
             </View>
 
             {/* Role Appearance Swatches */}
@@ -393,7 +402,7 @@ export function ScreenCreateRoleWizard({
                   {name || "New Role Name"}
                 </Text>
                 <Text style={styles.previewRoleMeta}>
-                  Custom Role · Foundation Scope · {selectedActions.length} actions selected
+                  Custom Role · Role Template · {selectedActions.length} actions selected
                 </Text>
               </View>
             </View>
@@ -675,7 +684,7 @@ export function ScreenCreateRoleWizard({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Role name is required. Tap to return to Step 1"
-                onPress={() => setCurrentStep(1)}
+                onPress={() => {if(!saving&&!uncertain)setCurrentStep(1);}}
                 style={styles.missingNameBanner}
               >
                 <IconShieldAlert size={18} color="#DC2626" />
@@ -698,7 +707,7 @@ export function ScreenCreateRoleWizard({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Missing role name. Tap to enter in Step 1"
-                    onPress={() => setCurrentStep(1)}
+                    onPress={() => {if(!saving&&!uncertain)setCurrentStep(1);}}
                     style={styles.missingNameBtn}
                   >
                     <Text style={styles.missingNameText}>Name required (tap to set)</Text>
@@ -709,7 +718,7 @@ export function ScreenCreateRoleWizard({
 
               <View style={styles.reviewRow}>
                 <Text style={styles.reviewLabel}>Scope</Text>
-                <Text style={styles.reviewValue}>Entire Foundation</Text>
+                <Text style={styles.reviewValue}>{roleAreaChoices.find(x=>x.value===areaLevel)?.label}</Text>
               </View>
               <View style={styles.reviewDivider} />
 
@@ -803,7 +812,7 @@ export function ScreenCreateRoleWizard({
                 ) : (
                   <>
                     <IconCheck size={16} color="#FFFFFF" />
-                    <Text style={styles.saveRoleBtnText}>Save Role</Text>
+                    <Text style={styles.saveRoleBtnText}>{uncertain?"Retry Original Save":"Save Role"}</Text>
                   </>
                 )}
               </Pressable>

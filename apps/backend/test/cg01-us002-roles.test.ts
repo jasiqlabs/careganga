@@ -163,6 +163,37 @@ describe("CG-01 US-002: Custom Roles & Permissions (11 Canonical QA Cases)", () 
       );
     });
 
+    test("US-002-QA01/03: U08 role area prerequisite requires the exact current area before sign-in", async () => {
+      const role=await ctx.rolesController.create(root.bearer,{name:"District Area QA",areaLevel:"DISTRICT",actionKeys:["roles.view"],requestKey:randomUUID()},{cgRequestId:randomUUID()} as any);
+      const roleList=await ctx.rolesController.list(root.bearer,"District Area QA");
+      assert.equal(roleList.roles[0]?.areaLevel,"DISTRICT");
+      await assert.rejects(()=>ctx.rolesController.create(root.bearer,{name:"Invalid Area QA",areaLevel:"UNKNOWN" as any,actionKeys:[],requestKey:randomUUID()},{cgRequestId:randomUUID()} as any),BadRequestException);
+      const account=await ctx.accountsController.create(root.bearer,{displayName:"District QA Staff",mobile:"9345678912",password:"StaffPassword123!",roleRef:role.roleRef,requestKey:randomUUID()},{cgRequestId:randomUUID()} as any);
+      const state=(await ctx.pool.query<{id:string}>(`
+        INSERT INTO geography_area(root_realm_id,level,display_name,normalized_name,updated_by)
+        VALUES($1,'STATE','QA State','qa state',$2) RETURNING id`,[root.realmId,root.accountId])).rows[0].id;
+      const district=(await ctx.pool.query<{id:string}>(`
+        INSERT INTO geography_area(root_realm_id,level,parent_area_id,display_name,normalized_name,updated_by)
+        VALUES($1,'DISTRICT',$3,'QA District','qa district',$2) RETURNING id`,[root.realmId,root.accountId,state])).rows[0].id;
+      const ready=async()=> (await ctx.pool.query<{ready:boolean}>("SELECT cg01_role_area_ready($1,$2,'DISTRICT') AS ready",[root.realmId,account.accountRef])).rows[0].ready;
+      assert.equal(await ready(),false);
+      await assert.rejects(()=>loginUser(ctx,"9345678912","StaffPassword123!"),UnauthorizedException);
+      // Synthetic stored grants exercise the SQL prerequisite only; the CG02 protected grant path has separate owner QA.
+      const add=async(area:string)=> (await ctx.pool.query<{id:string}>(`
+        INSERT INTO cg02_staff_scope_assignment(root_realm_id,account_ref,scope_kind,area_ref,reason,granted_by,request_key,request_digest)
+        VALUES($1,$2,'AREA',$3,'Synthetic QA area',$4,$5,$6) RETURNING id`,
+        [root.realmId,account.accountRef,area,root.accountId,randomUUID(),"0".repeat(64)])).rows[0].id;
+      const end=async(id:string)=>ctx.pool.query("UPDATE cg02_staff_scope_assignment SET ended_at=now(),ended_by=$2,end_request_key=$3,source_version=2 WHERE id=$1",[id,root.accountId,randomUUID()]);
+      const wrong=await add(state);assert.equal(await ready(),false);
+      const right=await add(district);assert.equal(await ready(),false,"incompatible extra grant must fail closed");
+      await end(wrong);assert.equal(await ready(),true);
+      const staff=await loginUser(ctx,"9345678912","StaffPassword123!");
+      assert.ok((await ctx.sessions.effectiveAccess(staff.bearer)).actions.some(x=>x.key==="roles.view"));
+      await assert.rejects(()=>ctx.rolesController.edit(root.bearer,role.roleRef,{name:"District Area QA",areaLevel:"STATE",actionKeys:["roles.view"],requestKey:randomUUID(),expectedRevision:1},{cgRequestId:randomUUID()} as any),ConflictException);
+      await end(right);assert.equal(await ready(),false);
+      await assert.rejects(()=>ctx.sessions.verifySession(staff.bearer),UnauthorizedException);
+    });
+
     test("US-002-QA09: Multiple assignable actions persist in one current custom role without phantom accounts", async () => {
       const actions = [
         "roles.view",
@@ -744,6 +775,33 @@ describe("CG-01 US-002: Custom Roles & Permissions (11 Canonical QA Cases)", () 
     });
 
     test("US-002-QA08: Roles options and search filters match backend schema contract", async () => {
+      const created=await ctx.rolesController.create(root.bearer,{
+        name:"Reference Filter QA Role",description:"Synthetic creator/date fixture",
+        actionKeys:["roles.view"],requestKey:randomUUID()
+      },{cgRequestId:randomUUID()} as any);
+      const source=await ctx.pool.query<{creator:string;day:string}>(`
+        SELECT rc.actor_account_id::text AS creator,
+         (r.created_at AT TIME ZONE 'Asia/Kolkata')::date::text AS day
+        FROM role r JOIN role_command rc ON rc.role_id=r.id
+        WHERE r.realm_id=$1 AND r.id=$2 AND rc.action='CREATE'
+         AND rc.result_revision IS NOT NULL`,[root.realmId,created.roleRef]);
+      assert.equal(source.rowCount,1);
+      const {creator,day}=source.rows[0];
+      const filtered=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role","1","0","active","custom",creator,day,"true");
+      assert.equal(filtered.total,1);
+      assert.equal(filtered.roles[0]?.roleRef,created.roleRef);
+      assert.ok(filtered.creators.some(x=>x.value===creator&&x.label.length>0));
+      const recorded=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,"recorded",day);
+      assert.equal(recorded.total,1);
+      const unrecorded=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,"unrecorded",day);
+      assert.equal(unrecorded.total,0);
+      const absent=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,randomUUID(),day);
+      assert.equal(absent.total,0);
+      const previous=await ctx.rolesController.list(root.bearer,"Reference Filter QA Role",undefined,undefined,undefined,undefined,creator,"2000-01-01");
+      assert.equal(previous.total,0);
+      await assert.rejects(()=>ctx.rolesController.list(root.bearer,undefined,undefined,undefined,undefined,undefined,"all","2026-02-29"),BadRequestException);
+      await assert.rejects(()=>ctx.rolesController.list(root.bearer,undefined,undefined,undefined,undefined,undefined,"invalid-creator"),BadRequestException);
+
       const opts = await ctx.rolesController.options(root.bearer, "");
       assert.ok(Array.isArray(opts.options));
       for (const opt of opts.options) {

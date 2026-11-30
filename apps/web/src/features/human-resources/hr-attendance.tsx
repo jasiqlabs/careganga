@@ -86,7 +86,7 @@ const monthDates=(m:string)=>{
 const dayCode=(d:CorrectionDay|undefined)=>!d?"—":({PRESENT:"P",LATE:"L",ABSENT:"A",WEEKLY_OFF:"WO",LEAVE:"LV",HALF_DAY_LEAVE:"½"} as Record<string,string>)[d.status]??d.status;
 const dayLabel=(d:CorrectionDay|undefined)=>!d?"Unrecorded":d.status.replaceAll("_"," ").toLowerCase()+(d.leaveDays>0&&d.status!=="LEAVE"&&d.status!=="HALF_DAY_LEAVE"?" · "+d.leaveDays+" day approved leave":"");
 const badgeColor=(d:CorrectionDay|undefined)=>!d?"var(--cg-muted)":d.status==="PRESENT"?"#166534":d.status==="ABSENT"?"#991B1B":d.status==="LATE"?"#92400E":"#075985";
-export function HrAttendance({canConfigure=false,canManageLeave=false,canReviewLeave=false,canCorrect=false,canReviewCorrection=false,canViewStaff=false}:{canConfigure?:boolean;canManageLeave?:boolean;canReviewLeave?:boolean;canCorrect?:boolean;canReviewCorrection?:boolean;canViewStaff?:boolean}){
+export function HrAttendance({canConfigure=false,canManageLeave=false,canReviewLeave=false,canCorrect=false,canReviewCorrection=false,canViewStaff=false,view="all"}:{canConfigure?:boolean;canManageLeave?:boolean;canReviewLeave?:boolean;canCorrect?:boolean;canReviewCorrection?:boolean;canViewStaff?:boolean;view?:"all"|"attendance"|"leave"}){
  const [mine,setMine]=useState<Self|null>(null),[loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [branches,setBranches]=useState<Branch[]>([]),[branch,setBranch]=useState("");
@@ -103,6 +103,7 @@ export function HrAttendance({canConfigure=false,canManageLeave=false,canReviewL
  const [matrixRefresh,setMatrixRefresh]=useState(0);
  const checkKey=useRef<string|null>(null),checkoutKey=useRef<string|null>(null),policyKey=useRef<string|null>(null),assignKey=useRef<string|null>(null);
  const refresh=useCallback(async()=>{
+  if(view==="leave")return;
   const generation=++selfRead.current;setLoading(true);
   if(!validMonth(selfMonth)){setMine(null);setLoading(false);return;}
   try{
@@ -112,7 +113,7 @@ export function HrAttendance({canConfigure=false,canManageLeave=false,canReviewL
    if(generation===selfRead.current){setMine(value as Self);setError("");}
   }catch(e){if(generation===selfRead.current){setMine(null);setError(e instanceof Error?e.message:"Unable to read attendance");}}
   finally{if(generation===selfRead.current)setLoading(false);}
- },[selfMonth]);
+ },[selfMonth,view]);
  useEffect(()=>{void refresh();return()=>{selfRead.current++;};},[refresh]);
  useEffect(()=>{if(!canConfigure&&!canViewStaff)return;let live=true;
   void api("attendance/branches").then(v=>{
@@ -189,9 +190,9 @@ export function HrAttendance({canConfigure=false,canManageLeave=false,canReviewL
  const change=(name:keyof typeof policy,value:string|number[])=>{
   setPolicy(v=>({...v,[name]:value}));policyKey.current=null;
  };
- return <section aria-label="My attendance and branch shifts"
+ return <section aria-label={view==="leave"?"Leave Management":"My attendance and branch shifts"}
   style={{display:"grid",gap:14,marginTop:18}}>
-  <div style={{background:"#fff",border:"1px solid var(--cg-border)",borderRadius:15,padding:18}}>
+  {view!=="leave"&&<><div style={{background:"#fff",border:"1px solid var(--cg-border)",borderRadius:15,padding:18}}>
    <h2 style={{margin:"0 0 8px"}}>My attendance</h2>
    {loading&&<p>Checking your current approved shift…</p>}
    {error&&<p role="alert" style={{color:"#991B1B"}}>{error}</p>}
@@ -301,10 +302,12 @@ export function HrAttendance({canConfigure=false,canManageLeave=false,canReviewL
     </div>
    </>}
   </div>}
-  <HrMyLeave onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>
+  </>}
+  {view!=="attendance"&&<><HrMyLeave onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>
   {canManageLeave&&<HrLeavePolicies/>}
   {canReviewLeave&&<HrLeaveReviews onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>}
-  <HrAttendanceCorrections days={mine?.month===selfMonth?mine.days:[]} staff={canCorrect?(matrix?.items??[]):[]} onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>
-  {canReviewCorrection&&<HrLeaveReviews kind="correction" onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>}
+  </>}
+  {view!=="leave"&&<><HrAttendanceCorrections days={mine?.month===selfMonth?mine.days:[]} staff={canCorrect?(matrix?.items??[]):[]} onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>
+  {canReviewCorrection&&<HrLeaveReviews kind="correction" onChanged={()=>{void refresh();setMatrixRefresh(v=>v+1);}}/>}</>}
  </section>;
 }

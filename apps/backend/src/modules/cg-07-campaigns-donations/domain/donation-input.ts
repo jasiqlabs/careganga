@@ -47,3 +47,12 @@ export function parseDonationIntent(raw:unknown):DonationIntentInput{
  return {requestKey:donationUuid(data.requestKey),campaignSlug,amountMinor:minor.toString(),
   consent:true,donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote}};
 }
+
+/** The staff reference requires a named donor and contact/address evidence.
+ * Do not tighten the existing public anonymous donation contract. */
+export function parseStaffDonationIntent(raw:unknown):DonationIntentInput{
+ const value=parseDonationIntent(raw);
+ if(!value.donor.name||!value.donor.mobile||!value.donor.email||!value.donor.address)
+  throw new BadRequestException("Enter the donor name, mobile, email and address with their consent.");
+ return value;
+}

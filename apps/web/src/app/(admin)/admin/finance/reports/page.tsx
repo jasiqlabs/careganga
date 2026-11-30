@@ -2,13 +2,15 @@ import {cookies} from "next/headers";
 import Link from "next/link";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
+import {financeReportEntry} from "../../../../../features/finance-accounting/finance-report-entry";
 import {FinanceReportsWorkspace} from "../../../../../features/finance-accounting/finance-reports-workspace";
 import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {AccessDeniedView} from "../../../../../shared/access-denied-view";
 export const dynamic="force-dynamic";
 
 /** Original U35-U38 Foundation-only posted finance ledger and reconciliation. */
-export default async function FinanceReportsPage(){
+export default async function FinanceReportsPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const entry=financeReportEntry((await searchParams).view);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const backend=process.env.BACKEND_URL;
@@ -35,7 +37,7 @@ export default async function FinanceReportsPage(){
   const canManage=canCreate;
   if(!canView)return <AccessDeniedView reason="Your role cannot open Foundation financial statements. Ask an Administrator for access." />;
   return <div className="shell">
-   <FoundationAdminNav initialActions={Array.from(actions)} active="financeReports" displayName={actor.displayName}
+   <FoundationAdminNav initialActions={Array.from(actions)} active={entry.active} displayName={actor.displayName}
     roleName={actor.roleName} canViewRoles={actions.includes("roles.view")}
     canViewAccounts={actions.includes("accounts.view")}
     canManageSecurityPolicy={actions.includes("identity.security-policy.manage")}
@@ -52,7 +54,7 @@ export default async function FinanceReportsPage(){
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={actions.includes("finance.claims.view")}
     canViewFinanceReports={true}/>
-   <main className="workspace"><FinanceReportsWorkspace
+   <main className="workspace"><FinanceReportsWorkspace key={entry.initialView} initialView={entry.initialView} entryTitle={entry.title}
      canReconcile={actions.includes("finance.reconciliation.manage")&&actions.includes("documents.files.manage")}
      canUploadStatement={actions.includes("finance.reconciliation.manage")&&actions.includes("documents.files.manage")}
      canVerify={actions.includes("finance.reconciliation.review")&&actions.includes("approvals.review")&&actions.includes("documents.files.view")}/></main>

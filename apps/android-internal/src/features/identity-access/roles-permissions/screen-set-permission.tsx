@@ -66,25 +66,25 @@ export function ScreenSetPermission({
       setFeedbackMessage({ text: "Please select a role.", error: true });
       return;
     }
-    if (activeRole.protected) {
-      setFeedbackMessage({ text: "Protected system roles cannot be modified.", error: true });
+    if (activeRole.protected || !activeRole.active) {
+      setFeedbackMessage({ text: "Protected or retired roles cannot be modified.", error: true });
       return;
     }
     if (!canEdit) {
       setFeedbackMessage({ text: "You do not have permission to modify roles.", error: true });
       return;
     }
-    if (!selectedAction) {
+    if (!selectedAction || (!selectedAction.assignable && selectedAction.key!=="roles.manage")) {
       setFeedbackMessage({ text: "Please select a capability.", error: true });
       return;
     }
 
     const grant = permissionState === "grant";
+    if(activeRole.actionKeys.includes(selectedAction.key)===grant){
+      setFeedbackMessage({text:"The selected permission already has this setting."});return;
+    }
+    setFeedbackMessage(null);
     onToggleAction(activeRole, selectedAction.key, grant);
-    setFeedbackMessage({
-      text: `Successfully ${grant ? "granted" : "revoked"} "${selectedAction.businessLabel}" for ${activeRole.name}.`,
-      error: false
-    });
   };
 
   return (
@@ -336,11 +336,11 @@ export function ScreenSetPermission({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Apply permission changes"
-        disabled={!canEdit || activeRole?.protected}
+        disabled={!canEdit || !activeRole?.active || activeRole.protected}
         onPress={handleApply}
         style={[
           styles.applyButton,
-          (!canEdit || activeRole?.protected) && styles.applyButtonDisabled
+          (!canEdit || !activeRole?.active || activeRole.protected) && styles.applyButtonDisabled
         ]}
       >
         <Text style={styles.applyButtonText}>Apply</Text>

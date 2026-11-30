@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {MisFinanceTrend,MisAppointmentDistribution,type MonthlyTrend} from "./mis-source-charts";
 import {safeClientProblem} from "./mis-safe-error";
+import {FoundationDashboardOverview} from "./foundation-dashboard-overview";
 
 type Metric={key:string;label:string;unit:string;value:string};
 type Source={sourceKey:string;sourceLabel:string;state:string;readAt?:string;sourceAsOf?:string;cutoffKind?:string;
@@ -19,7 +20,7 @@ const money=(minor:string)=>{
    "."+(abs%100n).toString().padStart(2,"0");
  }catch{return "Unavailable";}
 };
-export function MisDashboardPanel(){
+export function MisDashboardPanel({foundationLayout=false}:{foundationLayout?:boolean}={}){
  const [data,setData]=useState<Dashboard|null>(null);
  const [busy,setBusy]=useState(true);
  const [problem,setProblem]=useState("");
@@ -74,19 +75,20 @@ export function MisDashboardPanel(){
    }
    const response=await fetch("/api/mis/dashboard?"+query.toString(),
     {cache:"no-store",credentials:"same-origin"});
+   if(requestId!==seq.current)return;
    if(!response.ok&&(response.status===401||response.status===403)){
     setFinanceAvailable(false);setHealthAvailable(false);
     setYears([]);setBranches([]);setCenters([]);
    }
    if(!response.ok)throw new Error(await safeClientProblem(response,"Current reporting data could not be verified. Refresh to retry."));
    const v=await response.json() as Dashboard;
-   if(!v||!Array.isArray(v.sources)||typeof v.state!=="string")
+   if(!v||!Array.isArray(v.sources)||typeof v.state!=="string"||v.sources.some(s=>!s||typeof s.sourceKey!=="string"||!Array.isArray(s.metrics)||s.metrics.some(m=>!m||typeof m.key!=="string"||typeof m.label!=="string"||typeof m.unit!=="string"||typeof m.value!=="string")))
     throw new Error("Reporting data could not be verified.");
    if(requestId===seq.current)setData(v);
   }catch(e){if(requestId===seq.current)setProblem(e instanceof Error?e.message:"Dashboard unavailable.");}
   finally{if(requestId===seq.current)setBusy(false);}
  },[mode,year,branch,center,fromDay,untilDay,status]);
- useEffect(()=>{if(ready)void load();},[ready,load]);
+ useEffect(()=>{if(ready)void load();return()=>{seq.current+=1;};},[ready,load]);
  useEffect(()=>()=>{seq.current+=1;},[]);
  // Permission or center assignment can change while the browser is away.
  // Discard protected data + selectors first, then obtain fresh source grants.
@@ -106,7 +108,7 @@ export function MisDashboardPanel(){
   return()=>{document.removeEventListener("visibilitychange",whenVisible);
    window.removeEventListener("focus",whenVisible);};
  },[]);
- return <section aria-labelledby="mis-dashboard-heading" style={{marginBottom:"2rem"}}>
+ const content=<>
   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"1rem",flexWrap:"wrap"}}>
    <div><h2 id="mis-dashboard-heading" style={{fontSize:"1.1rem",color:"var(--cg-text)"}}>Foundation MIS — Verified Sources</h2>
     <p style={{color:"var(--cg-muted)",fontSize:".85rem"}}>Read-only figures from current permitted business records.</p></div>
@@ -197,5 +199,8 @@ export function MisDashboardPanel(){
    </div>)}
    {data.sources.length===0&&<p role="status">No reporting source is permitted for your current role.</p>}
   </>}
+ </>;
+ return <section aria-label="Foundation reporting" style={{marginBottom:"2rem"}}>
+  {foundationLayout?<>{mode==="OVERVIEW"&&data&&<FoundationDashboardOverview sources={data.sources}/>}{busy&&<p role="status">Checking permitted dashboard data…</p>}{!busy&&problem&&<p role="alert">{problem}</p>}{!busy&&data?.sources.length===0&&<p role="status">No reporting source is permitted for your current role.</p>}<details style={{marginTop:12}}><summary>Detailed reporting and filters</summary>{content}</details></>:content}
  </section>;
 }

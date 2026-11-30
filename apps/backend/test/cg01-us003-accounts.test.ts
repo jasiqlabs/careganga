@@ -731,6 +731,20 @@ describe("CG-01 US-003: Admin User Creation, Directory & Assignment (14 Canonica
       assert.equal(summary.active, dbCounts.rows[0].active);
       assert.equal(summary.suspended, dbCounts.rows[0].suspended);
       assert.equal(summary.deactivated, dbCounts.rows[0].deactivated);
+      const month=await ctx.pool.query(`
+        SELECT count(*)::int AS n FROM account WHERE realm_id=$1
+        AND created_at >= (date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
+        AND created_at < ((date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata')+interval '1 month') AT TIME ZONE 'Asia/Kolkata')`,[root.realmId]);
+      assert.equal(summary.newThisMonth,month.rows[0].n);
+      assert.ok(list.accounts.every(a=>typeof a.createdAt==="string"&&Number.isFinite(Date.parse(a.createdAt))));
+      assert.ok(list.filterRoles.some(r=>r.value===staffRoleRef));
+      const filtered=await ctx.accountsController.list(root.bearer,undefined,"all",staffRoleRef,"1","0");
+      assert.ok(filtered.accounts.length===1&&filtered.accounts.every(a=>a.roleRef===staffRoleRef));
+      const expected=await ctx.pool.query(`SELECT count(*)::int AS n FROM account_role ar JOIN account a ON a.id=ar.account_id AND a.realm_id=ar.realm_id WHERE ar.realm_id=$1 AND ar.role_id=$2 AND ar.revoked_at IS NULL`,[root.realmId,staffRoleRef]);
+      assert.equal(filtered.total,expected.rows[0].n);
+      const missing=await ctx.accountsController.list(root.bearer,undefined,"all",randomUUID(),"1","0");
+      assert.equal(missing.total,0);assert.equal(missing.accounts.length,0);
+
     });
 
     test("US-003-QA10: Sensitive role with roles.manage cannot be directly assigned; follows CG-03 approval boundary", async () => {

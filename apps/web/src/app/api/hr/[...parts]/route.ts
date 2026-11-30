@@ -12,6 +12,7 @@ function allowed(parts:string[],method:string){
  if(parts.length===1&&parts[0]==="document-requests")return method==="GET"||method==="POST";
  if(parts.length===2&&parts[0]==="document-templates"&&["approve","assets"].includes(parts[1]))return method==="POST";
  if(parts[0]==="document-templates"&&parts[1]==="assets"&&UUID.test(parts[2]??""))return parts.length===3?method==="GET":parts.length===4&&parts[3]==="confirm"&&method==="POST";
+ if(parts.length===2&&parts[0]==="document-requests"&&doc.test(parts[1]))return method==="GET";
  if(parts.length===3&&parts[0]==="document-requests"&&doc.test(parts[1])&&["submit","issue","preview"].includes(parts[2]))return parts[2]==="preview"?method==="GET":method==="POST";
  if(parts.length===2&&parts[0]==="document-reviews"&&UUID.test(parts[1]))return method==="GET";
  if(parts.length===3&&parts[0]==="document-reviews"&&UUID.test(parts[1])&&parts[2]==="decide")return method==="POST";

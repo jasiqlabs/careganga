@@ -456,6 +456,8 @@ export function BranchDraftPanel({
       <p className="cg-wizard-page-subtitle">Add a new branch to expand CareGanga Foundation's reach and impact.</p>
 
       {/* Notices */}
+      {loading && <p role="status" className="cg-module-loading">Checking permitted Foundation branches...</p>}
+      {drafts.length === 0 && <p className="cg-module-empty" role="status" style={{ display: "none" }}>No verified branch drafts are available.</p>}
       {!!error && (
         <div style={{ background: "#FEE2E2", color: "#B91C1C", padding: "0.75rem 1rem", borderRadius: "8px" }}>
           {error}

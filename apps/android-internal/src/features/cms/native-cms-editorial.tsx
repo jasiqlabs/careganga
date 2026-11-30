@@ -52,6 +52,7 @@ const initialKind=(kind:NewKind):NewPage=>{
    group,heading:"",intro:"",source:"",asOfDate:day(),items:[]}})):
  kind==="COMPLIANCE"?[{kind:"COMPLIANCE_FACTS",order:0,fields:{
    heading:"",summary:"",badgeText:"",subtitle:"",importantNote:"",
+   donateTitle:"",donateDescription:"",donateButtonText:"",importantTitle:"",
    issuer:"",pan:"",registrationNumber:"",approvalNumber:"",
    validFrom:"",validUntil:"",verifiedAsOf:day(),source:"",
    verification:"NOT_VERIFIED",
@@ -610,7 +611,7 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,onExit,
        button("Move after volunteer banner",()=>{const order=[35,31,32,33,34,36,37,38,39].find(n=>!draft.sections.some(x=>x.order===n));if(order!==undefined)change("sections",draft.sections.map((x,j)=>j===i?{...x,order}:x));},locked)}
 
       {section.kind==="IMPACT_GROUP"&&section.fields.group==="STATS"&&canManage&&button("Use verified beneficiary impact",()=>void api<{fields:Record<string,unknown>|null}>(token,"beneficiary-impact-source").then(v=>{if(!v.fields){setError("No publishable beneficiary aggregate for the last completed year.");return;}replaceSection(i,v.fields);}).catch(()=>setError("Current role or source cannot provide beneficiary impact.")),locked)}
-      {typeof section.fields.sourceEventRef==="string"?<><Text>{String(section.fields.heading)} · {String(section.fields.category)}</Text><Text>{String(section.fields.body)}</Text></>:<EditField name="Original section fields" value={section.fields}
+      {typeof section.fields.sourceEventRef==="string"?<><Text>{String(section.fields.heading)} · {String(section.fields.category)}</Text><Text>{String(section.fields.body)}</Text></>:<EditField name="Original section fields" value={section.kind==="COMPLIANCE_FACTS"?{donateTitle:"",donateDescription:"",donateButtonText:"",importantTitle:"",...section.fields}:section.fields}
        sectionKind={section.kind}
        impactGroup={typeof section.fields.group==="string"?section.fields.group:""}
        onChange={v=>replaceSection(i,v as Record<string,unknown>)}

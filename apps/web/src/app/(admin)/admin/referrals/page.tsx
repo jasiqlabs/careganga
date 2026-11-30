@@ -6,7 +6,8 @@ import {ReferralRewardsWorkspace} from "../../../../features/referrals/referral-
 export const dynamic="force-dynamic";
 export const metadata={title:"Referrals & Rewards | CareGanga Foundation",
  robots:{index:false,follow:false}};
-export default async function ReferralsAdminPage(){
+export default async function ReferralsAdminPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const requested=(await searchParams).view;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -23,18 +24,20 @@ export default async function ReferralsAdminPage(){
   const actions=Array.isArray(grant.actions)?
    grant.actions.flatMap(v=>typeof v?.key==="string"?[v.key]:[]):[];
   if(typeof actor.displayName!=="string"||typeof actor.roleName!=="string")throw Error();
-  if(!actions.includes("referrals.programmes.view")&&!actions.includes("rewards.catalog.view"))
+  const canProgramme=actions.includes("referrals.programmes.view"),canRewards=actions.includes("rewards.catalog.view");
+  const section=requested==="programme"?"PROGRAMMES":requested==="rewards"?"REWARDS":undefined;
+  if((section==="PROGRAMMES"&&!canProgramme)||(section==="REWARDS"&&!canRewards)||(!canProgramme&&!canRewards))
    return <UnavailablePage title="Referral access restricted"
     description="Your current Foundation role cannot access the protected programme or reward catalogue."
     linkLabel="Return to dashboard"/>;
   return <div className="shell">
-   <FoundationAdminNav active="referrals" initialActions={actions}
+   <FoundationAdminNav active={section==="REWARDS"||(!section&&!canProgramme)?"rewards":"referrals"} initialActions={actions}
     displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")}
     canViewAccounts={actions.includes("accounts.view")}
     canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
-   <main className="workspace"><ReferralRewardsWorkspace
+   <main className="workspace"><ReferralRewardsWorkspace key={section??"ALL"} fixedSection={section}
     canViewPolicy={actions.includes("referrals.programmes.view")}
     canViewRewards={actions.includes("rewards.catalog.view")}
     canViewMemberRoster={actions.includes("membership.members.view")}

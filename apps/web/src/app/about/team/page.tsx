@@ -56,7 +56,7 @@ export default async function TeamPage({
           for (const p of section.fields.members) {
             if (
               !p ||
-              p.consentConfirmed !== true ||
+              p.consentConfirmed!==true ||
               typeof p.name !== "string" ||
               typeof p.designation !== "string" ||
               !p.name.trim() ||

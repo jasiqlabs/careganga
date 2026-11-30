@@ -124,6 +124,8 @@ export function AccountsScreen({
   // Filters & Pagination State
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [roleFilter,setRoleFilter]=useState("all");
+  const appliedRole=useRef("all");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -180,7 +182,7 @@ export function AccountsScreen({
 
   // Load account directory
   const load = useCallback(
-    async (q = "", skip = 0, statusFilter = "all") => {
+    async (q = "", skip = 0, statusFilter = "all",selectedRoleFilter=appliedRole.current) => {
       const generation = ++listGeneration.current;
       setLoading(true);
       setNotice(null);
@@ -204,7 +206,7 @@ export function AccountsScreen({
           return true;
         }
 
-        const params = new URLSearchParams({ search: q, limit: "20", offset: String(skip), status: statusFilter });
+        const params = new URLSearchParams({ search: q, limit: "20", offset: String(skip), status: statusFilter,...(selectedRoleFilter!=="all"?{roleRef:selectedRoleFilter}:{}) });
         const [listData, access] = await Promise.all([
           call(token, "accounts?" + params.toString()),
           call(token, "effective")
@@ -218,7 +220,7 @@ export function AccountsScreen({
         ) {
           throw new Error("UNAVAILABLE");
         }
-        if (!access || typeof access !== "object" || !("actions" in access) || !Array.isArray(access.actions)) {
+        if (!access || typeof access !== "object" || !("actions" in access) || !Array.isArray(access.actions)||!access.actions.every(a=>a&&typeof a.key==="string")||!access.actions.some(a=>a.key==="accounts.view")) {
           throw new Error("UNAVAILABLE");
         }
         if (generation !== listGeneration.current) return false;
@@ -228,6 +230,7 @@ export function AccountsScreen({
         setActions(access.actions.map((a: { key: string }) => a.key));
         setOffset(skip);
         setFilter(statusFilter);
+        appliedRole.current=selectedRoleFilter;setRoleFilter(selectedRoleFilter);
         setSelectedUser(prev => (prev ? typedList.accounts.find(x => x.accountRef === prev.accountRef) ?? null : null));
         return true;
       } catch (e) {
@@ -246,7 +249,8 @@ export function AccountsScreen({
   );
 
   useEffect(() => {
-    void load("", 0, "all");
+    void load("", 0, "all","all");
+    return()=>{++listGeneration.current;};
   }, [load]);
 
   // Search roles from backend
@@ -373,14 +377,18 @@ export function AccountsScreen({
 
   // Action: Save Profile Changes
   const handleSaveProfile = async () => {
-    if (!editUser || busy || unknown) return;
+    if (!editUser || busy || unknown || editUser.roleProtected || editUser.status==="DEACTIVATED") return;
+    const roleChanged=canAssign&&Boolean(selectedRoleRef)&&selectedRoleRef!==editUser.roleRef;
+    const statusChanged=canStatus&&editStatus!==editUser.status;
+    if(roleChanged&&statusChanged){setNotice({kind:"error",text:"Save the role and account status separately."});return;}
+    if(!roleChanged&&!statusChanged){setEditUser(null);return;}
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
     try {
       const root = "accounts/" + editUser.accountRef;
       // 1. If role was changed
-      if (canAssign && selectedRoleRef && selectedRoleRef !== editUser.roleRef) {
+      if (roleChanged) {
         await call(token, root + "/role", "PUT", {
           roleRef: selectedRoleRef,
           expectedRevision: editUser.revision,
@@ -388,7 +396,7 @@ export function AccountsScreen({
         });
       }
       // 2. If status was changed
-      if (canStatus && editStatus !== editUser.status) {
+      if (statusChanged) {
         await call(token, root + "/status", "PATCH", {
           status: editStatus,
           expectedRevision: editUser.revision,
@@ -416,7 +424,7 @@ export function AccountsScreen({
 
   // Action: Confirm Role Assignment
   const handleConfirmRoleAssignment = async () => {
-    if (!assignRoleUser || !selectedRoleRef || busy || unknown) return;
+    if (!assignRoleUser || !selectedRoleRef || busy || unknown || !canAssign || assignRoleUser.roleProtected || assignRoleUser.status==="DEACTIVATED") return;
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
@@ -448,7 +456,7 @@ export function AccountsScreen({
     account: CG01AccountView,
     newStatus: "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
   ) => {
-    if (account.roleProtected || busy || unknown) return;
+    if (!canStatus || account.roleProtected || account.status==="DEACTIVATED" || account.status===newStatus || busy || unknown) return;
     if (newStatus === "DEACTIVATED") {
       setDeleteConfirmUser(account);
       return;
@@ -483,7 +491,7 @@ export function AccountsScreen({
 
   // Action: Deactivate Account
   const handleConfirmDeactivation = async () => {
-    if (!deleteConfirmUser || busy || unknown) return;
+    if (!deleteConfirmUser || busy || unknown || !canStatus || deleteConfirmUser.roleProtected || deleteConfirmUser.status==="DEACTIVATED") return;
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
@@ -674,9 +682,10 @@ export function AccountsScreen({
             <UsersSearchFilter
               search={search}
               onSearchChange={setSearch}
-              onSubmitSearch={() => void load(search, 0, filter)}
+              onSubmitSearch={keyword => void load(keyword, 0, filter)}
               filter={filter}
-              onFilterChange={newStatus => void load(search, 0, newStatus)}
+              roleFilter={roleFilter} roles={list?.filterRoles??[]} rolesTruncated={list?.filterRolesTruncated===true}
+              onFilterChange={(newStatus,newRole) => void load(search, 0, newStatus,newRole)}
               loading={loading}
             />
 
@@ -714,7 +723,7 @@ export function AccountsScreen({
                   accessibilityRole="button"
                   onPress={() => {
                     setSearch("");
-                    void load("", 0, "all");
+                    void load("", 0, "all","all");
                   }}
                   style={styles.resetFiltersBtn}
                 >
@@ -938,6 +947,7 @@ export function AccountsScreen({
 
       {/* Edit Profile Modal */}
       <EditProfileModal
+        canAssign={canAssign} canStatus={canStatus}
         isOpen={Boolean(editUser)}
         onClose={() => setEditUser(null)}
         account={editUser}

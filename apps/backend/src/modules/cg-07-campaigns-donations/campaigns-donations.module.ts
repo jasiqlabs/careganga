@@ -7,6 +7,8 @@ import {DonationBankService} from "./application/donation-bank.service";
 import {DonationBankController} from "./http/donation-bank.controller";
 import {DonationAdminService} from "./application/donation-admin.service";
 import {DonationAdminController} from "./http/donation-admin.controller";
+import {DonationStaffEntryService} from "./application/donation-staff-entry.service";
+import {DonationStaffEntryController} from "./http/donation-staff-entry.controller";
 import {DonationManualService} from "./application/donation-manual.service";
 import {DonationManualController} from "./http/donation-manual.controller";
 import {DonationRefundService} from "./application/donation-refund.service";
@@ -23,5 +25,5 @@ import {DonationOnlineController} from "./http/donation-online.controller";
 import {PublicDonationIntentsController} from "./http/public-donation-intents.controller";
 import {CampaignDraftsController} from "./http/campaign-drafts.controller";
 @Module({imports:[IdentityAccessModule,FoundationStructureModule,ProjectsSourceModule,FinanceSourceModule],
- providers:[DonationBankService,DonationRefundService,DonationProviderRefundService,DonationReceiptSourceFacade,CampaignDraftsService,DonationIntentsService,DonationManualService,DonationAdminService,DonationOnlineService,DonationOnlineFinanceService],controllers:[DonationBankController,DonationRefundController,DonationProviderRefundController,CampaignDraftsController,PublicDonationIntentsController,DonationManualController,DonationAdminController,DonationOnlineController,DonationOnlineFinanceController],exports:[DonationAdminService,CampaignDraftsService,DonationReceiptSourceFacade,DonationIntentsService]})
+ providers:[DonationStaffEntryService,DonationBankService,DonationRefundService,DonationProviderRefundService,DonationReceiptSourceFacade,CampaignDraftsService,DonationIntentsService,DonationManualService,DonationAdminService,DonationOnlineService,DonationOnlineFinanceService],controllers:[DonationStaffEntryController,DonationBankController,DonationRefundController,DonationProviderRefundController,CampaignDraftsController,PublicDonationIntentsController,DonationManualController,DonationAdminController,DonationOnlineController,DonationOnlineFinanceController],exports:[DonationAdminService,CampaignDraftsService,DonationReceiptSourceFacade,DonationIntentsService]})
 export class CampaignsDonationsModule{}

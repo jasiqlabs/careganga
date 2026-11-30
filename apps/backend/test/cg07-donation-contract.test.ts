@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {parseDonationIntent} from "../src/modules/cg-07-campaigns-donations/domain/donation-input";
+import {parseDonationIntent,parseStaffDonationIntent} from "../src/modules/cg-07-campaigns-donations/domain/donation-input";
 
 /** Source-only tests. These do NOT substitute for real DB, webhook,
  * phone, PDF or client-screenshot QA. See the 60 original QA case tracker. */
@@ -685,4 +685,37 @@ test("US003-QA13 source reviewer: Razorpay UNKNOWN recovery stores verified refu
  assert.match(original,/NEW\.campaign_id IS DISTINCT FROM OLD\.campaign_id/);
  assert.match(report,/ensureReportScopeStillCurrent/);
  assert.match(report,/this\.sessions\.requireAction\(bearer,"documents\.files\.view"\)/);
+});
+
+
+test("A17 staff donor required fields and consent do not alter anonymous public donations",()=>{
+ const input={...raw(),donor:{name:"Synthetic Donor",mobile:"9999999999",email:"donor@example.test",pan:"",address:"Synthetic QA address"}};
+ assert.equal(parseStaffDonationIntent(input).amountMinor,"25050");
+ assert.equal(parseDonationIntent(raw()).donor.name,"");
+ for(const field of ["name","mobile","email","address"] as const)
+  assert.throws(()=>parseStaffDonationIntent({...input,donor:{...input.donor,[field]:""}}));
+ assert.throws(()=>parseStaffDonationIntent({...input,consent:false}));
+ assert.throws(()=>parseStaffDonationIntent({...input,rootRealmId:id}));
+});
+test("A17 protected staff source path reuses original CG07/09 owner and locked branch authorization",()=>{
+ const staff=source("application/donation-staff-entry.service.ts");
+ const intent=source("application/donation-intents.service.ts");
+ const online=source("application/donation-online.service.ts");
+ const web=root("apps/web/src/features/campaigns/staff-donation-entry.tsx");
+ const proxy=root("apps/web/src/app/api/donations/[[...parts]]/route.ts");
+ assert.match(staff,/requireAction\(bearer,"finance\.journals\.post"\)/);
+ assert.match(staff,/requireFinanceRootScope\(tx,actor,"finance\.journals\.post"\)/);
+ assert.match(staff,/requireFinanceActiveBranch\(tx,actor,branch,"finance\.journals\.post"\)/);
+ assert.match(intent,/CG07_STAFF_DONATION_REQUEST_V1",staff\.actor\.accountId,v/);
+ assert.match(intent,/staff\.assertScope\(client,old\.branch_ref\)/);
+ assert.match(intent,/staff\.assertScope\(client,branchId\)/);
+ assert.match(intent,/staff\.audit\(client,"create",created\.donation_number\)/);
+ assert.match(online,/staff\.assertScope\(tx,d\.branch_ref\)/);
+ assert.match(online,/staff\.audit\(tx,"link",d\.donation_number\)/);
+ assert.match(online,/return this\.recover\(attempt,donation\)/);
+ assert.match(proxy,/"staff\/draft","staff\/payment-link"/);
+ assert.match(web,/pending\.current\.payload/);
+ assert.match(web,/requestKey:linkKey\.current/);
+ assert.match(web,/DRAFT — NOT A TAX RECEIPT/);
+ assert.doesNotMatch(web,/Paid successfully!/);
 });

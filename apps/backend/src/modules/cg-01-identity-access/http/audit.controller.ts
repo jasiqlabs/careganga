@@ -7,10 +7,10 @@ export class AuditController {
   async history(@Headers("authorization") bearer:string,@Query("limit") limit?:string,
     @Query("cursor") cursor?:string,@Query("from") from?:string,
     @Query("to") to?:string,@Query("action") action?:string,
-    @Query("targetRef") targetRef?:string) {
+    @Query("targetRef") targetRef?:string,@Query("roleRef") roleRef?:string) {
     if(limit!==undefined&&!/^[1-9]\d?$/.test(limit))throw new BadRequestException();
     return this.audit.listAccessAudit(bearer,{
-      limit:limit===undefined?20:Number(limit),cursor,from,to,action,targetRef
+      limit:limit===undefined?20:Number(limit),cursor,from,to,action,targetRef,roleRef
     });
   }
 }

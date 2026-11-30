@@ -1019,6 +1019,10 @@
       "sha256": "3c37549f09560d3c085933a092d28719ba7b58e5be763f824277011914b112b5"
     },
     {
+      "filename": "3322_cg01_role_area_level.sql",
+      "sha256": "fd470d661a61f222864b5e0bbc01f1d022acf9b5d28585332ce1d6eca3b279f7"
+    },
+    {
       "filename": "3401_cg08_csr_partner_drafts.sql",
       "sha256": "9e8b9c0468e5afb9c3302bcc02a2571fc06639f6dfaa7c9c27abeb0c88374cd1"
     },

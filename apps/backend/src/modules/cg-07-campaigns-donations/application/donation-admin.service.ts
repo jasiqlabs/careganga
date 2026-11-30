@@ -135,9 +135,9 @@ export class DonationAdminService{
  /** Current reconciled owner totals, one SQL statement, no donor identity. */
  private async verifiedSummary(root:string,scope:{all:boolean;branchRefs:string[]},branchRef:string,from:string|null=null,to:string|null=null,campaign="ALL"){
   const result=await this.db.query<{total:number;received:number;pending:number;failed:number;unverified:number;
-   receiptsIssued:number;receivedMinor:string;verifiedRefundMinor:string;verifiedRefundCount:number;invalidRefunds:number;invalidReceipts:number;sourceAsOf:Date}>(`
+   receiptsIssued:number;receivedMinor:string;verifiedRefundMinor:string;verifiedRefundCount:number;invalidRefunds:number;invalidReceipts:number;generalNetMinor:string;campaignNetMinor:string;sourceAsOf:Date}>(`
    WITH scoped AS (
-    SELECT d.id,d.root_realm_id,d.source_status,d.amount_minor,d.currency FROM donation d
+    SELECT d.id,d.root_realm_id,d.source_status,d.amount_minor,d.currency,d.campaign_id FROM donation d
     LEFT JOIN campaign c ON c.root_realm_id=d.root_realm_id AND c.id=d.campaign_id
     WHERE d.root_realm_id=$1 AND ($2::boolean OR d.branch_ref=ANY($3::uuid[]))
      AND ($4::text='ALL' OR ($4::text='FOUNDATION' AND d.branch_ref IS NULL) OR d.branch_ref=$5::uuid)
@@ -175,6 +175,10 @@ export class DonationAdminService{
     (SELECT count(*) FILTER(WHERE valid)::int FROM refunds) AS "verifiedRefundCount",
     (SELECT count(*) FILTER(WHERE NOT valid)::int FROM refunds)+(SELECT count(*)::int FROM (SELECT r.donation_id FROM refunds r JOIN verified v ON v.id=r.donation_id WHERE r.valid GROUP BY r.donation_id,v.amount_minor HAVING sum(r.amount_minor)>v.amount_minor) invalid) AS "invalidRefunds",
     (SELECT count(*)::int FROM verified v JOIN cg19_donation_receipt_document rec ON rec.root_realm_id=v.root_realm_id AND rec.donation_id=v.id WHERE rec.status='ISSUED' AND (v.source_status<>'RECEIVED_POSTED' OR NOT ${receiptProof("v","rec")})) AS "invalidReceipts",
+    (coalesce(sum(amount_minor) FILTER(WHERE source_status='RECEIVED_POSTED' AND posted AND currency='INR' AND campaign_id IS NULL),0)-
+     (SELECT coalesce(sum(r.amount_minor) FILTER(WHERE r.valid),0) FROM refunds r JOIN verified v ON v.id=r.donation_id WHERE v.campaign_id IS NULL))::text AS "generalNetMinor",
+    (coalesce(sum(amount_minor) FILTER(WHERE source_status='RECEIVED_POSTED' AND posted AND currency='INR' AND campaign_id IS NOT NULL),0)-
+     (SELECT coalesce(sum(r.amount_minor) FILTER(WHERE r.valid),0) FROM refunds r JOIN verified v ON v.id=r.donation_id WHERE v.campaign_id IS NOT NULL))::text AS "campaignNetMinor",
     statement_timestamp() AS "sourceAsOf"
    FROM verified`,[root,scope.all,scope.branchRefs,branchRef,selected(branchRef),from,to,campaign]);
   const x=result.rows[0];
@@ -182,7 +186,9 @@ export class DonationAdminService{
   const gross=BigInt(x.receivedMinor),refund=BigInt(x.verifiedRefundMinor);
   const requiresReview=x.unverified>0||x.invalidRefunds>0||x.invalidReceipts>0||refund>gross||
     x.received+x.pending+x.failed!==x.total;
-  return {...x,netReceivedMinor:(gross-refund).toString(),requiresReview};
+  const {generalNetMinor,campaignNetMinor,...summary}=x;
+  const breakdownValid=!requiresReview&&/^\d+$/.test(generalNetMinor)&&/^\d+$/.test(campaignNetMinor)&&BigInt(generalNetMinor)+BigInt(campaignNetMinor)===gross-refund;
+  return {...summary,netReceivedMinor:(gross-refund).toString(),requiresReview,donationBreakdown:breakdownValid?{generalNetMinor,campaignNetMinor}:null};
  }
  async misOptions(bearer:string){
   const actor=await this.sessions.requireAction(bearer,"finance.reports.view");

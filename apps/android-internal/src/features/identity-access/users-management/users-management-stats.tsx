@@ -15,6 +15,7 @@ export interface UsersSummaryStatsProps {
     suspended: number;
     deactivated: number;
     assigned: number;
+    newThisMonth?:number;
   };
 }
 
@@ -23,7 +24,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
     {
       id: "total",
       label: "Total Employees",
-      value: summary?.total ?? 0,
+      value: summary?.total ?? null,
       icon: (color: string) => <IconUsers size={20} color={color} />,
       bg: "#EFF6FF",
       iconColor: "#2563EB",
@@ -32,7 +33,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
     {
       id: "active",
       label: "Active",
-      value: summary?.active ?? 0,
+      value: summary?.active ?? null,
       icon: (color: string) => <IconUserCheck size={20} color={color} />,
       bg: "#ECFDF5",
       iconColor: "#059669",
@@ -41,7 +42,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
     {
       id: "suspended",
       label: "On Hold",
-      value: summary?.suspended ?? 0,
+      value: summary?.suspended ?? null,
       icon: (color: string) => <IconHourglass size={20} color={color} />,
       bg: "#F5F3FF",
       iconColor: "#7C3AED",
@@ -50,16 +51,19 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
     {
       id: "inactive",
       label: "Inactive",
-      value: summary?.deactivated ?? 0,
+      value: summary?.deactivated ?? null,
       icon: (color: string) => <IconUserX size={20} color={color} />,
       bg: "#FFF1F2",
       iconColor: "#E11D48",
       badgeText: "Deactivated"
     },
     {
+      id:"new-month",label:"New This Month",value:summary?.newThisMonth??null,icon:(color:string)=><IconTrendingUp size={20} color={color}/>,bg:"#ECFEFF",iconColor:"#0891B2",badgeText:"Accounts created"
+    },
+    {
       id: "assigned",
       label: "Assigned Roles",
-      value: summary?.assigned ?? 0,
+      value: summary?.assigned ?? null,
       icon: (color: string) => <IconTrendingUp size={20} color={color} />,
       bg: "#ECFEFF",
       iconColor: "#0891B2",
@@ -87,7 +91,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
             </View>
           </View>
           <Text style={styles.label}>{card.label}</Text>
-          <Text style={styles.value}>{card.value.toLocaleString()}</Text>
+          <Text style={styles.value}>{card.value==null?"—":card.value.toLocaleString()}</Text>
         </View>
       ))}
     </ScrollView>

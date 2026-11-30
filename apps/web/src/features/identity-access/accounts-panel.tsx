@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { CG01AccountList, CG01AccountView } from "@careganga/api-contracts";
 import type { RoleOption, Notice, PendingAction, ViewMode, Density } from "./users-management/users-management-types";
 import { formatEmployeeId, formatDisplayDate, accountStatusLabel } from "./users-management/users-management-types";
+import {accountDirectoryQuery,directoryCsvCell,collectDirectoryExport} from "./users-management/account-directory-display";
 import { UsersManagementHeader } from "./users-management/users-management-header";
 import { AdvancedSearchPanel } from "./users-management/advanced-search-panel";
 import { EmployeeStatsCards } from "./users-management/employee-stats-cards";
@@ -14,6 +15,9 @@ import { UserDetailsDrawer } from "./users-management/user-details-drawer";
 import { EditProfileDrawer } from "./users-management/edit-profile-drawer";
 import { AssignRoleModal } from "./users-management/assign-role-modal";
 import { DeleteConfirmationModal } from "./users-management/delete-confirmation-modal";
+import { HrEnrollmentWorkspace } from "../human-resources/hr-enrollment-workspace";
+import { MemberRoster } from "../membership/member-roster";
+import { VolunteerStaffWorkspace } from "../volunteers/volunteer-staff-workspace";
 
 type Editor = "create" | "detail" | "edit" | null;
 
@@ -69,7 +73,7 @@ async function change(path: string, method: string, payload: object): Promise<un
   }
 }
 
-export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) {
+export function AccountsPanel({ createOnly = false, roleAssignment = false, initialAccountRef }: { createOnly?: boolean; roleAssignment?: boolean; initialAccountRef?:string }) {
   const [list, setList] = useState<CG01AccountList | null>(null);
   const [actions, setActions] = useState<string[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
@@ -85,13 +89,19 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
   // Filters & Pagination State
   const [filter, setFilter] = useState("all");
   const [applied, setApplied] = useState("");
+  const appliedRole=useRef("all");
+  const selectedAccountFilter=useRef(initialAccountRef??"");
   const [offset, setOffset] = useState(0);
-  const [limit, setLimit] = useState(20);
+  const [limit] = useState(10);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportLock = useRef(false);
+  const createLock = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
+  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">(initialAccountRef?"accounts":"employees");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [density, setDensity] = useState<Density>("comfortable");
 
@@ -135,7 +145,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
   }, []);
 
   const load = useCallback(
-    async (search: string, skip: number, status: string) => {
+    async (search: string, skip: number, status: string, role=appliedRole.current) => {
       const seq = ++generation.current;
       setLoading(true);
       try {
@@ -158,7 +168,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
           return;
         }
 
-        const params = new URLSearchParams({ search, offset: String(skip), limit: String(limit), status });
+        const params = new URLSearchParams(accountDirectoryQuery(search,status,role,skip,limit,selectedAccountFilter.current));
         const [listResponse, access] = await Promise.all([
           read<CG01AccountList>("accounts?" + params.toString()),
           read<{ actions: { key: string }[] }>("effective")
@@ -168,12 +178,13 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
           !listResponse ||
           !Array.isArray(listResponse.accounts) ||
           !access ||
-          !Array.isArray(access.actions)
+          !Array.isArray(access.actions)||!access.actions.every(x=>x&&typeof x.key==="string")||!access.actions.some(x=>x.key==="accounts.view")
         ) {
           throw new Error("Invalid account response");
         }
         setList(listResponse);
         setActions(access.actions.map(x => x.key));
+        appliedRole.current=role;
         setApplied(search);
         setOffset(skip);
         setFilter(status);
@@ -189,7 +200,8 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
   );
 
   useEffect(() => {
-    void load("", 0, "all");
+    void load("", 0, "all","all");
+    return()=>{++generation.current;};
   }, [load]);
 
   useEffect(() => {
@@ -200,9 +212,12 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
     return () => window.removeEventListener("focus", onFocus);
   }, [load, applied, offset, filter]);
 
-  const canCreate = actions.includes("accounts.create") && actions.includes("roles.assign");
+  const canCreate = !roleAssignment && actions.includes("accounts.create") && actions.includes("roles.assign");
   const canAssign = actions.includes("roles.assign");
-  const canStatus = actions.includes("accounts.status.manage");
+  const canStatus = !roleAssignment && actions.includes("accounts.status.manage");
+  const ownerDirectories=[{key:"accounts" as const,label:"Staff accounts",allowed:actions.includes("accounts.view")},{key:"employees" as const,label:"Employees",allowed:actions.includes("hr.employees.view")},{key:"members" as const,label:"Members",allowed:actions.includes("membership.members.view")},{key:"volunteers" as const,label:"Volunteers",allowed:actions.includes("volunteers.view")}].filter(x=>x.allowed);
+  const activeDirectory=roleAssignment||createOnly?"accounts":ownerDirectories.some(x=>x.key===directory)?directory:(ownerDirectories[0]?.key??"accounts");
+  const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
   async function roleSearch(value: string) {
     const request = ++roleRead.current;
@@ -330,7 +345,9 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canCreate || busy || uncertain || !roleRef) return;
+    if (!canCreate || busy || createLock.current || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef)) return;
+    if (fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8) return;
+    createLock.current = true;
     setBusy(true);
     setNotice(null);
     try {
@@ -344,7 +361,8 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
       });
       setEditor(null);
       setNewPassword("");
-      setNotice({ kind: "success", text: "Staff account created and active." });
+      setDirectory("accounts");
+      setNotice({ kind: "success", text: "Staff account created. Complete the role’s area assignment before sign-in if required." });
       requestKey.current = "";
       await load(applied, 0, filter);
     } catch (e) {
@@ -362,6 +380,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
         });
       }
     } finally {
+      createLock.current = false;
       setBusy(false);
     }
   }
@@ -423,7 +442,8 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
     account: CG01AccountView,
     status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
   ) => {
-    if (account.roleProtected || !canStatus) return;
+    if (account.roleProtected || !canStatus || account.status==="DEACTIVATED" || account.status===status) return;
+    requestKey.current=crypto.randomUUID();
     const action: PendingAction = { kind: "status", target: account, status };
     setPending(action);
     void executeChange(action);
@@ -444,7 +464,8 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
   };
 
   const handleEditProfileSave = () => {
-    if (!target || target.roleProtected) return;
+    if (!target || target.roleProtected || target.status==="DEACTIVATED") return;
+    if(roleRef && roleRef!==target.roleRef && editStatus!==target.status){setNotice({kind:"error",text:"Save the role or account status separately, then refresh before changing the other."});return;}
     if (roleRef && roleRef !== target.roleRef) {
       if (!canAssign) return;
       const action: PendingAction = { kind: "assign", target };
@@ -460,32 +481,55 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
     }
   };
 
-  const handleExportCSV = () => {
-    if (!list || !list.accounts.length) return;
-    const headers = ["Employee ID", "Full Name", "Email", "Phone", "Role", "Status", "Joining Date"];
-    const rows = list.accounts.map(a => [
-      formatEmployeeId(a),
-      `"${a.displayName.replace(/"/g, '""')}"`,
-      `"${a.email || ""}"`,
-      `"${a.phone || ""}"`,
-      `"${a.roleName || "Volunteer"}"`,
-      accountStatusLabel(a.status),
-      formatDisplayDate(a.assignedAt)
-    ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `CareGanga_Staff_Accounts_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportCSV = async () => {
+    if (exportLock.current || loading || !list || !actions.includes("accounts.view")) return;
+    exportLock.current = true;
+    setExporting(true);
+    setNotice(null);
+    const seq = generation.current;
+    const role = appliedRole.current;
+    const isCurrent = () => seq === generation.current;
+    try {
+      const accounts = await collectDirectoryExport(
+        (skip, pageLimit) => read<CG01AccountList>("accounts?" +
+          new URLSearchParams(accountDirectoryQuery(applied, filter, role, skip, pageLimit, selectedAccountFilter.current)).toString()),
+        isCurrent
+      );
+      if (!accounts || !isCurrent()) return;
+      const access = await read<{ actions: { key: string }[] }>("effective");
+      if (!isCurrent()) return;
+      if (!Array.isArray(access?.actions) || !access.actions.some(x => x?.key === "accounts.view"))
+        throw new Error("Permission denied");
+      if (!accounts.length) {
+        setNotice({kind:"error",text:"No matching staff accounts to export."});
+        return;
+      }
+      const headers = ["Employee ID", "Full Name", "Email", "Phone", "Role", "Status", "Account registered", "Role assigned"];
+      const rows = accounts.map(a => [
+        formatEmployeeId(a),a.displayName,a.email??"",a.phone??"",a.roleName??"Unassigned",
+        accountStatusLabel(a.status),formatDisplayDate(a.createdAt),formatDisplayDate(a.assignedAt)
+      ]);
+      const csv=[headers,...rows].map(row=>row.map(directoryCsvCell).join(",")).join("\r\n");
+      const href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+      const link=document.createElement("a");
+      link.href=href;
+      link.download="CareGanga_Staff_Accounts_"+new Date().toISOString().slice(0,10)+".csv";
+      document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(href),1000);
+    } catch (e) {
+      if (!isCurrent()) return;
+      if (e instanceof Error && /session expired|permission denied/i.test(e.message)) purge(e.message);
+      else setNotice({kind:"error",text:e instanceof Error ? e.message : "Account export could not be completed."});
+    } finally {
+      exportLock.current = false;
+      setExporting(false);
+    }
   };
 
   return (
     <div className="cg-um-workspace">
       {/* Page Title & Subtitle Header */}
-      <UsersManagementHeader />
+      {roleAssignment?<header><h1>Role Assignment</h1><p>Review current staff roles and assign permitted roles through the protected access workflow.</p></header>:<UsersManagementHeader />}
 
       {/* Notice Banner */}
       {notice && (
@@ -523,17 +567,26 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
         </div>
       )}
 
-      {!createOnly && (
+      {!createOnly&&!roleAssignment&&ownerDirectories.length>1&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{ownerDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
+      {!createOnly&&activeDirectory==="employees"&&<HrEnrollmentWorkspace canViewApps={false} canManage={false} canViewEmployees canSelectAccounts={false} canSelectRoles={actions.includes("roles.select")} canViewPrivate={false} canManagePrivate={false} referenceLayout onAddStaff={canCreate?openCreate:undefined}/>}
+      {!createOnly&&activeDirectory==="members"&&<div className="cg04-admin"><MemberRoster canExport={actions.includes("membership.members.export")} canIssueDocs={actions.includes("membership.documents.issue")}/></div>}
+      {!createOnly&&activeDirectory==="volunteers"&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={actions.includes("volunteers.export")} canConfigure={false} canIssueCards={actions.includes("volunteers.documents.issue")} canReimburse={false} canImport={false}/>}
+      {!createOnly && activeDirectory==="accounts" && (
         <>
+          {selectedAccountFilter.current&&<p role="status">Showing the staff account selected from global search. <button type="button" className="cg-um-btn cg-um-btn-outline cg-um-btn-sm" onClick={()=>{selectedAccountFilter.current="";void load("",0,"all","all");}}>Show all accounts</button></p>}
           {/* Section 1.B: Advanced Digital Search Panel */}
           <AdvancedSearchPanel
             loading={loading}
-            roles={roles}
-            onSearch={(kw, st) => void load(kw, 0, st)}
-            onClear={() => void load("", 0, "all")}
-            onExport={handleExportCSV}
+            roles={list?.filterRoles??[]}
+            rolesTruncated={list?.filterRolesTruncated===true}
+            canViewEmployeeDirectory={actions.includes("hr.employees.view")}
+            onSearch={(kw, st, role) => {selectedAccountFilter.current="";void load(kw, 0, st, role);}}
+            onClear={() => {selectedAccountFilter.current="";void load("", 0, "all","all");}}
+            onExport={() => void handleExportCSV()}
+            exporting={exporting}
             initialQuery={applied}
             initialStatus={filter}
+            initialRole={appliedRole.current}
           />
 
           {/* Section 1.C: Employee Statistics Cards (Row of 6) */}
@@ -550,7 +603,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
               offset={offset}
               limit={limit}
               loading={loading}
-              actions={actions}
+              actions={visibleActions}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
               density={density}
@@ -571,7 +624,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
               offset={offset}
               limit={limit}
               loading={loading}
-              actions={actions}
+              actions={visibleActions}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
               density={density}
@@ -619,7 +672,7 @@ export function AccountsPanel({ createOnly = false }: { createOnly?: boolean }) 
         isOpen={editor === "detail"}
         onClose={() => setEditor(null)}
         account={target}
-        actions={actions}
+        actions={visibleActions}
         history={history}
         onLoadHistory={loadAccountHistory}
         onEditProfile={openEdit}

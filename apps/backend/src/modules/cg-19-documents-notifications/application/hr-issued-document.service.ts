@@ -7,8 +7,8 @@ import {SessionService} from "../../cg-01-identity-access/application/session.se
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
 import {HrDocumentApprovalService} from "../../cg-03-registration-approvals/application/hr-document-approval.service";
-import {HrDocumentSourceFacade,type HrDocumentRow} from "../../cg-10-human-resources/application/hr-document-source.facade";
-import {leaveId} from "../../cg-10-human-resources/application/hr-leave-source.facade";
+import {HrDocumentSourceFacade,type HrDocumentRow,type HrRegisterQuery} from "../../cg-10-human-resources/application/hr-document-source.facade";
+import {leaveDate,leaveId} from "../../cg-10-human-resources/application/hr-leave-source.facade";
 import {CommunicationRecipientSource} from "../../cg-01-identity-access/application/communication-recipient-source.service";
 import {NotificationService} from "./notification.service";
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
@@ -27,6 +27,15 @@ function text(v:unknown,min:number,max:number){
  if(typeof v!=="string"||v.trim().length<min||v.length>max||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)||/<[\s/]*[a-z][^>]*>/i.test(v))
   throw new BadRequestException("Check the approved template text");
  return v.trim();
+}
+export function parseHrRegisterQuery(raw:Record<string,unknown>,offset:number):HrRegisterQuery|null{
+ if(raw.register===undefined)return null;
+ if(raw.register!=="1")throw new BadRequestException("Check the document register");
+ const option=(key:string,values:string[],fallback:string)=>{const v=raw[key]??fallback;if(typeof v!=="string"||!values.includes(v))throw new BadRequestException("Check the document filters");return v;};
+ const short=(key:string,max:number)=>{const v=raw[key]??"";if(typeof v!=="string"||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw new BadRequestException("Check the document filters");return v.trim();};
+ const from=raw.from?leaveDate(raw.from):null,to=raw.to?leaveDate(raw.to):null;
+ if(from&&to&&from>to)throw new BadRequestException("Check the document date range");
+ return {offset,limit:Number(option("limit",["10","25","50"],"10")),family:option("family",["ALL","LETTERS","EMPLOYEE_ID"],"ALL"),kind:option("kind",["ALL",...kinds],"ALL"),department:short("department",180),from,to,status:option("status",["ALL","DRAFT","SUBMITTED","APPROVED","PENDING","ISSUED","REVOKED","UNKNOWN","RETURNED","REJECTED","DISPATCHED","ACKNOWLEDGED","RECEIVED_COPY_VERIFIED","AWAITING_ACKNOWLEDGEMENT","FAILED","VERIFYING"],"ALL"),search:short("search",80)};
 }
 const view=(d:Doc)=>({documentRef:d.id,status:d.state,issueRevision:d.issue_revision,issuedAt:d.issued_at?.toISOString()??null,canDownload:d.state==="ISSUED",canRetry:["PENDING","UNKNOWN","VERIFYING"].includes(d.state)});
 @Injectable()
@@ -142,12 +151,15 @@ export class HrIssuedDocumentService{
  private async find(tx:PoolClient,a:VerifiedFoundationActor,reference:string,own=false){
   return this.source.authorizedHistory(tx,a,reference,own);
  }
- async list(token:string,own=false,offsetInput:unknown=0){
+ async list(token:string,own=false,offsetInput:unknown=0,query:Record<string,unknown>={}){
   const a=own?await this.sessions.verifySession(token):await this.sessions.requireAction(token,"hr.documents.manage");
   const offset=Number(offsetInput??0);if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new BadRequestException("Check the document page");
   return this.run(async tx=>{
-   const rows=await this.source.history(tx,a,own,offset);
-   const refs=rows.slice(0,25).map(x=>x.case_ref).filter((x):x is string=>!!x);
+   const options=own?null:parseHrRegisterQuery(query,offset);
+   const register=options?await this.source.register(tx,a,options):null;
+   const rows=register?register.rows:await this.source.history(tx,a,own,offset);
+   const limit=options?.limit??25;
+   const refs=rows.slice(0,limit).map(x=>x.case_ref).filter((x):x is string=>!!x);
    const docs=refs.length?(await tx.query<Doc>(`SELECT DISTINCT ON(case_id) * FROM cg19_generated_document WHERE realm_id=$1 AND case_id=ANY($2::uuid[])
     ORDER BY case_id,issue_revision DESC`,[a.realmId,refs])).rows:[];
    const ids=docs.map(d=>d.id);
@@ -158,10 +170,52 @@ export class HrIssuedDocumentService{
     WHERE i.realm_id=$1 AND i.hr_receipt_document_ref=ANY($2::uuid[]) AND i.classification='HR_RECEIVED_COPY' AND i.status='VALIDATED' GROUP BY i.hr_receipt_document_ref`,[a.realmId,ids,a.accountId])).rows:[];
    const dispatch=ids.length?(await tx.query<{hr_document_ref:string;channel:string;state:string}>(`SELECT hr_document_ref,channel,state FROM cg19_notification
     WHERE realm_id=$1 AND hr_document_ref=ANY($2::uuid[]) AND source_kind='CG10_DOCUMENT_READY' ORDER BY channel`,[a.realmId,ids])).rows:[];
-   return {items:rows.slice(0,25).map(r=>{const d=docs.find(d=>d.case_id===r.case_ref);return {...this.source.summary(r),
+   return {items:rows.slice(0,limit).map(r=>{const d=docs.find(d=>d.case_id===r.case_ref);return {...this.source.summary(r),
     document:d?{...view(d),receiptStatus:copies.some(x=>x.document_ref===d.id)?"RECEIVED_COPY_VERIFIED":receipts.some(x=>x.document_id===d.id)?"ACKNOWLEDGED":"AWAITING_ACKNOWLEDGEMENT",canDownloadReceipt:d.state==="ISSUED"&&copies.some(x=>x.document_ref===d.id&&(!own||x.own_copy)),
       dispatch:dispatch.filter(x=>x.hr_document_ref===d.id).map(x=>({channel:x.channel,status:x.state}))}:null,
-    canSubmit:!own&&r.status==="DRAFT"&&r.created_by===a.accountId};}),hasMore:rows.length>25,offset};
+    canSubmit:!own&&r.status==="DRAFT"&&r.created_by===a.accountId};}),hasMore:rows.length>limit,offset,...(register?{register:register.summary,limit}: {})};
+  });
+ }
+ /** B36 management drawer: use the same authorized original request, never caller-provided case/document IDs. */
+ async detail(token:string,reference:string){
+  const a=await this.sessions.requireAction(token,"hr.documents.manage");
+  return this.run(async tx=>{
+   const row=await this.source.authorizedHistory(tx,a,reference);
+   const draft=(await tx.query<{at:Date;actor:string|null}>(`SELECT h.created_at AS at,acc.display_name AS actor FROM hr_document_request h
+    LEFT JOIN account acc ON acc.realm_id=h.root_realm_id AND acc.id=h.created_by
+    WHERE h.root_realm_id=$1 AND h.id=$2`,[a.realmId,row.id])).rows[0];
+   if(!draft)throw new NotFoundException("Document request unavailable");
+   const approval=row.case_ref?(await tx.query<{action:string;at:Date;actor:string|null}>(`SELECT e.action,e.occurred_at AS at,acc.display_name AS actor
+    FROM cg03_case_event e JOIN cg03_case c ON c.realm_id=e.realm_id AND c.id=e.case_id
+    LEFT JOIN account acc ON acc.realm_id=e.realm_id AND acc.id=e.actor_id
+    WHERE e.realm_id=$1 AND e.case_id=$2 AND c.hr_document_request_id=$3 AND c.hr_document_source_digest=$4
+    AND e.action IN('SUBMITTED','FINAL_APPROVED','RETURNED','REJECTED') ORDER BY e.occurred_at,e.id LIMIT 51`,[a.realmId,row.case_ref,row.id,row.source_digest])).rows:[];
+   const documentEvents=row.case_ref?(await tx.query<{action:string;at:Date;actor:string|null}>(`SELECT e.event_key AS action,e.occurred_at AS at,acc.display_name AS actor
+    FROM cg19_document_event e JOIN cg19_generated_document d ON d.realm_id=e.realm_id AND d.id=e.document_id AND d.case_id=e.case_id
+    LEFT JOIN account acc ON acc.realm_id=e.realm_id AND acc.id=e.actor_id
+    WHERE e.realm_id=$1 AND e.case_id=$2 AND d.source_sha256=$3 AND d.proposal_revision=$4
+    AND e.event_key IN('ISSUE_PENDING','ISSUED','ISSUE_UNKNOWN','REVOKED','ACKNOWLEDGED') ORDER BY e.occurred_at,e.id LIMIT 51`,[a.realmId,row.case_ref,row.source_digest,row.revision])).rows:[];
+   const d=row.case_ref?(await tx.query<Doc>(`SELECT * FROM cg19_generated_document WHERE realm_id=$1 AND case_id=$2 AND source_sha256=$3 AND proposal_revision=$4
+    ORDER BY issue_revision DESC LIMIT 1`,[a.realmId,row.case_ref,row.source_digest,row.revision])).rows[0]:undefined;
+   const notices=d?(await tx.query<{channel:string;status:string;requested_at:Date;actor:string|null}>(`SELECT n.channel,n.state AS status,n.created_at AS requested_at,acc.display_name AS actor
+    FROM cg19_notification n LEFT JOIN LATERAL (SELECT e.actor_id FROM cg19_communication_event e
+     WHERE e.realm_id=n.realm_id AND e.notification_id=n.id AND e.kind='SOURCE_CAPTURED' ORDER BY e.id LIMIT 1) captured ON true
+    LEFT JOIN account acc ON acc.realm_id=n.realm_id AND acc.id=captured.actor_id
+    WHERE n.realm_id=$1 AND n.hr_document_ref=$2 AND n.source_kind='CG10_DOCUMENT_READY' ORDER BY n.created_at,n.channel LIMIT 51`,[a.realmId,d.id])).rows:[];
+   const copies=d?(await tx.query<{mime:string;scanned_at:Date}>(`SELECT f.original_mime AS mime,f.scanned_at
+    FROM cg19_upload_intent i JOIN cg19_stored_file f ON f.realm_id=i.realm_id AND f.upload_intent_id=i.id AND f.revoked_at IS NULL AND f.scan_status='CLEAN_VERIFIED'
+    WHERE i.realm_id=$1 AND i.hr_receipt_document_ref=$2 AND i.classification='HR_RECEIVED_COPY' AND i.status='VALIDATED'
+    ORDER BY f.scanned_at DESC,f.id DESC LIMIT 51`,[a.realmId,d.id])).rows:[];
+   const acknowledged=d?(await tx.query<{at:Date}>(`SELECT max(occurred_at) AS at FROM cg19_document_event
+    WHERE realm_id=$1 AND document_id=$2 AND event_key='ACKNOWLEDGED' HAVING count(*)>0`,[a.realmId,d.id])).rows[0]:undefined;
+   const history=[{action:"DRAFT_CREATED",at:draft.at,actor:draft.actor},...approval,...documentEvents].sort((x,y)=>x.at.getTime()-y.at.getTime());
+   const dispatch=notices.slice(0,50).map(n=>({channel:n.channel,status:n.status,requestedAt:n.requested_at.toISOString(),actor:n.actor}));
+   return {...this.source.summary(row),canSubmit:row.status==="DRAFT"&&row.created_by===a.accountId,
+    document:d?{...view(d),receiptStatus:copies.length?"RECEIVED_COPY_VERIFIED":acknowledged?"ACKNOWLEDGED":"AWAITING_ACKNOWLEDGEMENT",canDownloadReceipt:d.state==="ISSUED"&&copies.length>0,dispatch}:null,
+    history:history.slice(0,100).map(e=>({action:e.action,at:e.at.toISOString(),actor:e.actor})),
+    receivedCopies:copies.slice(0,50).map(x=>({mime:x.mime,scannedAt:x.scanned_at.toISOString()})),
+    historyTruncated:history.length>100||approval.length>50||documentEvents.length>50,
+    dispatchTruncated:notices.length>50,receivedCopiesTruncated:copies.length>50};
   });
  }
  async issue(token:string,reference:string,raw:unknown){

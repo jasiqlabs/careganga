@@ -30,8 +30,10 @@ export class HrEnrollmentController{
  @Get("employees")
  employees(@Headers("authorization")token:string,@Query("offset")offset?:string,
    @Query("branch")branch?:string,@Query("status")status?:string,
-   @Query("q")q?:string,@Query("department")department?:string,@Query("state")state?:string,@Query("district")district?:string,@Query("role")role?:string){
-   return this.hr.employeeDirectory(token,offset,branch,status,q,department,state,district,role);
+   @Query("q")q?:string,@Query("department")department?:string,@Query("state")state?:string,@Query("district")district?:string,@Query("role")role?:string,
+   @Query("employeeCode")employeeCode?:string,@Query("designation")designation?:string,@Query("employmentType")employmentType?:string,
+   @Query("joinedFrom")joinedFrom?:string,@Query("joinedTo")joinedTo?:string){
+   return this.hr.employeeDirectory(token,offset,branch,status,q,department,state,district,role,employeeCode,designation,employmentType,joinedFrom,joinedTo);
  }
  @Get("branch-options")
  branches(@Headers("authorization")token:string){return this.hr.branchOptions(token);}

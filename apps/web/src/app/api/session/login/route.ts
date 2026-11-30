@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   if (!isAllowedOrigin(request))
-    return NextResponse.json({ message: "Request could not be completed" }, { status: 403 });
+    return NextResponse.json({ code: "FORBIDDEN", message: "Request could not be completed" }, { status: 403, headers: { "Cache-Control": "no-store" } });
 
   const backend = process.env.BACKEND_URL;
   if (!backend) return NextResponse.json({ message: "Sign-in unavailable" }, { status: 503 });
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
           "FORBIDDEN"
         ]);
         const rawCode = typeof obj.code === "string" ? obj.code.trim().toUpperCase() : "";
-        const code = allowed403Codes.has(rawCode) ? rawCode : "ACCOUNT_SUSPENDED";
+        const code = allowed403Codes.has(rawCode) ? rawCode : "FORBIDDEN";
 
         const rawReason =
           typeof obj.reason === "string"
@@ -174,6 +174,7 @@ export async function POST(request: NextRequest) {
       typeof data !== "object" ||
       !("sessionToken" in data) ||
       typeof data.sessionToken !== "string" ||
+      !/^[A-Za-z0-9_-]{40,100}$/.test(data.sessionToken) ||
       !("expiresAt" in data) ||
       typeof data.expiresAt !== "string"
     )
