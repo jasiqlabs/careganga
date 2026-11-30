@@ -29,7 +29,7 @@ export function NativeVolunteerSelf({onExit}:{onExit:()=>void}){
  const [token,setToken]=useState<string|null>(null),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04VolunteerApplication[]>([]),[selected,setSelected]=useState<CG04VolunteerApplication|null>(null);
  const [profile,setProfile]=useState<CG04VolunteerProfile|null>(null),[options,setOptions]=useState<CG04VolunteerOptions|null>(null);
- const [draft,setDraft]=useState<Draft>(empty),[step,setStep]=useState(0);
+ const [draft,setDraft]=useState<Draft>(empty),[step,setStep]=useState(0),[whatsappOptIn,setWhatsappOptIn]=useState(false);
  const seq=useRef(0),verifySeq=useRef(0),foreground=useRef(true),pending=useRef<Pending|null>(null);
  const reviewAfterSave=useRef<{ref:string;version:number}|null>(null);
  const change=(key:keyof Draft,value:string|boolean)=>setDraft(v=>({...v,[key]:value}));
@@ -112,7 +112,7 @@ export function NativeVolunteerSelf({onExit}:{onExit:()=>void}){
    url="/api/v1/volunteers/applications/"+selected.ref+"/"+(kind==="SUBMIT"?"submit":"activate");
    if(kind==="SUBMIT"&&!["DRAFT","RETURNED"].includes(selected.status))throw Error("Only the current saved draft may be submitted.");
    if(kind==="ACTIVATE"&&selected.reviewStatus!=="PENDING_OWNER")throw Error("An independent Foundation approval is required.");
-   body={...(kind==="SUBMIT"?{expectedVersion:selected.version}:{}),requestKey:Crypto.randomUUID()};
+   body={...(kind==="SUBMIT"?{expectedVersion:selected.version,whatsappOptIn}:{}),requestKey:Crypto.randomUUID()};
    fingerprint=JSON.stringify([url,selected.version]);
   }
   if(!pending.current||pending.current.digest!==fingerprint)pending.current={path:url,method,body,digest:fingerprint};
@@ -197,7 +197,7 @@ export function NativeVolunteerSelf({onExit}:{onExit:()=>void}){
   {selected&&<NativeVolunteerProof token={token} applicationRef={selected.ref} version={selected.version} editable={editable} onChange={()=>void refresh(token)}/>}
   {selected&&editable&&<View style={s.card}><Text style={s.title}>Submit for independent review</Text>
    <Text>Save the draft and scan-verify a real identity proof before submitting.</Text>
-   {button("Submit original application",()=>void work("SUBMIT"))}
+   <Text>Application updates will be sent to your supplied email address.</Text>{button(whatsappOptIn?"WhatsApp updates: enabled":"WhatsApp updates: optional — enable",()=>setWhatsappOptIn(v=>!v))}{button("Submit original application",()=>void work("SUBMIT"))}
   </View>}
   {selected&&selected.reviewStatus==="PENDING_OWNER"&&selected.status==="SUBMITTED"&&<View style={s.card}>
    <Text>Independent Foundation approval received. Confirm the original volunteer identity.</Text>
