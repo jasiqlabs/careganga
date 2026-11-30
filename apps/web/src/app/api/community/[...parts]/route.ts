@@ -32,7 +32,9 @@ function destination(parts:string[],method:string):string|null{
   return "/api/documents/volunteer/applications/"+parts[3]+"/files";
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="files"&&UUID.test(parts[3])&&["download","revoke"].includes(parts[4])&&((parts[4]==="download"&&method==="GET")||(parts[4]==="revoke"&&method==="POST")))
   return "/api/documents/volunteer/files/"+parts[3]+"/"+parts[4];
-  if(route==="applications/guest-registration"&&method==="POST")return "/api/v1/membership/applications/guest-registration";
+  if(route==="applications/session"&&method==="GET")return "/api/identity/mobile/status";
+ if(route==="applications/session/logout"&&method==="POST")return "/api/identity/logout";
+ if(route==="applications/guest-registration"&&method==="POST")return "/api/v1/membership/applications/guest-registration";
   if(route==="applications/registration"&&method==="POST")return "/api/v1/membership/applications/registration";
   if(route==="applications"&&["GET","POST"].includes(method))return "/api/v1/membership/applications";
  if(route==="applications/postal-lookup"&&method==="GET")return "/api/v1/membership/applications/postal-lookup";
@@ -66,15 +68,18 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const route=parts.join("/");
  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)return reply({message:"Submit this form from the CareGanga website."},403);
  const publicRoute=["signup/start","signup","login","applications/guest-registration","applications/registration-options","applications/registration-postal-lookup"].includes(route);
- const session=(await cookies()).get("cg_community_session")?.value;
- const guestSession=typeof session==="string"&&/^mg_[a-f0-9]{64}$/.test(session);
- if(guestSession&&route==="mobile/status"&&method==="GET")target="/api/v1/membership/applications/guest-session";
- if(guestSession&&route==="logout"&&method==="POST")target="/api/v1/membership/applications/guest-logout";
+ const jar=await cookies();
+ const guest=jar.get("cg_membership_guest")?.value;
+ const membershipRoute=route==="applications"||route.startsWith("applications/")||route==="me"||route==="me/history"||route.startsWith("documents/");
+ const guestSession=membershipRoute&&typeof guest==="string"&&/^mg_[a-f0-9]{64}$/.test(guest);
+ const session=guestSession?guest:jar.get("cg_community_session")?.value;
+ if(guestSession&&route==="applications/session"&&method==="GET")target="/api/v1/membership/applications/guest-session";
+ if(guestSession&&route==="applications/session/logout"&&method==="POST")target="/api/v1/membership/applications/guest-logout";
  if(!publicRoute&&!session)return reply({message:"Sign in to manage your own membership application."},401);
  const backend=process.env.BACKEND_URL;
  if(!backend)return reply({message:"Membership service is temporarily unavailable."},503);
  let body:string|undefined;
- if(method!=="GET"&&route!=="logout"){
+ if(method!=="GET"&&route!=="logout"&&route!=="applications/session/logout"){
   try{const raw:unknown=await request.json();if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid");
    body=JSON.stringify(raw);if(body.length>9000)throw Error("Too large");
   }catch{return reply({message:"Check the membership form details."},400);}
@@ -99,11 +104,13 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    const v=error&&typeof error==="object"&&!Array.isArray(error)?error as Record<string,unknown>:{};
    const publicMessage=typeof v.message==="string"&&v.message.length<250&&
      /^CG04_|^CG19_|^CG01_/.test(String(v.code??""))?v.message:null;
-   return reply({message:publicMessage??(status===401?"Sign in again.":status===403?"Your account cannot perform this action.":status===404?"Your membership record is unavailable.":status===409?"This application or document changed. Refresh before continuing.":status===429?"Too many attempts. Try again later.":status===400?"Check the form and selected options.":"The outcome could not be confirmed. Refresh before retrying.")},status);
+   const out=reply({message:publicMessage??(status===401?"Sign in again.":status===403?"Your account cannot perform this action.":status===404?"Your membership record is unavailable.":status===409?"This application or document changed. Refresh before continuing.":status===429?"Too many attempts. Try again later.":status===400?"Check the form and selected options.":"The outcome could not be confirmed. Refresh before retrying.")},status);
+   if(guestSession&&status===401)out.cookies.set("cg_membership_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:0});
+   return out;
   }
-  if(route==="logout"){
+  if(route==="logout"||route==="applications/session/logout"){
    const out=reply({signedOut:true});
-   out.cookies.set("cg_community_session","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:0});return out;
+   out.cookies.set(guestSession?"cg_membership_guest":"cg_community_session","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:0});return out;
   }
   if(route==="login"){
    const v:unknown=await r.json();
@@ -120,7 +127,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    return new NextResponse(bytes,{status:200,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Type":type,"Content-Disposition":'attachment; filename="CareGanga-original-private-document"'}});
   }
   const v:unknown=await r.json();
-  if(route==="applications/guest-registration"){const x=JSON.parse(body??"{}") as Record<string,unknown>,out=reply(v,r.status);out.cookies.set("cg_community_session",x.sessionKey as string,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:7*24*60*60});return out;}
+  if(route==="applications/guest-registration"){const x=JSON.parse(body??"{}") as Record<string,unknown>,out=reply(v,r.status);out.cookies.set("cg_membership_guest",x.sessionKey as string,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:7*24*60*60});return out;}
   return reply(v,r.status);
  }catch{return reply({message:"The result is uncertain. Refresh the application status before trying again."},503);}
 }
