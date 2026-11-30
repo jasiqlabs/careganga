@@ -3,7 +3,7 @@ import Link from "next/link";
 import {Fragment,type ReactNode} from "react";
 import type {PublicCmsNavigation} from "./cms-public-source";
 import {CmsSiteHeader} from "./cms-site-header";
-import {CmsScrollFlowerButton} from "./cms-scroll-flower";
+import {CmsPromoScrollSection,CmsScrollFlowerButton} from "./cms-scroll-flower";
 import type {CmsMediaType} from "./cms-gallery-grid-client";
 import {effectiveCmsCtaRoute} from "./cms-cta-route";
 import {CmsHeroCarousel} from "./cms-hero-carousel";
@@ -101,7 +101,7 @@ function RichText({fields,asset,homePrimary}:{fields:Record<string,unknown>;asse
  </section>;
 }
 function Promo({fields,asset,navigation}:{fields:Record<string,unknown>;asset?:Asset;navigation?:PublicCmsNavigation|null}){
- return <section className={"cg-site-promo"+(asset?"":" cg-site-promo-text")}>
+ return <CmsPromoScrollSection className={"cg-site-promo"+(asset?"":" cg-site-promo-text")}>
   <Photo asset={asset} className="cg-site-promo-img"/>
   <div className="cg-site-promo-inner">
    {!!text(fields.eyebrow)&&<p className="cg-site-eyebrow">{text(fields.eyebrow)}</p>}
@@ -110,7 +110,7 @@ function Promo({fields,asset,navigation}:{fields:Record<string,unknown>;asset?:A
    {asset?.altText.match(/^(AI-generated illustration|Editorial illustration)/)&&<p>Illustration; not a photograph of Foundation activities.</p>}
    <CmsAction label={fields.label} href={fields.path} navigation={navigation}/>
   </div>
- </section>;
+ </CmsPromoScrollSection>;
 }
 function Features({fields,assets}:{fields:Record<string,unknown>;assets:Asset[]}){
  const cards=Array.isArray(fields.cards)?fields.cards.slice(0,3):[];
