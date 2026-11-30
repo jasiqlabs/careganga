@@ -1,12 +1,13 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {MemberPdfCard} from "../membership/member-pdf-actions";
 import type {CG19VolunteerCardStatus} from "@careganga/api-contracts";
 type Pending={ref:string;requestKey:string};
 const base="/api/volunteers/documents";
 const label=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
  const r=await fetch(base+path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
-  body:body?JSON.stringify(body):undefined,cache:"no-store",signal:AbortSignal.timeout(18000)});
+  body:body?JSON.stringify(body):undefined,cache:"no-store",signal:AbortSignal.timeout(body?115000:35000)});
  const v:unknown=await r.json().catch(()=>null);
  if(!r.ok||v===null)throw new Error(v&&typeof v==="object"&&typeof (v as {message?:unknown}).message==="string"?(v as {message:string}).message:"Current original volunteer card issuance is uncertain. Refresh its status.");
  return v as T;
@@ -62,6 +63,11 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
   if(!current())return;
   setCard(result);setNote("Previous volunteer card revoked; its public verification will not remain valid.");
  });
+ const generate=()=>void act(async current=>{
+  if(!card?.canDownload||password.length<8)throw Error("Enter your current Foundation password.");
+  const result=await api<CG19VolunteerCardStatus>("/cards/"+card.cardRef+"/generate",{currentPassword:password});
+  if(current()){setCard(result);setNote("Volunteer certificate and welcome letter generated.");}
+ });
  const download=()=>void act(async current=>{
   if(!card||!card.canDownload)throw Error("The original volunteer PDF has not been issued.");
   const r=await fetch(base+"/cards/"+card.cardRef+"/download",{cache:"no-store",signal:AbortSignal.timeout(17000)});
@@ -74,22 +80,25 @@ export function VolunteerCardManager({volunteerRef}:{volunteerRef:string}){
   finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
  });
  return <section className="cg04-panel" aria-label="Authorized original volunteer card issuer">
-  <h3>Official volunteer card (CG-19)</h3>
-  <p className="cg04-muted">Issue only after independent approval, current volunteer eligibility and approved original Foundation branding. No sample signature, guessed card or public personal data.</p>
+  <h3>Generated Documents</h3>
+  <p className="cg04-muted">Official volunteer documents are issued after verified activation and approved Foundation branding. Volunteer registration is free.</p>
   {loading?<p role="status">Checking current official card state…</p>:card?
    <p role="status"><strong>{label(card.status)}</strong> · Revision {card.revision}{card.issuedAt?" · Issued "+new Date(card.issuedAt).toLocaleString("en-IN"):""}</p>:
-   <p>{confirmed?"No official volunteer card has been issued.":"Current official card state is unavailable."}</p>}
+   <p>{confirmed?"No official volunteer documents have been issued yet.":"Current official card state is unavailable."}</p>}
   {card?.status==="ISSUED"&&!card.canDownload&&<p role="alert" className="cg04-error">This card was issued previously, but its current volunteer eligibility or approved Foundation branding has changed. Recheck the official record and revoke the old card before reissuing when appropriate.</p>}
   {card&&["PENDING","UNKNOWN"].includes(card.status)&&!card.canRetry&&<p role="alert" className="cg04-error">Issuance cannot be retried while the underlying volunteer approval or branding has changed. Review the source record first.</p>}
   {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
   <div className="cg04-buttons">
    {confirmed&&(!card||card.status==="REVOKED")&&<label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>}
-   {confirmed&&(!card||card.status==="REVOKED")&&<button type="button" disabled={busy||loading||password.length<8} onClick={issue}>Issue original card</button>}
+   {confirmed&&(!card||card.status==="REVOKED")&&<button type="button" disabled={busy||loading||password.length<8} onClick={issue}>Generate volunteer documents</button>}
    {card?.canRetry&&<button type="button" disabled={busy} onClick={reconcile}>Reconcile genuine issue</button>}
-   {card?.canDownload&&<><button type="button" disabled={busy} onClick={download}>Download issued PDF</button>
+   {card?.canDownload&&<><button type="button" disabled={busy} onClick={download}>Download ID card PDF</button>
+    {(!card.documents?.includes("CERTIFICATE")||!card.documents?.includes("WELCOME"))&&<button type="button" disabled={busy||password.length<8} onClick={generate}>Generate missing documents</button>}</>}
+   {card&&card.status!=="REVOKED"&&<>
     <label>Current password to revoke<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
-    <button type="button" disabled={busy||password.length<8} onClick={revoke}>Revoke card</button></>}
+    <button type="button" disabled={busy||password.length<8} onClick={revoke}>Revoke document pack</button></>}
    <button type="button" disabled={busy} onClick={()=>void act(refresh)}>Refresh official state</button>
   </div>
+  <div className="cg-va-generated-grid">{([{kind:"CARD",title:"Volunteer ID Card",file:"card"},{kind:"CERTIFICATE",title:"Volunteer Certificate",file:"certificate"},{kind:"WELCOME",title:"Volunteer Welcome Letter",file:"welcome-letter"}] as const).map(d=>{const ready=!!card?.canDownload&&(d.kind==="CARD"||card.documents?.includes(d.kind));return <MemberPdfCard key={d.kind} title={d.title} description="Official volunteer document" status={loading?"Checking":ready?"Generated":card?.status==="ISSUED"?"Not available":"Awaiting issuance"} fileName={"CareGanga-volunteer-"+d.file+".pdf"} href={ready&&card?base+"/cards/"+card.cardRef+(d.kind==="CARD"?"/download":"/documents/"+d.kind+"/download"):undefined}/>;})}</div>
  </section>;
 }

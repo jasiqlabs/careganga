@@ -16,6 +16,13 @@ export class VolunteerCardController {
  reconcile(@Headers("authorization")token:string,@Param("ref")ref:string){return this.cards.reconcile(token,ref);}
  @Post("cards/:ref/revoke") @Header("Cache-Control","private, no-store")
  revoke(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.cards.revoke(token,ref,body);}
+ @Post("cards/:ref/generate") @Header("Cache-Control","private, no-store")
+ generate(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.cards.generateCompanions(token,ref,body);}
+ @Get("cards/:ref/documents/:kind/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async document(@Headers("authorization")token:string,@Param("ref")ref:string,@Param("kind")kind:string){
+  const bytes=await this.cards.download(token,ref,kind);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-volunteer-'+kind.toLowerCase()+'.pdf"'});
+ }
  @Get("cards/:ref/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
  async download(@Headers("authorization")token:string,@Param("ref")ref:string){
   const bytes=await this.cards.download(token,ref);

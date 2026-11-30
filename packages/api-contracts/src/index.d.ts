@@ -274,7 +274,7 @@ export type CG04MembershipEvidenceStatus={uploadRef:string;status:string;cleanVe
 
 export type CG19VolunteerCardStatus={
  cardRef:string;status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";
- revision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean
+ revision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean;documents?: ("CERTIFICATE"|"WELCOME")[]
 };
 export type CG19OwnVolunteerCards={items:CG19VolunteerCardStatus[];hasMore:boolean};
 export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT"|"VOLUNTEER_IDENTITY_BACK"|"VOLUNTEER_PAN_FRONT"|"VOLUNTEER_PAN_BACK";

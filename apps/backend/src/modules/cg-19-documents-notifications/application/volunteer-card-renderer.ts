@@ -3,7 +3,8 @@ import {PDFDocument,rgb,type PDFFont,type PDFPage,type PDFImage} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {ServiceUnavailableException} from "@nestjs/common";
 import {opaqueAppointmentQr} from "./cg19-appointment-qr";
-export type VolunteerCardSource={volunteerNumber:string;name:string;branch:string|null;department:string;joinedOn:string};
+import {renderMemberPackDocument,type MemberDocumentKind} from "./member-pack-renderer";
+export type VolunteerCardSource={layoutVersion?:2;mobile?:string;state?:string|null;district?:string|null;block?:string|null;volunteerNumber:string;name:string;branch:string|null;department:string;joinedOn:string};
 export type VerifiedVolunteerBrand={displayName:string;signatoryName:string;logo:{bytes:Buffer;mime:string};signature:{bytes:Buffer;mime:string};seal:{bytes:Buffer;mime:string}};
 const navy=rgb(.055,.16,.31),green=rgb(.11,.34,.23),grey=rgb(.28,.34,.42),white=rgb(1,1,1);
 function line(p:PDFPage,f:PDFFont,v:string,x:number,y:number,size:number,width:number,color=grey){
@@ -68,4 +69,12 @@ export async function renderVolunteerCard(input:{
  pdf.setSubject("CG19-VOLUNTEER:"+input.cardRef+":"+input.sourceDigest+":CARD");
  pdf.setCreationDate(input.createdAt);pdf.setModificationDate(input.createdAt);
  return Buffer.from(await pdf.save({useObjectStreams:false}));
+}
+
+/** Shared member artwork/layout, with volunteer-only copy and no membership fee. */
+export function volunteerValidity(issued:Date){const date=issued.toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});const [y,m,d]=date.split("-").map(Number);const next=new Date(Date.UTC(y+1,m-1,1));next.setUTCDate(Math.min(d,new Date(Date.UTC(y+1,m,0)).getUTCDate()));return next.toISOString().slice(0,10);}
+export async function renderVolunteerPackDocument(input:{kind:MemberDocumentKind;source:VolunteerCardSource;brand:VerifiedVolunteerBrand;portrait?:{bytes:Buffer;mime:string};code:string;cardRef:string;sourceDigest:string;createdAt:Date;issueRevision:number}){
+ const s=input.source;
+ if(!s.department)throw new ServiceUnavailableException("Verified volunteer department unavailable.");
+ return renderMemberPackDocument({kind:input.kind,audience:"VOLUNTEER",source:{memberNumber:s.volunteerNumber,name:s.name,plan:"Volunteer",category:"VOLUNTEER",branch:s.branch,startsOn:s.joinedOn,expiresOn:volunteerValidity(input.createdAt),feeMinor:"0",currency:"INR",mobile:s.mobile,state:s.state,district:s.district,block:s.block},brand:input.brand,portrait:input.portrait,token:input.code,packRef:input.cardRef,sourceDigest:input.sourceDigest,createdAt:input.createdAt,issueRevision:input.issueRevision});
 }

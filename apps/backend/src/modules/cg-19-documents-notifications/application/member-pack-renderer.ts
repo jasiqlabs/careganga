@@ -57,7 +57,7 @@ async function documentFont(){
  throw new ServiceUnavailableException("PDF font unavailable. Configure CG19_PDF_FONT_PATH on the backend.");
 }
 export async function renderMemberPackDocument(input:{
- kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;
+ kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";
  portrait?:{bytes:Buffer;mime:string};token:string;packRef:string;sourceDigest:string;issueRevision:number;createdAt:Date
 }):Promise<Buffer>{
  if(!/^CGV-[A-F0-9]{24}$/.test(input.token))throw new ServiceUnavailableException("Private member verification is unavailable");
@@ -67,9 +67,13 @@ export async function renderMemberPackDocument(input:{
  const {source:s,brand}=input;
  if(!s.memberNumber||!s.name||!s.plan||!s.category||!brand.signatoryName||!brand.displayName)throw new ServiceUnavailableException("Verified membership details are incomplete");
  const [logo,signature,seal]=await Promise.all([embed(pdf,brand.logo),embed(pdf,brand.signature),embed(pdf,brand.seal)]);
- const validity=s.expiresOn??"Lifetime";
- const metadata="CG19-MEMBER:"+input.packRef+":"+input.sourceDigest+":"+input.kind;
- pdf.setTitle("CareGanga private issued "+input.kind.toLowerCase());
+ const volunteer=input.audience==="VOLUNTEER",role=volunteer?"Volunteer":"Member",roleUpper=role.toUpperCase(),program=volunteer?"Volunteer":"Membership",programUpper=program.toUpperCase();
+ const activeLabel=volunteer?"ACTIVE VOLUNTEER":s.plan+" MEMBER";
+ const validity=volunteer?"1 Year (Renewable)":s.expiresOn??"Lifetime";
+ const issueDate=volunteer?input.createdAt.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}):input.createdAt.toISOString().slice(0,10);
+ const cardValidity=volunteer?s.expiresOn??validity:validity;
+ const metadata=(volunteer?"CG19-VOLUNTEER:":"CG19-MEMBER:")+input.packRef+":"+input.sourceDigest+":"+input.kind;
+ pdf.setTitle("CareGanga private issued "+(volunteer?"volunteer ":"")+input.kind.toLowerCase());
  pdf.setSubject(metadata);pdf.setCreationDate(input.createdAt);pdf.setModificationDate(input.createdAt);
  const mark=(page:PDFPage,x:number,y:number)=>{image(page,signature,x,y,145,42);image(page,seal,x+160,y-8,82,62);};
  const green=rgb(.04,.44,.23),pale=rgb(.94,.97,.98),softGold=rgb(.98,.94,.82);
@@ -87,45 +91,45 @@ export async function renderMemberPackDocument(input:{
    const photo=await pdf.embedJpg(normalized);
    image(p,photo,x+24,332,94,90);
   }else center(p,"Photo not recorded",x+19,372,10,104,grey);
-  line(p,font,s.name,x+139,400,22,220,navy);line(p,font,s.plan+" MEMBER",x+139,370,13,220,green);
-  [["Member ID",s.memberNumber],["Membership",s.plan],["State",s.state??"Not recorded"],["District",s.district??"Not recorded"],["Block",s.block||"Not recorded"],["Mobile",s.mobile??"Not recorded"],["Issue Date",input.createdAt.toISOString().slice(0,10)],["Valid Upto",validity]].forEach(([label,value],i)=>detail(p,label,value,x+21,314-i*20,335));
+  line(p,font,s.name,x+139,400,22,220,navy);line(p,font,volunteer?"VOLUNTEER":s.plan+" MEMBER",x+139,370,13,220,green);
+  [[role+" ID",s.memberNumber],[volunteer?"Role":"Membership",s.plan],["State",s.state??"Not recorded"],["District",s.district??"Not recorded"],["Block",s.block||"Not recorded"],["Mobile",s.mobile??"Not recorded"],["Issue Date",issueDate],["Valid Upto",cardValidity]].forEach(([label,value],i)=>detail(p,label,value,x+21,314-i*20,335));
   qr(p,input.token,x+20,94,72);image(p,signature,x+185,116,113,35);image(p,seal,x+290,101,63,60);center(p,brand.signatoryName,x+173,95,9,180,navy);
   const z=430;line(p,font,"VERIFY THIS ID",z+20,413,15,340,green);qr(p,input.token,z+254,320,100);
-  line(p,font,"Scan the verification code",z+20,386,11,220);line(p,font,"to check current membership.",z+20,369,10,220);
+  line(p,font,"Scan the verification code",z+20,386,11,220);line(p,font,"to check current "+program.toLowerCase()+".",z+20,369,10,220);
   line(p,font,"TERMS & CONDITIONS",z+20,296,14,340,navy);
-  ["This card is for the registered member only.","This card is non-transferable.","Membership status can change after issue.","Return the card if membership is discontinued."].forEach((v,i)=>line(p,font,v,z+20,269-i*20,10,335));
+  (volunteer?["This card is for the authorized volunteer only.","This card is non-transferable.","Volunteer status can change after issue.","Return the card if you leave the Foundation."]:["This card is for the registered member only.","This card is non-transferable.","Membership status can change after issue.","Return the card if membership is discontinued."]).forEach((v,i)=>line(p,font,v,z+20,269-i*20,10,335));
   line(p,font,"FOUNDATION CONTACT",z+20,171,14,340,green);line(p,font,"Visit www.careganga.com for contact information.",z+20,145,10,335);
  }else if(input.kind==="CERTIFICATE"){
   const p=pdf.addPage([842,595]);rect(p,0,0,842,595,navy);rect(p,15,15,812,565,white);
   p.drawRectangle({x:22,y:22,width:798,height:551,borderColor:gold,borderWidth:4});p.drawRectangle({x:31,y:31,width:780,height:533,borderColor:gold,borderWidth:1});
   rect(p,34,34,140,435,navy);rect(p,174,34,5,435,gold);
   image(p,logo,196,489,77,64);line(p,font,brand.displayName,281,518,27,430,navy);line(p,font,"PEOPLE | SERVICE | A BETTER TOMORROW",281,495,10,430,green);
-  line(p,font,"Ref: "+s.memberNumber,45,550,9,142,navy);line(p,font,"Issued: "+input.createdAt.toISOString().slice(0,10),655,550,9,145,navy);
-  p.drawSvgPath("M20 0 H596 L616 23 L596 47 H20 L0 23 Z",{x:185,y:469,color:navy,borderColor:gold,borderWidth:2});center(p,"MEMBERSHIP CERTIFICATE",185,438,25,616,white);
+  line(p,font,"Ref: "+s.memberNumber,45,550,9,142,navy);line(p,font,"Issued: "+issueDate,655,550,9,145,navy);
+  p.drawSvgPath("M20 0 H596 L616 23 L596 47 H20 L0 23 Z",{x:185,y:469,color:navy,borderColor:gold,borderWidth:2});center(p,programUpper+" CERTIFICATE",185,438,25,616,white);
   rect(p,230,395,526,26,gold);center(p,"PROUD TO WELCOME YOU TO THE CAREGANGA FAMILY",235,403,10,516,navy);
-  p.drawCircle({x:104,y:302,size:53,color:gold});p.drawCircle({x:104,y:302,size:46,color:navy,borderColor:softGold,borderWidth:1});center(p,"ACTIVE",47,309,14,114,softGold);center(p,"MEMBER",47,289,14,114,softGold);
+  p.drawCircle({x:104,y:302,size:53,color:gold});p.drawCircle({x:104,y:302,size:46,color:navy,borderColor:softGold,borderWidth:1});center(p,"ACTIVE",47,309,14,114,softGold);center(p,roleUpper,47,289,14,114,softGold);
   center(p,"This is to certify that",193,365,13,395,grey);center(p,s.name,193,325,32,395,navy);
-  center(p,"is a valued member of the Foundation",193,300,13,395,grey);
-  rect(p,220,259,340,25,softGold);center(p,s.plan+" MEMBER",220,267,14,340,navy);
+  center(p,"is a valued "+role.toLowerCase()+" of the Foundation",193,300,13,395,grey);
+  rect(p,220,259,340,25,softGold);center(p,activeLabel,220,267,14,340,navy);
   p.drawRectangle({x:590,y:245,width:210,height:139,color:pale,borderColor:gold,borderWidth:.5});
-  [["Member ID",s.memberNumber],["Membership",s.plan],["Joining Date",s.startsOn],["Validity",validity]].forEach(([label,value],i)=>detail(p,label,value,601,357-i*28,190));
+  (volunteer?[[role+" ID",s.memberNumber],[role+" Name",s.name],[role+" Type",s.plan],["Joining Date",s.startsOn],["Validity",validity]]:[["Member ID",s.memberNumber],["Membership",s.plan],["Joining Date",s.startsOn],["Validity",validity]]).forEach(([label,value],i)=>detail(p,label,value,601,357-i*(volunteer?24:28),190));
   center(p,"Together for a better tomorrow",193,229,14,395,green);
   ["Education","Healthcare","Community","Environment"].forEach((v,i)=>{p.drawCircle({x:239+i*105,y:184,size:20,color:[blue,green,gold,navy][i]});center(p,v,194+i*105,151,10,90,navy);});
   qr(p,input.token,667,73,100);mark(p,388,67);center(p,brand.signatoryName+" - Authorized Signatory",360,49,10,280,navy);
  }else{
   const p=pdf.addPage([595,842]);image(p,logo,34,743,82,72);line(p,font,brand.displayName,126,790,26,431,navy);line(p,font,"PEOPLE | SERVICE | A BETTER TOMORROW",126,765,10,431,green);
-  rect(p,33,731,529,3,gold);rect(p,33,682,529,40,navy);center(p,"MEMBERSHIP WELCOME LETTER",33,695,20,529,white);
-  line(p,font,"Ref: "+s.memberNumber,34,659,10,330,navy);line(p,font,"Date: "+input.createdAt.toISOString().slice(0,10),430,659,10,131,navy);
+  rect(p,33,731,529,3,gold);rect(p,33,682,529,40,navy);center(p,programUpper+" WELCOME LETTER",33,695,20,529,white);
+  line(p,font,"Ref: "+s.memberNumber,34,659,10,330,navy);line(p,font,"Date: "+issueDate,430,659,10,131,navy);
   line(p,font,"Dear "+s.name+",",34,624,15,286,navy);line(p,font,"Welcome to the CareGanga Foundation!",34,600,12,286,green);
-  ["Thank you for joining as an active member.","Your support strengthens our shared mission.","We look forward to your participation and","continued support in our journey."].forEach((v,i)=>line(p,font,v,34,572-i*19,10,286,grey));
+  ["Thank you for joining as an active "+role.toLowerCase()+".","Your support strengthens our shared mission.","We look forward to your participation and","continued support in our journey."].forEach((v,i)=>line(p,font,v,34,572-i*19,10,286,grey));
   line(p,font,"Warm regards,",34,483,10,286);image(p,signature,35,435,116,38);image(p,seal,163,433,55,47);line(p,font,brand.signatoryName,34,419,10,286,navy);
-  p.drawRectangle({x:332,y:435,width:230,height:197,color:pale,borderColor:navy,borderWidth:1});rect(p,332,591,230,41,navy);center(p,"ACTIVE MEMBER",332,605,12,230,white);
+  p.drawRectangle({x:332,y:435,width:230,height:197,color:pale,borderColor:navy,borderWidth:1});rect(p,332,591,230,41,navy);center(p,"ACTIVE "+roleUpper,332,605,12,230,white);
   line(p,font,s.name,343,566,16,205,navy);line(p,font,s.memberNumber,343,543,10,205,navy);line(p,font,s.plan,343,521,11,205,green);qr(p,input.token,466,443,82);line(p,font,"Joined: "+s.startsOn,343,499,9,115);line(p,font,"Valid: "+validity,343,478,9,115);
-  rect(p,33,373,529,26,pale);line(p,font,"YOUR MEMBERSHIP BENEFITS",45,382,12,505,navy);
-  ["Community","Participation","Programs","Recognition"].forEach((v,i)=>{const x=33+i*133;rect(p,x,306,124,59,pale);center(p,v,x,328,11,124,navy);});
+  rect(p,33,373,529,26,pale);line(p,font,"YOUR "+programUpper+" BENEFITS",45,382,12,505,navy);
+  if(volunteer){const benefits=[["Social impact","movement"],["Field experience","& outreach"],["Events &","campaigns"],["Networking","& teamwork"],["Recognition &","certificate"],["Training &","skill development"]];benefits.forEach(([a,b],i)=>{const x=33+i*89;rect(p,x,306,83,59,pale);p.drawCircle({x:x+41.5,y:349,size:10,color:[rgb(.83,.03,.25),blue,green,gold,rgb(.45,.12,.75),rgb(.02,.55,.53)][i]});center(p,a,x+3,329,8,77,navy);center(p,b,x+3,317,8,77,navy);});}else ["Community","Participation","Programs","Recognition"].forEach((v,i)=>{const x=33+i*133;rect(p,x,306,124,59,pale);center(p,v,x,328,11,124,navy);});
   rect(p,33,268,529,26,pale);line(p,font,"IMPORTANT INFORMATION",45,277,12,505,navy);
-  [["Member ID",s.memberNumber],["Membership Type",s.plan],["Joining Date",s.startsOn],["Membership Fee",s.currency+" "+(BigInt(s.feeMinor)/100n).toString()+"."+String(BigInt(s.feeMinor)%100n).padStart(2,"0")],["Validity",validity]].forEach(([label,value],i)=>detail(p,label,value,45,244-i*24,504));
-  rect(p,33,75,529,40,pale);line(p,font,"Keep this letter for your records. Membership remains subject to Foundation policy.",44,94,10,506);
+  [[role+" ID",s.memberNumber],[program+" Type",volunteer?"Volunteer (Free)":s.plan],["Joining Date",s.startsOn],[volunteer?"Contribution":"Membership Fee",volunteer?"Free (Voluntary Service)":s.currency+" "+(BigInt(s.feeMinor)/100n).toString()+"."+String(BigInt(s.feeMinor)%100n).padStart(2,"0")],["Validity",validity]].forEach(([label,value],i)=>detail(p,label,value,45,244-i*24,504));
+  rect(p,33,75,529,40,pale);line(p,font,"Keep this letter for your records. "+program+" remains subject to Foundation policy.",44,94,10,506);
   rect(p,0,0,595,53,navy);center(p,"CareGanga Foundation | www.careganga.com",0,22,12,595,white);
  }
  const result=Buffer.from(await pdf.save({useObjectStreams:false}));
