@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import type {CG04MembershipCheckout} from "@careganga/api-contracts";
 import styles from "./membership-reference.module.css";
 function safeCheckout(value:unknown):value is string{if(typeof value!=="string")return false;try{const u=new URL(value);return u.protocol==="https:"&&(u.hostname==="rzp.io"||u.hostname.endsWith(".rzp.io")||u.hostname==="pages.razorpay.com")&&!u.username&&!u.password&&!u.port&&!u.hash&&u.pathname.length>1;}catch{return false;}}
-export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAutoStart}:{applicationRef?:string;caseRef?:string;autoStart?:boolean;onAutoStart?:()=>void}){
+export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAutoStart,onCaptured}:{applicationRef?:string;caseRef?:string;autoStart?:boolean;onAutoStart?:()=>void;onCaptured?:()=>void}){
  const [state,setState]=useState<CG04MembershipCheckout|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[password,setPassword]=useState("");
  const [modalOpen,setModalOpen]=useState(false);
  const seq=useRef(0),running=useRef(false);
@@ -17,6 +17,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
    if(!r.ok||!v||typeof v.status!=="string")throw Error(v?.message??"Payment status unavailable.");
    if(n!==seq.current||document.visibilityState!=="visible")return;
    setState(v);
+   if(v.status==="CAPTURED"){setModalOpen(false);onCaptured?.();}
    if(open&&!caseRef&&v.status==="LINK_READY"&&safeCheckout(v.checkoutUrl)){
     setModalOpen(true);
    }
@@ -24,7 +25,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
   catch(e){if(n===seq.current){setState(null);setError(e instanceof Error?e.message:"Payment could not be confirmed. Do not pay twice.");}}
   finally{running.current=false;setPassword("");if(n===seq.current)setBusy(false);}
  }
- useEffect(()=>{const clear=()=>{if(document.visibilityState!=="visible"){seq.current++;setState(null);setBusy(false);setPassword("");setModalOpen(false);}};document.addEventListener("visibilitychange",clear);return()=>{seq.current++;document.removeEventListener("visibilitychange",clear);};},[]);
+ useEffect(()=>{const clear=()=>{if(document.visibilityState!=="visible"){seq.current++;setState(null);setBusy(false);setPassword("");setModalOpen(false);}else if(!caseRef){void check();}};document.addEventListener("visibilitychange",clear);return()=>{seq.current++;document.removeEventListener("visibilitychange",clear);};},[]);
  useEffect(()=>{if(caseRef)return;const timer=window.setTimeout(()=>{if(autoStart)onAutoStart?.();void check(autoStart,false,autoStart);},0);return()=>window.clearTimeout(timer);},[url,autoStart]);
  useEffect(()=>{
   if(!modalOpen||caseRef||state?.status==="CAPTURED")return;
@@ -68,7 +69,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
   </div>
 
   {!state?.available&&state?.status==="NOT_STARTED"&&<p style={{marginTop:"12px",fontSize:"13px",color:"#92400e"}}>Online checkout is not currently configured. Contact the Foundation for payment instructions.</p>}
-  <p style={{marginTop:"12px",fontSize:"12px",color:"#6b7280"}}>Membership activation and official receipts still require the existing Finance verification.</p>
+  <p style={{marginTop:"12px",fontSize:"12px",color:"#6b7280"}}>Payment capture is confirmed separately from bank settlement and membership approval.</p>
 
   {modalOpen&&safe&&link&&(
    <div className={styles.paymentModalOverlay} role="dialog" aria-modal="true" aria-label="Razorpay Checkout">
@@ -78,7 +79,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
        <strong>CareGanga Foundation</strong>
        <span>• Secure Checkout</span>
       </div>
-      <button type="button" className={styles.paymentModalClose} onClick={()=>setModalOpen(false)} aria-label="Close checkout">×</button>
+      <button type="button" className={styles.paymentModalClose} onClick={()=>{setModalOpen(false);void check();}} aria-label="Close checkout">×</button>
      </div>
      <div className={styles.paymentModalIframeContainer}>
       <iframe src={link} className={styles.paymentModalIframe} title="Razorpay Checkout" allow="payment; fullscreen"/>
