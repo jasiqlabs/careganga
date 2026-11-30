@@ -302,8 +302,8 @@ export type CG04RosterExport={csv:string;rows:number};
 
 /** Protected CG03 membership review. Caller must currently hold all reviewer rights. */
 export type CG04ReviewPolicy={configured:boolean;version:number;replayed?:boolean};
-export type CG04ReviewItem={caseRef:string;reference:string;applicationNumber?:string;name:string;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
-export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
+export type CG04ReviewItem={caseRef:string;reference:string;applicationNumber?:string;name:string;mobile?:string;city?:string;state?:string|null;district?:string|null;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
+export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;pendingStates?:{value:string;label:string}[];pendingPlans?:{name:string;count:number}[];pendingNewThisMonth?:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
 export type CG04ReviewCase={caseRef:string;reference:string;status:string;revision:number;canDecide:boolean;submittedAt?:string;member?:{memberNumber:string;startsOn:string;expiresOn:string|null;status:string}|null;
  source:{applicationNumber:string;name:string;mobile:string;email:string|null;dateOfBirth?:string|null;gender?:CG04MemberGender|null;blockMunicipality?:string|null;identityProofType?:CG04MemberIdentityProofType|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
  files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
