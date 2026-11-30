@@ -167,7 +167,7 @@ export function StaffAuthenticationScreen() {
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [ownCenterOpen, setOwnCenterOpen] = useState(false);
   const [websiteCmsOpen, setWebsiteCmsOpen] = useState(false);
-  const [websiteCmsInitialKind, setWebsiteCmsInitialKind] = useState<"IMPACT" | "COMPLIANCE" | "FINANCIAL" | undefined>(undefined);
+  const [websiteCmsInitialKind, setWebsiteCmsInitialKind] = useState<"IMPACT" | "COMPLIANCE" | "FINANCIAL" | "GALLERY" | undefined>(undefined);
   const [platformConfigOpen,setPlatformConfigOpen] = useState(false);
   const [healthDoctorOpen, setHealthDoctorOpen] = useState(false);
   const [centerPublisherOpen, setCenterPublisherOpen] = useState(false);
@@ -714,6 +714,7 @@ export function StaffAuthenticationScreen() {
       openOurImpactPage: () => { setWebsiteCmsInitialKind("IMPACT"); openOnly(setWebsiteCmsOpen); },
       openNgoInfoPage: () => { setWebsiteCmsInitialKind("COMPLIANCE"); openOnly(setWebsiteCmsOpen); },
       openFinancialReportsPage: () => { setWebsiteCmsInitialKind("FINANCIAL"); openOnly(setWebsiteCmsOpen); },
+      openWebsiteGalleryPage: () => { setWebsiteCmsInitialKind("GALLERY"); openOnly(setWebsiteCmsOpen); },
       openPlatformConfiguration: () => openOnly(setPlatformConfigOpen),
       openHealthDoctorManagement: () => openOnly(setHealthDoctorOpen),
       openCenterContentPublisher: () => openOnly(setCenterPublisherOpen),

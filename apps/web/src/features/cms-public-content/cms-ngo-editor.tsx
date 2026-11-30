@@ -1100,9 +1100,9 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                     {str(fields.publicationsDescription)&&(
                       <p className={styles.pvDesc}>{str(fields.publicationsDescription)}</p>
                     )}
-                    {heroAsset&&selected?.pageRef&&(
+                    {heroAsset&&(
                       <img
-                        src={`/api/cms/pages/${encodeURIComponent(selected.pageRef)}/assets/${encodeURIComponent(heroAsset.fileRef)}`}
+                        src={`/api/cms-image-preview/${encodeURIComponent(heroAsset.fileRef)}`}
                         alt={heroAsset.altText||"Financial Reports Header"}
                         className={styles.pvHeroImg}
                       />
@@ -1178,9 +1178,9 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                     {str(fields.summary)&&(
                       <p className={styles.pvDesc}>{str(fields.summary)}</p>
                     )}
-                    {heroAsset&&selected?.pageRef&&(
+                    {heroAsset&&(
                       <img
-                        src={`/api/cms/pages/${encodeURIComponent(selected.pageRef)}/assets/${encodeURIComponent(heroAsset.fileRef)}`}
+                        src={`/api/cms-image-preview/${encodeURIComponent(heroAsset.fileRef)}`}
                         alt={heroAsset.altText||meta.title}
                         className={styles.pvHeroImg}
                       />

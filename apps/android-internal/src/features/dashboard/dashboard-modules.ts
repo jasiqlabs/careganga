@@ -74,6 +74,7 @@ export interface ModuleActionHandlers {
   openOurImpactPage?: () => void;
   openNgoInfoPage?: () => void;
   openFinancialReportsPage?: () => void;
+  openWebsiteGalleryPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -620,6 +621,19 @@ export function getAuthorizedModules(
         iconBg: "#EEF2FF",
         iconColor: "#4F46E5",
         onOpen: handlers.openFinancialReportsPage
+      });
+    }
+    if (handlers.openWebsiteGalleryPage) {
+      list.push({
+        key: "foundationWebsiteGallery",
+        title: "Website Gallery",
+        shortLabel: "Gallery",
+        description: "Photos shown in the gallery section of the website.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#0A2540",
+        onOpen: handlers.openWebsiteGalleryPage
       });
     }
   }

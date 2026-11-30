@@ -19,6 +19,7 @@ export type CustomDropdownProps = {
   disabled?: boolean;
   className?: string;
   width?: string | number;
+  menuPlacement?: "bottom" | "top";
 };
 
 export function CustomDropdown({
@@ -31,6 +32,7 @@ export function CustomDropdown({
   disabled = false,
   className = "",
   width,
+  menuPlacement = "bottom",
 }: CustomDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -155,7 +157,9 @@ export function CustomDropdown({
           role="listbox"
           style={{
             position: "absolute",
-            top: "calc(100% + 4px)",
+            ...(menuPlacement === "top"
+              ? { bottom: "calc(100% + 4px)", top: "auto" }
+              : { top: "calc(100% + 4px)" }),
             left: 0,
             width: "100%",
             minWidth: "160px",
