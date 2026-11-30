@@ -91,7 +91,7 @@ export class ApplicationNotificationService{
   const safeAttachments=attachments.reduce((n,f)=>n+f.content.length,0)<=15*1024*1024?attachments:[];
   const n:ApplicationNotice={kind:s.kind,event:q.event,name:s.name,applicationNumber:s.application_number,plan:s.plan,submittedAt:s.submitted_at,trackingUrl:url,status,
    ...(pack?{memberNumber:pack.memberNumber,issueDate:applicationDate(pack.issueDate),expiryDate:pack.expiresOn?applicationDate(pack.expiresOn):"No expiry",validity:pack.expiresOn?applicationDate(pack.startsOn)+" to "+applicationDate(pack.expiresOn):"Lifetime",approvalDate:s.approval_date?applicationDate(s.approval_date):undefined}:{}),
-   ...(q.event==="PAYMENT_CONFIRMED"?{amount:cents(s.amount_minor!),paymentReference:s.payment_reference!}:{}),
+   ...(q.event==="PAYMENT_CONFIRMED"?{amount:cents(s.amount_minor!),paymentReference:s.payment_reference!,paymentDate:s.payment_date?applicationDate(s.payment_date):undefined}:{}),
    attachments:safeAttachments.map(f=>f.filename)};
   const message=applicationNotice(n);
   if(!await this.reserve(q))return;
