@@ -327,7 +327,7 @@ export type CG04VolunteerOptions={
 export type CG04VolunteerProfile={volunteer:{volunteerNumber:string;name:string;branch:string|null;department:string;
  availability:CG04VolunteerAvailability;skills:string[];status:"ACTIVE"|"INACTIVE"|"SUSPENDED";joinedOn:string}|null};
 export type CG04VolunteerReviewItem={caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
- department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean;mobile?:string;state?:string;district?:string;reviewedAt?:string|null;volunteerNumber?:string|null};
+ department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean;mobile?:string;state?:string;district?:string;reviewedAt?:string|null;volunteerNumber?:string|null;volunteerStatus?:"ACTIVE"|"INACTIVE"|"SUSPENDED"|null;loginConfigured?:boolean};
 export type CG04VolunteerRosterItem={ref:string;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;
  department:string;availability:CG04VolunteerAvailability;joinedOn:string;status:"ACTIVE"|"INACTIVE"|"SUSPENDED";city:string;district:string;skills:string[]};
 export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boolean;offset:number;branchOptions:CG04VolunteerOption[];

@@ -89,7 +89,7 @@ export class VolunteerApprovalService{
 
  async inbox(token:string,raw:unknown){
   const a=await this.reviewer(token),x=object(raw,["status","offset","q","departmentRef","availability","stateRef","appliedFrom","appliedTo"]);
-  const status=pick(x.status??"ALL",["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"review status");
+  const status=pick(x.status??"ALL",["ALL","ACTIVE","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"review status");
   // Express GET @Query yields strings, unlike POST JSON numeric revisions.
   const offset=x.offset===undefined||x.offset===""?0:
    typeof x.offset==="string"&&/^(0|[1-9][0-9]{0,3})$/.test(x.offset)?Number(x.offset):NaN;
@@ -105,11 +105,12 @@ export class VolunteerApprovalService{
    const keyword=term?"%"+term.replace(/[\\%_]/g,"\\$&")+"%":"";
    const result=await tx.query<{
     caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
-    department:string;availability:string;submittedAt:Date;canDecide:boolean;mobile:string;state:string;district:string;reviewedAt:Date|null;volunteerNumber:string|null
+    department:string;availability:string;submittedAt:Date;canDecide:boolean;mobile:string;state:string;district:string;reviewedAt:Date|null;volunteerNumber:string|null;volunteerStatus:string|null;loginConfigured:boolean
    }>(`SELECT c.id AS "caseRef",c.case_number AS reference,c.status,c.revision,
      btrim(v.first_name||' '||v.last_name) AS name,v.application_ref AS "applicationNumber",
      d.name AS department,v.availability,c.submitted_at AS "submittedAt",v.contact_mobile AS mobile,
-     s.display_name AS state,g.display_name AS district,vol.volunteer_no AS "volunteerNumber",
+     s.display_name AS state,g.display_name AS district,vol.volunteer_no AS "volunteerNumber",vol.status AS "volunteerStatus",
+     EXISTS(SELECT 1 FROM account owner JOIN identity_credential credential ON credential.account_id=owner.id JOIN account_role ar ON ar.account_id=owner.id AND ar.realm_id=owner.realm_id AND ar.revoked_at IS NULL JOIN role role ON role.id=ar.role_id AND role.realm_id=ar.realm_id AND role.active WHERE owner.id=v.applicant_account_ref AND owner.realm_id=v.root_realm_id AND owner.status='ACTIVE' AND (owner.normalized_mobile IS NOT NULL OR owner.normalized_email IS NOT NULL)) AS "loginConfigured",
      (SELECT max(decision.fresh_password_verified_at) FROM cg03_case_decision decision WHERE decision.realm_id=c.realm_id AND decision.case_id=c.id) AS "reviewedAt",
      (c.status='SUBMITTED' AND c.proposer_id<>$2) AS "canDecide"
      FROM cg03_case c
@@ -120,7 +121,7 @@ export class VolunteerApprovalService{
      LEFT JOIN volunteer vol ON vol.root_realm_id=v.root_realm_id AND vol.original_application_id=v.id
      WHERE c.realm_id=$1 AND c.case_kind='VOLUNTEER_APPLICATION'
        AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind='VOLUNTEER_APPLICATION' AND later.volunteer_application_id=c.volunteer_application_id AND later.volunteer_application_version>c.volunteer_application_version)
-       AND ($3='ALL' OR c.status=$3)
+       AND ($3='ALL' OR c.status=$3 OR ($3='ACTIVE' AND vol.status='ACTIVE') OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))
        AND ($4='' OR lower(c.case_number) LIKE $4 ESCAPE '\\'
          OR lower(v.application_ref) LIKE $4 ESCAPE '\\'
          OR lower(v.first_name||' '||v.last_name) LIKE $4 ESCAPE '\\'
