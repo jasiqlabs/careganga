@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import { identityRequest } from "../identity-access/http-client";
+import {FinanceNativeBudgets} from "../finance-accounting/finance-native-budgets";
 import {
   IconArrowLeft,
   IconCheckCircle,
@@ -231,6 +232,8 @@ export function FoundationStructureScreen({
   const [participantsReadyFor,setParticipantsReadyFor]=useState<string|null>(null);
   const [participantRevision,setParticipantRevision]=useState(0);
   const [detailRecord,setDetailRecord]=useState<Dept|null>(null);
+  const [budgetWorkspace,setBudgetWorkspace]=useState<{projectRef?:string}|null>(null);
+  const exitBudgetWorkspace=useCallback(()=>{setBudgetWorkspace(null);setParticipantRevision(x=>x+1);},[]);
   const [departmentChildren,setDepartmentChildren]=useState<DepartmentChild[]>([]);
   const [departmentQr,setDepartmentQr]=useState<boolean[][]>([]);
   const [moreDepartmentChildren,setMoreDepartmentChildren]=useState(false);
@@ -703,6 +706,7 @@ export function FoundationStructureScreen({
     }
   }
 
+  if(budgetWorkspace&&can("finance.budgets.view"))return <FinanceNativeBudgets token={token} canManage={can("finance.budgets.manage")} initialProjectRef={budgetWorkspace.projectRef} onExpired={onExpired} onExit={exitBudgetWorkspace}/>;
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
@@ -1793,7 +1797,7 @@ export function FoundationStructureScreen({
                     <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>{setParticipantRevision(x=>x+1);void reload();}}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
                   </View>
                 </View>}
-                {focusedDept&&can("projects.view")&&<NativeDepartmentProjects key={focusedDept.departmentRef} department={focusedDept} blocked={busy||Boolean(pending)} api={api} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/>}
+                {focusedDept&&can("projects.view")&&<NativeDepartmentProjects key={focusedDept.departmentRef} department={focusedDept} blocked={busy||Boolean(pending)} api={api} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} openBudget={projectRef=>{if(!busy&&!pending)setBudgetWorkspace({projectRef});}}/>}
                 {focusedDept&&<View style={styles.card}>
                   <Text style={styles.cardTitle}>Branches &amp; Units</Text><Text style={styles.formLabel}>Sub-departments</Text>
                   {departmentChildren.length===0?<Text style={styles.emptyText}>No sub-departments mapped.</Text>:departmentChildren.map(child=><Pressable key={child.departmentRef} accessibilityRole="button" style={styles.secondaryButton} disabled={busy||Boolean(pending)} onPress={()=>{setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDeptRef(child.departmentRef);}}><Text style={styles.secondaryButtonText}>{child.name} · {child.active?"Active":"Inactive"}</Text></Pressable>)}
@@ -2564,7 +2568,7 @@ function NativeDepartmentQr({matrix,code}:{matrix:boolean[][];code?:string}){
   </View>;
 }
 
-function NativeDepartmentProjects({department,blocked,api,saveProject}:{department:Dept;blocked:boolean;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>,base?:string)=>Promise<T>;saveProject:(path:string,body:Record<string,unknown>)=>void}){
+function NativeDepartmentProjects({department,blocked,api,saveProject,canViewBudgets,canManageBudgets,openBudget}:{department:Dept;blocked:boolean;canViewBudgets:boolean;canManageBudgets:boolean;openBudget:(projectRef?:string)=>void;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>,base?:string)=>Promise<T>;saveProject:(path:string,body:Record<string,unknown>)=>void}){
   const [data,setData]=useState<DepartmentProjectPage|null>(null),[search,setSearch]=useState(""),[applied,setApplied]=useState(""),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
   useEffect(()=>{let live=true;setLoading(true);setData(null);setError("");
     void api<DepartmentProjectPage>("department/"+encodeURIComponent(department.departmentRef)+"?offset="+offset+"&q="+encodeURIComponent(applied),"GET",undefined,"/api/v1/projects/").then(result=>{if(live)setData(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Projects unavailable.");}).finally(()=>{if(live)setLoading(false);});
@@ -2577,11 +2581,12 @@ function NativeDepartmentProjects({department,blocked,api,saveProject}:{departme
   }
   const verified=data?.finance.status==="LINKED"||data?.finance.status==="NOT_LINKED";
   return <View style={[styles.card,{gap:8}]}><Text style={styles.cardTitle}>Projects &amp; Budget</Text>
+    {canViewBudgets&&<Pressable style={styles.secondaryButton} disabled={blocked} onPress={()=>openBudget()}><Text style={styles.secondaryButtonText}>Open budget ledger</Text></Pressable>}
     {loading&&<ActivityIndicator/>}{error!==""&&<Text style={styles.errorText}>{error}</Text>}
     {data&&<View style={{gap:4}}><Text style={styles.formLabel}>Projects Overview</Text><Text style={styles.listItemMetaText}>Total: {data.counts.total} · Active: {data.counts.active} · Planned/on hold: {data.counts.planned} · Completed: {data.counts.completed}</Text><Text style={styles.formLabel}>Budget Overview</Text>{verified?<><Text>Approved ceiling: {departmentMoney(data.finance.ceilingMinor)}</Text><Text>Allocated: {departmentMoney(data.finance.allocatedMinor)}</Text><Text>Utilized: {departmentMoney(data.finance.utilizedMinor)}</Text></>:<Text style={styles.listItemMetaText}>{data.finance.status==="RESTRICTED"?"Finance access restricted.":"Verified financial information unavailable."}</Text>}<Text style={styles.listItemMetaText}>Current mapped project budgets, not cash received or payments.</Text></View>}
     <View style={styles.searchBox}><TextInput accessibilityLabel="Search projects" style={styles.searchInput} value={search} maxLength={80} placeholder="Search mapped or eligible project" editable={!blocked} onChangeText={setSearch}/></View><Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>{setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><Text style={styles.secondaryButtonText}>Search projects</Text></Pressable>
     {data&&data.items.length===0&&<Text style={styles.emptyText}>No mapped or eligible projects in your scope.</Text>}
-    {data?.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <View key={p.ref} style={styles.listItemCard}><Text style={styles.listItemName}>{p.title}</Text><Text style={styles.listItemMetaText}>{p.code} · {p.branch??"Foundation"} · {p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</Text><Text style={styles.listItemMetaText}>Planned period: {p.plannedStart??"—"} – {p.plannedEnd??"—"}</Text><Text style={styles.listItemMetaText}>Planned amount: {departmentMoney(p.plannedBudgetMinor)}</Text><Text style={styles.listItemMetaText}>Allocated: {p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"} · Utilized: {p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</Text>{p.canChange&&(p.linked||department.active)&&<Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>change(p)}><Text style={styles.secondaryButtonText}>{p.linked?"Unmap":"Map project"}</Text></Pressable>}</View>;})}
+    {data?.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <View key={p.ref} style={styles.listItemCard}><Text style={styles.listItemName}>{p.title}</Text><Text style={styles.listItemMetaText}>{p.code} · {p.branch??"Foundation"} · {p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</Text><Text style={styles.listItemMetaText}>Planned period: {p.plannedStart??"—"} – {p.plannedEnd??"—"}</Text><Text style={styles.listItemMetaText}>Planned amount: {departmentMoney(p.plannedBudgetMinor)}</Text><Text style={styles.listItemMetaText}>Allocated: {p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"} · Utilized: {p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</Text>{p.canChange&&(p.linked||department.active)&&<Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>change(p)}><Text style={styles.secondaryButtonText}>{p.linked?"Unmap":"Map project"}</Text></Pressable>}{p.linked&&canViewBudgets&&canManageBudgets&&<Pressable style={styles.secondaryButton} disabled={blocked} onPress={()=>openBudget(p.ref)}><Text style={styles.secondaryButtonText}>Set budget</Text></Pressable>}</View>;})}
     <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}><Pressable style={styles.secondaryButton} disabled={blocked||loading||offset===0} onPress={()=>setOffset(Math.max(0,offset-25))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading||data?.nextOffset==null} onPress={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
   </View>;
 }

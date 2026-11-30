@@ -36,7 +36,7 @@ async function failure(res:Response){
   res.status===403?"Your current role cannot manage this budget.":
   "The original budget command cannot be confirmed. Check its status.";
 }
-export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
+export function FinanceBudgetWorkspace({canManage,initialProjectRef}:{canManage:boolean;initialProjectRef?:string}){
  const [years,setYears]=useState<Year[]>([]);
  const [branches,setBranches]=useState<Branch[]>([]),[projects,setProjects]=useState<ProjectChoice[]>([]);
  const [categories,setCategories]=useState<{code:string;name:string}[]>([]);
@@ -85,10 +85,19 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
     if(!r.ok)throw Error(await failure(r));
     const d=await r.json() as {years?:Year[];branches?:Branch[];categories?:{code:string;name:string}[];projects?:ProjectChoice[]};
     if(!Array.isArray(d.years)||!Array.isArray(d.branches)||!Array.isArray(d.categories))throw Error("Invalid budget options");
-    if(mounted){setYears(d.years);setBranches(d.branches);setCategories(d.categories);setProjects(Array.isArray(d.projects)?d.projects:[]);}
+    if(mounted){
+      setYears(d.years);setBranches(d.branches);setCategories(d.categories);const eligible=Array.isArray(d.projects)?d.projects:[];setProjects(eligible);
+      if(canManage&&initialProjectRef){
+        const project=eligible.find(p=>p.value===initialProjectRef),branch=project?.branchRef?d.branches.find(b=>b.branchRef===project.branchRef):undefined;
+        if(project&&(!project.branchRef||branch)){
+          setForm(v=>v.projectRef||v.budgetName?v:{...v,projectRef:project.value,branchRef:project.branchRef??"",branchVersion:branch?.version??null});
+          setNotice("Mapped project selected. Complete the existing budget authorization workflow.");
+        }else setError("This project is not currently eligible for budget creation in your scope. Choose a permitted project.");
+      }
+    }
    }catch(e){if(mounted)setError(e instanceof Error?e.message:"Budget scope unavailable.");}
   })();return()=>{mounted=false;};
- },[]);
+ },[initialProjectRef,canManage]);
  async function open(ref:string){
   setBusy(true);setError("");setNotice("");
   try{
