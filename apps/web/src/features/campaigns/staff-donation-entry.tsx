@@ -2,8 +2,8 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./staff-donation-entry.module.css";
 
-type Choice={value:string;label:string};
-type Options={generalAllowed:boolean;campaigns:Choice[];onlineReady:boolean};
+type Choice={value:string;label:string;branchRef?:string|null};
+type Options={generalAllowed:boolean;campaigns:Choice[];projects?:Choice[];onlineReady:boolean};
 type Draft={status:string;amountMinor:string;currency:string;statusToken:string;expiresAt:string;donationNumber:string;replayed:boolean};
 type Payment={status:string;checkoutUrl:string|null;expiresAt?:string;message?:string};
 const statuses=["REQUESTED","LINK_READY","PAYMENT_PENDING","VERIFIED_EXTERNAL","RECONCILIATION_PENDING","RECEIVED_POSTED","FAILED","EXPIRED"];
@@ -44,8 +44,9 @@ export function donationAmountInWords(minor:string):string {
 }
 export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(proof:string,method:StaffManualMethod)=>void;canBank?:boolean;actor?:{displayName:string;roleName:string}}){
  const [options,setOptions]=useState<Options|null>(null),[optionError,setOptionError]=useState("");
- const [donor,setDonor]=useState({name:"",mobile:"",email:"",pan:"",address:"",city:"",state:"",pin:"",remarks:"",recurringIntent:false});
+ const [donor,setDonor]=useState({name:"",mobile:"",email:"",pan:"",panName:"",address:"",city:"",state:"",pin:"",remarks:"",recurringIntent:false});
  const [donorMode,setDonorMode]=useState<"NEW"|"EXISTING">("NEW"),[lookupSource,setLookupSource]=useState<"DONATION"|"MEMBER"|"BENEFICIARY">("MEMBER"),[lookupQuery,setLookupQuery]=useState(""),[lookupConsent,setLookupConsent]=useState(false),[lookupRows,setLookupRows]=useState<{reference:string;name:string;contact:string}[]>([]),[lookupNotice,setLookupNotice]=useState("");
+ const [supportType,setSupportType]=useState<"GENERAL"|"SPECIFIC_CAMPAIGN"|"PROJECT_SUPPORT"|"CSR_INSTITUTIONAL"|"OTHER">("GENERAL"),[donationSource,setDonationSource]=useState<"INDIVIDUAL"|"CORPORATE"|"INSTITUTIONAL"|"OTHER">("INDIVIDUAL"),[project,setProject]=useState("");
  const [amount,setAmount]=useState(""),[kind,setKind]=useState<"GENERAL"|"CAMPAIGN">("GENERAL"),[campaign,setCampaign]=useState("");
  const [method,setMethod]=useState<"ONLINE"|"OFFLINE">("ONLINE"),[consent,setConsent]=useState(false);
  const [manualMethod,setManualMethod]=useState<StaffManualMethod>("CASH");
@@ -59,7 +60,7 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
    if(typeof value.generalAllowed!=="boolean"||typeof value.onlineReady!=="boolean"||!Array.isArray(value.campaigns)||
     value.campaigns.some(x=>!x||typeof x.value!=="string"||!/^cg-camp-[0-9]{8}$/.test(x.value)||typeof x.label!=="string"))throw Error("Permitted donation options cannot be verified.");
    setOptions(value);
-   if(!value.generalAllowed)setKind("CAMPAIGN");
+   if(!value.generalAllowed){setKind("CAMPAIGN");setSupportType("SPECIFIC_CAMPAIGN");}
    if(!value.onlineReady)setMethod("OFFLINE");
   }catch(e){setOptionError(e instanceof Error?e.message:"Donation options unavailable.");}
  };
@@ -74,7 +75,7 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
  const valid=!!options&&consent&&!!donor.name.trim()&&/^[+]?[0-9]{8,15}$/.test(donor.mobile.trim())&&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donor.email.trim())&&!!donor.address.trim()&&
   (!donor.pan||/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(donor.pan.trim()))&&(!donor.pin||/^[0-9]{6}$/.test(donor.pin))&&
-  staffDonationMinor(amount)!==null&&(kind==="GENERAL"?options.generalAllowed:options.campaigns.some(c=>c.value===campaign));
+  staffDonationMinor(amount)!==null&&(kind==="GENERAL"?options.generalAllowed:options.campaigns.some(c=>c.value===campaign))&&(!donor.panName.trim()||!!donor.pan.trim())&&(supportType!=="PROJECT_SUPPORT"||!!project);
  async function lookup(reference?:string){
   if(busy||locked||!lookupConsent||(!reference&&lookupQuery.trim().length<3))return;
   setBusy(true);setError("");setLookupNotice("");
@@ -83,7 +84,7 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
     {source:lookupSource,query:reference??lookupQuery.trim(),consent:true,select:!!reference});
    if(!Array.isArray(result.items))throw Error("Donor search is unavailable.");
    setLookupRows(result.items);
-   if(reference&&result.donor){const selected=result.donor;setDonor(old=>({...old,...selected,pan:""}));setLookupNotice("Existing donor information loaded. Confirm or complete missing details before saving.");}
+   if(reference&&result.donor){const selected=result.donor;setDonor(old=>({...old,...selected,pan:"",panName:""}));setLookupNotice("Existing donor information loaded. Confirm or complete missing details before saving.");}
    else setLookupNotice(result.hasMore?"More matches exist. Narrow your search.":result.items.length?"Select the matching donor reference.":"No accessible donor matched your search.");
   }catch(e){setLookupRows([]);setError(e instanceof Error?e.message:"Donor lookup unavailable.");}
   finally{setBusy(false);}
@@ -93,7 +94,7 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
   if(!valid&&!pending.current)throw Error("Complete donor name, mobile, email, address, valid amount and consent.");
   if(!pending.current){
    const requestKey=crypto.randomUUID(),minor=staffDonationMinor(amount)!;
-   pending.current={requestKey,minor,payload:{requestKey,campaignSlug:kind==="CAMPAIGN"?campaign:null,amount,consent:true,
+   pending.current={requestKey,minor,payload:{requestKey,campaignSlug:kind==="CAMPAIGN"?campaign:null,amount,consent:true,panName:donor.panName,support:{type:supportType,source:donationSource,projectRef:project||null},
     donor:{name:donor.name,mobile:donor.mobile,email:donor.email,pan:donor.pan,address:donor.address,
      geography:[donor.city,donor.state,donor.pin].filter(Boolean).join(", "),remarks:donor.remarks,recurringIntent:donor.recurringIntent}}};
   }
@@ -127,6 +128,9 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
  async function copy(value:string,message:string){try{await navigator.clipboard.writeText(value);setNotice(message);}catch{setError("Copy is unavailable on this device. Use the displayed link.");}}
  const cancel=(event:FormEvent)=>{if(locked&&!window.confirm("Leave this recorded or uncertain donation? Check the existing record before creating another."))event.preventDefault();};
  const minor=staffDonationMinor(amount),activeCampaign=options?.campaigns.find(c=>c.value===campaign)?.label;
+ const branch=kind==="CAMPAIGN"?options?.campaigns.find(c=>c.value===campaign)?.branchRef:null;
+ const projectOptions=(options?.projects??[]).filter(p=>p.branchRef===branch&&(kind!=="CAMPAIGN"||!!campaign));
+ const supportLabels={GENERAL:"General Donation",SPECIFIC_CAMPAIGN:"Specific Campaign",PROJECT_SUPPORT:"Project Support",CSR_INSTITUTIONAL:"CSR / Institutional",OTHER:"Other"};
  const manualAllowed=draft?.status==="REQUESTED"&&!linkAttempted;
  return <section className={styles.workspace}>
   <header className={styles.heading}><div><h1>Add Donation</h1><p>Donor details, donation request and payment information</p></div><a href="/admin/donations" onClick={cancel}>All Donations</a></header>
@@ -146,6 +150,7 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
       <label>Mobile Number *<input required type="tel" maxLength={20} value={donor.mobile} onChange={e=>update("mobile",e.target.value)}/></label>
       <label>Email ID *<input required type="email" maxLength={254} value={donor.email} onChange={e=>update("email",e.target.value)}/></label>
       <label>PAN Number (for 80G Benefit)<input maxLength={10} value={donor.pan} placeholder="ABCDE1234F" onChange={e=>update("pan",e.target.value.toUpperCase())}/></label>
+      <label>Name as per PAN Card<input maxLength={120} value={donor.panName} onChange={e=>update("panName",e.target.value)}/></label>
       <label className={styles.wide}>Address *<input required maxLength={300} value={donor.address} placeholder="House, street, locality" onChange={e=>update("address",e.target.value)}/></label>
       <label>City<input maxLength={40} value={donor.city} onChange={e=>update("city",e.target.value)}/></label>
       <label>State<input maxLength={40} value={donor.state} onChange={e=>update("state",e.target.value)}/></label>
@@ -156,11 +161,10 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
     </fieldset>
     <fieldset id="donation-stage-2" disabled={busy||locked||!options} className={styles.section}>
      <legend><span>2</span> Donation Details</legend>
-     <div className={styles.radios}><label><input type="radio" name="kind" checked={kind==="GENERAL"} disabled={!options?.generalAllowed} onChange={()=>{setKind("GENERAL");setCampaign("");}}/>General Donation</label>
-      <label><input type="radio" name="kind" checked={kind==="CAMPAIGN"} disabled={!options?.campaigns.length} onChange={()=>setKind("CAMPAIGN")}/>Specific Campaign</label></div>
+     <div className={styles.radios}>{(Object.keys(supportLabels) as (keyof typeof supportLabels)[]).map(value=><label key={value}><input type="radio" name="supportType" checked={supportType===value} disabled={value==="GENERAL"&&!options?.generalAllowed||value==="SPECIFIC_CAMPAIGN"&&!options?.campaigns.length} onChange={()=>{setSupportType(value);setProject("");if(value==="GENERAL"){setKind("GENERAL");setCampaign("");}else if(value==="SPECIFIC_CAMPAIGN")setKind("CAMPAIGN");}}/>{supportLabels[value]}</label>)}</div>
      <div className={styles.grid}>
-      <label>Campaign *<select disabled={kind!=="CAMPAIGN"} required={kind==="CAMPAIGN"} value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">{kind==="GENERAL"?"General (no campaign)":"Select campaign"}</option>{options?.campaigns.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-      <label>Donation Amount (₹) *<input required inputMode="decimal" maxLength={15} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+      <label>Campaign *<select disabled={supportType==="GENERAL"} required={kind==="CAMPAIGN"} value={campaign} onChange={e=>{const v=e.target.value;setCampaign(v);setProject("");setKind(v||supportType==="SPECIFIC_CAMPAIGN"||!options?.generalAllowed?"CAMPAIGN":"GENERAL");}}><option value="">{supportType==="SPECIFIC_CAMPAIGN"||!options?.generalAllowed?"Select campaign":"General (no campaign)"}</option>{options?.campaigns.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+      <label>Project / Program {supportType==="PROJECT_SUPPORT"?"*":"(optional)"}<select required={supportType==="PROJECT_SUPPORT"} value={project} onChange={e=>setProject(e.target.value)}><option value="">Select project</option>{projectOptions.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label><label>Donation Source *<select value={donationSource} onChange={e=>setDonationSource(e.target.value as typeof donationSource)}>{[["INDIVIDUAL","Individual"],["CORPORATE","Corporate"],["INSTITUTIONAL","Institutional"],["OTHER","Other"]].map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label><label>Donation Amount (₹) *<input required inputMode="decimal" maxLength={15} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
       <label>Amount in Words<input readOnly value={minor?donationAmountInWords(minor):""}/></label><label className={styles.check}><input type="checkbox" checked={donor.recurringIntent} onChange={e=>update("recurringIntent",e.target.checked)}/>Recurring donation interest (no automatic charge)</label>
       <label className={styles.full}>Purpose / Remarks<textarea maxLength={300} value={donor.remarks} onChange={e=>update("remarks",e.target.value)}/></label>
      </div>
@@ -189,7 +193,7 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
    </form>
    <aside className={styles.rail}>
     {actor&&<section className={styles.summary}><h3>Logged-in Employee <small>(Donation is created by)</small></h3><div className={styles.employee}><span aria-hidden="true">{actor.displayName.trim().split(/\s+/).slice(0,2).map(x=>x[0]??"").join("").toUpperCase()}</span><div><strong>{actor.displayName}</strong><p>{actor.roleName}</p></div></div><p className={styles.hint}>The current authenticated Foundation operator is recorded by the backend.</p></section>}
-    <section className={styles.summary}><h3>Live Summary</h3><dl><dt>Donor Name</dt><dd>{donor.name||"—"}</dd><dt>Campaign</dt><dd>{kind==="GENERAL"?"General":activeCampaign||"—"}</dd><dt>Donation Type</dt><dd>{kind==="GENERAL"?"General Donation":"Specific Campaign"}</dd><dt>Amount</dt><dd>{fmt(minor)}</dd><dt>Payment Method</dt><dd>{method==="ONLINE"?"Online Payment (Payment Link)":methodLabels[manualMethod]}</dd><dt>Receipt</dt><dd>Not issued</dd>{draft&&<><dt>Donation Number</dt><dd>{draft.donationNumber}</dd><dt>Request Status</dt><dd>{(linkState||draft.status).replaceAll("_"," ")}</dd></>}</dl></section>
+    <section className={styles.summary}><h3>Live Summary</h3><dl><dt>Donor Name</dt><dd>{donor.name||"—"}</dd><dt>Campaign</dt><dd>{kind==="GENERAL"?"General":activeCampaign||"—"}</dd><dt>Donation Type</dt><dd>{supportLabels[supportType]}</dd><dt>Project</dt><dd>{projectOptions.find(p=>p.value===project)?.label||"—"}</dd><dt>Donation Source</dt><dd>{donationSource.toLowerCase()}</dd><dt>Amount</dt><dd>{fmt(minor)}</dd><dt>Payment Method</dt><dd>{method==="ONLINE"?"Online Payment (Payment Link)":methodLabels[manualMethod]}</dd><dt>Receipt</dt><dd>Not issued</dd>{draft&&<><dt>Donation Number</dt><dd>{draft.donationNumber}</dd><dt>Request Status</dt><dd>{(linkState||draft.status).replaceAll("_"," ")}</dd></>}</dl></section>
     <section className={styles.preview}><h3>Receipt Preview</h3><p className={styles.watermark}>DRAFT — NOT A TAX RECEIPT</p><strong>CareGanga Foundation</strong><p>Donation request summary</p><div className={styles.amount}>{fmt(minor)}</div>{minor&&<p>{donationAmountInWords(minor)}</p>}<p>{donor.name||"Donor not entered"}</p><p>{donor.address||"Address not entered"}</p><p>{donor.pan?"PAN supplied — verification required":"PAN not supplied"}</p><p>Official receipt and tax wording become available only after the existing verified finance and document issuance process.</p></section>
     {draft&&<section className={styles.summary}><h3>Private donation proof</h3><p>Give the original private proof only to the donor or authorized finance operator. Never post it publicly.</p><button type="button" onClick={()=>void copy(draft.statusToken,"Private donation proof copied.")}>Copy private proof</button></section>}
    </aside>

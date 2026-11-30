@@ -6,6 +6,7 @@ import {DATABASE} from "../../../core/infrastructure/database.module";
 import {publicCampaignSources} from "./campaign-public-source";
 import {DonationOnlineService} from "./donation-online.service";
 import {parseDonationIntent,parseStaffDonationIntent} from "../domain/donation-input";
+import {CampaignLinkSourceFacade} from "../../cg-05-projects-field-operations/application/campaign-link-source.facade";
 import type {StaffDonationContext} from "./staff-donation-context";
 import {verifiedDonationPeer} from "../domain/public-donation-ingress";
 type DonationRow={id:string;request_digest:string;source_status:string;amount_minor:string;
@@ -31,7 +32,7 @@ function privateDonor(source:object):string{
 @Injectable()
 export class DonationIntentsService{
  constructor(@Inject(DATABASE)private readonly db:Pool,
-  private readonly online:DonationOnlineService){}
+  private readonly online:DonationOnlineService,private readonly projectEvents:CampaignLinkSourceFacade){}
  private async limit(req:object,scope:"create"|"status"){
   return this.limitPeer(verifiedDonationPeer(req,scope),scope);
  }
@@ -106,6 +107,7 @@ export class DonationIntentsService{
     campaignId=campaign.id;branchId=campaign.branch_ref;
    }
    if(staff)await staff.assertScope(client,branchId);
+   if(v.support?.projectRef){if(!staff)throw new BadRequestException("Staff project support is required.");await this.projectEvents.requireCurrent(client,staff.actor,branchId,v.support.projectRef,null);}
    const snapshot=privateDonor(v.donor);
    const created=(await client.query<DonationRow>(
     "INSERT INTO donation(root_realm_id,request_key,request_digest,campaign_id,branch_ref,"+
@@ -115,6 +117,7 @@ export class DonationIntentsService{
     "status_token_expires_at,created_at",
     [root,v.requestKey,reqDigest,campaignId,branchId,campaignId?"CAMPAIGN":"GENERAL",
       v.amountMinor,snapshot,tokenDigest])).rows[0];
+   if(staff&&v.support)await client.query("INSERT INTO cg07_donation_support_context(root_realm_id,donation_id,support_type,donation_source,project_ref,created_by) VALUES($1,$2,$3,$4,$5,$6)",[root,created.id,v.support.type,v.support.source,v.support.projectRef,staff.actor.accountId]);
    if(staff)await staff.audit(client,"create",created.donation_number);
    return {status:created.source_status,amountMinor:created.amount_minor,currency:created.currency,
     statusToken,expiresAt:created.status_token_expires_at.toISOString(),replayed:false,...(staff?{donationNumber:created.donation_number}:{})};

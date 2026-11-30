@@ -1,4 +1,4 @@
-import {BadRequestException,Inject,Injectable,NotFoundException} from "@nestjs/common";
+import {BadRequestException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
 import {randomUUID} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -30,19 +30,27 @@ export class DonationStaffEntryService{
  async options(bearer:string){
   const ctx=await this.context(bearer);
   const scope=await this.branches.financeReportScope(bearer,"finance.journals.post");
-  const rows=await this.db.query<{slug:string}>(
-   "SELECT lower(code_norm) AS slug FROM campaign WHERE root_realm_id=$1 "+
+  const rows=await this.db.query<{slug:string;branchRef:string|null}>(
+   'SELECT lower(code_norm) AS slug,branch_ref AS "branchRef" FROM campaign WHERE root_realm_id=$1 '+
    "AND ($2::boolean OR branch_ref=ANY($3::uuid[])) AND source_status='APPROVED'",
    [ctx.actor.realmId,scope.all,scope.branchRefs]);
-  const allowed=new Set(rows.rows.map(row=>row.slug));
+  const allowed=new Map(rows.rows.map(row=>[row.slug,row]));
   const campaigns=(await publicCampaignSources(this.db)).filter(row=>allowed.has(row.slug))
-   .map(({slug,title})=>({value:slug,label:title}));
+   .map(({slug,title})=>({value:slug,label:title,branchRef:allowed.get(slug)!.branchRef}));
+  let projects:{value:string;label:string;branchRef:string|null}[]=[];
+  const tx=await this.db.connect();
+  try{await tx.query("BEGIN ISOLATION LEVEL REPEATABLE READ");await this.identity.assertCurrent(tx,ctx.actor,"projects.view");
+   const projectScope=await this.branches.projectBranchScope(tx,ctx.actor);
+   const permitted=projectScope.branches.map(b=>b.value).filter(v=>scope.all||scope.branchRefs.includes(v));
+   projects=(await tx.query<{value:string;label:string;branchRef:string|null}>(`SELECT p.id AS value,p.code_norm||' · '||p.title AS label,p.branch_ref AS "branchRef" FROM project p WHERE p.root_realm_id=$1 AND p.status='ACTIVE' AND (($2::boolean AND p.branch_ref IS NULL) OR p.branch_ref=ANY($3::uuid[])) ORDER BY p.title,p.id LIMIT 200`,[ctx.actor.realmId,scope.all&&projectScope.all,permitted])).rows;
+   await tx.query("COMMIT");
+  }catch(e){try{await tx.query("ROLLBACK");}catch{}if(!(e instanceof ForbiddenException))throw e;}finally{tx.release();}
   const onlineReady=await onlineDonationReady(this.db);
   // Recheck the actual scope before returning even these public campaign names.
   const latest=await this.branches.financeReportScope(bearer,"finance.journals.post");
   if(scope.all&&!latest.all||!latest.all&&scope.branchRefs.some(ref=>!latest.branchRefs.includes(ref)))
    return {generalAllowed:false,campaigns:[],onlineReady:false};
-  return {generalAllowed:scope.all,campaigns,onlineReady};
+  return {generalAllowed:scope.all,campaigns,projects,onlineReady};
  }
  /** Explicit staff-attested donor consent; no public donor identity search. */
  async lookup(bearer:string,raw:unknown){

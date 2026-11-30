@@ -256,10 +256,10 @@ export class DonationAdminService{
   const rows=await this.db.query<{
    donationNumber:string;amountMinor:string;currency:string;status:string;
    method:string|null;campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:Date;
-   donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;posted:boolean;invalidRefund:boolean}>(
+   donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;posted:boolean;invalidRefund:boolean;supportType:string|null;donationSource:string|null;projectTitle:string|null}>(
     "SELECT d.id AS \"donationRef\",d.donation_number AS \"donationNumber\",d.amount_minor::text AS \"amountMinor\","+
     "d.currency,d.source_status AS status,m.method,c.title AS \"campaignTitle\","+
-    "b.name AS \"branchName\",e.voucher_reference AS voucher,d.created_at AS \"createdAt\","+
+    "b.name AS \"branchName\",e.voucher_reference AS voucher,d.created_at AS \"createdAt\",support.support_type AS \"supportType\",support.donation_source AS \"donationSource\",project.title AS \"projectTitle\","+
     `${postedProof("d")} AS posted,${refundAmount("d")}::text AS "refundMinor",${invalidRefund("d")} AS "invalidRefund",coalesce((SELECT CASE WHEN rec.status='ISSUED' AND NOT ${receiptProof("d","rec")} THEN 'RECONCILIATION_REQUIRED' ELSE rec.status END FROM cg19_donation_receipt_document rec WHERE rec.root_realm_id=d.root_realm_id AND rec.donation_id=d.id),'NOT_ISSUED') AS "receiptStatus",`+
     "(SELECT corr.correction_number FROM cg19_donation_receipt_correction corr "+
     "WHERE corr.root_realm_id=d.root_realm_id AND corr.donation_id=d.id "+
@@ -267,6 +267,8 @@ export class DonationAdminService{
     "AS \"latestCorrectionNumber\" "+
     "FROM donation d LEFT JOIN branch b ON b.root_realm_id=d.root_realm_id AND b.id=d.branch_ref "+
     "LEFT JOIN campaign c ON c.root_realm_id=d.root_realm_id AND c.id=d.campaign_id "+
+    "LEFT JOIN cg07_donation_support_context support ON support.root_realm_id=d.root_realm_id AND support.donation_id=d.id "+
+    "LEFT JOIN project ON project.root_realm_id=support.root_realm_id AND project.id=support.project_ref "+
     "LEFT JOIN donation_manual_evidence e ON e.root_realm_id=d.root_realm_id AND e.donation_id=d.id "+
     "LEFT JOIN LATERAL (SELECT a.method FROM donation_payment_attempt a WHERE a.root_realm_id=d.root_realm_id AND a.donation_id=d.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1) m ON true "+
     where+branchSql(15)+" AND ($13::timestamptz IS NULL OR (d.created_at,d.id)<($13::timestamptz,$14::uuid)) ORDER BY d.created_at DESC,d.id DESC LIMIT 26 OFFSET $6",args);

@@ -13,7 +13,7 @@ type QueueItem={evidenceRef:string;voucher:string;status:string;amountMinor:stri
 type MaskedDonor={donationNumber:string;name:string;mobileMasked:string;emailMasked:string;panMasked:string;location:string;anonymousPublic?:boolean};
 type DonationItem={donationNumber:string;donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;
  amountMinor:string;status:string;method:string|null;
- campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string};
+ campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string;supportType?:string|null;donationSource?:string|null;projectTitle?:string|null};
 type Report={items:DonationItem[];offset:number;hasMore:boolean;nextCursor:string|null;
  branchSelection:string;branchOptions:Choice[];
  summary:{total:number;received:number|null;pending:number;failed:number;requestedMinor?:string|null;pendingMinor?:string|null;failedMinor?:string|null;receivedMinor:string|null;
@@ -281,7 +281,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
        {canExport&&<button type="button" disabled={busy}
         onClick={()=>void viewDonor(x.donationNumber)}>View donor</button>}</td>
        <td style={{padding:10}}>{x.branchName??"Foundation-wide"}</td>
-       <td style={{padding:10}}>{x.campaignTitle??"General donation"}</td>
+       <td style={{padding:10}}>{x.campaignTitle??"General donation"}{x.projectTitle&&<small style={{display:"block"}}>{x.projectTitle}</small>}{x.supportType&&<small style={{display:"block"}}>{x.supportType.replaceAll("_"," ").toLowerCase()}</small>}</td>
       <td style={{padding:10}}>{rupees(x.amountMinor)}</td><td style={{padding:10}}>{x.method??"Not selected"}</td>
       <td style={{padding:10}}><span className={styles.statusPill} data-state={x.status}>{x.status.replaceAll("_"," ").toLowerCase()}</span></td>
       <td style={{padding:10}}>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}
