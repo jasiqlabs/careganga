@@ -65,7 +65,7 @@ export async function saveMembershipProvider(tx:PoolClient,realm:string,id:strin
  const current=await latest(tx,realm,id);if(!current||current.id!==a.id)throw changed();
  if(["CAPTURED","CLOSED"].includes(current.status))return summary(current);
  // Do not let a concurrent uncertain observation replace an already usable link.
- if(v.status==="UNKNOWN"&&current.status==="LINK_READY")return summary(current,false);
+ if(v.status==="UNKNOWN"&&current.status==="LINK_READY")return {...summary(current,false),status:"UNKNOWN" as const};
  const row=(await tx.query<Attempt>("UPDATE membership_online_attempt SET status=$3,provider_link_id=COALESCE(provider_link_id,$4),checkout_url=$5,provider_payment_id=$6,updated_at=now() WHERE root_realm_id=$1 AND id=$2 RETURNING *,amount_minor::text",[realm,a.id,v.status,v.linkId,v.url,v.paymentId])).rows[0];
  return summary(row,eligible);
 }

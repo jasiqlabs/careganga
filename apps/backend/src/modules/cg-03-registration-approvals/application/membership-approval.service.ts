@@ -197,10 +197,15 @@ export class MembershipApprovalService{
  }
  async proof(token:string,ref:string,file:string){const a=await this.reviewer(token);await this.run(a,async tx=>{await this.authority(tx,a);const v=await this.case(tx,a,uuid(ref));if(v.proposer_id===a.accountId||!["SUBMITTED","PENDING_OWNER"].includes(v.status))throw unavailable();await this.exact(tx,a,v,true);});return this.evidence.reviewDownload(token,ref,file);}
  async onlinePayment(token:string,ref:string,raw:unknown){
-  const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["cancelUnpaid"]);
+  const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["cancelUnpaid","currentPassword"]);
   if(typeof x.cancelUnpaid!=="boolean")throw new BadRequestException("Choose a payment status action.");
+  if(x.cancelUnpaid&&(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024))throw new BadRequestException("Enter your current password to cancel the unpaid checkout.");
+  if(x.cancelUnpaid)await this.sessions.limitFoundationRootProof(a);
   return this.run(a,async tx=>{await this.authority(tx,a);const c=await this.case(tx,a,id,true);
-   await tx.query("SELECT id FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id]);
+   if(!["SUBMITTED","PENDING_OWNER"].includes(c.status))throw changed();
+   const app=(await tx.query("SELECT version,status,submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id])).rows[0];
+   if(!app||app.status!=="SUBMITTED"||app.version!==c.membership_application_version||app.submitted_digest!==c.membership_review_digest)throw changed();
+   if(x.cancelUnpaid){if(c.proposer_id===a.accountId)throw new ForbiddenException("Another Foundation reviewer must cancel this checkout.");await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);}
    return membershipOnlineReview(tx,a.realmId,c.membership_application_id,x.cancelUnpaid===true);
   });
  }

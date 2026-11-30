@@ -167,7 +167,7 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   <p className="cg04-muted">This panel displays original CG-19 state only. Issuance and authenticated downloads are restricted to the separate authorized document tools and member account.</p>
  </>:<p>No original membership document pack has been issued for this application.</p>}
  </>}
- {detailTab==="PAYMENT"&&<><h3>Membership fee verification</h3><MemberOnlinePayment key={detail.caseRef} caseRef={detail.caseRef}/>{canOpenSlip&&<p><a href={slipHref}>Download membership payment slip PDF</a></p>}
+ {detailTab==="PAYMENT"&&<><h3>Membership fee verification</h3>{["SUBMITTED","PENDING_OWNER"].includes(detail.status)&&<MemberOnlinePayment key={detail.caseRef} caseRef={detail.caseRef}/>}{canOpenSlip&&<p><a href={slipHref}>Download membership payment slip PDF</a></p>}
   <div className="cg04-review-details">
    <div><strong>Accepted fee</strong><p>{detail.source.currency} {money(detail.fee.feeMinor)}</p></div>
    <div><strong>Payment status</strong><p>{readable(detail.fee.paymentStatus)}</p></div>
