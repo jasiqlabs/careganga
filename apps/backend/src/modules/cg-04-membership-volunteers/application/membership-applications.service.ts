@@ -63,7 +63,7 @@ export class MembershipApplicationsService{
    if(!Array.isArray(raw)||raw.length!==1||raw[0]?.Status!=="Success"||!Array.isArray(raw[0]?.PostOffice)||raw[0].PostOffice.length>500)return {matches:[],status:"NO_MATCH"};
    const unique=new Map<string,{state:string;district:string}>();
    for(const x of raw[0].PostOffice){
-    if(x?.Pincode!==pin||typeof x.State!=="string"||typeof x.District!=="string"||x.State.length>100||x.District.length>100)continue;
+    if(String(x?.Pincode??"")!==pin||typeof x.State!=="string"||typeof x.District!=="string"||x.State.length>100||x.District.length>100)continue;
     const state=x.State.trim(),district=x.District.trim();if(state&&district)unique.set(state.toLowerCase()+"|"+district.toLowerCase(),{state,district});
    }
    pairs=[...unique.values()];
