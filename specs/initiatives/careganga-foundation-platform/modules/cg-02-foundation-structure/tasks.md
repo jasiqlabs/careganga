@@ -362,3 +362,6 @@ Batch 1 only. Known client reference role names/designation mapping, full shared
 ### Department comments increment (2026-11-30)
 - Source implemented: immutable, root-scoped department comment events, paginated Web and Internal Android views, manager-only posting using existing command replay; no change to department version or approval state.
 - Forward-only upgrade 10003. DB migration, browser/device and regression execution remain pending; do not close the department parity story.
+
+### Department compliance files (2026-11-30)
+- Implemented existing active Foundation department upload, scanner-confirmation, same-key retry, verified file listing and protected download via CG19 original storage on Web and Internal Android; reused existing multi-owner upload panel. Upgrade 10004 extends original owner predicates and audit; existing documents remain untouched. PDF/JPEG/PNG/WebP only, 10 MB current storage cap; reference 15 MB Office types and preapproval draft attachment not yet supported. No fake upload/scan results. Full migration, compilation, storage/runtime and visual verification pending.

@@ -1,4 +1,5 @@
 "use client";
+import {ProjectCoverPanel} from "../projects/project-cover-panel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./foundation-structure.css";
 import { useRouter } from "next/navigation";
@@ -1502,6 +1503,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
               <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
             </div>
+            {can("documents.files.view")&&<ProjectCoverPanel key={"documents-"+selectedDept.departmentRef} sourceKind="department" projectRef={selectedDept.departmentRef} version={selectedDept.version} canUpload={can("documents.files.manage")&&can("foundation.departments.manage")&&selectedDept.active&&!busy&&!pending}/>}
             <DepartmentComments key={selectedDept.departmentRef} departmentRef={selectedDept.departmentRef} canManage={can("foundation.departments.manage")} blocked={busy||Boolean(pending)} onAdd={message=>save("POST","/departments/"+encodeURIComponent(selectedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/>
             {can("projects.view")&&<DepartmentProjects key={selectedDept.departmentRef} department={selectedDept} blocked={busy||Boolean(pending)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/>}
             <section className="cg-reference-dept-card"><h2><Network size={16}/> Branches &amp; Units</h2>

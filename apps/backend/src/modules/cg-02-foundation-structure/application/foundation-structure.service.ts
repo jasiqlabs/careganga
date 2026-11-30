@@ -355,6 +355,17 @@ export class FoundationStructureService {
     `,[actor.realmId,department.departmentRef]);
     return {department,qrMatrix:businessQr(department.departmentCode),subdepartments:children.rows.slice(0,100).map(d=>({departmentRef:d.id,name:d.name,kind:d.kind,active:d.active})),moreSubdepartments:children.rows.length>100};
   }
+  /** CG19 reads the current Foundation owner, not an upload-supplied identity. */
+  async guardDepartmentEvidence(client:PoolClient,actor:VerifiedFoundationActor,departmentRef:string,expected:number|null,write:boolean){
+    await this.identity.assertCurrent(client,actor,"foundation.departments.view");
+    if(write)await this.identity.assertCurrent(client,actor,"foundation.departments.manage");
+    const row=(await client.query<{id:string;version:number;active:boolean}>(`
+      SELECT id,version,active FROM department WHERE root_realm_id=$1 AND id=$2 AND scope_kind='FOUNDATION' FOR SHARE
+    `,[actor.realmId,id(departmentRef)])).rows[0];
+    if(!row)throw new NotFoundException("Department unavailable");
+    if(write&&(!row.active||expected!==row.version))throw new ConflictException("Refresh the active department before uploading.");
+    return row;
+  }
   private async departmentSources(client:PoolClient,actor:VerifiedFoundationActor,
     geographyRef:string|null,parentRef:string|null,headRef:string|null,excludeRef?:string){
     if(geographyRef){

@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import { identityRequest } from "../identity-access/http-client";
+import {NativeProjectCoverPanel} from "../projects/native-project-cover-panel";
 import {FinanceNativeBudgets} from "../finance-accounting/finance-native-budgets";
 import {
   IconArrowLeft,
@@ -1797,6 +1798,7 @@ export function FoundationStructureScreen({
                     <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>{setParticipantRevision(x=>x+1);void reload();}}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
                   </View>
                 </View>}
+                {focusedDept&&can("documents.files.view")&&<NativeProjectCoverPanel key={"documents-"+focusedDept.departmentRef} sourceKind="department" projectRef={focusedDept.departmentRef} version={focusedDept.version} token={token} onExpired={onExpired} canUpload={can("documents.files.manage")&&canManageDepartments&&focusedDept.active&&!busy&&!pending}/>}
                 {focusedDept&&<NativeDepartmentComments key={focusedDept.departmentRef} departmentRef={focusedDept.departmentRef} canManage={canManageDepartments} blocked={busy||Boolean(pending)} api={api} onAdd={message=>save("POST","departments/"+encodeURIComponent(focusedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/>}
                 {focusedDept&&can("projects.view")&&<NativeDepartmentProjects key={focusedDept.departmentRef} department={focusedDept} blocked={busy||Boolean(pending)} api={api} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} openBudget={projectRef=>{if(!busy&&!pending)setBudgetWorkspace({projectRef});}}/>}
                 {focusedDept&&<View style={styles.card}>
