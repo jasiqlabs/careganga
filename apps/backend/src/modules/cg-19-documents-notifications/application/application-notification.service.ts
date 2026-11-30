@@ -17,7 +17,7 @@ const cents=(s:string)=>{const x=BigInt(s);return "INR "+(x/100n).toString()+"."
 const tracking=(kind:Source["kind"])=>{
  const root=env("CG19_APPLICATION_PUBLIC_URL");if(!root)return null;
  try{const u=new URL(root);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||u.pathname!=="/")return null;
- return new URL(kind==="MEMBER"?"/membership/apply":"/volunteer",u).toString();}catch{return null;}
+ return new URL(kind==="MEMBER"?"/membership/apply?track=1":"/volunteer?track=1",u).toString();}catch{return null;}
 };
 @Injectable()
 export class ApplicationNotificationService{
