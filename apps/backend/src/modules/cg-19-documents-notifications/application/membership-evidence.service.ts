@@ -18,8 +18,8 @@ const hash=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("h
 export class MembershipEvidenceService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly objects:PrivateObjectStorage,private readonly protectedOwner:ProtectedAccessOwnerService){}
  private async run<T>(token:string,work:(tx:PoolClient,a:Actor)=>Promise<T>){
-  const a=await this.sessions.verifySession(token),tx=await this.db.connect();
-  try{await tx.query("BEGIN");await this.identity.verifiedCommunityApplicant(tx,a);const r=await work(tx,a);await tx.query("COMMIT");return r;}
+  const a=await this.sessions.verifyMembershipSession(token),tx=await this.db.connect();
+  try{await tx.query("BEGIN");await this.identity.membershipApplicant(tx,a);const r=await work(tx,a);await tx.query("COMMIT");return r;}
   catch(e){try{await tx.query("ROLLBACK");}catch{}if(e&&typeof e==="object"&&"code" in e&&["23505","23503","23514","40001","40P01","55P03","P0001"].includes(String(e.code)))throw changed();throw e;}finally{tx.release();}
  }
  private async own(tx:PoolClient,a:Actor,app:string,version:number|null,write=false){

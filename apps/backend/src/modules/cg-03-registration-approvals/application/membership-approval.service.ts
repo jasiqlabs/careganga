@@ -40,9 +40,9 @@ export class MembershipApprovalService{
  }
  async submit(token:string,appRef:string,raw:unknown){
   const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(["SUBMIT",id,expected]);
-  const a=await this.sessions.verifySession(token);
+  const a=await this.sessions.verifyMembershipSession(token);
   return this.run(a,async tx=>{
-   await this.identity.verifiedCommunityApplicant(tx,a);
+   await this.identity.membershipApplicant(tx,a);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:APPLICATION:"+a.realmId+":"+a.accountId]);
    const row=(await tx.query<{version:number;status:string;source:Record<string,unknown>;display_name:string}>("SELECT a.version,a.status,a.display_name,to_jsonb(a)-'status'-'version'-'updated_at'-'submitted_at'-'submitted_digest' AS source FROM membership_application a WHERE a.root_realm_id=$1 AND a.id=$2 AND a.applicant_account_ref=$3 FOR UPDATE OF a",[a.realmId,id,a.accountId])).rows[0];if(!row)throw unavailable();
    const prior=(await tx.query<{application_id:string;actor_ref:string;payload_digest:string;action:string;result_version:number}>("SELECT application_id,actor_ref,payload_digest,action,result_version FROM membership_application_command WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];

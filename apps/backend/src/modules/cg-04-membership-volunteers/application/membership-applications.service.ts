@@ -1,4 +1,4 @@
-import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from "@nestjs/common";
+import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException,TooManyRequestsException} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -18,8 +18,8 @@ const joins=" FROM membership_application m JOIN membership_tier_version v ON v.
 export class MembershipApplicationsService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade){}
  private async run<T>(token:string,fn:(tx:PoolClient,a:Actor,contact:Contact)=>Promise<T>,read=false){
-  const a=await this.sessions.verifySession(token),tx=await this.db.connect();
-  try{await tx.query(read?"BEGIN ISOLATION LEVEL REPEATABLE READ":"BEGIN");const contact=await this.identity.verifiedCommunityApplicant(tx,a);const result=await fn(tx,a,contact);await tx.query("COMMIT");return result;}
+  const a=await this.sessions.verifyMembershipSession(token),tx=await this.db.connect();
+  try{await tx.query(read?"BEGIN ISOLATION LEVEL REPEATABLE READ":"BEGIN");const contact=await this.identity.membershipApplicant(tx,a);const result=await fn(tx,a,contact);await tx.query("COMMIT");return result;}
   catch(e){try{await tx.query("ROLLBACK");}catch{}if(e&&typeof e==="object"&&"code" in e){if(e.code==="23505")throw new ConflictException({code:"CG04_APPLICATION_EXISTING",message:"An application or request already exists. Open your current application to continue."});if(["40001","40P01","55P03","23503","23514","P0001"].includes(String(e.code)))throw new ConflictException({code:"CG04_APPLICATION_CHANGED",message:"The application or selected plan changed. Refresh and review your current application."});}throw e;}finally{tx.release();}
  }
  private async self(tx:PoolClient,a:Actor,id:string,lock=false){
@@ -86,6 +86,35 @@ export class MembershipApplicationsService{
   return this.run(token,async(tx,a)=>({items:(await tx.query("SELECT "+projection+joins+" WHERE m.root_realm_id=$1 AND m.applicant_account_ref=$2 ORDER BY m.created_at DESC,m.id DESC LIMIT 20",[a.realmId,a.accountId])).rows}),true);
  }
  async detail(token:string,raw:unknown){const id=uuid(raw);return this.run(token,(tx,a)=>this.self(tx,a,id),true);}
+ async startGuest(raw:unknown,remote:string){
+  const body=object(raw,["contact","draft","sessionKey"]),contact=parseRegistrationContact(body.contact);
+  parseApplicationDraft(body.draft,false);
+  if(contact.name.length>160||typeof body.sessionKey!=="string"||!/^mg_[a-f0-9]{64}$/.test(body.sessionKey))throw new BadRequestException("Check the applicant details.");
+  const token=body.sessionKey,digest=createHash("sha256").update(token).digest("hex");
+  const key=hash(["CG04:GUEST_START",remote]);
+  const limit=await this.db.query<{attempt_count:number}>(`INSERT INTO auth_login_attempt(key_digest,window_started_at,attempt_count) VALUES($1,now(),1)
+   ON CONFLICT(key_digest) DO UPDATE SET attempt_count=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN 1 ELSE LEAST(auth_login_attempt.attempt_count+1,2147483647) END,
+   window_started_at=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN now() ELSE auth_login_attempt.window_started_at END RETURNING attempt_count`,[key]);
+  if((limit.rows[0]?.attempt_count??121)>120)throw new TooManyRequestsException("Too many application attempts. Please retry later.");
+  const tx=await this.db.connect();
+  try{
+   await tx.query("BEGIN");
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:GUEST:"+digest]);
+   const previous=(await tx.query<{name:string;mobile:string;email:string;valid:boolean}>(`SELECT a.display_name AS name,a.contact_phone AS mobile,g.claimed_email AS email,(g.expires_at>now() AND g.revoked_at IS NULL AND a.status='ACTIVE' AND a.membership_guest) AS valid
+    FROM membership_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id WHERE g.token_digest=$1 FOR SHARE OF a,g`,[digest])).rows[0];
+   if(previous){if(!previous.valid||!matchesRegistrationContact(contact,previous))throw new ConflictException("This private application session is no longer available.");}
+   else{
+    const root=(await tx.query<{id:string}>("SELECT id FROM access_realm WHERE realm_key='FOUNDATION_ROOT' FOR SHARE")).rows[0];if(!root)throw new ConflictException("Membership registration is unavailable.");
+    // The submitted phone/email are claims, never login identifiers and never verified.
+    const a=(await tx.query<{id:string}>("INSERT INTO account(realm_id,display_name,contact_phone,status,membership_guest) VALUES($1,$2,$3,'ACTIVE',true) RETURNING id",[root.id,contact.name,contact.mobile])).rows[0];
+    await tx.query("INSERT INTO membership_guest_session(root_realm_id,account_id,token_digest,claimed_email) VALUES($1,$2,$3,$4)",[root.id,a.id,digest,contact.email]);
+   }
+   await tx.query("COMMIT");
+  }catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}
+  return this.save("Bearer "+token,body.draft,undefined,contact);
+ }
+ async guestStatus(token:string){const a=await this.sessions.verifyMembershipSession(token);if(!a.membershipGuest)throw new BadRequestException("This is not a guest application session.");return {guest:true};}
+ async endGuest(token:string){const a=await this.sessions.verifyMembershipSession(token);if(!a.membershipGuest)throw new BadRequestException("This is not a guest application session.");await this.db.query("UPDATE membership_guest_session SET revoked_at=now() WHERE id=$1 AND account_id=$2 AND revoked_at IS NULL",[a.activeSessionId,a.accountId]);return {signedOut:true};}
  async registerDraft(token:string,raw:unknown){const body=object(raw,["contact","draft"]);return this.save(token,body.draft,undefined,parseRegistrationContact(body.contact));}
  async save(token:string,raw:unknown,target?:string,expectedContact?:ReturnType<typeof parseRegistrationContact>){
   const id=target===undefined?null:uuid(target),d=parseApplicationDraft(raw,id!==null),kind=id?"EDIT":"CREATE",digest=hash([id,d]);

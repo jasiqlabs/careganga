@@ -153,9 +153,9 @@ export class MemberPackService{
   });
  }
  async mine(token:string){
-  const a=await this.sessions.verifySession(token);
+  const a=await this.sessions.verifyMembershipSession(token);
   return this.transaction(async tx=>{
-   await this.identity.verifiedCommunityApplicant(tx,a);
+   await this.identity.membershipApplicant(tx,a);
    const rows=(await tx.query<Pack>(
     "SELECT p.* FROM cg19_member_pack p JOIN member m ON m.root_realm_id=p.root_realm_id AND m.id=p.member_id WHERE p.root_realm_id=$1 AND m.account_ref=$2 ORDER BY p.created_at DESC,p.id DESC LIMIT 26",
     [a.realmId,a.accountId])).rows;
@@ -164,14 +164,14 @@ export class MemberPackService{
  }
  async paymentSlip(token:string,ref:string,mode:"review"|"self"){
   const id=uuid(ref);
-  const a=mode==="review"?await this.sessions.requireAction(token,"approvals.review"):await this.sessions.verifySession(token);
+  const a=mode==="review"?await this.sessions.requireAction(token,"approvals.review"):await this.sessions.verifyMembershipSession(token);
   if(mode==="review")await this.sessions.requireAction(token,"membership.applications.review");
   const load=()=>this.transaction(async tx=>{
    if(mode==="review"){
     await this.protectedOwner.verifyReviewer(tx,a,"approvals.review",true);
     await this.identity.assertCurrent(tx,a,"membership.applications.review");
     await this.identity.assertCurrent(tx,a,"documents.files.view");
-   }else await this.identity.verifiedCommunityApplicant(tx,a);
+   }else await this.identity.membershipApplicant(tx,a);
    const row=(await tx.query<MembershipPaymentSlipSource>(`
     SELECT m.application_ref AS "applicationNumber",m.display_name AS name,
      m.address_text AS address,m.contact_mobile AS mobile,m.contact_email AS email,v.name AS plan,
@@ -317,11 +317,11 @@ export class MemberPackService{
  async download(token:string,ref:string,rawKind:string){
   const id=uuid(ref);
   if(!kinds.includes(rawKind as MemberDocumentKind))throw new NotFoundException("Official document unavailable.");
-  const kind=rawKind as MemberDocumentKind,actor=await this.sessions.verifySession(token);
+  const kind=rawKind as MemberDocumentKind,actor=await this.sessions.verifyMembershipSession(token);
   const fetchProof=async()=>{
    return this.transaction(async tx=>{
     let own=false;
-    try{await this.identity.verifiedCommunityApplicant(tx,actor);own=true;}catch{}
+    try{await this.identity.membershipApplicant(tx,actor);own=true;}catch{}
     if(!own)await this.authorizedIssuer(tx,actor);
     const p=await this.pack(tx,actor.realmId,id);
     if(own){
