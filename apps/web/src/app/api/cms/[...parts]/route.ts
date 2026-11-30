@@ -102,7 +102,10 @@ async function handler(request:NextRequest,ctx:Ctx,method:Method){
    return fail(503,"Website content returned an invalid result.");
   return NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store",
    "X-Content-Type-Options":"nosniff"}});
- }catch{return fail(503,"Website content could not be reached. Check current status before retrying.");}
+ }catch(err){
+  console.error("[cms-proxy]",method,parts.join("/"),err instanceof Error?`${err.name}: ${err.message}`:String(err));
+  return fail(503,"Website content could not be reached. Check current status before retrying.");
+ }
 }
 export function GET(req:NextRequest,ctx:Ctx){return handler(req,ctx,"GET");}
 export function POST(req:NextRequest,ctx:Ctx){return handler(req,ctx,"POST");}

@@ -151,6 +151,11 @@ function toPayload(d:Draft){
     canonicalPath:"/our-impact",
     sections:d.sections.map((s,i)=>{
       const fields={...s.fields};
+      const g=str(fields.group);
+      const list=items(fields.items);
+      if(!["GROWTH","GEOGRAPHY","BREAKDOWN"].includes(g)&&list.length>0&&str(fields.source).trim().length<3){
+        fields.source="CareGanga Foundation";
+      }
       const lbl=str(fields.ctaLabel).trim();
       const path=str(fields.ctaPath).trim();
       if(!lbl&&!path){
@@ -310,7 +315,7 @@ export function CmsImpactEditor({canManage,canPublish}:{canManage:boolean;canPub
       const g=str(f.group);
       const list=items(f.items);
       if(str(f.heading).trim().length<3)return `${g}: Heading must be at least 3 characters.`;
-      if(list.length>0&&str(f.source).trim().length<3)return `${g}: Source is required when items are added (min 3 characters).`;
+      if(["GROWTH","GEOGRAPHY","BREAKDOWN"].includes(g)&&list.length>0&&str(f.source).trim().length<3)return `${g}: Data Source is required when items are added (min 3 characters).`;
       const asOf=str(f.asOfDate);
       if(!asOf||asOf>curToday)return `${g}: As-of date must be today or earlier.`;
       if(g==="BREAKDOWN"&&f.claimsFullBreakdown===true){

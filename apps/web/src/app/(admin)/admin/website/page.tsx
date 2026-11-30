@@ -9,6 +9,7 @@ import {CmsNgoEditor} from "../../../../features/cms-public-content/cms-ngo-edit
 import {CmsGalleryEditor} from "../../../../features/cms-public-content/cms-gallery-editor";
 import {CmsHeroBannersEditor} from "../../../../features/cms-public-content/cms-hero-editor";
 import {CmsMediaLibraryEditor} from "../../../../features/cms-public-content/cms-media-library";
+import {CmsBlogManagementEditor} from "../../../../features/cms-public-content/cms-blog-management";
 import {AccessDeniedView} from "../../../../shared/access-denied-view";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 export const dynamic="force-dynamic";
@@ -56,7 +57,7 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
     canViewFoundation={actions.has("foundation.profile.view")}
     canViewFinance={actions.has("finance.accounts.view")}
     canViewVouchers={actions.has("finance.vouchers.view")}/>
-   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{!ngoView&&requested!=="impact"&&requested!=="gallery"&&requested!=="hero"&&requested!=="media"&&<CmsAdminWorkspace key={active} initialTab={initialTab} editorEntry={editorEntry}
+   <main className="workspace" style={{padding:0,background:"#F8FAFC"}}><CmsPageListProvider>{!ngoView&&requested!=="impact"&&requested!=="gallery"&&requested!=="hero"&&requested!=="media"&&requested!=="blog"&&<CmsAdminWorkspace key={active} initialTab={initialTab} editorEntry={editorEntry}
     canManage={actions.has("cms.content.manage")}
     canPublish={actions.has("cms.content.publish")}
     canReview={actions.has("approvals.review")} navigation={navigation}/>}
@@ -65,6 +66,7 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
      requested==="gallery"?<CmsGalleryEditor canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
      requested==="hero"?<CmsHeroBannersEditor canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
      requested==="media"?<CmsMediaLibraryEditor canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
+     requested==="blog"?<CmsBlogManagementEditor canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")} defaultAuthor={actor.displayName}/>:
      ngoView?<CmsNgoEditor key={ngoView} ngoView={ngoView} canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
      <CmsExtendedWorkspace key={sectionKind??"ALL"} sectionKind={sectionKind} ngoView={ngoView} canManage={actions.has("cms.content.manage")}
       canPublish={actions.has("cms.content.publish")}

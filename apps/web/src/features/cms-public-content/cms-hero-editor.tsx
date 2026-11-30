@@ -77,14 +77,17 @@ type PreviewDevice="DESKTOP"|"TABLET"|"MOBILE";
 const CTA_ROUTES=[
   {value:"",label:"No Link"},
   {value:"/",label:"Home (/)"},
-  {value:"/projects",label:"Projects (/projects)"},
+  {value:"/our-work",label:"Our Work (/our-work)"},
+  {value:"/upcoming-projects",label:"Upcoming Projects (/upcoming-projects)"},
   {value:"/about",label:"About (/about)"},
   {value:"/our-impact",label:"Our Impact (/our-impact)"},
   {value:"/healthcare",label:"Healthcare (/healthcare)"},
   {value:"/ngo-information",label:"NGO Information (/ngo-information)"},
   {value:"/gallery",label:"Gallery (/gallery)"},
-  {value:"/contact",label:"Contact (/contact)"},
-  {value:"/donate",label:"Donate (/donate)"}
+  {value:"/videos",label:"Videos (/videos)"},
+  {value:"/publications",label:"Publications (/publications)"},
+  {value:"/collaboration",label:"Collaboration (/collaboration)"},
+  {value:"/contact",label:"Contact (/contact)"}
 ];
 
 const str=(v:unknown)=>typeof v==="string"?v:"";
@@ -101,9 +104,9 @@ const blankSlide=():Slide=>({
   headingColor:"#FFE34A",
   subtitleColor:"#8CF442",
   primaryLabel:"Explore Now",
-  primaryPath:"/projects",
+  primaryPath:"/our-work",
   secondaryLabel:"Our Projects",
-  secondaryPath:"/about"
+  secondaryPath:"/upcoming-projects"
 });
 
 function parseSlides(sections:Section[]):Slide[]{
@@ -198,7 +201,7 @@ export function CmsHeroBannersEditor({canManage,canPublish}:{canManage:boolean;c
   const isDraft=!detail||detail.status==="DRAFT";
   const isSubmitted=detail?.status==="SUBMITTED";
   const isLive=detail?.publicationStatus==="EFFECTIVE";
-  const editable=canManage&&isDraft&&!busy;
+  const editable=canManage&&!busy;
 
   const getSlideImage=(idx:number,role:"HERO"|"MOBILE_HERO"):string|null=>{
     const uploaded=assets.find(a=>a.role===role&&a.order===idx);
@@ -275,6 +278,8 @@ export function CmsHeroBannersEditor({canManage,canPublish}:{canManage:boolean;c
     if(form.heading.trim().length<3){setError("Title must be at least 3 characters.");return;}
     if(form.subtitle.trim().length<2){setError("Tagline is required.");return;}
     if(form.description.trim().length<5){setError("Description is required.");return;}
+    if(Boolean(form.primaryLabel.trim())!==Boolean(form.primaryPath.trim())){setError("Primary Button: Provide both Label and Target Link, or leave both empty.");return;}
+    if(Boolean(form.secondaryLabel.trim())!==Boolean(form.secondaryPath.trim())){setError("Secondary Button: Select a Target Link for \"Our Projects\" / button label, or clear both.");return;}
 
     const nextSlides=[...slides];
     let nextAssets=[...assets];
@@ -348,6 +353,41 @@ export function CmsHeroBannersEditor({canManage,canPublish}:{canManage:boolean;c
     }
     setBusy(true);setError("");setNotice("");
     try{
+      let activeDetail=detail;
+      if(activeDetail.status!=="DRAFT"){
+        const otherSections=activeDetail.sections.filter(s=>s.kind!=="HERO");
+        const heroSections:Section[]=slides.map((sl,idx)=>{
+          const fields:Record<string,unknown>={
+            heading:sl.heading,subtitle:sl.subtitle,description:sl.description,eyebrow:sl.eyebrow,visible:sl.visible,
+            ...(sl.textOnly?{textOnly:true}:{}),headingFont:sl.headingFont,headingWeight:sl.headingWeight,
+            headingSize:sl.headingSize,headingColor:sl.headingColor,subtitleColor:sl.subtitleColor,
+            tags:sl.tags.split(",").map(x=>x.trim()).filter(Boolean).slice(0,4)
+          };
+          if(sl.primaryLabel.trim())fields.primaryLabel=sl.primaryLabel;
+          if(sl.primaryPath.trim())fields.primaryPath=sl.primaryPath;
+          if(sl.secondaryLabel.trim())fields.secondaryLabel=sl.secondaryLabel;
+          if(sl.secondaryPath.trim())fields.secondaryPath=sl.secondaryPath;
+          return {kind:"HERO",order:idx,fields};
+        });
+        await api<{confirmed:boolean}>(`pages/${activeDetail.pageRef}/draft`,{
+          method:"PUT",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({
+            expectedVersion:activeDetail.version,
+            requestKey:crypto.randomUUID(),
+            content:{
+              kind:"HOME",slug:activeDetail.slug||"home",title:activeDetail.title||"CareGanga Foundation",
+              seoTitle:activeDetail.seoTitle||activeDetail.title||"CareGanga Foundation",
+              seoDescription:activeDetail.seoDescription||"",canonicalPath:"/",
+              ...(activeDetail.navigation?{navigation:activeDetail.navigation}:{}),
+              sections:[...heroSections,...otherSections],
+              assets:assets.map(a=>({fileRef:a.fileRef,version:a.version,role:a.role,altText:a.altText,order:a.order}))
+            }
+          })
+        });
+        activeDetail=await api<Detail>(`pages/${activeDetail.pageRef}`);
+        setDetail(activeDetail);
+      }
       const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())))
         .map(b=>b.toString(16).padStart(2,"0")).join("");
       const started=await api<{status:string;uploadUrl?:string;uploadHeaders?:Record<string,string>;uploadRef:string}>(
@@ -356,8 +396,8 @@ export function CmsHeroBannersEditor({canManage,canPublish}:{canManage:boolean;c
           method:"POST",
           headers:{"Content-Type":"application/json"},
           body:JSON.stringify({
-            pageRef:detail.pageRef,
-            revisionRef:detail.revisionRef,
+            pageRef:activeDetail.pageRef,
+            revisionRef:activeDetail.revisionRef,
             requestKey:crypto.randomUUID(),
             mime:file.type,
             sizeBytes:file.size,
@@ -452,7 +492,7 @@ export function CmsHeroBannersEditor({canManage,canPublish}:{canManage:boolean;c
             <RefreshCw size={14}/> Refresh
           </button>
         )}
-        {editable&&detail&&(
+        {editable&&detail&&isDraft&&(
           <button type="button" className={styles.btn} disabled={busy} onClick={()=>void handleSubmitOrPublish("submit")}>
             <Send size={14}/> Submit
           </button>
@@ -465,7 +505,7 @@ export function CmsHeroBannersEditor({canManage,canPublish}:{canManage:boolean;c
         {editable&&(
           <button type="button" className={`${styles.btn} ${styles.btnGreen}`} disabled={slides.length>=6}
             onClick={()=>{setEditingIndex(null);setForm(blankSlide());setFormOrder(String(slides.length+1));setTab("BASIC");}}>
-            <Plus size={15}/> + Add New Banner
+            <Plus size={15}/> Add New Banner
           </button>
         )}
       </div>

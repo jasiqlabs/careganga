@@ -77,6 +77,7 @@ export interface ModuleActionHandlers {
   openWebsiteGalleryPage?: () => void;
   openHeroBannersPage?: () => void;
   openMediaLibraryPage?: () => void;
+  openBlogManagementPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -662,6 +663,19 @@ export function getAuthorizedModules(
         iconBg: "#ECFDF5",
         iconColor: "#16A34A",
         onOpen: handlers.openMediaLibraryPage
+      });
+    }
+    if (handlers.openBlogManagementPage) {
+      list.push({
+        key: "foundationBlogManagement",
+        title: "Blog Management",
+        shortLabel: "Blogs",
+        description: "Write, publish, and manage grassroots impact stories and articles.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#0F2942",
+        onOpen: handlers.openBlogManagementPage
       });
     }
   }
