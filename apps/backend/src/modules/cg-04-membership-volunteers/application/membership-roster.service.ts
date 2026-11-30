@@ -9,7 +9,7 @@ import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/b
 import {object,plain,uuid} from "../domain/tier-input";
 import {rosterCsvCell} from "../domain/roster-csv-cell";
 type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;state:string|null;at:string|null;id:string|null};
-type Row={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
+type Row={ref:string;reviewCaseRef?:string|null;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
 const statuses=["ALL","ACTIVE","EXPIRED","SUSPENDED","CANCELLED"];
 const feeClasses=["ALL","GENERAL","PAID"];
@@ -42,7 +42,7 @@ const cols=[
  'a.contact_email AS email,a.contact_mobile AS mobile,v.name AS plan,v.category',
  "((m.created_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS \"joinedOn\",t.expires_on::text AS \"expiresOn\"",
  "CASE WHEN m.status<>'ACTIVE' THEN m.status WHEN t.expires_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date THEN 'EXPIRED' ELSE 'ACTIVE' END AS status",
- 'a.city,g.display_name AS district,s.display_name AS state,b.name AS branch,m.created_at AS "createdAt"'
+ 'a.city,g.display_name AS district,s.display_name AS state,b.name AS branch,m.created_at AS "createdAt",eff.case_id AS "reviewCaseRef"'
 ].join(",");
 const joins=[
  ' FROM member m JOIN membership_application a ON a.root_realm_id=m.root_realm_id AND a.id=m.original_application_id',
@@ -50,7 +50,8 @@ const joins=[
  ' JOIN geography_area s ON s.root_realm_id=a.root_realm_id AND s.id=a.state_ref',
  " JOIN LATERAL (SELECT x.* FROM membership_term x WHERE x.root_realm_id=m.root_realm_id AND x.member_id=m.id AND x.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY x.starts_on DESC,x.id DESC LIMIT 1) t ON true",
  ' JOIN membership_tier_version v ON v.root_realm_id=t.root_realm_id AND v.id=t.tier_version_id',
- ' LEFT JOIN branch b ON b.root_realm_id=m.root_realm_id AND b.id=m.branch_ref'
+ ' LEFT JOIN branch b ON b.root_realm_id=m.root_realm_id AND b.id=m.branch_ref',
+ ' LEFT JOIN membership_application_effect eff ON eff.root_realm_id=t.root_realm_id AND eff.term_id=t.id AND eff.member_id=m.id'
 ].join("");
 const where=[
  ' WHERE m.root_realm_id=$1 AND ($3::boolean OR m.branch_ref=ANY($2::uuid[]))',
