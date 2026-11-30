@@ -96,7 +96,11 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
    await refresh(result.record.ref);
   });
  };
- const action=(kind:"submit"|"cancel"|"activate")=>{if(!chosen||busy||pending.current||kind==="submit"&&(!proofReady||!reviewAccepted||step!==3))return;send({path:"/applications/"+chosen.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:chosen.version})}});};
+ const action=(kind:"submit"|"cancel"|"activate")=>{
+  const current=chosenRef.current??chosen;
+  if(!current||busy||pending.current||(kind==="submit"&&(!proofReady||!reviewAccepted||step!==3)))return;
+  send({path:"/applications/"+current.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:current.version})}});
+ };
  const logout=()=>void act(async()=>{await api("/applications/session/logout","POST",{});pending.current=null;setSigned(false);setHasAccess(false);setGuestSession(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);});
  return <section className={`cg04-public cg04-self-service ${styles.wizard}`}><header className={styles.wizardHeader}><div className={styles.wizardBrand}><span aria-hidden="true">CG</span><div><strong>CareGanga Foundation</strong><p>Membership Registration{chosen?<>&nbsp;— <span className={styles.greenPlan}>{chosen.plan}</span> ({priceText(chosen.feeMinor)})</>:selectedPlan?<>&nbsp;— <span className={styles.greenPlan}>{selectedPlan.name}</span> ({priceText(selectedPlan.feeMinor)})</>:""}</p></div></div><a href="/membership">× Close</a></header>
  <nav className={styles.steps} aria-label="Registration progress">{["Personal Details","Documents","Review","Payment"].map((label,i)=><div key={label} aria-current={step===i+1?"step":undefined} data-done={step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"}><span>{step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"?"✓":i+1}</span><strong>{label}</strong></div>)}</nav><div className={styles.wizardBody}>

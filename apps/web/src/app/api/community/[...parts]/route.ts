@@ -104,7 +104,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    const error:unknown=await r.json().catch(()=>null);
    const v=error&&typeof error==="object"&&!Array.isArray(error)?error as Record<string,unknown>:{};
    const publicMessage=typeof v.message==="string"&&v.message.length<250&&
-     /^CG04_|^CG19_|^CG01_/.test(String(v.code??""))?v.message:null;
+     (/^CG04_|^CG19_|^CG01_|^CG03_/.test(String(v.code??""))||(status===409&&!v.message.includes("database")&&!v.message.includes("SQL")&&!v.message.includes("violates")&&v.message!=="This record changed concurrently. Refresh before retrying."))?v.message:null;
    const out=reply({message:publicMessage??(status===401?(guestSession?"Your private application session has expired or is unavailable. Return to membership plans or retry the original registration in this browser.":"Sign in again."):status===403?"Your account cannot perform this action.":status===404?"Your membership record is unavailable.":status===409?"This application or document changed. Refresh before continuing.":status===429?"Too many attempts. Try again later.":status===400?"Check the form and selected options.":"The outcome could not be confirmed. Refresh before retrying.")},status);
    if(guestSession&&!publicRoute&&status===401)out.cookies.set("cg_membership_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/",maxAge:0});
    return out;
