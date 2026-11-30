@@ -13,6 +13,7 @@ function destination(parts:string[],method:string):string|null{
  if(route==="mobile/status"&&method==="GET")return "/api/identity/mobile/status";
  if(route==="mobile/start"&&method==="POST")return "/api/identity/mobile/verify/start";
  if(route==="mobile/confirm"&&method==="POST")return "/api/identity/mobile/verify/confirm";
+ if(route==="volunteers/applications/guest-registration"&&method==="POST")return "/api/v1/volunteers/applications/guest-registration";
  if(route==="volunteers/applications"&&["GET","POST"].includes(method))return "/api/v1/volunteers/applications";
  if(route==="volunteers/applications/options"&&method==="GET")return "/api/v1/volunteers/applications/options";
  if(parts.length===3&&parts[0]==="volunteers"&&parts[1]==="applications"&&UUID.test(parts[2])&&["GET","PATCH"].includes(method))
@@ -58,8 +59,11 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)return reply({message:"Submit this form from the CareGanga website."},403);
- const publicRoute=["signup/start","signup","login"].includes(route);
- const session=(await cookies()).get("cg_community_session")?.value;
+ const guestStart=route==="volunteers/applications/guest-registration";
+ const publicRoute=["signup/start","signup","login"].includes(route)||guestStart;
+ const jar=await cookies();
+ const guestScoped=route.startsWith("volunteers/applications")&&!route.endsWith("/activate")||route.startsWith("volunteers/documents/")&&!route.includes("/cards/")&&route!=="volunteers/documents/me";
+ const session=(guestScoped?jar.get("cg_volunteer_guest")?.value:undefined)??jar.get("cg_community_session")?.value;
  if(!publicRoute&&!session)return reply({message:"Sign in to manage your own membership application."},401);
  const backend=process.env.BACKEND_URL;
  if(!backend)return reply({message:"Membership service is temporarily unavailable."},503);
@@ -107,7 +111,12 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    if(bytes.byteLength>10485760)return reply({message:"Protected document is too large."},503);
    return new NextResponse(bytes,{status:200,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Type":type,"Content-Disposition":'attachment; filename="CareGanga-original-private-document"'}});
   }
-  const v:unknown=await r.json();return reply(v,r.status);
+  const v:unknown=await r.json();
+  if(guestStart){const key=(JSON.parse(body??"{}") as {sessionKey?:unknown}).sessionKey;
+   if(typeof key!=="string"||!/^vg_[a-f0-9]{64}$/.test(key))return reply({message:"Volunteer session could not be confirmed."},503);
+   const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest",key,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers",maxAge:604800});return out;
+  }
+  return reply(v,r.status);
  }catch{return reply({message:"The result is uncertain. Refresh the application status before trying again."},503);}
 }
 export const GET=(r:NextRequest,c:Ctx)=>proxy(r,c,"GET");

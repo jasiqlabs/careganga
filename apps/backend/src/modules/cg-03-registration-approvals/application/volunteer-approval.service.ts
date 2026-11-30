@@ -39,9 +39,9 @@ export class VolunteerApprovalService{
  }
  async submit(token:string,appRef:string,raw:unknown){
   const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(["SUBMIT",id,expected]);
-  const a=await this.sessions.verifySession(token);
+  const a=await this.sessions.verifyVolunteerSession(token);
   return this.run(a,async tx=>{
-   await this.identity.verifiedCommunityApplicant(tx,a);
+   await this.identity.volunteerApplicant(tx,a);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:VOLUNTEER:"+a.realmId+":"+a.accountId]);
    const row=(await tx.query<{version:number;status:string;source:Record<string,unknown>;display_name:string}>("SELECT a.version,a.status,(a.first_name||' '||a.last_name) AS display_name,to_jsonb(a)-'status'-'version'-'updated_at'-'submitted_at'-'submitted_digest' AS source FROM volunteer_application a WHERE a.root_realm_id=$1 AND a.id=$2 AND a.applicant_account_ref=$3 FOR UPDATE OF a",[a.realmId,id,a.accountId])).rows[0];if(!row)throw unavailable();
    const prior=(await tx.query<{application_id:string;actor_ref:string;payload_digest:string;action:string;result_version:number}>("SELECT application_id,actor_ref,payload_digest,action,result_version FROM volunteer_application_command WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];
@@ -50,6 +50,7 @@ export class VolunteerApprovalService{
    const process=await this.process(tx,a.realmId);if(!process)throw new ConflictException("Foundation volunteer review is not configured. Your draft is saved; please contact the Foundation.");
    await this.owner.requireDistinctFinalReviewer(tx,a.realmId,a.accountId);
    const files=await this.evidence.frozenProof(tx,a.realmId,id,expected),next=expected+1,source={record:row.source,files},digest=hash([id,next,source]);
+   if(a.volunteerGuest&& !["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT","VOLUNTEER_IDENTITY_BACK","VOLUNTEER_PAN_FRONT","VOLUNTEER_PAN_BACK"].every(kind=>files.some(f=>f.classification===kind)))throw new ConflictException("Upload all required volunteer documents before submitting.");
    await tx.query("UPDATE volunteer_application SET status='SUBMITTED',version=$3,submitted_digest=$4,submitted_at=now(),updated_at=now() WHERE root_realm_id=$1 AND id=$2",[a.realmId,id,next,digest]);
    const s=(await tx.query<{id:string}>("INSERT INTO volunteer_review_snapshot(root_realm_id,application_id,application_version,source_digest,submitted_by,request_key,source_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING id",[a.realmId,id,next,digest,a.accountId,key,JSON.stringify(source)])).rows[0];
    for(const file of files)await tx.query("INSERT INTO volunteer_review_file(root_realm_id,snapshot_id,application_id,file_id,file_version,source_version,classification,sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[a.realmId,s.id,id,file.fileRef,file.fileVersion,file.sourceVersion,file.classification,file.sha256]);

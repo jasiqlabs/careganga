@@ -275,7 +275,7 @@ export type CG19VolunteerCardStatus={
  revision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean
 };
 export type CG19OwnVolunteerCards={items:CG19VolunteerCardStatus[];hasMore:boolean};
-export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT";
+export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT"|"VOLUNTEER_IDENTITY_BACK"|"VOLUNTEER_PAN_FRONT"|"VOLUNTEER_PAN_BACK";
 export type CG04VolunteerEvidenceFile={fileRef:string;classification:CG04VolunteerEvidenceClass;mime:string;sizeBytes:number;fileVersion:number;applicationVersion:number;createdAt:string};
 export type CG04VolunteerEvidenceList={files:CG04VolunteerEvidenceFile[];pending:{uploadRef:string;classification:CG04VolunteerEvidenceClass;status:string;expiresAt:string}[]};
 export type CG04VolunteerEvidenceStatus=CG04MembershipEvidenceStatus;

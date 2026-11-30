@@ -6,6 +6,7 @@ export type VerifiedFoundationActor = Readonly<{
   roleName: string;
   activeSessionId: string;
   passwordAuthenticatedAt: Date;
+  volunteerGuest?: boolean;
 }>;
 export interface IdentityAuthorization {
   verifySession(bearer: string): Promise<VerifiedFoundationActor>;

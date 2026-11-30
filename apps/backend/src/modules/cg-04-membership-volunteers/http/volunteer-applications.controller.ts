@@ -6,6 +6,8 @@ import {VolunteerActivationService} from "../application/volunteer-activation.se
 @Controller("api/v1/volunteers/applications")
 export class VolunteerApplicationsController{
  constructor(private readonly apps:VolunteerApplicationsService,private readonly reviews:VolunteerApprovalService,private readonly activation:VolunteerActivationService){}
+ @Post("guest-registration") @Header("Cache-Control","private, no-store")
+ guestRegistration(@Body()body:unknown,@Req()req:CareGangaRequest){return this.apps.startGuest(body,req.ip??"unknown");}
  @Get("registration-options") @Header("Cache-Control","no-store")
  publicOptions(@Query("stateRef")stateRef?:string){return this.apps.publicOptions({stateRef:stateRef??""});}
  @Get("registration-postal-lookup") @Header("Cache-Control","no-store")
