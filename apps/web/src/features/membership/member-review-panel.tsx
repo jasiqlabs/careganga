@@ -59,7 +59,7 @@ function GeneratedDocuments({detail,canOpenSlip,slipHref,canIssueDocs,onUpdated,
  const active=detail.status==="OWNER_COMPLETED",pack=detail.documentPack;
  const docs=[{kind:"CARD",title:"Membership ID Card",description:"Front and back · PDF"},{kind:"CERTIFICATE",title:"Membership Certificate",description:"Official membership certificate"},{kind:"WELCOME",title:"Membership Welcome Letter",description:"Membership welcome letter"}] as const;
  return <><div className={styles.generatedDocGrid}>{docs.map(d=>{const issued=pack?.status==="ISSUED"&&pack.files.some(f=>f.kind===d.kind&&f.status==="ISSUED");return <MemberPdfCard key={d.kind+":"+pack?.packRef} title={d.title} description={d.description} status={issued?"Generated — restricted":!active?"After activation":pack?.status==="REVOKED"?"Revoked":pack?.status==="UNKNOWN"?"Retry required":pack?"Awaiting issuance":"Not generated"} fileName={"CareGanga-"+d.kind.toLowerCase()+".pdf"} href={issued&&pack?.packRef&&canIssueDocs?"/api/membership/documents/packs/"+pack.packRef+"/"+d.kind+"/download":undefined}/>;})}<MemberPdfCard key="receipt" title="Membership Payment Slip" description="Membership fee acknowledgement" status="Awaiting payment" href={canOpenSlip?slipHref:undefined} fileName="CareGanga-membership-payment-slip.pdf"/></div>
- {!active&&<p className="cg04-muted">The ID card, certificate and welcome letter become eligible for generation after membership activation. The payment slip is independent of approval.</p>}
+ {!active&&<p className="cg04-muted">The ID card, certificate and welcome letter are generated automatically after membership activation and one-time document configuration. The payment slip is independent of approval.</p>}
  {active&&canIssueDocs&&detail.member?.memberRef&&tools&&<MemberDocumentManager key={detail.member.memberRef} mode="member" memberRef={detail.member.memberRef} memberNumber={detail.member.memberNumber} initiallyOpen hideCards onUpdated={onUpdated}/>}
  {active&&!canIssueDocs&&<p className="cg04-muted">An authorized document issuer can generate and download the official member credentials.</p>}</>;
 }
@@ -97,6 +97,7 @@ export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initial
   void req<CG04ReviewCase>("/"+selected).then(v=>{if(active&&document.visibilityState==="visible")setDetail(v);})
    .catch(e=>{if(active)setError(e.message);});return()=>{active=false;};
  },[selected,epoch]);
+ useEffect(()=>{if(!selected||detail?.status!=="OWNER_COMPLETED"||detail.documentPack?.status==="ISSUED"||detail.documentPack?.status==="REVOKED"||busy||pending.current)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")setEpoch(x=>x+1);},15000);return()=>window.clearInterval(timer);},[selected,detail?.status,detail?.documentPack?.status,busy]);
  const refresh=()=>setEpoch(x=>x+1);
  const closeDetail=()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");onBack?.();};
  const canOpenSlip=!!detail&&["SUBMITTED","PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(detail.fee.paymentStatus);
