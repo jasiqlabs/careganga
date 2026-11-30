@@ -177,6 +177,11 @@ export function FoundationStructureScreen({
   const [deptSearch, setDeptSearch] = useState("");
   const [deptKindFilter, setDeptKindFilter] = useState("ALL");
   const [deptStatusFilter, setDeptStatusFilter] = useState("ALL");
+  const [deptParentFilter, setDeptParentFilter] = useState("ALL");
+  const [deptHeadFilter, setDeptHeadFilter] = useState("ALL");
+  const [deptOpeningFrom, setDeptOpeningFrom] = useState("");
+  const [deptOpeningTo, setDeptOpeningTo] = useState("");
+  const [deptFiltersOpen, setDeptFiltersOpen] = useState(true);
   const [deptModalOpen, setDeptModalOpen] = useState(false);
   const [deptRef, setDeptRef] = useState<string | null>(null);
   const [deptName, setDeptName] = useState("");
@@ -531,11 +536,15 @@ export function FoundationStructureScreen({
   const visibleDepartments = useMemo(() => {
     return departments.filter(
       (x) =>
-        x.name.toLowerCase().includes(deptSearch.toLowerCase()) &&
+        [x.name, x.description, x.headDisplayName ?? ""].some(value => value.toLowerCase().includes(deptSearch.trim().toLowerCase())) &&
+        (deptParentFilter === "ALL" || (x.parentRef ?? "") === deptParentFilter) &&
+        (deptHeadFilter === "ALL" || (x.headAccountRef ?? "") === deptHeadFilter) &&
+        (!deptOpeningFrom || (!!x.openingDate && x.openingDate >= deptOpeningFrom)) &&
+        (!deptOpeningTo || (!!x.openingDate && x.openingDate <= deptOpeningTo)) &&
         (deptKindFilter === "ALL" || x.kind === deptKindFilter) &&
         (deptStatusFilter === "ALL" || (x.active ? "ACTIVE" : "INACTIVE") === deptStatusFilter)
     );
-  }, [departments, deptSearch, deptKindFilter, deptStatusFilter]);
+  }, [departments, deptSearch, deptKindFilter, deptStatusFilter, deptParentFilter, deptHeadFilter, deptOpeningFrom, deptOpeningTo]);
 
   const focusedDept = departments.find((x) => x.departmentRef === focusedDeptRef);
 
@@ -1292,6 +1301,10 @@ export function FoundationStructureScreen({
               )}
 
               {/* Search and Filters */}
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: deptFiltersOpen }} style={[styles.secondaryButton, {marginBottom: 12}]} onPress={() => setDeptFiltersOpen(!deptFiltersOpen)}>
+                <Text style={styles.secondaryButtonText}>Advanced Search &amp; Filters · {deptFiltersOpen ? "Hide" : "Show"}</Text>
+              </Pressable>
+              {deptFiltersOpen && <>
               <View style={styles.searchBox}>
                 <IconSearch size={16} color="#94A3B8" />
                 <TextInput
@@ -1328,6 +1341,24 @@ export function FoundationStructureScreen({
                 </View>
               </View>
 
+              <Text style={styles.listItemMetaText}>Parent department</Text>
+              <NativeCustomDropdown value={deptParentFilter} onChange={setDeptParentFilter} options={[{ value: "ALL", label: "All departments" }, { value: "", label: "Organization root" }, ...departments.map(d => ({value:d.departmentRef,label:d.name}))]} />
+              <Text style={styles.listItemMetaText}>Managed by</Text>
+              <NativeCustomDropdown value={deptHeadFilter} onChange={setDeptHeadFilter} options={[{value:"ALL",label:"All managers"},{value:"",label:"Unassigned"},...Array.from(new Map(departments.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([value,label]) => ({value,label}))]} />
+              <Text style={styles.listItemMetaText}>Opening date from / to (YYYY-MM-DD)</Text>
+              <View style={{flexDirection:"row",gap:8,marginVertical:8}}>
+                <View style={[styles.searchBox,{flex:1}]}><TextInput accessibilityLabel="Opening date from" style={styles.searchInput} value={deptOpeningFrom} onChangeText={setDeptOpeningFrom} placeholder="YYYY-MM-DD" maxLength={10} /></View>
+                <View style={[styles.searchBox,{flex:1}]}><TextInput accessibilityLabel="Opening date to" style={styles.searchInput} value={deptOpeningTo} onChangeText={setDeptOpeningTo} placeholder="YYYY-MM-DD" maxLength={10} /></View>
+              </View>
+              <Text style={styles.listItemMetaText}>Filters apply to loaded records. Load more to include additional departments.</Text>
+              <Pressable accessibilityRole="button" style={[styles.secondaryButton,{marginVertical:8}]} onPress={() => {setDeptSearch("");setDeptKindFilter("ALL");setDeptStatusFilter("ALL");setDeptParentFilter("ALL");setDeptHeadFilter("ALL");setDeptOpeningFrom("");setDeptOpeningTo("");}}><Text style={styles.secondaryButtonText}>Reset filters</Text></Pressable>
+              </>}
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:12}}>
+                {[{label:"All departments",kind:"ALL",status:"ALL"},{label:"Active",kind:"ALL",status:"ACTIVE"},{label:"Inactive",kind:"ALL",status:"INACTIVE"},{label:"Committees",kind:"COMMITTEE",status:"ALL"}].map(item => {
+                  const selected = deptKindFilter === item.kind && deptStatusFilter === item.status;
+                  return <Pressable key={item.label} accessibilityRole="button" accessibilityState={{selected}} style={[styles.itemSmallButton,selected && {backgroundColor:"#EEEBFF",borderColor:"#C7D2FE"}]} onPress={() => {setDeptKindFilter(item.kind);setDeptStatusFilter(item.status);}}><Text style={[styles.itemSmallButtonText,selected && {color:"#5138EE"}]}>{item.label}</Text></Pressable>;
+                })}
+              </View>
               {/* Departments List */}
               <View style={styles.itemsList}>
                 {visibleDepartments.map((item) => (
