@@ -15,7 +15,7 @@ type DonationItem={donationNumber:string;donationRef:string;refundMinor:string;r
  campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string};
 type Report={items:DonationItem[];offset:number;hasMore:boolean;nextCursor:string|null;
  branchSelection:string;branchOptions:Choice[];
- summary:{total:number;received:number|null;pending:number;failed:number;receivedMinor:string|null;
+ summary:{total:number;received:number|null;pending:number;failed:number;requestedMinor?:string|null;pendingMinor?:string|null;failedMinor?:string|null;receivedMinor:string|null;
  netReceivedMinor:string|null;verifiedRefundMinor:string|null;verifiedRefundCount:number|null};
  monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];message:string};
 const rupees=(n:string)=>{
@@ -221,20 +221,16 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  return <section className={styles.workspace}>
   <header className={styles.titleRow}><div><h1>Donations</h1>
    <p>Original CareGanga donation records. A request or voucher is not received money.</p></div>
-   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canRecord&&<a href="/admin/donations?view=create" style={button}>Add Donation &amp; Payment Link</a>}<button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></div></header>
+   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canRecord&&<a href="/admin/donations/new" style={button}>Add Donation &amp; Payment Link</a>}<button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></div></header>
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
   {error&&<p role="alert" className={styles.note}>{error}</p>}
   {canView&&<><div className={styles.statGrid}>
-   {([["Total requests",data?.summary.total??null],
-    ["Received",data?.summary.received??null],
-    ["Pending",data?.summary.pending??null],
-    ["Failed / expired",data?.summary.failed??null],
-    ["Gross verified",data?.summary.receivedMinor?rupees(data.summary.receivedMinor):null],
-    ["Confirmed refunds",data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):null],
-    ["Net verified",data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):null]] as Array<[string, unknown]>).map(([name,value])=>(
-     <div className={styles.statCard} key={name}>
-      <span className={styles.statIcon} aria-hidden="true">{name.includes("refund")?"↶":name.includes("verified")?"₹":name==="Received"?"✓":name==="Pending"?"◷":name.includes("Failed")?"×":"₹"}</span><div><div className={styles.statNumber}>{String(value??"—")}</div>
-      <div className={styles.statLabel}>{name}</div></div></div>))}
+   {([{name:"Total requested",amount:data?.summary.requestedMinor,count:data?.summary.total,icon:"₹",color:styles.statBlue},
+    {name:"Successful (gross)",amount:data?.summary.receivedMinor,count:data?.summary.received,icon:"✓",color:styles.statGreen},
+    {name:"Pending donations",amount:data?.summary.pendingMinor,count:data?.summary.pending,icon:"◷",color:styles.statAmber},
+    {name:"Failed / expired",amount:data?.summary.failedMinor,count:data?.summary.failed,icon:"×",color:styles.statRed},
+    {name:"Confirmed refunds",amount:data?.summary.verifiedRefundMinor,count:data?.summary.verifiedRefundCount,icon:"↶",color:styles.statPurple}]).map(item=>
+     <article className={styles.statCard+" "+item.color} key={item.name}><span className={styles.statIcon} aria-hidden="true">{item.icon}</span><div><div className={styles.statLabel}>{item.name}</div><div className={styles.statNumber}>{item.amount==null?"—":rupees(item.amount)}</div><div className={styles.statLabel}>{item.count==null?"—":item.count} {item.name==="Confirmed refunds"?"refunds":"requests"}</div></div></article>)}
   </div>
   <div className={styles.overviewColumns}><div className={styles.donationReport}><div style={panel}>
     <div className={styles.filterHeader}>
@@ -253,7 +249,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <input style={input} value={search} onChange={e=>{resetPage();setSearch(e.target.value);}} maxLength={80}/></label>
     <label style={label}>Payment state
      <select style={input} value={filter} onChange={e=>{resetPage();setFilter(e.target.value);}}>
-      {["ALL","REQUESTED","PAYMENT_PENDING","RECONCILIATION_PENDING","RECEIVED_POSTED","REFUNDED","FAILED","EXPIRED"].map(x=>
+      {["ALL","PENDING","FAILED_OR_EXPIRED","REQUESTED","LINK_READY","PAYMENT_PENDING","VERIFIED_EXTERNAL","RECONCILIATION_PENDING","RECEIVED_POSTED","REFUNDED","FAILED","EXPIRED"].map(x=>
        <option key={x} value={x}>{x==="ALL"?"All":x.replaceAll("_"," ").toLowerCase()}</option>)}</select></label>
     <label style={label}>Method
      <select style={input} value={method} onChange={e=>{resetPage();setMethod(e.target.value);}}>
@@ -273,7 +269,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <input style={input} value={campaign} maxLength={16} placeholder="All campaigns"
       onChange={e=>{resetPage();setCampaign(e.target.value);}}/></label>
     <button type="button" onClick={()=>{resetPage();setFilter("ALL");setSearch("");setMethod("ALL");setMinAmount("");setMaxAmount("");setDateFrom("");setDateTo("");setCampaign("");}}>Reset</button>
-   </div></div><div style={panel}><div className={styles.donationTabs}><nav className={styles.tabStrip} aria-label="Donation status filters">{[["ALL","All Donations"],["RECEIVED_POSTED","Successful"],["PAYMENT_PENDING","Payment Pending"],["FAILED","Failed"],["REFUNDED","Refunded"]].map(([key,title])=><button key={key} type="button" className={styles.tabButton+(filter===key?" "+styles.tabActive:"")} aria-pressed={filter===key} onClick={()=>{resetPage();setFilter(key);}}>{title}</button>)}</nav></div>
+   </div></div><div style={panel}><div className={styles.donationTabs}><nav className={styles.tabStrip} aria-label="Donation status filters">{[["ALL","All Donations"],["RECEIVED_POSTED","Successful"],["PENDING","Pending"],["FAILED_OR_EXPIRED","Failed / expired"],["REFUNDED","Refunded"]].map(([key,title])=><button key={key} type="button" className={styles.tabButton+(filter===key?" "+styles.tabActive:"")} aria-pressed={filter===key} onClick={()=>{resetPage();setFilter(key);}}>{title}</button>)}</nav></div>
    {data?.items.length===0?<p>No matching donation records.</p>:
     <div style={{overflowX:"auto"}}><table className={styles.recordTable}>
      <thead><tr>{["Donation","Branch","Campaign","Amount","Method","Status","Receipt / correction","Date"].map(t=>
@@ -309,14 +305,14 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     </tr>)}</tbody>
    </table></div>
   </section>}
-</div><aside className={styles.sideRail} aria-label="Donation overview"><section className={styles.sideCard}><h3>Donation Overview</h3>{data&&data.summary.received!==null&&data.summary.total===data.summary.received+data.summary.pending+data.summary.failed?<><div className={styles.overviewDonut} style={{background:data.summary.total>0?`conic-gradient(#10b981 0 ${data.summary.received/data.summary.total*100}%, #f59e0b 0 ${(data.summary.received+data.summary.pending)/data.summary.total*100}%, #ef4444 0 100%)`:"#e5e7eb"}}><span>Total requests<strong>{data.summary.total}</strong></span></div><div className={styles.legend}>{[{name:"Successful",count:data.summary.received,color:"#10b981"},{name:"Pending",count:data.summary.pending,color:"#f59e0b"},{name:"Failed / expired",count:data.summary.failed,color:"#ef4444"}].map(({name,count,color})=><div key={name}><span><i style={{background:color}}/>{name}</span><strong>{count}</strong></div>)}</div></>:<p>Verified status breakdown unavailable.</p>}<p>Amounts and counts cover the selected reporting scope.</p></section>   {donor&&canExport&&<aside aria-label="Protected donor details" className={styles.sideCard}>
+</div><aside className={styles.sideRail} aria-label="Donation overview"><section className={styles.sideCard}><h3>Donation Overview</h3>{data&&data.summary.received!==null&&data.summary.total===data.summary.received+data.summary.pending+data.summary.failed?<><div className={styles.overviewDonut} style={{background:data.summary.total>0?`conic-gradient(#10b981 0 ${data.summary.received/data.summary.total*100}%, #f59e0b 0 ${(data.summary.received+data.summary.pending)/data.summary.total*100}%, #ef4444 0 100%)`:"#e5e7eb"}}><span>Total requests<strong>{data.summary.total}</strong></span></div><div className={styles.legend}>{[{name:"Successful",count:data.summary.received,color:"#10b981"},{name:"Pending",count:data.summary.pending,color:"#f59e0b"},{name:"Failed / expired",count:data.summary.failed,color:"#ef4444"}].map(({name,count,color})=><div key={name}><span><i style={{background:color}}/>{name}</span><strong>{count}</strong></div>)}</div></>:<p>Verified status breakdown unavailable.</p>}<p>Counts cover the selected reporting scope. Confirmed refunds are shown separately from gross received.</p></section>   {donor&&canExport&&<section aria-label="Protected donor details" className={styles.sideCard+" "+styles.donorDetails}><h3>Donor Details</h3>
      <strong>Donor: {donor.name}</strong>
      <span>Mobile: {donor.mobileMasked||"Not provided"}</span>
      <span>Email: {donor.emailMasked||"Not provided"}</span>
      <span>PAN (masked): {donor.panMasked||"Not provided"}</span>
      <span>Location: {donor.location}</span>
      <button type="button" onClick={()=>setDonor(null)}>Close donor details</button>
-    </aside>}
+    </section>}
 <section className={styles.sideCard}><h3>Verified finance totals</h3><p>Gross received: {data?.summary.receivedMinor?rupees(data.summary.receivedMinor):"—"}</p><p>Confirmed refunds: {data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):"—"}</p><p>Net received: {data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):"—"}</p></section></aside></div></>}
   {initialProof&&initialManualMethod!=="CASH"&&canBank&&<p role="status">Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
   {canRecord&&<div style={panel}><h2>Record physical cash</h2>

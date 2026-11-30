@@ -64,16 +64,16 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
    if(typeof out.statusToken!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(out.statusToken)||!sourceStatuses.includes(out.status)||out.amountMinor!==expectedMinor||out.currency!=="INR"||typeof out.replayed!=="boolean"||!Number.isFinite(Date.parse(out.expiresAt))||Date.parse(out.expiresAt)<=Date.now())throw Error("Donation request cannot be confirmed.");
    setProof(out.statusToken);setStatus(out.status);setReceived(false);
    if(!linkKey.current)linkKey.current=crypto.randomUUID();
+   if(["REQUESTED","LINK_READY"].includes(out.status))await requestLink(out.statusToken);
   }catch(e){setError((e instanceof Error?e.message:"Donation result uncertain.")+
    " Keep the same details and retry; do not make another payment.");}
   finally{setBusy(false);}
  };
- const payment=async()=>{
-  if(!proof||busy||!["REQUESTED","LINK_READY"].includes(status))return;
+ const requestLink=async(token:string)=>{
   if(!linkKey.current)linkKey.current=crypto.randomUUID();
-  setBusy(true);setError("");
+  setError("");
   try{
-   const out=await api<Payment>("/payment-link",{statusToken:proof,requestKey:linkKey.current});
+   const out=await api<Payment>("/payment-link",{statusToken:token,requestKey:linkKey.current});
    setCheckout("");setLinkState(out.status);
    if(out.status==="LINK_READY"&&out.checkoutUrl){
     const u=new URL(out.checkoutUrl);
@@ -81,7 +81,10 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
     setCheckout(u.toString());
    }else setError(out.message??"Payment link is not confirmed. Check status before trying again.");
   }catch(e){setError(e instanceof Error?e.message:"Payment outcome uncertain.");}
-  finally{setBusy(false);}
+ };
+ const payment=async()=>{
+  if(!proof||busy||!["REQUESTED","LINK_READY"].includes(status))return;
+  setBusy(true);try{await requestLink(proof);}finally{setBusy(false);}
  };
  const refresh=async()=>{
   if(!proof||busy)return;
@@ -235,7 +238,7 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
    {!received&&!checkout&&["REQUESTED","LINK_READY"].includes(status)&&<button type="button" style={button} disabled={busy} onClick={()=>void payment()}>
     Generate verified payment link</button>}
    {checkout&&!received&&["REQUESTED","LINK_READY"].includes(status)&&<a href={checkout} target="_blank" rel="noopener noreferrer"
-    referrerPolicy="no-referrer">Open secure payment page</a>}
+    referrerPolicy="no-referrer" style={{...button,textAlign:"center",textDecoration:"none"}}>Open secure Razorpay payment page</a>}
    {status==="PAYMENT_PENDING"&&<p role="status">Your bank or other payment is awaiting original finance verification. Do not create another payment link.</p>}
    {linkState==="OUTCOME_UNKNOWN"&&<p role="alert">Payment-link outcome is uncertain. Do not create another request.</p>}
    {received&&<p>Verified net received: ₹{formatMinor(netMinor)}.

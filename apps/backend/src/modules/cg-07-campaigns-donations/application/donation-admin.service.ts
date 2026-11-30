@@ -4,7 +4,7 @@ import type {Pool} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
-const validate=(v:unknown)=>typeof v==="string"&&/^(ALL|REQUESTED|LINK_READY|PAYMENT_PENDING|VERIFIED_EXTERNAL|RECONCILIATION_PENDING|RECEIVED_POSTED|FAILED|EXPIRED)$/.test(v);
+const validate=(v:unknown)=>typeof v==="string"&&/^(ALL|PENDING|FAILED_OR_EXPIRED|REQUESTED|LINK_READY|PAYMENT_PENDING|VERIFIED_EXTERNAL|RECONCILIATION_PENDING|RECEIVED_POSTED|FAILED|EXPIRED)$/.test(v);
 
 type Filter=Readonly<{
  status:string;q:string;offset:number;method:string;minMinor:string|null;maxMinor:string|null;
@@ -63,7 +63,10 @@ const filters=(v:Record<string,unknown>):Filter=>{
 };
 const where=String.raw`
  WHERE d.root_realm_id=$1 AND ($2::boolean OR d.branch_ref=ANY($3::uuid[]))
- AND ($4='ALL' OR d.source_status=$4 OR ($4='REFUNDED' AND EXISTS(
+ AND ($4='ALL' OR d.source_status=$4
+ OR ($4='PENDING' AND d.source_status IN('REQUESTED','LINK_READY','PAYMENT_PENDING','VERIFIED_EXTERNAL','RECONCILIATION_PENDING'))
+ OR ($4='FAILED_OR_EXPIRED' AND d.source_status IN('FAILED','EXPIRED'))
+ OR ($4='REFUNDED' AND EXISTS(
    SELECT 1 FROM donation_refund_request r
    JOIN journal j ON j.root_realm_id=r.root_realm_id AND j.id=r.reversal_journal_ref
    WHERE r.root_realm_id=d.root_realm_id AND r.donation_id=d.id
@@ -135,7 +138,7 @@ export class DonationAdminService{
  /** Current reconciled owner totals, one SQL statement, no donor identity. */
  private async verifiedSummary(root:string,scope:{all:boolean;branchRefs:string[]},branchRef:string,from:string|null=null,to:string|null=null,campaign="ALL"){
   const result=await this.db.query<{total:number;received:number;pending:number;failed:number;unverified:number;
-   receiptsIssued:number;receivedMinor:string;verifiedRefundMinor:string;verifiedRefundCount:number;invalidRefunds:number;invalidReceipts:number;generalNetMinor:string;campaignNetMinor:string;sourceAsOf:Date}>(`
+   receiptsIssued:number;requestedMinor:string;pendingMinor:string;failedMinor:string;receivedMinor:string;verifiedRefundMinor:string;verifiedRefundCount:number;invalidRefunds:number;invalidReceipts:number;generalNetMinor:string;campaignNetMinor:string;sourceAsOf:Date}>(`
    WITH scoped AS (
     SELECT d.id,d.root_realm_id,d.source_status,d.amount_minor,d.currency,d.campaign_id FROM donation d
     LEFT JOIN campaign c ON c.root_realm_id=d.root_realm_id AND c.id=d.campaign_id
@@ -170,6 +173,9 @@ export class DonationAdminService{
     count(*) FILTER(WHERE source_status IN('FAILED','EXPIRED'))::int failed,
     count(*) FILTER(WHERE source_status='RECEIVED_POSTED' AND NOT posted OR posted AND source_status<>'RECEIVED_POSTED' OR currency<>'INR')::int unverified,
     (SELECT count(*)::int FROM receipts) AS "receiptsIssued",
+    coalesce(sum(amount_minor) FILTER(WHERE currency='INR'),0)::text AS "requestedMinor",
+    coalesce(sum(amount_minor) FILTER(WHERE source_status IN('REQUESTED','LINK_READY','PAYMENT_PENDING','VERIFIED_EXTERNAL','RECONCILIATION_PENDING') AND currency='INR'),0)::text AS "pendingMinor",
+    coalesce(sum(amount_minor) FILTER(WHERE source_status IN('FAILED','EXPIRED') AND currency='INR'),0)::text AS "failedMinor",
     coalesce(sum(amount_minor) FILTER(WHERE source_status='RECEIVED_POSTED' AND posted AND currency='INR'),0)::text AS "receivedMinor",
     (SELECT coalesce(sum(amount_minor) FILTER(WHERE valid),0)::text FROM refunds) AS "verifiedRefundMinor",
     (SELECT count(*) FILTER(WHERE valid)::int FROM refunds) AS "verifiedRefundCount",
@@ -185,7 +191,7 @@ export class DonationAdminService{
   if(!x)throw Error("Donation summary unavailable");
   const gross=BigInt(x.receivedMinor),refund=BigInt(x.verifiedRefundMinor);
   const requiresReview=x.unverified>0||x.invalidRefunds>0||x.invalidReceipts>0||refund>gross||
-    x.received+x.pending+x.failed!==x.total;
+    x.received+x.pending+x.failed!==x.total||BigInt(x.requestedMinor)!==gross+BigInt(x.pendingMinor)+BigInt(x.failedMinor);
   const {generalNetMinor,campaignNetMinor,...summary}=x;
   const breakdownValid=!requiresReview&&/^\d+$/.test(generalNetMinor)&&/^\d+$/.test(campaignNetMinor)&&BigInt(generalNetMinor)+BigInt(campaignNetMinor)===gross-refund;
   return {...summary,netReceivedMinor:(gross-refund).toString(),requiresReview,donationBreakdown:breakdownValid?{generalNetMinor,campaignNetMinor}:null};
@@ -285,7 +291,7 @@ export class DonationAdminService{
       {value:"ALL",label:scope.all?"Foundation and all branches":"All permitted branches"},
       ...(scope.all?[{value:"FOUNDATION",label:"Foundation-wide only"}]:[]),
       ...active.map(x=>({value:x.branchRef,label:x.name}))],
-    summary:summary.requiresReview?{...summary,received:null,receivedMinor:null,verifiedRefundMinor:null,netReceivedMinor:null,verifiedRefundCount:null,receiptsIssued:null}:summary,monthlyTrend:summary.requiresReview?[]:trends.rows,message:summary.requiresReview?"Some original donations or refunds require finance reconciliation. Verified totals and trend withheld.":"Totals and monthly posting trend cover the selected branch scope. List and CSV filters narrow request records; only original CG09-confirmed money counts as received."};
+    summary:summary.requiresReview?{...summary,received:null,requestedMinor:null,pendingMinor:null,failedMinor:null,receivedMinor:null,verifiedRefundMinor:null,netReceivedMinor:null,verifiedRefundCount:null,receiptsIssued:null}:summary,monthlyTrend:summary.requiresReview?[]:trends.rows,message:summary.requiresReview?"Some original donations or refunds require finance reconciliation. Verified totals and trend withheld.":"Totals and monthly posting trend cover the selected branch scope. List and CSV filters narrow request records; only original CG09-confirmed money counts as received."};
  }
  /** Role-checked, branch-scoped, bounded original report export.
   * No unmasked donor identity, PAN, bank credentials or technical UUIDs. */

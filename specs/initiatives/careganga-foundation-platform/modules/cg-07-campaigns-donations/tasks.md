@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 30 Nov targeted review increment: original scoped donation report now returns additive requested/pending/failed INR amounts (all withheld if original reconciliation integrity fails) and shared list/export grouped PENDING and FAILED_OR_EXPIRED filters; no migration, payment posting or permission change. Admin uses five reference amount cards with explicit gross/request/refund semantics. Public submit now obtains the original verified payment link after validated intent using the same proof and request-key retry path; no simulated payment or auto-receipt. Existing source contract test file extended (NOT_RUN). US002 public intent, idempotency, payment, scoped reporting and export scenarios affected; exact full original QA trace remains open. Independent review and actual PostgreSQL/Next/provider runtime and visual checks remain NOT_RUN.
+
 - 30 Nov admin reference increment: US001 list/wizard filter layout, real campaign code/status, stage descriptions and linked quick actions; US002 donation list tabs, scoped count overview, status badges, donor detail rail, staff entry stage anchors and amount-in-words; guarded /admin/campaigns/new and /admin/donations/new aliases reuse existing pages. Existing backend permission checks, API contracts, payment and posting unchanged. Exact reference field parity and full original QA case trace remain open. Source authored only; no runtime or independent QA. Do not merge.
 
 ### 30 Nov 2026 — Campaigns / Donations reference UI parity increment

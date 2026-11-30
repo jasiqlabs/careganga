@@ -719,3 +719,20 @@ test("A17 protected staff source path reuses original CG07/09 owner and locked b
  assert.match(web,/DRAFT — NOT A TAX RECEIPT/);
  assert.doesNotMatch(web,/Paid successfully!/);
 });
+
+// Reference reporting parity: source contract only; real PostgreSQL/provider tests remain separate.
+test("US002-QA05/07/18: reference amount cards and grouped status filters use the original scoped report",()=>{
+ const admin=source("application/donation-admin.service.ts");
+ const web=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
+ assert.match(admin,/\$4='PENDING' AND d\.source_status IN\('REQUESTED','LINK_READY','PAYMENT_PENDING','VERIFIED_EXTERNAL','RECONCILIATION_PENDING'\)/);
+ assert.match(admin,/\$4='FAILED_OR_EXPIRED' AND d\.source_status IN\('FAILED','EXPIRED'\)/);
+ assert.match(admin,/BigInt\(x\.requestedMinor\)!==gross\+BigInt\(x\.pendingMinor\)\+BigInt\(x\.failedMinor\)/);
+ assert.match(admin,/requestedMinor:null,pendingMinor:null,failedMinor:null/);
+ assert.match(web,/summary\.requestedMinor/);assert.match(web,/summary\.pendingMinor/);
+});
+test("US002-QA03/09: public pay action retains original private proof and request key",()=>{
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ assert.match(web,/await requestLink\(out\.statusToken\)/);
+ assert.match(web,/statusToken:token,requestKey:linkKey\.current/);
+ assert.match(web,/u\.hostname!=="rzp\.io"/);
+});
