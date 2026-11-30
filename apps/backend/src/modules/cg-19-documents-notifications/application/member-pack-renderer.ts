@@ -34,9 +34,17 @@ function qr(page:PDFPage,token:string,x:number,y:number,length:number){
 }
 async function embed(pdf:PDFDocument,asset:{bytes:Buffer;mime:string}){
  if(asset.bytes.length<1||asset.bytes.length>2097152)throw new ServiceUnavailableException("Approved Foundation brand file unavailable");
- if(asset.mime==="image/png")return pdf.embedPng(asset.bytes);
- if(asset.mime==="image/jpeg")return pdf.embedJpg(asset.bytes);
- throw new ServiceUnavailableException("Approved Foundation branding type is unavailable");
+ if(!["image/png","image/jpeg"].includes(asset.mime))throw new ServiceUnavailableException("Approved Foundation branding type is unavailable");
+ try{
+  return asset.mime==="image/png"?await pdf.embedPng(asset.bytes):await pdf.embedJpg(asset.bytes);
+ }catch{
+  try{
+   const normalized=await sharp(asset.bytes,{failOn:"error"}).rotate().png().toBuffer();
+   return await pdf.embedPng(normalized);
+  }catch{
+   throw new ServiceUnavailableException("Approved Foundation branding image could not be embedded.");
+  }
+ }
 }
 function image(page:PDFPage,picture:PDFImage,x:number,y:number,width:number,height:number){
  const size=picture.scaleToFit(width,height);page.drawImage(picture,{x:x+(width-size.width)/2,y:y+(height-size.height)/2,width:size.width,height:size.height});
