@@ -5,7 +5,7 @@ import { FoundationStructurePanel } from "./foundation-structure-panel";
 import { AccessDeniedView } from "../../shared/access-denied-view";
 import { UnavailablePage } from "../../shared/unavailable-page";
 
-export async function FoundationStructurePage({departmentRoute,initialDepartmentRef}:{departmentRoute?:"list"|"new"|"detail";initialDepartmentRef?:string}={}){
+export async function FoundationStructurePage({departmentRoute,initialDepartmentRef,initialSection}:{departmentRoute?:"list"|"new"|"detail";initialDepartmentRef?:string;initialSection?:"profile"|"geography"}={}){
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)redirect("/admin/login");
   const backend=process.env.BACKEND_URL;
@@ -38,7 +38,7 @@ export async function FoundationStructurePage({departmentRoute,initialDepartment
         canViewAudit={actions.includes("platform.audit.view")}
         canViewRecovery={actions.includes("platform.recovery.view")}
         canViewFoundation={canView}/>
-      <main className="workspace"><FoundationStructurePanel key={departmentRoute+":"+(initialDepartmentRef??"")} actions={actions} departmentRoute={departmentRoute} initialDepartmentRef={initialDepartmentRef}/></main>
+      <main className="workspace"><FoundationStructurePanel key={departmentRoute+":"+(initialDepartmentRef??"")+":"+(initialSection??"")} actions={actions} departmentRoute={departmentRoute} initialDepartmentRef={initialDepartmentRef} initialSection={initialSection}/></main>
     </div>;
   }catch(e){
     if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;

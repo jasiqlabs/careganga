@@ -141,7 +141,7 @@ function departmentQuery(search:string,kind:string,status:string,parent:string,h
   return params.toString();
 }
 
-export function FoundationStructurePanel({ actions,departmentRoute,initialDepartmentRef }: { actions: string[];departmentRoute?:"list"|"new"|"detail";initialDepartmentRef?:string }) {
+export function FoundationStructurePanel({ actions,departmentRoute,initialDepartmentRef,initialSection }: { actions: string[];departmentRoute?:"list"|"new"|"detail";initialDepartmentRef?:string;initialSection?:"profile"|"geography" }) {
   const router=useRouter();
   const can = (permission: string) => actions.includes(permission);
   const available: Tab[] = [
@@ -150,7 +150,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     ...(can("foundation.departments.view") ? ["departments" as const] : []),
   ];
 
-  const [tab, setTab] = useState<Tab>(() => available.includes("departments") ? "departments" : available[0] ?? "profile");
+  const [tab, setTab] = useState<Tab>(() => initialSection&&available.includes(initialSection)?initialSection:available.includes("departments") ? "departments" : available[0] ?? "profile");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [form, setForm] = useState(initialProfile);
   const [areas, setAreas] = useState<Area[]>([]);
@@ -632,6 +632,11 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
           </button>
         ))}
       </div>}
+
+      {departmentRoute==="list"&&(can("foundation.profile.view")||can("foundation.geography.view"))&&<nav className="cg-reference-dept-actions" aria-label="Related Foundation administration">
+        {can("foundation.profile.view")&&<button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>router.push("/admin/foundation?section=profile")}><Building2 size={14}/> Foundation Profile</button>}
+        {can("foundation.geography.view")&&<button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>router.push("/admin/foundation?section=geography")}><MapPin size={14}/> Geography</button>}
+      </nav>}
 
       {/* Status & Alerts */}
       {loading && (
@@ -1359,6 +1364,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                       onChange={(val) => setDeptParent(val)}
                       options={[
                         { value: "", label: "Foundation top level" },
+                        ...(deptParent&&!departmentOptions.some(x=>x.departmentRef===deptParent)?[{value:deptParent,label:selectedDept?.parentName??"Previously assigned parent"}]:[]),
                         ...departmentOptions
                           .filter((x) => x.active && x.departmentRef !== deptRef)
                           .map((x) => ({
@@ -1494,7 +1500,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginBottom: "1.5rem" }}>
-                {participantsReadyFor!==focusedDept&&<p role="status">Checking officeholder records… If unavailable, refresh to retry.</p>}
+                {participantsReadyFor!==focusedDept&&<p role="status">Officeholder records are being checked or are unavailable. Refresh to retry.</p>}
                 {(participantsReadyFor===focusedDept?participants:[]).map((p) => (
                   <div
                     key={p.participationRef}

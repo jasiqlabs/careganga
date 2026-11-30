@@ -1645,6 +1645,7 @@ export function FoundationStructureScreen({
                     onChange={setDeptParent}
                     options={[
                       { value: "", label: "Foundation top level" },
+                      ...(deptParent&&!deptOptions.some(x=>x.departmentRef===deptParent)?[{value:deptParent,label:focusedDept?.parentName??"Previously assigned parent"}]:[]),
                       ...deptOptions
                         .filter((x) => x.active && x.departmentRef !== deptRef)
                         .map((x) => ({
@@ -1772,7 +1773,7 @@ export function FoundationStructureScreen({
                 {participantsReadyFor!==focusedDeptRef&&<Text style={styles.emptyText}>Checking officeholder records… If unavailable, refresh to retry.</Text>}
                 {/* Participants List */}
                 <View style={{ marginBottom: 16 }}>
-                  {(participantsReadyFor===focusedDeptRef?participants:[]).map((p) => (
+                  {(focusedDept&&participantsReadyFor===focusedDeptRef?participants:[]).map((p) => (
                     <View key={p.participationRef} style={styles.participantItem}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.participantName}>
@@ -1832,7 +1833,7 @@ export function FoundationStructureScreen({
                     </View>
                   ))}
 
-                  {participantsReadyFor===focusedDeptRef&&participants.length === 0 && (
+                  {focusedDept&&participantsReadyFor===focusedDeptRef&&participants.length === 0 && (
                     <Text style={styles.emptyText}>No officeholders recorded for this record.</Text>
                   )}
                 </View>
