@@ -121,6 +121,7 @@ export class CommunicationWorker implements OnModuleInit,OnModuleDestroy{
     if(this.busy||this.stopped)return;
     this.busy=true;
     try{
+      try{await this.applications.tick();}catch{/* Original application queue remains durable. */}
       // One bounded durable source check per minute recovers a lost LISTEN
       // hint or more than 1000 events after a long outage.
       if(this.rootRef){
@@ -133,7 +134,6 @@ export class CommunicationWorker implements OnModuleInit,OnModuleDestroy{
       await this.reconcilePendingLabReleases();
       await this.payroll.tick();
       await this.delivery.tick();
-      try{await this.applications.tick();}catch{/* Original application queue remains durable. */}
     }
     catch{/* Fail closed: no fabricated delivered state or hidden queue success. */}
     finally{this.busy=false;}
