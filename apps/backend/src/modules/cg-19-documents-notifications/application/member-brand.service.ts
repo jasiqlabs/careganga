@@ -95,7 +95,8 @@ export class MemberBrandService{
   const a=await this.actor(token);
   return this.run(a,async tx=>{
    const row=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[a.realmId])).rows[0];
-   return row?{configured:true,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name}:{configured:false,version:0};
+   const qrConfigured=Buffer.from(process.env.CG19_MEMBER_QR_KEY??"","base64").length===32;
+   return row?{configured:true,qrConfigured,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name}:{configured:false,qrConfigured,version:0};
   });
  }
  async approve(token:string,raw:unknown){
