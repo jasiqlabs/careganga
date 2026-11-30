@@ -86,6 +86,7 @@ export class ApplicationNotificationService{
   }
   const status=q.event==="SUBMITTED"?"Pending review":q.event==="REJECTED"?"Rejected":q.event==="APPROVED"&&s.case_status==="PENDING_OWNER"?"Pending activation":q.event==="PAYMENT_CONFIRMED"?(s.case_status==="OWNER_COMPLETED"?"Approved":s.case_status==="REJECTED"?"Rejected":s.case_status==="PENDING_OWNER"?"Pending activation":"Pending review"):"Approved";
   const attachments=pack?.attachments??[];
+  if(q.event==="PAYMENT_CONFIRMED"&&q.channel==="EMAIL"&&s.email){try{const pdf=await this.members.notificationPaymentSlip(q.realm_id,q.case_id,s.email);if(pdf)attachments.push({filename:"CareGanga-Membership-Payment-Slip.pdf",content:pdf,contentType:"application/pdf"});}catch{await this.defer(q,"Verified payment slip not ready");return;}}
   // Avoid exceeding provider MIME limits; private portal remains the fallback.
   const safeAttachments=attachments.reduce((n,f)=>n+f.content.length,0)<=15*1024*1024?attachments:[];
   const n:ApplicationNotice={kind:s.kind,event:q.event,name:s.name,applicationNumber:s.application_number,plan:s.plan,submittedAt:s.submitted_at,trackingUrl:url,status,
