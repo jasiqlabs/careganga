@@ -22,3 +22,5 @@
 @media(max-width:1180px){.tabCard .documentGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.tabCard{padding:14px;gap:13px}.tabCard .documentGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.tabCard .infoRows>div{grid-template-columns:minmax(95px,36%) minmax(0,1fr)}.paymentMetrics{grid-template-columns:1fr}.profileBadge strong{display:inline-flex}}
 @media(max-width:420px){.tabCard .documentGrid{grid-template-columns:1fr}.tabCard .infoRows>div{grid-template-columns:1fr;gap:4px}.tabCard .infoRows dd{padding-left:0}.tabCard .infoRows dd:before{content:none}}
+
+.receiptActions{display:flex;align-items:center;gap:5px}.receiptActions button,.receiptActions .outlineLink{display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:4px 7px;border:1px solid #e2e9f5;background:white;color:#245eff;border-radius:5px;font-size:11px;text-decoration:none}
