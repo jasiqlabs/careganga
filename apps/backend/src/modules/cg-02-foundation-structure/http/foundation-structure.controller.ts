@@ -57,6 +57,15 @@ export class FoundationStructureController {
   updateDepartment(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string,@Body() body:unknown){
     return this.service.updateDepartment(bearer,ref,body as Parameters<FoundationStructureService["updateDepartment"]>[2]);
   }
+  @Get("departments/:departmentRef/comments")
+  departmentComments(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string,@Query("offset") offset?:string){
+    if(offset!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offset))throw new BadRequestException("Check the comments page");
+    return this.service.departmentComments(bearer,ref,offset?Number(offset):0);
+  }
+  @Post("departments/:departmentRef/comments")
+  addDepartmentComment(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string,@Body() body:unknown){
+    return this.service.addDepartmentComment(bearer,ref,body as Parameters<FoundationStructureService["addDepartmentComment"]>[2]);
+  }
   @Get("officeholders/options")
   officeholderOptions(@Headers("authorization") bearer:string,@Query("search") search?:string){
     return this.service.officeholderOptions(bearer,search??"");

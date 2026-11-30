@@ -1797,6 +1797,7 @@ export function FoundationStructureScreen({
                     <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>{setParticipantRevision(x=>x+1);void reload();}}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
                   </View>
                 </View>}
+                {focusedDept&&<NativeDepartmentComments key={focusedDept.departmentRef} departmentRef={focusedDept.departmentRef} canManage={canManageDepartments} blocked={busy||Boolean(pending)} api={api} onAdd={message=>save("POST","departments/"+encodeURIComponent(focusedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/>}
                 {focusedDept&&can("projects.view")&&<NativeDepartmentProjects key={focusedDept.departmentRef} department={focusedDept} blocked={busy||Boolean(pending)} api={api} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} openBudget={projectRef=>{if(!busy&&!pending)setBudgetWorkspace({projectRef});}}/>}
                 {focusedDept&&<View style={styles.card}>
                   <Text style={styles.cardTitle}>Branches &amp; Units</Text><Text style={styles.formLabel}>Sub-departments</Text>
@@ -2588,5 +2589,26 @@ function NativeDepartmentProjects({department,blocked,api,saveProject,canViewBud
     {data&&data.items.length===0&&<Text style={styles.emptyText}>No mapped or eligible projects in your scope.</Text>}
     {data?.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <View key={p.ref} style={styles.listItemCard}><Text style={styles.listItemName}>{p.title}</Text><Text style={styles.listItemMetaText}>{p.code} · {p.branch??"Foundation"} · {p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</Text><Text style={styles.listItemMetaText}>Planned period: {p.plannedStart??"—"} – {p.plannedEnd??"—"}</Text><Text style={styles.listItemMetaText}>Planned amount: {departmentMoney(p.plannedBudgetMinor)}</Text><Text style={styles.listItemMetaText}>Allocated: {p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"} · Utilized: {p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</Text>{p.canChange&&(p.linked||department.active)&&<Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>change(p)}><Text style={styles.secondaryButtonText}>{p.linked?"Unmap":"Map project"}</Text></Pressable>}{p.linked&&canViewBudgets&&canManageBudgets&&<Pressable style={styles.secondaryButton} disabled={blocked} onPress={()=>openBudget(p.ref)}><Text style={styles.secondaryButtonText}>Set budget</Text></Pressable>}</View>;})}
     <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}><Pressable style={styles.secondaryButton} disabled={blocked||loading||offset===0} onPress={()=>setOffset(Math.max(0,offset-25))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading||data?.nextOffset==null} onPress={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
+  </View>;
+}
+
+type DepartmentCommentPage={comments:{commentRef:string;author:string;message:string;recordedAt:string}[];nextOffset:number|null};
+function NativeDepartmentComments({departmentRef,canManage,blocked,api,onAdd}:{departmentRef:string;canManage:boolean;blocked:boolean;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>;onAdd:(message:string)=>void}){
+  const [rows,setRows]=useState<DepartmentCommentPage["comments"]>([]),[offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState(""),[revision,setRevision]=useState(0);
+  useEffect(()=>{
+    let current=true;setLoading(true);setError("");
+    void api<DepartmentCommentPage>("departments/"+encodeURIComponent(departmentRef)+"/comments?offset="+offset)
+      .then(x=>{if(current){setRows(x.comments);setNext(x.nextOffset);}})
+      .catch(()=>{if(current){setRows([]);setNext(null);setError("Comments could not be verified.");}})
+      .finally(()=>{if(current)setLoading(false);});
+    return()=>{current=false;};
+  },[departmentRef,offset,revision,api]);
+  return <View style={styles.card}>
+    <Text style={styles.cardTitle}>Comments</Text>
+    {loading?<ActivityIndicator/>:error?<Text style={styles.errorText}>{error}</Text>:rows.length===0?<Text style={styles.emptyText}>No comments yet.</Text>:rows.map(x=><View style={styles.listItemCard} key={x.commentRef}><Text style={styles.listItemName}>{x.author}</Text><Text>{new Date(x.recordedAt).toLocaleString("en-IN")}</Text><Text>{x.message}</Text></View>)}
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked||offset===0} onPress={()=>setOffset(x=>Math.max(0,x-50))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable>
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked||next===null} onPress={()=>next!==null&&setOffset(next)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable>
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
+    {canManage&&<><Text style={styles.formLabel}>Add comment</Text><TextInput style={styles.searchInput} accessibilityLabel="Add department comment" multiline maxLength={2000} value={message} onChangeText={setMessage} editable={!blocked} placeholder="Enter a department update"/><Pressable style={styles.secondaryButton} disabled={blocked||!message.trim()} onPress={()=>onAdd(message.trim())}><Text style={styles.secondaryButtonText}>Post comment</Text></Pressable></>}
   </View>;
 }

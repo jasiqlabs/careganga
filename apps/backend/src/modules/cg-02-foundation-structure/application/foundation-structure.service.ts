@@ -77,7 +77,7 @@ export class FoundationStructureService {
   }
   private async perform(bearer:string,permission:string,action:string,requestKey:string,payload:unknown,
       kind:string,change:(client:PoolClient,actor:VerifiedFoundationActor)=>Promise<{id:string;version:number}>,
-      lockRoot=false):Promise<Outcome>{
+      lockRoot=false,commentText:string|null=null):Promise<Outcome>{
     const actor=await this.actor(bearer,permission);
     const client=await this.db.connect();
     let transactionOpen=false;
@@ -95,9 +95,9 @@ export class FoundationStructureService {
       }
       const result=await change(client,actor);
       await client.query(`
-        INSERT INTO foundation_event(root_realm_id,actor_ref,entity_kind,entity_ref,action,version,command_ref)
-        VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        [actor.realmId,actor.accountId,kind,result.id,action,result.version,command.id]);
+        INSERT INTO foundation_event(root_realm_id,actor_ref,entity_kind,entity_ref,action,version,command_ref,comment_text)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [actor.realmId,actor.accountId,kind,result.id,action,result.version,command.id,commentText]);
       await client.query(`
         UPDATE foundation_command SET result_ref=$2,result_version=$3 WHERE id=$1`,
         [command.id,result.id,result.version]);
@@ -498,13 +498,43 @@ export class FoundationStructureService {
         return {id:done.rows[0].id,version:2};
       },true);
   }
+  async departmentComments(bearer:string,departmentRef:string,offset=0){
+    id(departmentRef);
+    if(!Number.isInteger(offset)||offset<0||offset>50000)throw new BadRequestException("Check the comments page");
+    const actor=await this.actor(bearer,"foundation.departments.view");
+    const exists=await this.db.query(`SELECT 1 FROM department WHERE root_realm_id=$1 AND id=$2 AND scope_kind='FOUNDATION'`,[actor.realmId,departmentRef]);
+    if(!exists.rowCount)throw new NotFoundException("Department unavailable");
+    const result=await this.db.query<{id:string;actor_ref:string;comment_text:string;at:Date}>(`
+      SELECT id,actor_ref,comment_text,at FROM foundation_event
+      WHERE root_realm_id=$1 AND entity_kind='DEPARTMENT' AND entity_ref=$2 AND action='DEPARTMENT_COMMENT_ADD'
+      ORDER BY at DESC,id DESC LIMIT 51 OFFSET $3`,[actor.realmId,departmentRef,offset]);
+    const rows=result.rows.slice(0,50);
+    const client=await this.db.connect();
+    try{
+      const labels=await this.identity.accountLabels(client,actor,rows.map(x=>x.actor_ref));
+      return {comments:rows.map(x=>({commentRef:x.id,author:labels[x.actor_ref]??"Staff account",message:x.comment_text,recordedAt:x.at.toISOString()})),
+        nextOffset:result.rows.length>50?offset+50:null};
+    }finally{client.release();}
+  }
+  async addDepartmentComment(bearer:string,departmentRef:string,input:{requestKey:string;message:string}){
+    id(departmentRef);
+    if(!input||typeof input!=="object"||Array.isArray(input))throw new BadRequestException("Enter a comment");
+    const message=text(input.message,1,2000);
+    return this.perform(bearer,"foundation.departments.manage","DEPARTMENT_COMMENT_ADD",input.requestKey,
+      {departmentRef,message},"DEPARTMENT",async(client,actor)=>{
+        const row=await client.query<{id:string;version:number}>(`
+          SELECT id,version FROM department WHERE root_realm_id=$1 AND id=$2 AND scope_kind='FOUNDATION' FOR SHARE`,[actor.realmId,departmentRef]);
+        if(!row.rowCount)throw new NotFoundException("Department unavailable");
+        return row.rows[0];
+      },false,message);
+  }
   async lookupChange(bearer:string,action:string,requestKey:string){
     id(requestKey);
     const actions:Record<string,string>={
       PROFILE_SAVE:"foundation.profile.manage",AREA_CREATE:"foundation.geography.manage",
       AREA_UPDATE:"foundation.geography.manage",DEPARTMENT_CREATE:"foundation.departments.manage",
       DEPARTMENT_UPDATE:"foundation.departments.manage",PARTICIPANT_ADD:"foundation.departments.assign",
-      PARTICIPANT_END:"foundation.departments.assign"
+      PARTICIPANT_END:"foundation.departments.assign",DEPARTMENT_COMMENT_ADD:"foundation.departments.manage"
     };
     const permission=actions[action];
     if(!permission)throw new BadRequestException("This change type is not supported");

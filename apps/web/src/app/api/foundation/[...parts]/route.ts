@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const dynamic="force-dynamic";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const actions=new Set(["PROFILE_SAVE","AREA_CREATE","AREA_UPDATE","DEPARTMENT_CREATE",
-  "DEPARTMENT_UPDATE","PARTICIPANT_ADD","PARTICIPANT_END"]);
+  "DEPARTMENT_UPDATE","PARTICIPANT_ADD","PARTICIPANT_END","DEPARTMENT_COMMENT_ADD"]);
 function allowed(parts:string[],method:string){
   if(parts[0]==="branch-access"){
     if(parts.length===2&&parts[1]==="assignments")return method==="GET"||method==="POST";
@@ -71,7 +71,7 @@ function allowed(parts:string[],method:string){
     if(parts[0]==="geography"&&UUID.test(parts[1]))return method==="PATCH";
     if(parts[0]==="departments"&&UUID.test(parts[1]))return method==="GET"||method==="PATCH";
   }
-  if(parts.length===3&&parts[0]==="departments"&&UUID.test(parts[1])&&parts[2]==="participants")
+  if(parts.length===3&&parts[0]==="departments"&&UUID.test(parts[1])&&["participants","comments"].includes(parts[2]))
     return method==="GET"||method==="POST";
   if(parts.length===3&&parts[0]==="changes"&&actions.has(parts[1])&&UUID.test(parts[2]))
     return method==="GET";

@@ -1502,6 +1502,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
               <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
             </div>
+            <DepartmentComments key={selectedDept.departmentRef} departmentRef={selectedDept.departmentRef} canManage={can("foundation.departments.manage")} blocked={busy||Boolean(pending)} onAdd={message=>save("POST","/departments/"+encodeURIComponent(selectedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/>
             {can("projects.view")&&<DepartmentProjects key={selectedDept.departmentRef} department={selectedDept} blocked={busy||Boolean(pending)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/>}
             <section className="cg-reference-dept-card"><h2><Network size={16}/> Branches &amp; Units</h2>
               <div className="cg-reference-dept-detail-grid">
@@ -1787,5 +1788,24 @@ function DepartmentProjects({department,blocked,canViewBudgets,canManageBudgets,
     {data&&data.items.length===0&&<p>No mapped or eligible projects in your scope.</p>}
     {data&&data.items.length>0&&<div className="cg-table-container"><table className="cg-data-table role-table"><thead><tr><th>Project / program</th><th>Planned amount</th><th>Allocated (verified)</th><th>Utilized (verified)</th><th>Planned period</th><th>Status</th><th>Action</th></tr></thead><tbody>{data.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <tr key={p.ref}><td><strong>{p.title}</strong><small> {p.code} · {p.branch??"Foundation"}</small></td><td>{departmentMoney(p.plannedBudgetMinor)}</td><td>{p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"}</td><td>{p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</td><td>{p.plannedStart??"—"} – {p.plannedEnd??"—"}</td><td>{p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</td><td><div className="cg-reference-dept-actions">{p.canChange&&(p.linked||department.active)&&<button type="button" className="cg-btn-secondary" disabled={blocked||loading} onClick={()=>change(p)}>{p.linked?"Unmap":"Map project"}</button>}{p.linked&&canViewBudgets&&canManageBudgets&&!blocked&&<a className="cg-btn-secondary" href={"/admin/finance/budgets?projectRef="+encodeURIComponent(p.ref)}>Set budget</a>}</div></td></tr>;})}</tbody></table></div>}
     <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={blocked||loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-25))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={blocked||loading||data?.nextOffset==null} onClick={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}>Next</button><button type="button" className="cg-btn-secondary" disabled={blocked||loading} onClick={()=>setRevision(x=>x+1)}>Refresh</button></div>
+  </section>;
+}
+
+type DepartmentCommentPage={comments:{commentRef:string;author:string;message:string;recordedAt:string}[];nextOffset:number|null};
+function DepartmentComments({departmentRef,canManage,blocked,onAdd}:{departmentRef:string;canManage:boolean;blocked:boolean;onAdd:(message:string)=>void}){
+  const [rows,setRows]=useState<DepartmentCommentPage["comments"]>([]),[offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState(""),[revision,setRevision]=useState(0);
+  useEffect(()=>{
+    let current=true;setLoading(true);setError("");
+    void json<DepartmentCommentPage>("/departments/"+encodeURIComponent(departmentRef)+"/comments?offset="+offset)
+      .then(x=>{if(current){setRows(x.comments);setNext(x.nextOffset);}})
+      .catch(()=>{if(current){setRows([]);setNext(null);setError("Comments could not be verified.");}})
+      .finally(()=>{if(current)setLoading(false);});
+    return()=>{current=false;};
+  },[departmentRef,offset,revision]);
+  return <section className="cg-reference-dept-card">
+    <h2>Comments</h2>
+    {loading?<p role="status">Loading comments…</p>:error?<p role="alert">{error}</p>:rows.length===0?<p>No comments yet.</p>:rows.map(x=><div className="cg-reference-dept-ranking" key={x.commentRef}><div style={{minWidth:0}}><strong>{x.author}</strong><small>{new Date(x.recordedAt).toLocaleString("en-IN")}</small><p style={{overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>{x.message}</p></div></div>)}
+    <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={loading||blocked||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-50))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={loading||blocked||next===null} onClick={()=>next!==null&&setOffset(next)}>Next</button><button type="button" className="cg-btn-secondary" disabled={loading||blocked} onClick={()=>setRevision(x=>x+1)}>Refresh</button></div>
+    {canManage&&<form onSubmit={e=>{e.preventDefault();if(message.trim()&&!blocked)onAdd(message.trim());}}><label htmlFor="department-comment">Add comment</label><textarea id="department-comment" className="cg-f-input" rows={3} maxLength={2000} value={message} onChange={e=>setMessage(e.target.value)} disabled={blocked} placeholder="Enter a department update"/><button type="submit" className="cg-btn-primary" disabled={blocked||!message.trim()}>Post comment</button></form>}
   </section>;
 }
