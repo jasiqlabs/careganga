@@ -66,7 +66,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  }
  const pct=(n:number)=>total?Math.min(100,Math.max(0,n/total*100)):0;
  const stats:ReadonlyArray<readonly [string,number|null|undefined,string]> = [["Total Members",total,"#5140b1"],["Active Members",page?.overview.active,"#12a150"],["Expired Members",page?.overview.expired,"#f4a000"],["Cancelled Members",page?.overview.cancelled,"#d53239"],["New This Month",page&&(!canReview||pendingPage?.pendingNewThisMonth!==undefined)?(page.overview.newThisMonth??0)+(pendingPage?.pendingNewThisMonth??0):undefined,"#df6e9a"],...(canReview?[["Pending",pendingCount,"#f4a000"] as const]:[])];
- if(canReview&&reviewRef)return <MemberReviewPanel key={reviewRef} initialCaseRef={reviewRef} onBack={()=>{setReviewRef(null);resetPaging();setEpoch(x=>x+1);}}/>;
+ if(canReview&&reviewRef)return <MemberReviewPanel key={reviewRef} canIssueDocs={canIssueDocs} initialCaseRef={reviewRef} onBack={()=>{setReviewRef(null);resetPaging();setEpoch(x=>x+1);}}/>;
  if(chosen)return <section className={`cg04-roster ${styles.roster}`} aria-label="Member Details">
   <div className={styles.sectionHead}><h2>Member Details</h2><button type="button" onClick={()=>setSelectedRef(null)}>← Back to Members</button></div>
   <div className={styles.card}><h3>{chosen.name}</h3><p>Member ID: {chosen.memberNumber} · {human(chosen.status)}</p><p>{chosen.mobile} · {chosen.email??"No email provided"}</p><p>{chosen.city}, {chosen.district}{chosen.state?", "+chosen.state:""} · {chosen.branch??"Foundation"}</p></div>
