@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import type {CG04RosterPage,CG04RosterExport} from "@careganga/api-contracts";
+import styles from "./members-reference.module.css";
 import {MemberDocumentManager} from "./member-document-manager";
 const categories={ALL:"All tiers",ANNUAL:"Annual",LIFETIME:"Lifetime",HONORARY:"Honorary",STUDENT:"Student",OTHER:"Other"};
 const statuses={ALL:"All statuses",ACTIVE:"Active",EXPIRED:"Expired",SUSPENDED:"Suspended",CANCELLED:"Cancelled"};
@@ -13,10 +14,13 @@ async function request<T>(url:string):Promise<T>{
  if(!r.ok||data===null)throw Object.assign(new Error(typeof data?.message==="string"?data.message:"Membership roster could not be confirmed."),{status:r.status});
  return data as T;
 }
-export function MemberRoster({canExport=false,canIssueDocs=false,onOverview}:{canExport?:boolean;canIssueDocs?:boolean;onOverview?:(value:CG04RosterPage["overview"]|null)=>void}){
+export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false,onOverview}:{canExport?:boolean;canIssueDocs?:boolean;canReview?:boolean;onOverview?:(value:CG04RosterPage["overview"]|null)=>void}){
  const [draft,setDraft]=useState<Filter>(initial),[filter,setFilter]=useState<Filter>(initial),[cursor,setCursor]=useState(""),[history,setHistory]=useState<string[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
  const seq=useRef(0);
+ const [showFilters,setShowFilters]=useState(true);
+ const [pendingCount,setPendingCount]=useState<number|null>(null);
+ useEffect(()=>{if(!canReview)return;let active=true;const refresh=()=>{if(document.visibilityState!=="visible"){setPendingCount(null);return;}void request<{overview:{pending:number}}>("/api/membership/reviews?status=ALL&offset=0").then(v=>{if(active&&document.visibilityState==="visible"&&Number.isSafeInteger(v.overview.pending)&&v.overview.pending>=0)setPendingCount(v.overview.pending);}).catch(()=>{if(active)setPendingCount(null);});};refresh();document.addEventListener("visibilitychange",refresh);return()=>{active=false;document.removeEventListener("visibilitychange",refresh);};},[canReview,epoch]);
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
   const params=new URLSearchParams({...filter,cursor});
@@ -29,15 +33,15 @@ export function MemberRoster({canExport=false,canIssueDocs=false,onOverview}:{ca
  const chosen=page?.items.find(m=>m.ref===selectedRef)??null;
  const apply=(e?:FormEvent)=>{e?.preventDefault();if(draft.joinedFrom&&draft.joinedTo&&draft.joinedFrom>draft.joinedTo){setError("Start date must be on or before the end date.");return;}setError("");setHistory([]);setCursor("");setFilter({...draft,q:draft.q.trim()});};
  const reset=()=>{setDraft(initial());setFilter(initial());setHistory([]);setCursor("");};
- const presets=[{key:"ALL",label:"All"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
+ const presets=[{key:"ALL",label:"All Members"},{key:"ACTIVE",label:"Active"},{key:"GENERAL",label:"General"},{key:"PAID",label:"Paid"},{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}] as const;
  const preset=(key:typeof presets[number]["key"])=>{
-  const next:Filter={...initial(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
+  const next:Filter={...initial(),feeClass:key==="GENERAL"||key==="PAID"?key:"ALL",status:key==="ACTIVE"||key==="EXPIRED"||key==="CANCELLED"?key:"ALL"};
   // The previous status must apply to expiry/cancellation, not merely the fee filter.
   if(key==="EXPIRED"||key==="CANCELLED")next.status=key;
   setDraft(next);setFilter(next);setHistory([]);setCursor("");setError("");
  };
  const currentPreset=filter.q===""&&filter.category==="ALL"&&filter.branch===""&&filter.joinedFrom===""&&filter.joinedTo===""
-  ?filter.status==="EXPIRED"||filter.status==="CANCELLED"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
+  ?filter.status==="ACTIVE"||filter.status==="EXPIRED"||filter.status==="CANCELLED"?filter.status:filter.status==="ALL"&&["GENERAL","PAID"].includes(filter.feeClass)?filter.feeClass:filter.status==="ALL"&&filter.feeClass==="ALL"?"ALL":null:null;
  async function exportCsv(){
   if(busy)return;setBusy(true);setError("");setNotice("");
   try{
@@ -48,33 +52,31 @@ export function MemberRoster({canExport=false,canIssueDocs=false,onOverview}:{ca
    setTimeout(()=>URL.revokeObjectURL(url),1500);setNotice(data.rows+" member records exported for your permitted scope.");
   }catch(e){setError(e instanceof Error?e.message:"Member export could not be confirmed.");}finally{setBusy(false);}
  }
- return <section className="cg04-panel cg04-roster" aria-label="Patron roster directory">
- <div className="cg04-roster-head"><div><h2>Patron Roster Directory</h2><p className="cg04-muted">Approved members only. The current role and permitted Foundation locations determine which records appear.</p></div>
- {canExport&&<button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Export Members</button>}</div>
- {canIssueDocs&&<MemberDocumentManager memberRef={chosen?.ref} memberNumber={chosen?.memberNumber}/>}
- <nav className="cg04-roster-tabs" aria-label="Membership quick filters">{presets.map(x=><button key={x.key} type="button" disabled={busy||loading} aria-pressed={currentPreset===x.key} onClick={()=>preset(x.key)} title={x.key==="GENERAL"?"Members with no joining fee":x.key==="PAID"?"Members with an accepted joining fee":undefined}>{x.label}</button>)}</nav>
+ const pct=(n:number)=>page?.overview.total?Math.min(100,Math.max(0,n/page.overview.total*100)):0;
+ const stats=[["Approved Members",page?.overview.total,"#5140b1"],["Active Members",page?.overview.active,"#12a150"],["Expired Members",page?.overview.expired,"#f4a000"],["Cancelled Members",page?.overview.cancelled,"#d53239"],["New This Month",page?.overview.newThisMonth,"#df6e9a"],...(canReview?[["Pending Applications",pendingCount,"#f4a000"]]:[])] as const;
+ return <section className={`cg04-roster ${styles.roster}`} aria-label="Members">
+ <div className={styles.metrics}>{stats.map(([label,value,color])=><div className={styles.metric} key={label}><span className={styles.metricIcon} style={{background:color}} aria-hidden="true">{label==="Pending Applications"?"◷":label==="Cancelled Members"?"×":"◎"}</span><div><small>{label}</small><strong>{value??"—"}</strong></div></div>)}</div>
  {!!error&&<p className="cg04-error" role="alert">{error} <button type="button" onClick={()=>setEpoch(x=>x+1)}>Try again</button></p>}
  {!!notice&&<p role="status">{notice}</p>}
- <form className="cg04-roster-filter" onSubmit={apply}>
- <label>Search member number, name or contact<input maxLength={100} placeholder="Search authorized members" value={draft.q} onChange={e=>setDraft(x=>({...x,q:e.target.value}))}/></label>
- <label>Status<select value={draft.status} onChange={e=>setDraft(x=>({...x,status:e.target.value}))}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
- <label>Membership type<select value={draft.category} onChange={e=>setDraft(x=>({...x,category:e.target.value}))}>{Object.entries(categories).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <div className={styles.layout}><div className={styles.primary}>
+ <section className={styles.card}><div className={styles.sectionHead}><h3>Advanced Filters</h3><button type="button" aria-expanded={showFilters} onClick={()=>setShowFilters(v=>!v)}>{showFilters?"Hide Filters":"Show Filters"}</button></div>
+ {showFilters&&(<form className="cg04-roster-filter" onSubmit={apply}>
+ <label>Search Keyword<input maxLength={100} placeholder="Name, mobile, email, member ID" value={draft.q} onChange={e=>setDraft(x=>({...x,q:e.target.value}))}/></label>
+ <label>Membership Status<select value={draft.status} onChange={e=>setDraft(x=>({...x,status:e.target.value}))}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <label>Membership Type<select value={draft.category} onChange={e=>setDraft(x=>({...x,category:e.target.value}))}>{Object.entries(categories).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
  <label>Fee category<select value={draft.feeClass} onChange={e=>setDraft(x=>({...x,feeClass:e.target.value}))}><option value="ALL">All members</option><option value="GENERAL">General (no joining fee)</option><option value="PAID">Paid membership</option></select></label>
- <label>Joined from<input type="date" value={draft.joinedFrom} onChange={e=>setDraft(x=>({...x,joinedFrom:e.target.value}))}/></label>
- <label>Joined through<input type="date" min={draft.joinedFrom||undefined} value={draft.joinedTo} onChange={e=>setDraft(x=>({...x,joinedTo:e.target.value}))}/></label>
+ <label>Join Date From<input type="date" value={draft.joinedFrom} onChange={e=>setDraft(x=>({...x,joinedFrom:e.target.value}))}/></label>
+ <label>Join Date To<input type="date" min={draft.joinedFrom||undefined} value={draft.joinedTo} onChange={e=>setDraft(x=>({...x,joinedTo:e.target.value}))}/></label>
  <label>Foundation branch<select value={draft.branch} onChange={e=>setDraft(x=>({...x,branch:e.target.value}))}><option value="">All permitted branches</option>{page?.branchOptions.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}</select></label>
- <button type="submit" disabled={busy||loading}>Search</button><button type="button" disabled={busy||loading} onClick={reset}>Reset</button>
- </form>
+ <button type="submit" disabled={busy||loading}>Apply Filters</button><button type="button" disabled={busy||loading} onClick={reset}>Reset</button>
+ </form>)}</section>
+ <div className={styles.card}><div className={styles.sectionHead}><nav className="cg04-roster-tabs" aria-label="Membership quick filters">{presets.map(x=><button key={x.key} type="button" disabled={busy||loading} aria-pressed={currentPreset===x.key} onClick={()=>preset(x.key)}>{x.label}{page&&x.key==="ALL"?" ("+page.overview.total+")":page&&x.key==="ACTIVE"?" ("+page.overview.active+")":page&&x.key==="EXPIRED"?" ("+page.overview.expired+")":page&&x.key==="CANCELLED"?" ("+page.overview.cancelled+")":""}</button>)}{canReview&&<a href="/admin/membership/reviews">Pending applications{pendingCount!==null?" ("+pendingCount+")":""}</a>}</nav>{canExport&&<button type="button" disabled={busy||loading} onClick={()=>void exportCsv()}>Export</button>}</div>
  {loading?<p role="status">Checking currently permitted membership roster…</p>:page&&<>
- <div className="cg04-roster-overview" aria-label="Current authorized membership overview">
-  {([["Approved members",page.overview.total],["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled]] as const).map(([label,count])=><div className="cg04-roster-stat" key={label}><small>{label}</small><strong>{count}</strong></div>)}
- </div>
- <p className="cg04-muted">Membership categories: {Object.entries(page.overview.byCategory).map(([category,count])=>human(category)+": "+count).join(" · ")||"No approved member records in your permitted scope."}</p>
- <p className="cg04-muted">Showing {page.items.length} authorized member records on this page.</p>
+ <p className="cg04-muted">Showing {page.items.length} approved member records in your permitted scope.</p>
  <div className="cg04-roster-scroll" role="region" aria-label="Approved member records" tabIndex={0}>
- <table><thead><tr><th>Member</th><th>Name</th><th>Email</th><th>Mobile</th><th>Tier</th><th>Joined</th><th>Expires</th><th>Status</th><th>City / District</th><th>Branch</th><th>Card preview</th></tr></thead>
- <tbody>{page.items.map(m=><tr key={m.ref}><td>{m.memberNumber}</td><td>{m.name}</td><td>{m.email??"Not provided"}</td><td>{m.mobile}</td><td>{m.plan}</td><td>{m.joinedOn}</td><td>{m.expiresOn??"Lifetime"}</td><td><span className={"cg04-roster-state cg04-state-"+m.status.toLowerCase()}>{human(m.status)}</span></td><td>{m.city} / {m.district}</td><td>{m.branch??"Foundation"}</td><td><button type="button" aria-pressed={selectedRef===m.ref} disabled={busy} onClick={()=>setSelectedRef(v=>v===m.ref?null:m.ref)}>Preview card</button></td></tr>)}
- {!page.items.length&&<tr><td colSpan={11}>No approved members match your permitted filters.</td></tr>}</tbody></table></div>
+ <table><thead><tr><th>Member ID</th><th>Member Details</th><th>Membership Type</th><th>Location</th><th>Status</th><th>Join Date</th><th>Expiry Date</th><th>Actions</th></tr></thead>
+ <tbody>{page.items.map(m=><tr key={m.ref}><td>{m.memberNumber}</td><td><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{m.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><strong>{m.name}</strong><small>{m.mobile}</small><small>{m.email??"No email provided"}</small></div></div></td><td>{m.plan}</td><td>{m.city} / {m.district}<small>{m.branch??"Foundation"}</small></td><td><span className={"cg04-roster-state cg04-state-"+m.status.toLowerCase()}>{human(m.status)}</span></td><td>{m.joinedOn}</td><td>{m.expiresOn??"Lifetime"}</td><td><button type="button" aria-pressed={selectedRef===m.ref} disabled={busy} onClick={()=>setSelectedRef(v=>v===m.ref?null:m.ref)}>Preview card</button></td></tr>)}
+ {!page.items.length&&<tr><td colSpan={8}>No approved members match your permitted filters.</td></tr>}</tbody></table></div>
  {chosen&&<section className="cg04-card-preview" aria-label="Non-issued permitted membership card preview">
   <div className="cg04-card-preview-head"><h3>Member card preview</h3><button type="button" onClick={()=>setSelectedRef(null)}>Close preview</button></div>
   <p className="cg04-muted">Preview only — no issued document, signing or verification QR exists yet. Actual CG-19 documents require the approved original signatory and source verification.</p>
@@ -86,5 +88,13 @@ export function MemberRoster({canExport=false,canIssueDocs=false,onOverview}:{ca
  <div className="cg04-buttons"><button disabled={!history.length||busy} type="button" onClick={()=>{setCursor(history.at(-1)??"");setHistory(x=>x.slice(0,-1));}}>Previous page</button>
  <button disabled={!page.nextCursor||busy} type="button" onClick={()=>{setHistory(x=>[...x,cursor]);setCursor(page.nextCursor??"");}}>Next page</button></div>
  </>}
+ </div></div>
+ <aside className={styles.side} aria-label="Membership summary and quick actions">
+  <section className={styles.card}><h3>Membership Summary</h3>{page?<><div className={styles.donut} style={{background:`conic-gradient(#12a150 0% ${pct(page.overview.active)}%,#f4a000 ${pct(page.overview.active)}% ${pct(page.overview.active+page.overview.expired)}%,#d53239 ${pct(page.overview.active+page.overview.expired)}% ${pct(page.overview.active+page.overview.expired+page.overview.cancelled)}%,#98a2b3 ${pct(page.overview.active+page.overview.expired+page.overview.cancelled)}% 100%)`}}><div><strong>{page.overview.total}</strong><small>Approved members</small></div></div><div className={styles.legend}>{[["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled],["Suspended",page.overview.suspended]].map(([name,n])=><div key={name}><span>{name}</span><strong>{n}</strong></div>)}</div></>:<p role="status">Summary not available yet.</p>}</section>
+  <section className={styles.card}><h3>Membership Types</h3>{page?.overview.byPlan?.length?page.overview.byPlan.map(p=><div className={styles.plan} key={p.name}><div><strong>{p.name}</strong><span>{Math.round(pct(p.count))}%</span></div><progress value={p.count} max={Math.max(1,page.overview.total)} aria-label={p.name}/><small>{p.count} members</small></div>):<p>No membership type totals available.</p>}{page?.overview.byPlanTruncated&&<small>Showing 20 largest plans.</small>}</section>
+  {(canReview||canExport||canIssueDocs)&&<section className={styles.card}><h3>Quick Actions</h3><div className={styles.quick}>{canReview&&<a href="/admin/membership/reviews">Review applications</a>}{canExport&&<button disabled={busy||loading} type="button" onClick={()=>void exportCsv()}>Download Report</button>}{canIssueDocs&&<a href="#member-document-tools">Official documents</a>}</div></section>}
+ </aside>
+ </div>
+ {canIssueDocs&&<div id="member-document-tools"><MemberDocumentManager memberRef={chosen?.ref} memberNumber={chosen?.memberNumber}/></div>}
  </section>;
 }

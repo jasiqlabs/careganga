@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
+import styles from "./members-reference.module.css";
 import type {CG04ReviewPolicy,CG04ReviewPage,CG04ReviewCase,CG04ReviewDecisionResult} from "@careganga/api-contracts";
 type Pending={url:string;body:{requestKey:string;expectedRevision:number;action:"APPROVE"|"RETURN"|"REJECT";remarks:string}};
 const base="/api/membership/reviews";
@@ -21,7 +22,7 @@ const detailTabs=[
  {key:"MEMBERSHIP",label:"Membership Details"},
  {key:"DOCUMENTS",label:"Documents"},
  {key:"PAYMENT",label:"Payment & Donation"},
- {key:"GENERATED",label:"Generated Documents"},
+ {key:"GENERATED",label:"ID Card & Certificate"},
  {key:"WORKFLOW",label:"Approval Workflow"},
  {key:"COMMUNICATION",label:"Communication",pending:true},
  {key:"ACTIVITY",label:"Activity Log"}
@@ -86,12 +87,12 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   const cmd:Pending={url:"/"+detail.caseRef+"/decide",body:{requestKey:crypto.randomUUID(),expectedRevision:detail.revision,action,remarks:remarks.trim()}};
   void send(cmd,password);
  };
- return <section className="cg04-admin cg04-review"><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>Membership Applications</h1><p className="cg04-muted">Review only the original verified applicant and protected case evidence. Approval alone does not activate a member.</p></div></header>
+ return <section className={`cg04-admin cg04-review ${styles.review}`}><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>Membership Applications</h1><p className="cg04-muted">Review only the original verified applicant and protected case evidence. Approval alone does not activate a member.</p></div></header>
  {!!error&&<p role="alert" className="cg04-error">{error}</p>}{!!note&&<p role="status" className="cg04-panel">{note}</p>}
  {policy&&!policy.configured&&<section className="cg04-panel"><h2>Membership review not configured</h2><p>Applications remain saved but cannot enter review until the protected Foundation approval workflow is configured.</p>
  {canConfigure&&<form onSubmit={e=>void configure(e)}><label>Confirm your current Foundation password<input type="password" required minLength={8} value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label><button className="cg04-primary" disabled={busy}>Configure original CG-03 approval</button></form>}
  {!canConfigure&&<p>Ask an authorized Foundation administrator to configure the review process.</p>}</section>}
- <section className="cg04-panel"><h2>Review applications</h2>
+ <section className="cg04-panel" hidden={!!detail&&detail.caseRef===selected}><h2>Advanced Filters</h2>
  <form className="cg04-review-filters" onSubmit={applySearch}>
   <label>Application status<select value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);setSelected(null);setDetail(null);setPassword("");}}>
    {statuses.map(v=><option key={v} value={v}>{v==="ALL"?"All application statuses":readable(v)}</option>)}
@@ -125,7 +126,7 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
  <div className="cg04-buttons"><button type="button" disabled={busy||offset===0} onClick={()=>{setOffset(Math.max(0,offset-25));setSelected(null);}}>Previous</button><button type="button" disabled={busy||!page.hasMore} onClick={()=>{setOffset(x=>x+25);setSelected(null);}}>Next</button></div></>:<p>No review data available.</p>}
  </section>
  {selected&&detail&&detail.caseRef===selected&&<section className="cg04-panel cg04-review-detail" aria-label="Protected membership application details">
- <header><h2>Review {detail.reference}</h2><p>Status: <strong>{readable(detail.status)}</strong> · {detail.source.applicationNumber}</p></header>
+ <div className={styles.sectionHead}><button type="button" onClick={()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");}}>← Back to applications</button><button type="button" onClick={()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");}}>Close</button></div><div className={styles.detailHero}><div className={styles.profile}><span className={styles.avatar} aria-hidden="true">{detail.source.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><h2>{detail.source.name}</h2><p>Application ID: {detail.source.applicationNumber}</p><p>{detail.source.mobile} · {detail.source.email??"No email provided"}</p><p>{detail.source.district??detail.source.city}, {detail.source.state??""}</p></div></div><div className={styles.statusCard}><h3>Current Status</h3><strong>{readable(detail.status)}</strong><p>{detail.source.plan}</p><p>Payment: {readable(detail.fee.paymentStatus)}</p></div></div>
  <nav className="cg04-review-tabs" role="tablist" aria-label="Applicant details">
   {detailTabs.map(t=><button key={t.key} type="button" role="tab"
    aria-selected={detailTab===t.key} disabled={"pending" in t&&t.pending}
@@ -134,9 +135,9 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
  </nav>
  <div role="tabpanel" className="cg04-review-tab-panel">
  {detailTab==="OVERVIEW"&&<div className="cg04-review-details">
-  <div><strong>Applicant</strong><p>{detail.source.name}</p><p>{detail.source.applicationNumber}</p></div>
-  <div><strong>Membership</strong><p>{detail.source.plan}</p><p>{readable(detail.source.category)} · {detail.source.branch??"Foundation"}</p></div>
-  <div><strong>Original approval</strong><p>{readable(detail.status)}</p><p>Documents verified: {detail.files.filter(f=>f.verified).length} of {detail.files.length}</p></div>
+  <div><strong>Personal Information</strong><p>Full name: {detail.source.name}</p><p>Mobile: {detail.source.mobile}</p><p>Email: {detail.source.email??"No email provided"}</p><p>Address: {detail.source.address}</p><p>{detail.source.city} · {detail.source.pinCode}</p></div>
+  <div><strong>Membership Information</strong><p>Membership type: {detail.source.plan}</p><p>{readable(detail.source.category)} · {detail.source.branch??"Foundation"}</p><p>Application ID: {detail.source.applicationNumber}</p><p>Accepted fee: {detail.source.currency} {money(detail.source.feeMinor)}</p><p>Payment: {readable(detail.fee.paymentStatus)}</p></div>
+  <div><strong>Quick Actions</strong><p>{readable(detail.status)}</p>{detail.canDecide&&<div className="cg04-buttons">{(["APPROVE","REJECT","RETURN"] as const).map(v=><button key={v} type="button" disabled={busy||!!pending.current} onClick={()=>{setAction(v);setPassword("");setDetailTab("WORKFLOW");}}>{v==="RETURN"?"Send Back":readable(v)}</button>)}</div>}<button type="button" onClick={()=>setDetailTab("DOCUMENTS")}>View uploaded documents ({detail.files.length})</button></div>
   <div><strong>Verified payment state</strong><p>{readable(detail.fee.paymentStatus)}</p><p>Accepted joining fee: {detail.source.currency} {money(detail.source.feeMinor)}</p></div>
  </div>}
  {detailTab==="PERSONAL"&&<div className="cg04-review-details">
