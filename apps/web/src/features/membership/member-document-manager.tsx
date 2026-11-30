@@ -18,8 +18,10 @@ async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
  return data as T;
 }
 /** Restricted to CG01 effective membership.documents.issue root permission by page and CG19. */
-export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:string|null;memberNumber?:string}){
- const [opened,setOpened]=useState(false),[brand,setBrand]=useState<Brand|null>(null),[assets,setAssets]=useState<Partial<Record<AssetKind,string>>>({});
+type Props={mode:"settings";memberRef?:never;memberNumber?:never}|{mode:"member";memberRef:string;memberNumber:string};
+export function MemberDocumentManager({mode,memberRef,memberNumber}:Props){
+ const settings=mode==="settings";
+ const [opened,setOpened]=useState(settings),[brand,setBrand]=useState<Brand|null>(null),[assets,setAssets]=useState<Partial<Record<AssetKind,string>>>({});
  const [displayName,setDisplayName]=useState(""),[signatoryName,setSignatoryName]=useState(""),[password,setPassword]=useState("");
  const [pack,setPack]=useState<Pack|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const pending=useRef<Pending|null>(null),working=useRef(false),seq=useRef(0);
@@ -35,7 +37,7 @@ export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:strin
  },[memberRef]);
  useEffect(()=>{if(opened)void refresh();},[opened,refresh]);
  useEffect(()=>{
-  if(memberRef){setOpened(true);setPack(null);}
+  if(memberRef){setPack(null);}
  },[memberRef]);
  useEffect(()=>{
   const hide=()=>{if(document.visibilityState==="hidden"){seq.current++;setPack(null);setBrand(null);setPassword("");setAssets({});setLoading(true);}
@@ -49,6 +51,7 @@ export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:strin
   finally{working.current=false;setBusy(false);setPassword("");}
  };
  async function upload(kind:AssetKind,file:File){
+  if(!settings)return;
   await work(async()=>{
    if(!["image/jpeg","image/png"].includes(file.type)||file.size<1||file.size>2097152)throw Error("Use an actual Foundation JPG/PNG logo, seal or signature under 2 MB.");
    const raw=await file.arrayBuffer(),sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -64,6 +67,7 @@ export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:strin
  async function submit(cmd:Pending,enteredPassword:string){
   await work(async()=>{
    if(enteredPassword.length<8)throw Error("Enter your current Foundation password.");
+   if((cmd.kind==="brand")!==settings)throw Error("This document action is unavailable here.");
    pending.current=cmd;
    const response=await api<{configured?:boolean;packRef?:string;status?:string;version?:number}>(cmd.path,{...cmd.body,currentPassword:enteredPassword});
    pending.current=null;
@@ -71,20 +75,20 @@ export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:strin
    setNote(cmd.kind==="brand"?"Original verified Foundation brand configuration approved.":"Original official document request recorded as "+(response.status??"PENDING")+".");
   });
  }
- const approve=()=>submit({kind:"brand",path:"/config",body:{
+ const approve=()=>settings&&submit({kind:"brand",path:"/config",body:{
   displayName:displayName.trim(),signatoryName:signatoryName.trim(),signatureAssetRef:assets.SIGNATURE,
   sealAssetRef:assets.SEAL,logoAssetRef:assets.LOGO,expectedVersion:brand?.version??0,requestKey:crypto.randomUUID()
  }},password);
- const issue=()=>{if(!memberRef)return;void submit({kind:"issue",path:"/members/"+memberRef+"/issue",body:{requestKey:crypto.randomUUID()}},password);};
+ const issue=()=>{if(settings||!memberRef)return;void submit({kind:"issue",path:"/members/"+memberRef+"/issue",body:{requestKey:crypto.randomUUID()}},password);};
  const retry=()=>{const p=pending.current;if(p)void submit(p,password);};
- return <section className="cg04-panel cg04-document-desk" aria-label="Official membership documents">
-  <div className="cg04-roster-head"><div><h3>Official membership documents</h3><p className="cg04-muted">Real Foundation documents require verified original member approval, payment and approved signing assets.</p></div>
-   <button type="button" onClick={()=>{setOpened(x=>!x);setPassword("");}}>{opened?"Close document tools":"Open official document tools"}</button></div>
+ return <section className="cg04-panel cg04-document-desk" aria-label={settings?"Document Settings":"Official membership documents"}>
+  <div className="cg04-roster-head"><div><h3>{settings?"Foundation document branding":"Official membership documents"}</h3><p className="cg04-muted">{settings?"Configure the approved logo, signatory and seal used by the existing backend membership document service.":"View or issue official PDFs for this member, subject to verified approval, payment and signing assets."}</p></div>
+   {!settings&&<button type="button" disabled={busy} onClick={()=>{setOpened(x=>!x);setPassword("");}}>{opened?"Close document tools":"Open official document tools"}</button>}</div>
   {opened&&<>
    {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
    <div className="cg04-buttons"><button type="button" disabled={busy||loading} onClick={()=>void refresh()}>Refresh current document state</button></div>
    {loading&&<p role="status">Checking original Foundation document authority…</p>}
-   {brand&&!brand.configured&&<div className="cg04-panel"><h4>Approve genuine Foundation signing assets</h4>
+   {settings&&brand&&!brand.configured&&<div className="cg04-panel"><h4>Approve genuine Foundation signing assets</h4>
     <p className="cg04-muted">These files must be your authorized Foundation logo, signatory signature and seal. Original client examples are not accepted as production assets.</p>
     <div className="cg04-document-grid">
      {(["LOGO","SIGNATURE","SEAL"] as const).map(kind=><label key={kind}>{kind==="LOGO"?"Official Foundation logo":kind==="SIGNATURE"?"Approved signatory signature":"Official seal"}
@@ -97,8 +101,9 @@ export function MemberDocumentManager({memberRef,memberNumber}:{memberRef?:strin
     <label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
     <div className="cg04-buttons"><button type="button" className="cg04-primary" disabled={busy||loading||!!pending.current||!assets.LOGO||!assets.SIGNATURE||!assets.SEAL||displayName.trim().length<3||signatoryName.trim().length<2||password.length<8} onClick={()=>void approve()}>Approve original branding</button></div>
    </div>}
-   {brand?.configured&&<p role="status">Approved official brand: <strong>{brand.displayName}</strong> · Authorized signatory: {brand.signatoryName}. Version {brand.version}.</p>}
-   {memberRef&&<div className="cg04-panel">
+   {settings&&brand?.configured&&<p role="status">Approved official brand: <strong>{brand.displayName}</strong> · Authorized signatory: {brand.signatoryName}. Version {brand.version}.</p>}
+   {!settings&&brand&&!brand.configured&&<p role="status">Official document branding has not been configured. <a href="/admin/settings/documents">Open Document Settings</a> to complete setup.</p>}
+   {!settings&&memberRef&&<div className="cg04-panel">
     <h4>Member documents · {memberNumber??"Selected member"}</h4>
     {pack?<><p>Status: <strong>{pack.status==="ISSUED"?"Three verified documents issued":pack.status==="REVOKED"?"Revoked":pack.status==="UNKNOWN"?"Issue outcome uncertain":pack.status}</strong></p>
      {pack.canDownload&&<div className="cg04-buttons">{kinds.map(kind=><a key={kind} href={base+"/packs/"+pack.packRef+"/"+kind+"/download"}>{kind==="CARD"?"Member card (front/back)":kind==="CERTIFICATE"?"Certificate":"Welcome letter"} PDF</a>)}</div>}

@@ -54,6 +54,19 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  }
  const pct=(n:number)=>page?.overview.total?Math.min(100,Math.max(0,n/page.overview.total*100)):0;
  const stats:ReadonlyArray<readonly [string,number|null|undefined,string]> = [["Approved Members",page?.overview.total,"#5140b1"],["Active Members",page?.overview.active,"#12a150"],["Expired Members",page?.overview.expired,"#f4a000"],["Cancelled Members",page?.overview.cancelled,"#d53239"],["New This Month",page?.overview.newThisMonth,"#df6e9a"],...(canReview?[["Pending Applications",pendingCount,"#f4a000"] as const]:[])];
+ if(chosen)return <section className={`cg04-roster ${styles.roster}`} aria-label="Member Details">
+  <div className={styles.sectionHead}><h2>Member Details</h2><button type="button" onClick={()=>setSelectedRef(null)}>← Back to Members</button></div>
+  <div className={styles.card}><h3>{chosen.name}</h3><p>Member ID: {chosen.memberNumber} · {human(chosen.status)}</p><p>{chosen.mobile} · {chosen.email??"No email provided"}</p><p>{chosen.city}, {chosen.district}{chosen.state?", "+chosen.state:""} · {chosen.branch??"Foundation"}</p></div>
+  <section className="cg04-card-preview" aria-label="Member card preview">
+  <div className="cg04-card-preview-head"><h3>Member card preview</h3></div>
+  <p className="cg04-muted">Unofficial preview only. Open the backend-issued PDFs below if available.</p>
+  <div className="cg04-card-preview-grid">
+   <div className="cg04-card-face"><small>CAREGANGA FOUNDATION · MEMBER</small><strong>{chosen.name}</strong><p>Membership number: {chosen.memberNumber}</p><p>Plan: {chosen.plan} · {human(chosen.category)}</p><p>Current record: {human(chosen.status)}</p><p>Valid until: {chosen.expiresOn??"Lifetime"}</p></div>
+   <div className="cg04-card-face cg04-card-face-back"><small>FOUNDATION MEMBERSHIP</small><strong>Eligibility information</strong><p>Branch: {chosen.branch??"Foundation"}</p><p>Joined: {chosen.joinedOn}</p><p>Current status: {human(chosen.status)}</p><p>This preview is not an issued membership document.</p></div>
+  </div>
+ </section>
+  {canIssueDocs&&<MemberDocumentManager key={chosen.ref} mode="member" memberRef={chosen.ref} memberNumber={chosen.memberNumber}/>}
+ </section>;
  return <section className={`cg04-roster ${styles.roster}`} aria-label="Members">
  <div className={styles.metrics}>{stats.map(([label,value,color])=><div className={styles.metric} key={label}><span className={styles.metricIcon} style={{background:color}} aria-hidden="true">{label==="Pending Applications"?"◷":label==="Cancelled Members"?"×":"◎"}</span><div><small>{label}</small><strong>{value??"—"}</strong></div></div>)}</div>
  {!!error&&<p className="cg04-error" role="alert">{error} <button type="button" onClick={()=>setEpoch(x=>x+1)}>Try again</button></p>}
@@ -76,16 +89,9 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  <p className="cg04-muted">Showing {page.items.length} approved member records in your permitted scope.</p>
  <div className="cg04-roster-scroll" role="region" aria-label="Approved member records" tabIndex={0}>
  <table><thead><tr><th>Member ID</th><th>Member Details</th><th>Membership Type</th><th>Location</th><th>Status</th><th>Join Date</th><th>Expiry Date</th><th>Actions</th></tr></thead>
- <tbody>{page.items.map(m=><tr key={m.ref}><td>{m.memberNumber}</td><td><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{m.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><strong>{m.name}</strong><small>{m.mobile}</small><small>{m.email??"No email provided"}</small></div></div></td><td>{m.plan}</td><td>{m.city} / {m.district}<small>{m.state?m.state+" · ":""}{m.branch??"Foundation"}</small></td><td><span className={"cg04-roster-state cg04-state-"+m.status.toLowerCase()}>{human(m.status)}</span></td><td>{m.joinedOn}</td><td>{m.expiresOn??"Lifetime"}</td><td><button type="button" aria-pressed={selectedRef===m.ref} disabled={busy} onClick={()=>setSelectedRef(v=>v===m.ref?null:m.ref)}>Preview card</button></td></tr>)}
+ <tbody>{page.items.map(m=><tr key={m.ref}><td>{m.memberNumber}</td><td><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{m.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><strong>{m.name}</strong><small>{m.mobile}</small><small>{m.email??"No email provided"}</small></div></div></td><td>{m.plan}</td><td>{m.city} / {m.district}<small>{m.state?m.state+" · ":""}{m.branch??"Foundation"}</small></td><td><span className={"cg04-roster-state cg04-state-"+m.status.toLowerCase()}>{human(m.status)}</span></td><td>{m.joinedOn}</td><td>{m.expiresOn??"Lifetime"}</td><td><button type="button" aria-pressed={selectedRef===m.ref} disabled={busy} onClick={()=>setSelectedRef(v=>v===m.ref?null:m.ref)}>View Details</button></td></tr>)}
  {!page.items.length&&<tr><td colSpan={8}>No approved members match your permitted filters.</td></tr>}</tbody></table></div>
- {chosen&&<section className="cg04-card-preview" aria-label="Non-issued permitted membership card preview">
-  <div className="cg04-card-preview-head"><h3>Member card preview</h3><button type="button" onClick={()=>setSelectedRef(null)}>Close preview</button></div>
-  <p className="cg04-muted">Preview only — no issued document, signing or verification QR exists yet. Actual CG-19 documents require the approved original signatory and source verification.</p>
-  <div className="cg04-card-preview-grid">
-   <div className="cg04-card-face"><small>CAREGANGA FOUNDATION · MEMBER</small><strong>{chosen.name}</strong><p>Membership number: {chosen.memberNumber}</p><p>Plan: {chosen.plan} · {human(chosen.category)}</p><p>Current record: {human(chosen.status)}</p><p>Valid until: {chosen.expiresOn??"Lifetime"}</p></div>
-   <div className="cg04-card-face cg04-card-face-back"><small>FOUNDATION MEMBERSHIP</small><strong>Eligibility information</strong><p>Branch: {chosen.branch??"Foundation"}</p><p>Joined: {chosen.joinedOn}</p><p>Current status: {human(chosen.status)}</p><p>No verification QR has been issued. This preview is not proof of active membership.</p></div>
-  </div>
- </section>}
+
  <div className="cg04-buttons"><button disabled={!history.length||busy} type="button" onClick={()=>{setCursor(history.at(-1)??"");setHistory(x=>x.slice(0,-1));}}>Previous page</button>
  <button disabled={!page.nextCursor||busy} type="button" onClick={()=>{setHistory(x=>[...x,cursor]);setCursor(page.nextCursor??"");}}>Next page</button></div>
  </>}
@@ -93,9 +99,8 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  <aside className={styles.side} aria-label="Membership summary and quick actions">
   <section className={styles.card}><h3>Membership Summary</h3>{page?<><div className={styles.donut} style={{background:page.overview.total===0?"#e5e7eb":`conic-gradient(#12a150 0% ${pct(page.overview.active)}%,#f4a000 ${pct(page.overview.active)}% ${pct(page.overview.active+page.overview.expired)}%,#d53239 ${pct(page.overview.active+page.overview.expired)}% ${pct(page.overview.active+page.overview.expired+page.overview.cancelled)}%,#98a2b3 ${pct(page.overview.active+page.overview.expired+page.overview.cancelled)}% 100%)`}}><div><strong>{page.overview.total}</strong><small>Approved members</small></div></div><div className={styles.legend}>{[["Active",page.overview.active],["Expired",page.overview.expired],["Cancelled",page.overview.cancelled],["Suspended",page.overview.suspended]].map(([name,n])=><div key={name}><span>{name}</span><strong>{n}</strong></div>)}</div></>:<p role="status">Summary not available yet.</p>}</section>
   <section className={styles.card}><h3>Membership Types</h3>{page?.overview.byPlan?.length?page.overview.byPlan.map(p=><div className={styles.plan} key={p.name}><div><strong>{p.name}</strong><span>{Math.round(pct(p.count))}%</span></div><progress value={p.count} max={Math.max(1,page.overview.total)} aria-label={p.name}/><small>{p.count} members</small></div>):<p>No membership type totals available.</p>}{page?.overview.byPlanTruncated&&<small>Showing 20 largest plans.</small>}</section>
-  {(canReview||canExport||canIssueDocs)&&<section className={styles.card}><h3>Quick Actions</h3><div className={styles.quick}>{canReview&&<a href="/admin/membership/reviews">Review applications</a>}{canExport&&<button disabled={busy||loading} type="button" onClick={()=>void exportCsv()}>Download Report</button>}{canIssueDocs&&<a href="#member-document-tools">Official documents</a>}</div></section>}
+  {(canReview||canExport)&&<section className={styles.card}><h3>Quick Actions</h3><div className={styles.quick}>{canReview&&<a href="/admin/membership/reviews">Review applications</a>}{canExport&&<button disabled={busy||loading} type="button" onClick={()=>void exportCsv()}>Download Report</button>}</div></section>}
  </aside>
  </div>
- {canIssueDocs&&<div id="member-document-tools"><MemberDocumentManager memberRef={chosen?.ref} memberNumber={chosen?.memberNumber}/></div>}
  </section>;
 }
