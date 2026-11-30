@@ -163,7 +163,10 @@ export class VolunteerApplicationsService{
    else{
     const realm=(await tx.query<{id:string}>("SELECT id FROM access_realm WHERE realm_key='FOUNDATION_ROOT' FOR SHARE")).rows[0];
     if(!realm||staff&&realm.id!==staff.realmId)throw new ConflictException("Volunteer registration is unavailable.");
-    if(staff&&!(await tx.query("SELECT 1 FROM account a JOIN account_role ar ON ar.account_id=a.id AND ar.realm_id=a.realm_id AND ar.revoked_at IS NULL JOIN role r ON r.id=ar.role_id AND r.realm_id=a.realm_id AND r.active AND r.is_protected WHERE a.realm_id=$1 AND a.id<>$2 AND a.status='ACTIVE' LIMIT 1",[realm.id,staff.accountId])).rowCount)throw new ConflictException("A different active Foundation Super Admin is required for independent review.");
+    if(staff){
+     await this.branches.projectGeography(tx,staff,d.state,d.district);
+     await this.eligibleDepartment(tx,staff,d.department,d.branch);
+    }
     const a=(await tx.query<{id:string}>("INSERT INTO account(realm_id,display_name,contact_phone,status,volunteer_guest) VALUES($1,$2,$3,'ACTIVE',true) RETURNING id",[realm.id,name,phone])).rows[0];
     await tx.query("INSERT INTO volunteer_guest_session(root_realm_id,account_id,token_digest,claimed_email) VALUES($1,$2,$3,$4)",[realm.id,a.id,digest,email]);
     if(staff)await tx.query("INSERT INTO volunteer_staff_registration(root_realm_id,applicant_account_id,created_by,consent_attested_at) VALUES($1,$2,$3,now())",[realm.id,a.id,staff.accountId]);

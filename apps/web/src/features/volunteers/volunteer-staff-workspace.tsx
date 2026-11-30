@@ -40,7 +40,7 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
  const [reimbursementRef,setReimbursementRef]=useState<string|null>(null);
  const [status,setStatus]=useState("ALL"),[availability,setAvailability]=useState("ALL"),[q,setQ]=useState(""),[applied,setApplied]=useState(""),[offset,setOffset]=useState(0);
  const [state,setState]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[detailTab,setDetailTab]=useState<DetailTab>("Overview"),[intakeOpen,setIntakeOpen]=useState(false);
- const [showFilters,setShowFilters]=useState(true),[decisionOpen,setDecisionOpen]=useState(false),[documentReview,setDocumentReview]=useState<{file:string;verdict:"VERIFIED"|"REJECTED"}|null>(null),[intakeMode,setIntakeMode]=useState<"SINGLE"|"CSV">("SINGLE");
+ const [showFilters,setShowFilters]=useState(true),[decisionOpen,setDecisionOpen]=useState(false),[documentReview,setDocumentReview]=useState<{file:string;verdict:"VERIFIED"|"REJECTED"}|null>(null),[intakeMode,setIntakeMode]=useState<"SINGLE"|"CSV">("SINGLE"),[intakeBusy,setIntakeBusy]=useState(false);
  const [noteText,setNoteText]=useState(""),[docRemarks,setDocRemarks]=useState(""),[checked,setChecked]=useState<string[]>([]),[bulkOpen,setBulkOpen]=useState(false);
  const docPending=useRef<{digest:string;key:string}|null>(null),notePending=useRef<{digest:string;key:string}|null>(null),bulkKeys=useRef<Record<string,string>>({});
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -148,7 +148,7 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
    <button type="button" onClick={()=>void refresh()} disabled={busy}>Refresh</button></div></>}
   </form>;
  const closeDetail=()=>{detailSeq.current++;setDetail(null);setSelected(null);setPassword("");setRemarks("");setDecisionOpen(false);setDocumentReview(null);pending.current=null;};
- const openIntake=(mode:"SINGLE"|"CSV")=>{setIntakeMode(mode);setIntakeOpen(true);};
+ const openIntake=(mode:"SINGLE"|"CSV")=>{setIntakeBusy(false);setIntakeMode(mode);setIntakeOpen(true);};
  const openDecision=(value:Decision)=>{setAction(value);setRemarks("");setPassword("");pending.current=null;setDecisionOpen(true);};
  const openDocument=(file:string,verdict:"VERIFIED"|"REJECTED")=>{setDocRemarks("");setPassword("");setDocumentReview({file,verdict});};
  const pageStats=reviews?.overview;
@@ -237,6 +237,6 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
    <div className="cg04-buttons">{offset>0&&<button type="button" onClick={()=>setOffset(Math.max(0,offset-25))}>Previous volunteers</button>}
     {roster.hasMore&&<button type="button" onClick={()=>setOffset(x=>x+25)}>More volunteers</button>}</div>
   </>}
-   {intakeOpen&&canImport&&<div className="cg-vol-modal-backdrop"><section className="cg-vol-modal" role="dialog" aria-modal="true" aria-label="Volunteer staff intake"><header><div><h2>{intakeMode==="SINGLE"?"Add Volunteer":"Import Volunteers"}</h2><p>{intakeMode==="SINGLE"?"Create a pending volunteer application for independent review.":"Import unverified candidates for independent registration."}</p></div><button type="button" className="cg-va-icon-button" aria-label="Close" onClick={()=>setIntakeOpen(false)}><X size={18}/></button></header>{intakeMode==="SINGLE"?<VolunteerStaffRegistration onCancel={()=>setIntakeOpen(false)} onSaved={(number)=>{setIntakeOpen(false);setNotice("Volunteer application "+number+" submitted for review.");switchTab("REVIEW");void refresh();}}/>:<VolunteerStaffIntake initialMode="CSV"/>}</section></div>}
+   {intakeOpen&&canImport&&<div className="cg-vol-modal-backdrop"><section className="cg-vol-modal" role="dialog" aria-modal="true" aria-label="Volunteer staff intake"><header><div><h2>{intakeMode==="SINGLE"?"Add Volunteer":"Import Volunteers"}</h2><p>{intakeMode==="SINGLE"?"Create a pending volunteer application for independent review.":"Import unverified candidates for independent registration."}</p></div><button type="button" className="cg-va-icon-button" aria-label="Close" disabled={intakeBusy} onClick={()=>setIntakeOpen(false)}><X size={18}/></button></header>{intakeMode==="SINGLE"?<VolunteerStaffRegistration onBusyChange={setIntakeBusy} onCancel={()=>setIntakeOpen(false)} onSaved={(number)=>{setIntakeOpen(false);setNotice("Volunteer application "+number+" submitted for review.");switchTab("REVIEW");void refresh();}}/>:<VolunteerStaffIntake initialMode="CSV"/>}</section></div>}
  </section>;
 }
