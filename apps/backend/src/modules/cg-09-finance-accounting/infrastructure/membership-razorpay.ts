@@ -22,8 +22,8 @@ function checkMerchant(a:Attempt,m:Merchant){if(a.merchant_ref!==m.ref||a.mercha
 async function latest(tx:PoolClient,realm:string,id:string){
  return (await tx.query<Attempt>("SELECT *,amount_minor::text FROM membership_online_attempt WHERE root_realm_id=$1 AND application_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE",[realm,id])).rows[0];
 }
-function summary(a:Attempt|undefined,eligible=false,available=false){
- return {available,status:a?.status??"NOT_STARTED",checkoutUrl:eligible&&a?.status==="LINK_READY"&&a.expires_at.getTime()>Date.now()&&safeUrl(a.checkout_url)?a.checkout_url:null,paymentReference:a?.provider_payment_id??null};
+function summary(a:Attempt|undefined,eligible=false,available=false,orderId?:string|null){
+ return {available,status:a?.status??"NOT_STARTED",checkoutUrl:eligible&&a?.status==="LINK_READY"&&a.expires_at.getTime()>Date.now()&&safeUrl(a.checkout_url)?a.checkout_url:null,paymentReference:a?.provider_payment_id??null,keyId:available?(process.env.CG04_RAZORPAY_KEY_ID||process.env.RAZORPAY_KEY_ID):null,linkId:eligible&&a?.status==="LINK_READY"?a.provider_link_id:null,orderId:eligible&&a?.status==="LINK_READY"?(orderId??null):null,amountMinor:eligible&&a?a.amount_minor:null};
 }
 export async function prepareMembershipCheckout(tx:PoolClient,realm:string,actor:string,app:App,create:boolean){
  let attempt=await latest(tx,realm,app.id);
@@ -50,19 +50,20 @@ export async function readMembershipProvider(a:Attempt,m:Merchant,fresh=false,ca
  checkMerchant(a,m);
  try{
   let v=fresh?await provider(m,"payment_links","POST",{amount:Number(a.amount_minor),currency:"INR",accept_partial:false,reference_id:refOf(a),description:"CareGanga Foundation membership fee",expire_by:Math.floor(a.expires_at.getTime()/1000),notify:{sms:false,email:false},reminder_enable:false,options:{checkout:{name:"CareGanga Foundation",theme:{color:"#00565b"}}}}):await locate(a,m);
-  if(!v||!validLink(a,v))return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null};
+  if(!v||!validLink(a,v))return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null,orderId:null};
+  const orderId=typeof v.order_id==="string"?v.order_id:null;
   if(cancel&&v.status==="created"){await provider(m,"payment_links/"+v.id+"/cancel","POST");v=await provider(m,"payment_links/"+v.id);if(!validLink(a,v))throw unavailable();}
-  if(["cancelled","expired"].includes(String(v.status))&&v.amount_paid===0)return {status:"CLOSED" as const,linkId:String(v.id),url:null,paymentId:null};
+  if(["cancelled","expired"].includes(String(v.status))&&v.amount_paid===0)return {status:"CLOSED" as const,linkId:String(v.id),url:null,paymentId:null,orderId:null};
   if(v.status==="paid"&&v.amount_paid===Number(a.amount_minor)&&Array.isArray(v.payments)&&v.payments.length===1){
    const id=v.payments[0]?.payment_id;
    if(typeof id==="string"&&/^pay_[A-Za-z0-9]+$/.test(id)){
     const payment=await provider(m,"payments/"+id);
-    if(payment.id===id&&payment.status==="captured"&&payment.currency==="INR"&&payment.amount===Number(a.amount_minor)&&payment.amount_refunded===0)return {status:"CAPTURED" as const,linkId:String(v.id),url:null,paymentId:id};
+    if(payment.id===id&&payment.status==="captured"&&payment.currency==="INR"&&payment.amount===Number(a.amount_minor)&&payment.amount_refunded===0)return {status:"CAPTURED" as const,linkId:String(v.id),url:null,paymentId:id,orderId};
    }
   }
-  if(v.status==="created"&&v.amount_paid===0&&safeUrl(v.short_url)&&a.expires_at.getTime()>Date.now())return {status:"LINK_READY" as const,linkId:String(v.id),url:v.short_url,paymentId:null};
-  return {status:"UNKNOWN" as const,linkId:String(v.id),url:null,paymentId:null};
- }catch{return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null};}
+  if(v.status==="created"&&v.amount_paid===0&&safeUrl(v.short_url)&&a.expires_at.getTime()>Date.now())return {status:"LINK_READY" as const,linkId:String(v.id),url:v.short_url,paymentId:null,orderId};
+  return {status:"UNKNOWN" as const,linkId:String(v.id),url:null,paymentId:null,orderId:null};
+ }catch{return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null,orderId:null};}
 }
 export async function saveMembershipProvider(tx:PoolClient,realm:string,actor:string,id:string,a:Attempt,v:Awaited<ReturnType<typeof readMembershipProvider>>,eligible:boolean){
  const current=await latest(tx,realm,id);if(!current||current.id!==a.id)throw changed();
@@ -70,7 +71,7 @@ export async function saveMembershipProvider(tx:PoolClient,realm:string,actor:st
  // Do not let a concurrent uncertain observation replace an already usable link.
  if(v.status==="UNKNOWN"&&current.status==="LINK_READY")return {...summary(current,false,false),status:"UNKNOWN" as const};
  const row=(await tx.query<Attempt>("UPDATE membership_online_attempt SET status=$3,provider_link_id=COALESCE(provider_link_id,$4),checkout_url=$5,provider_payment_id=$6,updated_by=$7,updated_at=now() WHERE root_realm_id=$1 AND id=$2 RETURNING *,amount_minor::text",[realm,a.id,v.status,v.linkId,v.url,v.paymentId,actor])).rows[0];
- return summary(row,eligible,process.env.CG04_RAZORPAY_CHECKOUT==="1");
+ return summary(row,eligible,process.env.CG04_RAZORPAY_CHECKOUT==="1",v.orderId);
 }
 export async function membershipOnlineReview(tx:PoolClient,realm:string,actor:string,app:string,cancel=false){
  const row=await latest(tx,realm,app);
