@@ -1,4 +1,4 @@
-import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException,TooManyRequestsException} from "@nestjs/common";
+import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException,HttpException,HttpStatus} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -95,7 +95,7 @@ export class MembershipApplicationsService{
   const limit=await this.db.query<{attempt_count:number}>(`INSERT INTO auth_login_attempt(key_digest,window_started_at,attempt_count) VALUES($1,now(),1)
    ON CONFLICT(key_digest) DO UPDATE SET attempt_count=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN 1 ELSE LEAST(auth_login_attempt.attempt_count+1,2147483647) END,
    window_started_at=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN now() ELSE auth_login_attempt.window_started_at END RETURNING attempt_count`,[key]);
-  if((limit.rows[0]?.attempt_count??121)>120)throw new TooManyRequestsException("Too many application attempts. Please retry later.");
+  if((limit.rows[0]?.attempt_count??121)>120)throw new HttpException({code:"CG04_GUEST_LIMIT",message:"Too many application attempts. Please retry later."},HttpStatus.TOO_MANY_REQUESTS);
   const tx=await this.db.connect();
   try{
    await tx.query("BEGIN");
