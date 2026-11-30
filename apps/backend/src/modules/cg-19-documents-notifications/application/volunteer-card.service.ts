@@ -200,9 +200,9 @@ export class VolunteerCardService{
   return this.run(async tx=>{await this.authorized(tx,a);return this.present(tx,await this.actual(tx,a.realmId,ref));});
  }
  async mine(token:string){
-  const a=await this.sessions.verifySession(token);
+  const a=await this.sessions.verifyVolunteerSession(token);
   return this.run(async tx=>{
-   await this.identity.verifiedCommunityApplicant(tx,a);
+   await this.identity.volunteerApplicant(tx,a);
    const rows=(await tx.query<Card>(`SELECT card.* FROM cg19_volunteer_card card
     JOIN volunteer v ON v.root_realm_id=card.root_realm_id AND v.id=card.volunteer_id
     WHERE card.root_realm_id=$1 AND v.account_ref=$2 ORDER BY card.created_at DESC,card.id DESC LIMIT 26`,[a.realmId,a.accountId])).rows;
@@ -372,13 +372,13 @@ export class VolunteerCardService{
  }
  async download(token:string,ref:string,kind:string="CARD"){
   if(!["CARD",...kinds].includes(kind))throw new NotFoundException("Official volunteer document unavailable.");
-  const actor=await this.sessions.verifySession(token),id=uuid(ref);
+  const actor=await this.sessions.verifyVolunteerSession(token),id=uuid(ref);
   const current=async()=>{
    return this.run(async tx=>{
     const p=await this.actual(tx,actor.realmId,id);
     if(!p.object_version||!p.content_sha256||p.state!=="ISSUED")throw new NotFoundException("Official volunteer card was not issued.");
     const own=(await tx.query("SELECT 1 FROM volunteer WHERE root_realm_id=$1 AND id=$2 AND account_ref=$3",[actor.realmId,p.volunteer_id,actor.accountId])).rowCount;
-    if(own)await this.identity.verifiedCommunityApplicant(tx,actor);else await this.authorized(tx,actor);
+    if(own)await this.identity.volunteerApplicant(tx,actor);else {if(actor.volunteerGuest)throw new NotFoundException("Official volunteer document unavailable.");await this.authorized(tx,actor);}
     await this.check(tx,p);
     if(kind==="CARD")return {object_key:p.object_key,object_version:p.object_version,content_sha256:p.content_sha256};
     const doc=(await tx.query<DocumentProof>("SELECT kind,object_key,object_version,content_sha256 FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 AND kind=$3",[actor.realmId,p.id,kind])).rows[0];
