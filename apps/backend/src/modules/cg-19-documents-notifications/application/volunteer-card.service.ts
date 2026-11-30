@@ -1,6 +1,7 @@
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {PDFDocument} from "pdf-lib";
+import {selectVolunteerCardSide} from "./volunteer-card-side";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
@@ -30,7 +31,7 @@ type Card={id:string;root_realm_id:string;volunteer_id:string;brand_version:numb
  claim_token:string|null;claim_expires_at:Date|null;attempt_count:number;object_key:string;
  object_version:string|null;content_sha256:string|null;created_at:Date;issued_at:Date|null};
 type Brand={config:BrandConfig;assets:Record<"SIGNATURE"|"SEAL"|"LOGO",BrandAsset>};
-const outward=(v:Card)=>({cardRef:v.id,status:v.state,revision:v.issue_revision,issuedAt:v.issued_at?.toISOString()??null,canDownload:v.state==="ISSUED",
+const outward=(v:Card)=>({cardRef:v.id,status:v.state,revision:v.issue_revision,layoutVersion:v.source_snapshot.layoutVersion??0,volunteerNumber:v.source_snapshot.volunteerNumber,issuedAt:v.issued_at?.toISOString()??null,canDownload:v.state==="ISSUED",
  canRetry:v.attempt_count<5&&(["PENDING","UNKNOWN"].includes(v.state)||(v.state==="VERIFYING"&&!!v.claim_expires_at&&v.claim_expires_at.getTime()<=Date.now()))});
 @Injectable()
 export class VolunteerCardService{
@@ -132,7 +133,7 @@ export class VolunteerCardService{
   return {bytes,mime:row.mime};
  }
  async issue(token:string,ref:string,raw:unknown){
-  const a=await this.issuer(token),volunteerId=uuid(ref),x=object(raw,["requestKey","currentPassword"]),requestKey=uuid(x.requestKey);
+  const a=await this.issuer(token),volunteerId=uuid(ref),x=object(raw,["requestKey","currentPassword","replaceCardRef"]),requestKey=uuid(x.requestKey),replaceCardRef=x.replaceCardRef===undefined?null:uuid(x.replaceCardRef);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)
    throw new BadRequestException("Enter your current Foundation password before issuing an original volunteer card.");
   key();await this.sessions.limitFoundationRootProof(a);
@@ -143,7 +144,12 @@ export class VolunteerCardService{
    const replay=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",[a.realmId,a.accountId,requestKey])).rows[0];
    if(replay){if(replay.volunteer_id!==volunteerId)throw conflict();await this.check(tx,replay);return replay;}
    const prior=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND volunteer_id=$2 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",[a.realmId,volunteerId])).rows[0];
-   if(prior&&prior.state!=="REVOKED")throw new ConflictException("The original volunteer card already exists; refresh its issued status before retrying.");
+   if(replaceCardRef){
+    if(!prior||prior.id!==replaceCardRef||prior.state!=="ISSUED"||(prior.source_snapshot.layoutVersion??0)>=4)throw new ConflictException("The current volunteer document revision has changed. Refresh before updating.");
+    // Revoke and reserve atomically. A failed reservation rolls back the revocation.
+    await tx.query("UPDATE cg19_volunteer_card SET state='REVOKED',revoked_at=now(),claim_token=NULL,claim_expires_at=NULL WHERE root_realm_id=$1 AND id=$2",[a.realmId,prior.id]);
+    await tx.query("INSERT INTO cg19_volunteer_card_event(root_realm_id,card_id,actor_ref,action) VALUES($1,$2,$3,'REVOKED')",[a.realmId,prior.id,a.accountId]);
+   }else if(prior&&prior.state!=="REVOKED")throw new ConflictException("The original volunteer card already exists; refresh its issued status before retrying.");
    return this.reserve(tx,a,source,brand,requestKey,prior?.issue_revision??0);
   });
   return this.reconcile(token,p.id);
@@ -367,6 +373,15 @@ export class VolunteerCardService{
   const after=await current();
   if(after.object_version!==before.object_version||after.content_sha256!==before.content_sha256)throw conflict();
   return bytes;
+ }
+ async downloadSide(token:string,ref:string,side:string){
+  if(side!=="front"&&side!=="back")throw new NotFoundException("Volunteer card side unavailable.");
+  // Every derived view is made only from the original authorized, integrity-checked PDF.
+  const bytes=await this.download(token,ref,"CARD");
+  const result=await selectVolunteerCardSide(bytes,side);
+  // Recheck after processing, including current authorization and credential validity.
+  const current=await this.download(token,ref,"CARD");if(hash(current)!==hash(bytes))throw conflict();
+  return result;
  }
  async verify(code:string){
   if(!/^CGV-[A-F0-9]{24}$/.test(code))return {valid:false,status:"NOT_VALID"};

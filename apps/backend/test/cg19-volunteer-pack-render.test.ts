@@ -23,3 +23,15 @@ test("Actual PDF rendering: all three volunteer documents and unchanged member m
  const member=await renderMemberPackDocument({kind:"CERTIFICATE",referenceLayout:true,source:{memberNumber:"TEST/MEM/001",name:"Test Member",plan:"Test Plan",category:"ANNUAL",branch:null,startsOn:"2026-11-30",expiresOn:null,feeMinor:"0",currency:"INR"},brand,token:code,packRef:cardRef,sourceDigest,issueRevision:1,createdAt});
  assert.equal((await PDFDocument.load(member)).getSubject(),"CG19-MEMBER:"+cardRef+":"+sourceDigest+":CERTIFICATE");
 });
+
+test("Issued volunteer card side preview preserves original bytes and crops each supported layout",async()=>{
+ const {selectVolunteerCardSide}=await import("../src/modules/cg-19-documents-notifications/application/volunteer-card-side");
+ for(const [w,h,expectedW,expectedH] of [[1024,662,404,631],[842,595,388,567]]){
+  const source=await PDFDocument.create();source.addPage([w,h]);source.setSubject("CG19-VOLUNTEER:test:digest:CARD");
+  const bytes=Buffer.from(await source.save()),original=Buffer.from(bytes);
+  for(const side of ["front","back"] as const){const p=await PDFDocument.load(await selectVolunteerCardSide(bytes,side));assert.equal(p.getPageCount(),1);assert.deepEqual(p.getPage(0).getSize(),{width:expectedW,height:expectedH});assert.match(p.getSubject()??"",new RegExp("PREVIEW:"+side+"$"));}
+  assert.deepEqual(bytes,original);
+ }
+ const two=await PDFDocument.create();two.addPage([242,153]);two.addPage([242,153]);two.setSubject("CG19-VOLUNTEER:test:digest:CARD");
+ assert.equal((await PDFDocument.load(await selectVolunteerCardSide(Buffer.from(await two.save()),"back"))).getPageCount(),1);
+});
