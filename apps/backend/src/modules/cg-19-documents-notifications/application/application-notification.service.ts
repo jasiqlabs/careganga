@@ -68,7 +68,7 @@ export class ApplicationNotificationService{
   if(q.event==="APPROVED"&&!["PENDING_OWNER","OWNER_COMPLETED"].includes(s.case_status)){await skip("Approval is no longer current");return;}
   if(q.event==="REJECTED"&&s.case_status!=="REJECTED"){await skip("Rejection is no longer current");return;}
   if(q.event==="DOCUMENTS_READY"&&s.case_status!=="OWNER_COMPLETED"){await skip("Activation is no longer current");return;}
-  if(q.event==="PAYMENT_CONFIRMED"&&(!s.amount_minor||!s.payment_reference)){await skip("Payment is no longer confirmed");return;}
+  if(q.event==="PAYMENT_CONFIRMED"&&(!s.amount_minor||!s.payment_reference||s.case_status==="REJECTED")){await skip("Payment is no longer confirmed");return;}
   const url=tracking(s.kind);if(!url){await this.defer(q,"Public HTTPS application URL not configured");return;}
   const provider=env("CG19_APPLICATION_EMAIL_PROVIDER")||"SMTP";
   if(q.channel==="EMAIL"&&(!(provider==="SMTP"&&this.smtp.isConfigured())&&!(provider==="SENDGRID"&&this.providers.configured("EMAIL")))){await this.defer(q,"Email provider not configured");return;}
