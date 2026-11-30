@@ -18,7 +18,8 @@ const rupees=(minor:string)=>{if(!/^[0-9]{1,15}$/.test(minor))return "Fee unavai
 type Pending={path:string;body:Record<string,unknown>};
 export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPlan?:string|null}){
  const [token,setToken]=useState<string|null>(null),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
- const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04Application[]>([]),[selected,setSelected]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[showHistory,setShowHistory]=useState(false),[fee,setFee]=useState<CG04MembershipFee|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[otp,setOtp]=useState("");
+ const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04Application[]>([]),[selected,setSelected]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[showHistory,setShowHistory]=useState(false),[feeResult,setFee]=useState<{ref:string;version:number;value:CG04MembershipFee}|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[otp,setOtp]=useState("");
+ const fee=selected&&feeResult?.ref===selected.ref&&feeResult.version===selected.version?feeResult.value:null;
  const pending=useRef<Pending|null>(null),sequence=useRef(0),foreground=useRef(true);
  const clear=useCallback(()=>{sequence.current++;setToken(null);setVerified(false);setApps([]);setSelected(null);setMember(null);setHistory(null);setIssued(null);setShowHistory(false);setFee(null);pending.current=null;void SecureStore.deleteItemAsync(KEY).catch(()=>undefined);},[]);
  const refresh=useCallback(async(key:string)=>{
@@ -46,7 +47,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
   if(token)void refresh(token).catch(()=>setMessage("Private membership status unavailable. Retry when connected."));
  });return()=>sub.remove();},[token,refresh]);
  useEffect(()=>{if(!selected||!token||!verified){setFee(null);return;}let active=true;
-  void memberInvoke<CG04MembershipFee>("/api/v1/membership/applications/"+selected.ref+"/fee","GET",undefined,token).then(v=>{if(active&&foreground.current)setFee(v);}).catch(()=>{if(active&&foreground.current)setFee(null);});
+  void memberInvoke<CG04MembershipFee>("/api/v1/membership/applications/"+selected.ref+"/fee","GET",undefined,token).then(v=>{if(active&&foreground.current)setFee({ref:selected.ref,version:selected.version,value:v});}).catch(()=>{if(active&&foreground.current)setFee(null);});
   return()=>{active=false;};
  },[selected?.ref,selected?.version,token,verified]);
  useEffect(()=>{let active=true;void (async()=>{
