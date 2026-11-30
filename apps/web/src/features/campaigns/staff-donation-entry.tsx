@@ -45,6 +45,7 @@ export function donationAmountInWords(minor:string):string {
 export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(proof:string,method:StaffManualMethod)=>void;canBank?:boolean;actor?:{displayName:string;roleName:string}}){
  const [options,setOptions]=useState<Options|null>(null),[optionError,setOptionError]=useState("");
  const [donor,setDonor]=useState({name:"",mobile:"",email:"",pan:"",address:"",city:"",state:"",pin:"",remarks:"",recurringIntent:false});
+ const [donorMode,setDonorMode]=useState<"NEW"|"EXISTING">("NEW"),[lookupSource,setLookupSource]=useState<"DONATION"|"MEMBER"|"BENEFICIARY">("MEMBER"),[lookupQuery,setLookupQuery]=useState(""),[lookupConsent,setLookupConsent]=useState(false),[lookupRows,setLookupRows]=useState<{reference:string;name:string;contact:string}[]>([]),[lookupNotice,setLookupNotice]=useState("");
  const [amount,setAmount]=useState(""),[kind,setKind]=useState<"GENERAL"|"CAMPAIGN">("GENERAL"),[campaign,setCampaign]=useState("");
  const [method,setMethod]=useState<"ONLINE"|"OFFLINE">("ONLINE"),[consent,setConsent]=useState(false);
  const [manualMethod,setManualMethod]=useState<StaffManualMethod>("CASH");
@@ -74,6 +75,19 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donor.email.trim())&&!!donor.address.trim()&&
   (!donor.pan||/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(donor.pan.trim()))&&(!donor.pin||/^[0-9]{6}$/.test(donor.pin))&&
   staffDonationMinor(amount)!==null&&(kind==="GENERAL"?options.generalAllowed:options.campaigns.some(c=>c.value===campaign));
+ async function lookup(reference?:string){
+  if(busy||locked||!lookupConsent||(!reference&&lookupQuery.trim().length<3))return;
+  setBusy(true);setError("");setLookupNotice("");
+  try{
+   const result=await request<{items:{reference:string;name:string;contact:string}[];hasMore?:boolean;donor:null|{name:string;mobile:string;email:string;address:string;city:string;state:string;pin:string}}>("lookup",
+    {source:lookupSource,query:reference??lookupQuery.trim(),consent:true,select:!!reference});
+   if(!Array.isArray(result.items))throw Error("Donor search is unavailable.");
+   setLookupRows(result.items);
+   if(reference&&result.donor){const selected=result.donor;setDonor(old=>({...old,...selected,pan:""}));setLookupNotice("Existing donor information loaded. Confirm or complete missing details before saving.");}
+   else setLookupNotice(result.hasMore?"More matches exist. Narrow your search.":result.items.length?"Select the matching donor reference.":"No accessible donor matched your search.");
+  }catch(e){setLookupRows([]);setError(e instanceof Error?e.message:"Donor lookup unavailable.");}
+  finally{setBusy(false);}
+ }
  async function saveDraft(){
   if(draft)return draft;
   if(!valid&&!pending.current)throw Error("Complete donor name, mobile, email, address, valid amount and consent.");
@@ -124,8 +138,10 @@ export function StaffDonationEntry({onManual,canBank=false,actor}:{onManual:(pro
   <div className={styles.layout}>
    <form onSubmit={e=>{e.preventDefault();void execute(false);}} className={styles.form}>
     <fieldset id="donation-stage-1" disabled={busy||locked||!options} className={styles.section}>
-     <legend><span>1</span> Donor Personal &amp; Tax Information</legend>
-     <div className={styles.grid}>
+     <legend><span>1</span> Donor Information</legend>
+     <div className={styles.donorTabs}><button type="button" aria-pressed={donorMode==="EXISTING"} onClick={()=>setDonorMode("EXISTING")}>Search Existing Donor</button><button type="button" aria-pressed={donorMode==="NEW"} onClick={()=>{setDonorMode("NEW");setLookupRows([]);setLookupNotice("");}}>Add New Donor</button></div>
+     {donorMode==="EXISTING"&&<div className={styles.lookup}><label className={styles.check}><input type="checkbox" checked={lookupConsent} onChange={e=>{setLookupConsent(e.target.checked);setLookupRows([]);}}/>The donor authorizes lookup and reuse of their contact information.</label><div className={styles.grid}><label>Search source<select value={lookupSource} onChange={e=>{setLookupSource(e.target.value as typeof lookupSource);setLookupRows([]);setLookupNotice("");}}><option value="MEMBER">Members</option><option value="DONATION">Previous donation</option><option value="BENEFICIARY">Consenting adult beneficiaries</option></select></label><label className={styles.wide}>Search {lookupSource==="DONATION"?"by original donation number":"by name, reference or contact"}<input value={lookupQuery} onChange={e=>{setLookupQuery(e.target.value);setLookupRows([]);setLookupNotice("");}} maxLength={100}/></label></div><button type="button" disabled={!lookupConsent||lookupQuery.trim().length<3||busy} onClick={()=>void lookup()}>Search</button>{lookupRows.map(item=><button key={item.reference} type="button" onClick={()=>void lookup(item.reference)}>{item.reference} · {item.name} {item.contact}</button>)}{lookupNotice&&<p role="status">{lookupNotice}</p>}</div>}
+     <h3>Donor Personal &amp; Tax Information</h3><div className={styles.grid}>
       <label>Full Name *<input required maxLength={120} value={donor.name} onChange={e=>update("name",e.target.value)}/></label>
       <label>Mobile Number *<input required type="tel" maxLength={20} value={donor.mobile} onChange={e=>update("mobile",e.target.value)}/></label>
       <label>Email ID *<input required type="email" maxLength={254} value={donor.email} onChange={e=>update("email",e.target.value)}/></label>

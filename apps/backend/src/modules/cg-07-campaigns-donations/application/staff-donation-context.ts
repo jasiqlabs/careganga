@@ -5,5 +5,5 @@ import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-a
 export type StaffDonationContext=Readonly<{
  actor:VerifiedFoundationActor;
  assertScope:(tx:PoolClient,branch:string|null)=>Promise<void>;
- audit:(tx:PoolClient,action:"create"|"link",number:string)=>Promise<void>;
+ audit:(tx:PoolClient,action:"create"|"link"|"lookup",number:string)=>Promise<void>;
 }>;
