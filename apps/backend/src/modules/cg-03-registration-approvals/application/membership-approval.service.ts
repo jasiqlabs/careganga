@@ -206,7 +206,7 @@ export class MembershipApprovalService{
    const app=(await tx.query("SELECT version,status,submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id])).rows[0];
    if(!app||app.status!=="SUBMITTED"||app.version!==c.membership_application_version||app.submitted_digest!==c.membership_review_digest)throw changed();
    if(x.cancelUnpaid){if(c.proposer_id===a.accountId)throw new ForbiddenException("Another Foundation reviewer must cancel this checkout.");await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);}
-   return membershipOnlineReview(tx,a.realmId,c.membership_application_id,x.cancelUnpaid===true);
+   return membershipOnlineReview(tx,a.realmId,a.accountId,c.membership_application_id,x.cancelUnpaid===true);
   });
  }
  async decide(token:string,ref:string,raw:unknown){

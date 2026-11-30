@@ -93,11 +93,11 @@ export class MembershipApplicationsService{
   const id=uuid(ref);
   const reserved=await this.run(token,async(tx,a)=>{
    const row=await this.self(tx,a,id,true);
-   return {realm:a.realmId,...await prepareMembershipCheckout(tx,a.realmId,{id,version:row.version,status:row.status,fee:row.feeMinor,digest:(await tx.query<{submitted_digest:string|null}>("SELECT submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2",[a.realmId,id])).rows[0]?.submitted_digest??null},create)};
+   return {realm:a.realmId,...await prepareMembershipCheckout(tx,a.realmId,a.accountId,{id,version:row.version,status:row.status,fee:row.feeMinor,digest:(await tx.query<{submitted_digest:string|null}>("SELECT submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2",[a.realmId,id])).rows[0]?.submitted_digest??null},create)};
   });
   if(!reserved.attempt||!reserved.merchant)return reserved.result;
   const result=await readMembershipProvider(reserved.attempt,reserved.merchant,reserved.fresh);
-  return this.run(token,async(tx,a)=>{const row=await this.self(tx,a,id,true);if(a.realmId!==reserved.realm||row.version!==reserved.attempt!.application_version||row.status!=="SUBMITTED")return {status:"UNKNOWN",checkoutUrl:null,paymentReference:null};return saveMembershipProvider(tx,a.realmId,id,reserved.attempt!,result,true);});
+  return this.run(token,async(tx,a)=>{const row=await this.self(tx,a,id,true);if(a.realmId!==reserved.realm||row.version!==reserved.attempt!.application_version||row.status!=="SUBMITTED")return {available:false,status:"UNKNOWN",checkoutUrl:null,paymentReference:null};return saveMembershipProvider(tx,a.realmId,a.accountId,id,reserved.attempt!,result,true);});
  }
  async cancel(token:string,ref:string,raw:unknown){
   const id=uuid(ref),d=parseDraftCancel(raw),digest=hash([id,d]);return this.run(token,async(tx,a)=>{await this.lock(tx,a);const prior=await this.replay(tx,a,d.key,digest,"CANCEL",id);if(prior)return prior;

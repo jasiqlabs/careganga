@@ -30,9 +30,10 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  try{
   const url=new URL(target,base);
   if(parts.length===0&&method==="GET")for(const k of ["status","offset","q","category","payment","submittedFrom","submittedTo"])if(req.nextUrl.searchParams.has(k))url.searchParams.set(k,req.nextUrl.searchParams.get(k)!);
-  const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(13000),
+  const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(parts[1]==="online-payment"?30000:13000),
    headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body});
   if(!r.ok){
+   const payload=await r.json().catch(()=>null);if(payload?.code==="CG04_ONLINE_PENDING"&&typeof payload.message==="string")return reply({message:payload.message},409);
    const status=[400,401,403,404,409,429].includes(r.status)?r.status:503;
    return reply({message:status===401?"Sign in again.":status===403?"Your current protected approval permission is unavailable.":status===404?"This membership application is no longer available.":status===409?"The case or proof changed. Refresh before reviewing.":status===429?"Too many requests. Try again later.":status===400?(method==="POST"?"Check the approval inputs and your current password.":"Check the review filters, status or submitted dates."):"The review outcome could not be confirmed. Refresh before retrying."},status);
   }

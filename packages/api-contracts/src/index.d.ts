@@ -283,7 +283,7 @@ export type CG04VolunteerEvidenceList={files:CG04VolunteerEvidenceFile[];pending
 export type CG04VolunteerEvidenceStatus=CG04MembershipEvidenceStatus;
 
 export type CG04MembershipPaymentStatus="NOT_DUE"|"PENDING"|"AWAITING_BANK_VERIFICATION"|"VERIFIED"|"REFUND_PENDING"|"REFUND_AWAITING_BANK_VERIFICATION"|"REFUNDED";
-export type CG04MembershipCheckout={status:"NOT_STARTED"|"RESERVED"|"UNKNOWN"|"LINK_READY"|"CAPTURED"|"CLOSED";checkoutUrl:string|null;paymentReference:string|null};
+export type CG04MembershipCheckout={available:boolean;status:"NOT_STARTED"|"RESERVED"|"UNKNOWN"|"LINK_READY"|"CAPTURED"|"CLOSED";checkoutUrl:string|null;paymentReference:string|null};
 export type CG04MembershipFee={feeMinor:string;currency:"INR";paymentStatus:CG04MembershipPaymentStatus;verifiedMinor:string;refundRequired:boolean};
 export type CG04Member={memberNumber:string;name:string;branch:string|null;plan:string;category:CG04TierCategory;feeMinor:string;currency:"INR";startsOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED"};
 export type CG04MemberProfile={member:CG04Member|null};

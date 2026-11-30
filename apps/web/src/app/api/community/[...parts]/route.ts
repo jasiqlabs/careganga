@@ -83,7 +83,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    const x=JSON.parse(body??"{}") as Record<string,unknown>;
    body=JSON.stringify({identifier:x.identifier,password:x.password,deviceLabel:"CareGanga Membership Web"});
   }
-  const r=await fetch(url,{method,body,cache:"no-store",signal:AbortSignal.timeout(15000),
+  const r=await fetch(url,{method,body,cache:"no-store",signal:AbortSignal.timeout(route.endsWith("/checkout")?30000:15000),
    headers:{...(session&&!publicRoute?{Authorization:"Bearer "+session}:{}),...(body?{"Content-Type":"application/json"}:{})}});
   if(!r.ok){
    const status=[400,401,403,404,409,429].includes(r.status)?r.status:503;

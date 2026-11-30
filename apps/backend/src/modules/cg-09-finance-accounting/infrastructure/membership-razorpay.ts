@@ -8,7 +8,7 @@ const changed=()=>new ConflictException("The membership payment source changed. 
 const safeUrl=(v:unknown):v is string=>{if(typeof v!=="string"||v.length>500)return false;try{const u=new URL(v);return u.protocol==="https:"&&u.hostname==="rzp.io"&&!u.username&&!u.password&&!u.port&&!u.hash&&u.pathname.length>1;}catch{return false;}};
 async function merchant(tx:PoolClient,realm:string):Promise<Merchant>{
  const id=process.env.CG04_RAZORPAY_KEY_ID?.trim()??"",secret=process.env.CG04_RAZORPAY_KEY_SECRET?.trim()??"",ref=process.env.CG04_RAZORPAY_SECRET_REF?.trim()??"";
- if(process.env.CG04_RAZORPAY_CHECKOUT!=="1"||!/^rzp_(live|test)_[A-Za-z0-9]{8,}$/.test(id)||secret.length<16||!ref||(process.env.NODE_ENV==="production"&&!id.startsWith("rzp_live_")))throw unavailable();
+ if(!/^rzp_(live|test)_[A-Za-z0-9]{8,}$/.test(id)||secret.length<16||!ref||(process.env.NODE_ENV==="production"&&!id.startsWith("rzp_live_")))throw unavailable();
  const q=await tx.query("SELECT 1 FROM integration_connection WHERE foundation_realm_id=$1 AND scope_kind='FOUNDATION' AND provider='razorpay' AND purpose='membership' AND secret_reference=$2 AND verification_status='VERIFIED' AND last_checked_credential_revision=credential_revision",[realm,ref]);
  if(q.rowCount!==1)throw unavailable();return {id,secret,ref};
 }
@@ -21,18 +21,20 @@ function checkMerchant(a:Attempt,m:Merchant){if(a.merchant_ref!==m.ref||a.mercha
 async function latest(tx:PoolClient,realm:string,id:string){
  return (await tx.query<Attempt>("SELECT *,amount_minor::text FROM membership_online_attempt WHERE root_realm_id=$1 AND application_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE",[realm,id])).rows[0];
 }
-function summary(a:Attempt|undefined,eligible=false){
- return {status:a?.status??"NOT_STARTED",checkoutUrl:eligible&&a?.status==="LINK_READY"&&a.expires_at.getTime()>Date.now()&&safeUrl(a.checkout_url)?a.checkout_url:null,paymentReference:a?.provider_payment_id??null};
+function summary(a:Attempt|undefined,eligible=false,available=false){
+ return {available,status:a?.status??"NOT_STARTED",checkoutUrl:eligible&&a?.status==="LINK_READY"&&a.expires_at.getTime()>Date.now()&&safeUrl(a.checkout_url)?a.checkout_url:null,paymentReference:a?.provider_payment_id??null};
 }
-export async function prepareMembershipCheckout(tx:PoolClient,realm:string,app:App,create:boolean){
+export async function prepareMembershipCheckout(tx:PoolClient,realm:string,actor:string,app:App,create:boolean){
  let attempt=await latest(tx,realm,app.id);
  const eligible=app.status==="SUBMITTED"&&!!app.digest&&BigInt(app.fee)>0n&&!!(await tx.query("SELECT 1 FROM cg03_case WHERE realm_id=$1 AND case_kind='MEMBER_APPLICATION' AND membership_application_id=$2 AND membership_application_version=$3 AND membership_review_digest=$4 AND status IN('SUBMITTED','PENDING_OWNER')",[realm,app.id,app.version,app.digest])).rowCount;
  const collection=!!(await tx.query("SELECT 1 FROM finance_membership_collection WHERE root_realm_id=$1 AND application_id=$2",[realm,app.id])).rowCount;
- if(!eligible||collection||!create&&(!attempt||["CAPTURED","CLOSED"].includes(attempt.status)))return {attempt:null,merchant:null,fresh:false,result:summary(attempt)};
+ if(!eligible||collection||attempt?.status==="CAPTURED")return {attempt:null,merchant:null,fresh:false,result:summary(attempt)};
+ const enabled=process.env.CG04_RAZORPAY_CHECKOUT==="1";
+ if((!create||!enabled)&&(!attempt||attempt.status==="CLOSED")){const available=enabled&&await merchant(tx,realm).then(()=>true).catch(()=>false);return {attempt:null,merchant:null,fresh:false,result:summary(attempt,false,available)};}
  const m=await merchant(tx,realm);
  if(attempt&&attempt.status!=="CLOSED"){checkMerchant(attempt,m);if(attempt.application_version!==app.version||attempt.source_digest!==app.digest||attempt.amount_minor!==app.fee)throw changed();return {attempt,merchant:m,fresh:false,result:null};}
  if(!create)return {attempt:null,merchant:null,fresh:false,result:summary(attempt)};
- attempt=(await tx.query<Attempt>("INSERT INTO membership_online_attempt(root_realm_id,application_id,application_version,source_digest,amount_minor,merchant_ref,merchant_key_id,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,date_trunc('second',now())+interval '30 minutes') RETURNING *,amount_minor::text",[realm,app.id,app.version,app.digest,app.fee,m.ref,m.id])).rows[0];
+ attempt=(await tx.query<Attempt>("INSERT INTO membership_online_attempt(root_realm_id,application_id,application_version,source_digest,amount_minor,merchant_ref,merchant_key_id,created_by,updated_by,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8,date_trunc('second',now())+interval '30 minutes') RETURNING *,amount_minor::text",[realm,app.id,app.version,app.digest,app.fee,m.ref,m.id,actor])).rows[0];
  return {attempt,merchant:m,fresh:true,result:null};
 }
 async function locate(a:Attempt,m:Merchant){
@@ -61,21 +63,21 @@ export async function readMembershipProvider(a:Attempt,m:Merchant,fresh=false,ca
   return {status:"UNKNOWN" as const,linkId:String(v.id),url:null,paymentId:null};
  }catch{return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null};}
 }
-export async function saveMembershipProvider(tx:PoolClient,realm:string,id:string,a:Attempt,v:Awaited<ReturnType<typeof readMembershipProvider>>,eligible:boolean){
+export async function saveMembershipProvider(tx:PoolClient,realm:string,actor:string,id:string,a:Attempt,v:Awaited<ReturnType<typeof readMembershipProvider>>,eligible:boolean){
  const current=await latest(tx,realm,id);if(!current||current.id!==a.id)throw changed();
  if(["CAPTURED","CLOSED"].includes(current.status))return summary(current);
  // Do not let a concurrent uncertain observation replace an already usable link.
- if(v.status==="UNKNOWN"&&current.status==="LINK_READY")return {...summary(current,false),status:"UNKNOWN" as const};
- const row=(await tx.query<Attempt>("UPDATE membership_online_attempt SET status=$3,provider_link_id=COALESCE(provider_link_id,$4),checkout_url=$5,provider_payment_id=$6,updated_at=now() WHERE root_realm_id=$1 AND id=$2 RETURNING *,amount_minor::text",[realm,a.id,v.status,v.linkId,v.url,v.paymentId])).rows[0];
- return summary(row,eligible);
+ if(v.status==="UNKNOWN"&&current.status==="LINK_READY")return {...summary(current,false,false),status:"UNKNOWN" as const};
+ const row=(await tx.query<Attempt>("UPDATE membership_online_attempt SET status=$3,provider_link_id=COALESCE(provider_link_id,$4),checkout_url=$5,provider_payment_id=$6,updated_by=$7,updated_at=now() WHERE root_realm_id=$1 AND id=$2 RETURNING *,amount_minor::text",[realm,a.id,v.status,v.linkId,v.url,v.paymentId,actor])).rows[0];
+ return summary(row,eligible,process.env.CG04_RAZORPAY_CHECKOUT==="1");
 }
-export async function membershipOnlineReview(tx:PoolClient,realm:string,app:string,cancel=false){
+export async function membershipOnlineReview(tx:PoolClient,realm:string,actor:string,app:string,cancel=false){
  const row=await latest(tx,realm,app);
  if(!row||["CAPTURED","CLOSED"].includes(row.status))return summary(row);
  // Do not cancel a provider create while it is still in flight.
  if(row.status==="RESERVED"&&Date.now()-row.expires_at.getTime()+30*60000<30000)return summary(row);
  const m=await merchant(tx,realm);const v=await readMembershipProvider(row,m,false,cancel);
- return saveMembershipProvider(tx,realm,app,row,v,false);
+ return saveMembershipProvider(tx,realm,actor,app,row,v,false);
 }
 export async function assertMembershipOnlineTransition(tx:PoolClient,realm:string,app:string,kind:"REVIEW"|"FINANCE"){
  const row=await latest(tx,realm,app);if(!row||row.status==="CLOSED")return;
