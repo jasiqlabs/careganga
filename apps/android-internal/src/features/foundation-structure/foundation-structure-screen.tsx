@@ -81,6 +81,8 @@ type Dept = {
   geographyRef: string | null;
   headAccountRef: string | null;
   headDisplayName: string | null;
+  parentName?: string | null;
+  assignedOfficeholders?: number;
 };
 
 type DeptSummary = {
@@ -88,6 +90,7 @@ type DeptSummary = {
   active: number;
   inactive: number;
   committees: number;
+  assignedOfficeholders?: number;
 };
 
 type Officeholder = {
@@ -1206,7 +1209,7 @@ export function FoundationStructureScreen({
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
           >
-            {/* 4 Metric KPI Cards (2x2 Grid) */}
+            {/* Source-backed department metrics */}
             {deptSummary && (
               <View style={styles.kpiGrid}>
                 <View style={styles.kpiCard}>
@@ -1244,8 +1247,17 @@ export function FoundationStructureScreen({
                     <IconUsers size={20} color="#9333EA" />
                   </View>
                   <View>
-                    <Text style={styles.kpiLabel}>Committees</Text>
+                    <Text style={styles.kpiLabel}>Total committees</Text>
                     <Text style={styles.kpiValue}>{deptSummary.committees}</Text>
+                  </View>
+                </View>
+                <View style={styles.kpiCard}>
+                  <View style={[styles.kpiIconWrap, { backgroundColor: "#DCFCE7" }]}>
+                    <IconUsers size={20} color="#15803D" />
+                  </View>
+                  <View>
+                    <Text style={styles.kpiLabel}>Assigned officeholders</Text>
+                    <Text style={styles.kpiValue}>{deptSummary.assignedOfficeholders ?? "—"}</Text>
                   </View>
                 </View>
               </View>
@@ -1374,6 +1386,10 @@ export function FoundationStructureScreen({
                       </View>
                     </View>
 
+                    {!!item.description && <Text style={styles.listItemMetaText}>{item.description}</Text>}
+                    <Text style={styles.listItemMetaText}>Parent: {item.parentName ?? (item.parentRef ? "Parent assigned" : "Organization root")}</Text>
+                    <Text style={styles.listItemMetaText}>Opening date: {item.openingDate ?? "—"}</Text>
+                    <Text style={styles.listItemMetaText}>Assigned officeholders: {item.assignedOfficeholders ?? "—"}</Text>
                     {/* Action buttons */}
                     <View style={styles.itemActionRow}>
                       <Pressable

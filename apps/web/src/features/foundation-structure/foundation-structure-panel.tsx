@@ -60,6 +60,8 @@ type Dept = {
   geographyRef: string | null;
   headAccountRef: string | null;
   headDisplayName: string | null;
+  parentName?: string | null;
+  assignedOfficeholders?: number;
 };
 
 type DeptSummary = {
@@ -67,6 +69,7 @@ type DeptSummary = {
   active: number;
   inactive: number;
   committees: number;
+  assignedOfficeholders?: number;
 };
 
 type Officeholder = {
@@ -195,6 +198,13 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
   const [search, setSearch] = useState("");
   const [departmentKindFilter, setDepartmentKindFilter] = useState("ALL");
   const [departmentStatusFilter, setDepartmentStatusFilter] = useState("ALL");
+  const [departmentParentFilter, setDepartmentParentFilter] = useState("ALL");
+  const [departmentHeadFilter, setDepartmentHeadFilter] = useState("ALL");
+  const [departmentOpeningFrom, setDepartmentOpeningFrom] = useState("");
+  const [departmentOpeningTo, setDepartmentOpeningTo] = useState("");
+  const [departmentFiltersOpen, setDepartmentFiltersOpen] = useState(true);
+  const [departmentPage, setDepartmentPage] = useState(0);
+  const [departmentPageSize, setDepartmentPageSize] = useState(10);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -314,10 +324,21 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
   const visibleAreas = areas.filter((x) => x.name.toLowerCase().includes(search.toLowerCase()));
   const visibleDepartments = departments.filter(
     (x) =>
-      x.name.toLowerCase().includes(search.toLowerCase()) &&
+      [x.name, x.description, x.headDisplayName ?? ""].some(value => value.toLowerCase().includes(search.trim().toLowerCase())) &&
+      (departmentParentFilter === "ALL" || (x.parentRef ?? "") === departmentParentFilter) &&
+      (departmentHeadFilter === "ALL" || (x.headAccountRef ?? "") === departmentHeadFilter) &&
+      (!departmentOpeningFrom || (!!x.openingDate && x.openingDate >= departmentOpeningFrom)) &&
+      (!departmentOpeningTo || (!!x.openingDate && x.openingDate <= departmentOpeningTo)) &&
       (departmentKindFilter === "ALL" || x.kind === departmentKindFilter) &&
       (departmentStatusFilter === "ALL" || (x.active ? "ACTIVE" : "INACTIVE") === departmentStatusFilter)
   );
+
+  const departmentPageCount = Math.max(1, Math.ceil(visibleDepartments.length / departmentPageSize));
+  const currentDepartmentPage = Math.min(departmentPage, departmentPageCount - 1);
+  const pagedDepartments = visibleDepartments.slice(currentDepartmentPage * departmentPageSize, (currentDepartmentPage + 1) * departmentPageSize);
+  useEffect(() => {
+    setDepartmentPage(0);
+  }, [search, departmentKindFilter, departmentStatusFilter, departmentParentFilter, departmentHeadFilter, departmentOpeningFrom, departmentOpeningTo, departmentPageSize]);
 
   async function send(write: Pending) {
     setBusy(true);
@@ -1073,217 +1094,99 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
       {/* TAB 3: Departments & Committees */}
       {tab === "departments" && can("foundation.departments.view") && (
         <section className="role-workspace" style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-          <div className="cg-f-card role-table-wrap">
-            <div className="cg-f-card-header role-pane-heading">
-              <div>
-                <h2 className="cg-f-card-title">
-                  <Network size={20} color="#2563EB" />
-                  Foundation departments & committees
-                </h2>
-                <p className="cg-f-card-subtitle">
-                  Foundation-wide records only; branch management belongs to a later stage.
-                </p>
-              </div>
-              {can("foundation.departments.manage") && (
-                <button
-                  type="button"
-                  className="cg-btn-primary"
-                  onClick={() => {
-                    resetDepartment();
-                    setDepartmentEditorOpen(true);
-                  }}
-                >
-                  <Plus size={16} />
-                  Add department / committee
-                </button>
-              )}
+          {departmentSummary && (
+            <div className="cg-reference-dept-kpis" aria-label="Foundation department overview">
+              {[
+                { label: "Total records", value: departmentSummary.total, Icon: Layers, tone: "blue" },
+                { label: "Active", value: departmentSummary.active, Icon: CheckCircle2, tone: "green" },
+                { label: "Inactive", value: departmentSummary.inactive, Icon: XCircle, tone: "amber" },
+                { label: "Total committees", value: departmentSummary.committees, Icon: Network, tone: "purple" },
+                { label: "Assigned officeholders", value: departmentSummary.assignedOfficeholders, Icon: Users, tone: "green" },
+              ].map(({ label, value, Icon, tone }) => (
+                <div key={label} className="cg-reference-dept-card cg-reference-dept-metric">
+                  <span className={`cg-dept-kpi-icon ${tone}`}><Icon size={20} /></span>
+                  <div><span className="cg-dept-kpi-label">{label}</span><strong className="cg-dept-kpi-value">{value ?? "—"}</strong></div>
+                </div>
+              ))}
             </div>
-
-            {/* 4 KPI Metric Cards */}
-            {departmentSummary && (
-              <div className="cg-dept-kpi-row kpi-grid foundation-overview" aria-label="Foundation department overview">
-                <div className="cg-dept-kpi-card kpi">
-                  <div className="cg-dept-kpi-icon blue">
-                    <Layers size={22} />
+          )}
+          <div className="cg-reference-dept-grid">
+            <div className="cg-reference-dept-main">
+              <section className="cg-reference-dept-card">
+                <div className="cg-reference-dept-heading"><h2><Search size={16} /> Advanced Search &amp; Filters</h2>
+                  <button type="button" className="cg-btn-secondary" aria-expanded={departmentFiltersOpen} onClick={() => setDepartmentFiltersOpen(!departmentFiltersOpen)}>{departmentFiltersOpen ? "Hide filters" : "Show filters"}</button>
+                </div>
+                {departmentFiltersOpen && <>
+                  <div className="cg-reference-dept-filters">
+                    <label>Search keyword<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Department / Committee name" /></label>
+                    <label>Department type<select value={departmentKindFilter} onChange={e => setDepartmentKindFilter(e.target.value)}><option value="ALL">All types</option><option value="DEPARTMENT">Department</option><option value="COMMITTEE">Committee</option></select></label>
+                    <label>Parent department<select value={departmentParentFilter} onChange={e => setDepartmentParentFilter(e.target.value)}><option value="ALL">All departments</option><option value="">Organization root</option>{departments.map(d => <option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}</select></label>
+                    <label>Status<select value={departmentStatusFilter} onChange={e => setDepartmentStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+                    <label>Managed by<select value={departmentHeadFilter} onChange={e => setDepartmentHeadFilter(e.target.value)}><option value="ALL">All managers</option><option value="">Unassigned</option>{Array.from(new Map(departments.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([ref, name]) => <option key={ref} value={ref}>{name}</option>)}</select></label>
+                    <label>Opening date from<input type="date" value={departmentOpeningFrom} max={departmentOpeningTo || undefined} onChange={e => setDepartmentOpeningFrom(e.target.value)} /></label>
+                    <label>Opening date to<input type="date" value={departmentOpeningTo} min={departmentOpeningFrom || undefined} onChange={e => setDepartmentOpeningTo(e.target.value)} /></label>
                   </div>
-                  <div className="cg-dept-kpi-info">
-                    <span className="cg-dept-kpi-label">Total records</span>
-                    <strong className="cg-dept-kpi-value">{departmentSummary.total}</strong>
+                  <div className="cg-reference-dept-heading"><small>Filters apply to loaded records. Load more to include additional departments.</small>
+                    <button type="button" className="cg-btn-secondary" onClick={() => { setSearch(""); setDepartmentKindFilter("ALL"); setDepartmentStatusFilter("ALL"); setDepartmentParentFilter("ALL"); setDepartmentHeadFilter("ALL"); setDepartmentOpeningFrom(""); setDepartmentOpeningTo(""); }}>Reset</button>
+                  </div>
+                </>}
+              </section>
+              <section className="cg-reference-dept-card">
+                <div className="cg-reference-dept-heading">
+                  <div className="cg-reference-dept-tabs" aria-label="Department status">
+                    {[
+                      { label: "All departments", kind: "ALL", status: "ALL" },
+                      { label: "Active", kind: "ALL", status: "ACTIVE" },
+                      { label: "Inactive", kind: "ALL", status: "INACTIVE" },
+                      { label: "Committees", kind: "COMMITTEE", status: "ALL" }
+                    ].map(item => <button type="button" key={item.label} aria-pressed={departmentKindFilter === item.kind && departmentStatusFilter === item.status} onClick={() => { setDepartmentKindFilter(item.kind); setDepartmentStatusFilter(item.status); }}>{item.label}</button>)}
+                  </div>
+                  <div className="cg-reference-dept-actions">
+                    <button type="button" className="cg-btn-secondary" disabled={busy} onClick={() => void downloadPage("DEPARTMENTS")}><Download size={14} /> Export {exportOffset.DEPARTMENTS ? "(next page)" : ""}</button>
+                    {can("foundation.departments.manage") && <button type="button" className="cg-btn-primary" onClick={() => { resetDepartment(); setDepartmentEditorOpen(true); }}><Plus size={15} /> Add New Department</button>}
                   </div>
                 </div>
-
-                <div className="cg-dept-kpi-card kpi">
-                  <div className="cg-dept-kpi-icon green">
-                    <CheckCircle2 size={22} />
-                  </div>
-                  <div className="cg-dept-kpi-info">
-                    <span className="cg-dept-kpi-label">Active</span>
-                    <strong className="cg-dept-kpi-value">{departmentSummary.active}</strong>
+                <div className="cg-table-container">
+                  <table className="cg-data-table role-table cg-reference-dept-table">
+                    <thead><tr><th>Department / committee name</th><th>Type</th><th>Parent department</th><th>Head / manager</th><th>Status</th><th>Officeholders</th><th>Est. opening date</th><th>Actions</th></tr></thead>
+                    <tbody>{pagedDepartments.map(x => <tr key={x.departmentRef}>
+                      <td><strong>{x.name}</strong><small>{x.description}</small></td>
+                      <td><span className={`cg-level-pill ${x.kind === "COMMITTEE" ? "state" : "district"}`}>{x.kind.toLowerCase()}</span></td>
+                      <td>{x.parentName ?? (x.parentRef ? departments.find(d => d.departmentRef === x.parentRef)?.name ?? "Parent assigned" : "Organization root")}</td>
+                      <td>{x.headDisplayName ?? (x.headAccountRef ? "Previously assigned account" : "Unassigned")}</td>
+                      <td><span className={`cg-status-badge ${x.active ? "active" : "inactive"}`}>{x.active ? "Active" : "Inactive"}</span></td>
+                      <td>{x.assignedOfficeholders ?? "—"}</td>
+                      <td>{x.openingDate ?? "—"}</td>
+                      <td><div className="cg-reference-dept-actions">
+                        <button type="button" className="cg-action-btn-small primary" onClick={() => setFocusedDept(x.departmentRef)}><UserCheck size={13} /> Officeholders</button>
+                        {can("foundation.departments.manage") && <button type="button" className="cg-action-btn-small" onClick={() => editDepartment(x)}><Pencil size={13} /> Edit</button>}
+                        <button type="button" className="cg-action-btn-small" onClick={() => void showHistory("DEPARTMENT", x.departmentRef, x.name)}><Clock size={13} /> History</button>
+                      </div></td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                {visibleDepartments.length === 0 && <p className="cg-module-empty" role="status">No recorded departments match the loaded filters.</p>}
+                <div className="cg-reference-dept-heading cg-reference-dept-pagination">
+                  <small>Showing {visibleDepartments.length ? currentDepartmentPage * departmentPageSize + 1 : 0}–{Math.min((currentDepartmentPage + 1) * departmentPageSize, visibleDepartments.length)} of {visibleDepartments.length} loaded matches</small>
+                  <div className="cg-reference-dept-actions">
+                    <button type="button" className="cg-btn-secondary" disabled={currentDepartmentPage === 0} onClick={() => setDepartmentPage(currentDepartmentPage - 1)}>Previous</button>
+                    <span>{currentDepartmentPage + 1} / {departmentPageCount}</span>
+                    <button type="button" className="cg-btn-secondary" disabled={currentDepartmentPage + 1 >= departmentPageCount} onClick={() => setDepartmentPage(currentDepartmentPage + 1)}>Next</button>
+                    <select aria-label="Departments per page" value={departmentPageSize} onChange={e => setDepartmentPageSize(Number(e.target.value))}>{[10, 25, 50].map(n => <option key={n} value={n}>{n} / page</option>)}</select>
+                    {departmentNextOffset !== null && <button type="button" className="cg-btn-secondary" disabled={busy} onClick={() => void loadMoreDepartments()}>Load more</button>}
                   </div>
                 </div>
-
-                <div className="cg-dept-kpi-card kpi">
-                  <div className="cg-dept-kpi-icon amber">
-                    <XCircle size={22} />
-                  </div>
-                  <div className="cg-dept-kpi-info">
-                    <span className="cg-dept-kpi-label">Inactive</span>
-                    <strong className="cg-dept-kpi-value">{departmentSummary.inactive}</strong>
-                  </div>
-                </div>
-
-                <div className="cg-dept-kpi-card kpi">
-                  <div className="cg-dept-kpi-icon purple">
-                    <Users size={22} />
-                  </div>
-                  <div className="cg-dept-kpi-info">
-                    <span className="cg-dept-kpi-label">Committees</span>
-                    <strong className="cg-dept-kpi-value">{departmentSummary.committees}</strong>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Search and Filters Bar */}
-            <div className="cg-filter-bar">
-              <div className="cg-filter-search-wrap">
-                <Search size={16} className="cg-filter-search-icon" />
-                <input
-                  className="cg-filter-search-input"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search loaded departments..."
-                />
-              </div>
-
-              <div className="cg-filter-dropdown-group">
-                <div className="cg-filter-dropdown-wrap">
-                  <CustomDropdown
-                    value={departmentKindFilter}
-                    onChange={(val) => setDepartmentKindFilter(val)}
-                    options={[
-                      { value: "ALL", label: "All types" },
-                      { value: "DEPARTMENT", label: "Departments" },
-                      { value: "COMMITTEE", label: "Committees" },
-                    ]}
-                  />
-                </div>
-
-                <div className="cg-filter-dropdown-wrap">
-                  <CustomDropdown
-                    value={departmentStatusFilter}
-                    onChange={(val) => setDepartmentStatusFilter(val)}
-                    options={[
-                      { value: "ALL", label: "All statuses" },
-                      { value: "ACTIVE", label: "Active" },
-                      { value: "INACTIVE", label: "Inactive" },
-                    ]}
-                  />
-                </div>
-              </div>
+              </section>
             </div>
-
-            {/* Table */}
-            <div className="cg-table-container">
-              <table className="cg-data-table role-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Type</th>
-                    <th>Head</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: "right" }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleDepartments.map((x) => (
-                    <tr key={x.departmentRef}>
-                      <td style={{ fontWeight: 600 }}>{x.name}</td>
-                      <td>
-                        <span
-                          className={`cg-level-pill ${
-                            x.kind === "COMMITTEE" ? "state" : "district"
-                          }`}
-                        >
-                          {x.kind.toLowerCase()}
-                        </span>
-                      </td>
-                      <td style={{ color: "#475569" }}>
-                        {x.headDisplayName ??
-                          (x.headAccountRef ? "Previously assigned account" : "Unassigned")}
-                      </td>
-                      <td>
-                        <span
-                          className={`cg-status-badge ${
-                            x.active ? "active" : "inactive"
-                          }`}
-                        >
-                          {x.active ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                          {x.active ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                        <button
-                          type="button"
-                          className="cg-action-btn-small primary"
-                          onClick={() => setFocusedDept(x.departmentRef)}
-                        >
-                          <UserCheck size={12} />
-                          Officeholders
-                        </button>
-                        {can("foundation.departments.manage") && (
-                          <button
-                            type="button"
-                            className="cg-action-btn-small"
-                            onClick={() => editDepartment(x)}
-                          >
-                            <Pencil size={12} />
-                            Edit
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="cg-action-btn-small"
-                          onClick={() => void showHistory("DEPARTMENT", x.departmentRef, x.name)}
-                        >
-                          <Clock size={12} />
-                          History
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {visibleDepartments.length === 0 && (
-              <p className="cg-module-empty" role="status">
-                No recorded departments match the loaded filter.
-              </p>
-            )}
-
-            {/* Pagination & Export Buttons */}
-            <div className="toolbar" style={{ display: "flex", gap: "0.75rem", marginTop: "1.25rem", flexWrap: "wrap" }}>
-              {departmentNextOffset !== null && (
-                <button
-                  type="button"
-                  className="cg-btn-secondary"
-                  disabled={busy}
-                  onClick={() => void loadMoreDepartments()}
-                >
-                  Load more verified departments
-                </button>
-              )}
-              <button
-                type="button"
-                className="cg-btn-secondary"
-                disabled={busy}
-                onClick={() => void downloadPage("DEPARTMENTS")}
-              >
-                <Download size={15} />
-                Download verified departments {exportOffset.DEPARTMENTS ? "(next page)" : ""}
-              </button>
-            </div>
+            {departmentSummary && <aside className="cg-reference-dept-main" aria-label="Department insights">
+              <section className="cg-reference-dept-card"><h2>Department Overview</h2>
+                <div className="cg-reference-dept-overview"><div className="cg-reference-dept-ring" style={{ background: departmentSummary.total ? `conic-gradient(#16a34a 0 ${100 * departmentSummary.active / departmentSummary.total}%, #f59e0b 0)` : "#e2e8f0" }}><div><strong>{departmentSummary.total}</strong><small>Total records</small></div></div><div><p>Active: <strong>{departmentSummary.active}</strong></p><p>Inactive: <strong>{departmentSummary.inactive}</strong></p></div></div>
+              </section>
+              <section className="cg-reference-dept-card"><h2>Department Types</h2><div className="cg-reference-dept-types"><div><strong>{departmentSummary.total - departmentSummary.committees}</strong><small>Departments</small></div><div><strong>{departmentSummary.committees}</strong><small>Committees</small></div></div></section>
+              <section className="cg-reference-dept-card"><h2>Top departments by officeholders</h2><small>Loaded records</small>
+                {departments.some(d => d.assignedOfficeholders !== undefined) ? [...departments].filter(d => d.assignedOfficeholders !== undefined).sort((a,b) => (b.assignedOfficeholders ?? 0) - (a.assignedOfficeholders ?? 0)).slice(0,5).map(d => <div className="cg-reference-dept-ranking" key={d.departmentRef}><span>{d.name}</span><strong>{d.assignedOfficeholders}</strong></div>) : <p>Assignment counts unavailable.</p>}
+              </section>
+            </aside>}
           </div>
 
           {/* Department Editor Modal / Dialog */}

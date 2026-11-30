@@ -275,19 +275,33 @@ export class FoundationStructureService {
     const r=await this.db.query<{
       id:string;kind:string;name:string;description:string;active:boolean;version:number;
       parent_department_id:string|null;geography_area_id:string|null;
-      head_account_ref:string|null;opening_date:string|null;
-    }>(`SELECT id,kind,name,description,active,version,parent_department_id,
-        geography_area_id,head_account_ref,opening_date::text
-        FROM department WHERE root_realm_id=$1 AND scope_kind='FOUNDATION' AND ($2::text IS NULL OR kind=$2)
-        AND ($3='' OR normalized_name LIKE $3 ESCAPE '\\')
-        ORDER BY name,id LIMIT 100 OFFSET $4`,
+      head_account_ref:string|null;opening_date:string|null;parent_name:string|null;assigned_count:string;
+    }>(`SELECT d.id,d.kind,d.name,d.description,d.active,d.version,d.parent_department_id,
+        d.geography_area_id,d.head_account_ref,d.opening_date::text,parent.name AS parent_name,
+        (SELECT count(DISTINCT assigned.account_ref)::text FROM (
+          SELECT p.account_ref FROM department_participation p
+          WHERE p.root_realm_id=d.root_realm_id AND p.department_id=d.id AND p.active_until IS NULL
+          UNION SELECT d.head_account_ref WHERE d.head_account_ref IS NOT NULL
+        ) assigned) AS assigned_count
+        FROM department d LEFT JOIN department parent ON parent.id=d.parent_department_id
+          AND parent.root_realm_id=d.root_realm_id AND parent.scope_kind='FOUNDATION'
+        WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND ($2::text IS NULL OR d.kind=$2)
+        AND ($3='' OR d.normalized_name LIKE $3 ESCAPE '\\')
+        ORDER BY d.name,d.id LIMIT 100 OFFSET $4`,
       [actor.realmId,kind??null,term?"%"+term+"%":"",offset]);
     // Read-only CG-01 name projection; no account table imports into the CG-02 owner.
-    const count=await this.db.query<{total:string;active:string;inactive:string;committees:string}>(`
+    const count=await this.db.query<{total:string;active:string;inactive:string;committees:string;assigned_count:string}>(`
       SELECT count(*)::text AS total,
         count(*) FILTER (WHERE active)::text AS active,
         count(*) FILTER (WHERE NOT active)::text AS inactive,
-        count(*) FILTER (WHERE kind='COMMITTEE')::text AS committees
+        count(*) FILTER (WHERE kind='COMMITTEE')::text AS committees,
+        (SELECT count(DISTINCT assigned.account_ref)::text FROM (
+          SELECT p.account_ref FROM department_participation p JOIN department d
+            ON d.id=p.department_id AND d.root_realm_id=p.root_realm_id
+          WHERE p.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND p.active_until IS NULL
+          UNION SELECT d.head_account_ref FROM department d
+          WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND d.head_account_ref IS NOT NULL
+        ) assigned) AS assigned_count
       FROM department WHERE root_realm_id=$1 AND scope_kind='FOUNDATION'`,[actor.realmId]);
     const labelClient=await this.db.connect();
     let labels:Record<string,string>;
@@ -300,10 +314,12 @@ export class FoundationStructureService {
       active:d.active,version:d.version,parentRef:d.parent_department_id,
       geographyRef:d.geography_area_id,headAccountRef:d.head_account_ref,
       headDisplayName:d.head_account_ref?labels[d.head_account_ref]??null:null,
-      openingDate:d.opening_date,scope:"Foundation"
+      openingDate:d.opening_date,scope:"Foundation",
+      parentName:d.parent_name,assignedOfficeholders:Number(d.assigned_count)
     })),limit:100,offset,nextOffset:r.rows.length===100?offset+100:null,summary:{
       total:Number(count.rows[0].total),active:Number(count.rows[0].active),
-      inactive:Number(count.rows[0].inactive),committees:Number(count.rows[0].committees)
+      inactive:Number(count.rows[0].inactive),committees:Number(count.rows[0].committees),
+      assignedOfficeholders:Number(count.rows[0].assigned_count)
     }};
   }
   private async departmentSources(client:PoolClient,actor:VerifiedFoundationActor,
