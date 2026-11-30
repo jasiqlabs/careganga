@@ -31,10 +31,13 @@ const detailTabs=[
 type DetailTab=typeof detailTabs[number]["key"];
 const money=(minor:string)=>{if(!/^\d{1,15}$/.test(minor))return "Unavailable";const v=BigInt(minor);return (v/100n).toString()+"."+String(v%100n).padStart(2,"0");};
 const readable=(s:string)=>s.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
+function InfoRows({rows}:{rows:[string,string][]}){return <dl className={styles.infoRows}>{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;}
+function ProtectedImage({href,fallback,portrait=false}:{href?:string;fallback:string;portrait?:boolean}){const [image,setImage]=useState("");useEffect(()=>{setImage("");if(!href)return;let live=true,objectUrl="";const abort=new AbortController();void fetch(href,{cache:"no-store",signal:abort.signal}).then(async r=>{if(!r.ok)return;const b=await r.blob();if(live&&["image/jpeg","image/png","image/webp"].includes(b.type)&&b.size<=10485760){objectUrl=URL.createObjectURL(b);setImage(objectUrl);}}).catch(()=>{});return()=>{live=false;abort.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};},[href]);return <span className={portrait?styles.portrait:styles.documentPreview}>{image?<img src={image} alt={portrait?"Applicant photo":fallback}/>:<span>{fallback}</span>}</span>;}
+function EvidenceCards({detail}:{detail:CG04ReviewCase}){return <div className={styles.documentGrid}>{detail.files.map(f=>{const label=f.classification==="MEMBER_PORTRAIT"?"Photo":f.classification==="MEMBER_IDENTITY_PROOF"?"Identity Proof (Front)":f.classification==="MEMBER_IDENTITY_BACK"?"Identity Proof (Back)":readable(f.classification);const href=base+"/"+detail.caseRef+"/files/"+f.fileRef+"/download";const open=f.verified&&["SUBMITTED","PENDING_OWNER"].includes(detail.status);return <article className={styles.documentCard} key={f.fileRef}><ProtectedImage href={open?href:undefined} fallback={label}/><div><span className={styles.documentState}>{f.verified?"Security checked":"Unavailable"}</span><strong>{label}</strong>{open&&<a href={href}>View / Download</a>}</div></article>;})}{!detail.files.length&&<p>No uploaded documents available.</p>}</div>;}
+export function MemberReviewPanel({canConfigure=false,initialCaseRef,onBack}:{canConfigure?:boolean;initialCaseRef?:string;onBack?:()=>void}){
  const [policy,setPolicy]=useState<CG04ReviewPolicy|null>(null),[page,setPage]=useState<CG04ReviewPage|null>(null),[detail,setDetail]=useState<CG04ReviewCase|null>(null);
  const [detailTab,setDetailTab]=useState<DetailTab>("OVERVIEW");
- const [status,setStatus]=useState<string>("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(null),[epoch,setEpoch]=useState(0);
+ const [status,setStatus]=useState<string>("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(initialCaseRef??null),[epoch,setEpoch]=useState(0);
  const [draftSearch,setDraftSearch]=useState<SearchFilter>(emptySearch),[search,setSearch]=useState<SearchFilter>(emptySearch);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
  const [action,setAction]=useState<"APPROVE"|"RETURN"|"REJECT">("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[retryPassword,setRetryPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
@@ -50,19 +53,21 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   return()=>document.removeEventListener("visibilitychange",onVisibility);
  },[]);
  useEffect(()=>{
+  if(initialCaseRef){setLoading(false);return;}
   const n=++seq.current;setLoading(true);setError("");
   void Promise.all([req<CG04ReviewPolicy>("/policy"),req<CG04ReviewPage>("?"+new URLSearchParams({status,offset:String(offset),...search}))])
    .then(([p,list])=>{if(n===seq.current&&document.visibilityState==="visible"){setPolicy(p);setPage(list);if(!list.items.some(x=>x.caseRef===selected))setSelected(null);}})
    .catch(e=>{if(n===seq.current){setPage(null);setError(e.message);if(e.status===401)window.location.assign("/admin/login");}})
    .finally(()=>{if(n===seq.current)setLoading(false);});
   return()=>{seq.current++;};
- },[status,offset,search,epoch]);
+ },[status,offset,search,epoch,initialCaseRef]);
  useEffect(()=>{
   if(!selected){setDetail(null);return;}let active=true;setDetail(null);
   void req<CG04ReviewCase>("/"+selected).then(v=>{if(active&&document.visibilityState==="visible")setDetail(v);})
    .catch(e=>{if(active)setError(e.message);});return()=>{active=false;};
  },[selected,epoch]);
  const refresh=()=>setEpoch(x=>x+1);
+ const closeDetail=()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");onBack?.();};
  const canOpenSlip=!!detail&&["SUBMITTED","PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&["NOT_DUE","VERIFIED"].includes(detail.fee.paymentStatus);
  const slipHref=detail?"/api/membership/documents/reviews/"+detail.caseRef+"/payment-slip/download":"";
  const applySearch=(e:FormEvent)=>{e.preventDefault();
@@ -90,12 +95,12 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   const cmd:Pending={url:"/"+detail.caseRef+"/decide",body:{requestKey:crypto.randomUUID(),expectedRevision:detail.revision,action,remarks:remarks.trim()}};
   void send(cmd,password);
  };
- return <section className={`cg04-admin cg04-review ${styles.review}`}><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>Membership Applications</h1><p className="cg04-muted">Review only the original verified applicant and protected case evidence. Approval alone does not activate a member.</p></div></header>
+ return <section className={`cg04-admin cg04-review ${styles.review}`}><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>{selected?"Membership Application Details":"Membership Applications"}</h1></div></header>
  {!!error&&<p role="alert" className="cg04-error">{error}</p>}{!!note&&<p role="status" className="cg04-panel">{note}</p>}
  {policy&&!policy.configured&&<section className="cg04-panel"><h2>Membership review not configured</h2><p>Applications remain saved but cannot enter review until the protected Foundation approval workflow is configured.</p>
  {canConfigure&&<form onSubmit={e=>void configure(e)}><label>Confirm your current Foundation password<input type="password" required minLength={8} value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label><button className="cg04-primary" disabled={busy}>Configure original CG-03 approval</button></form>}
  {!canConfigure&&<p>Ask an authorized Foundation administrator to configure the review process.</p>}</section>}
- <section className="cg04-panel" hidden={!!detail&&detail.caseRef===selected}><h2>Advanced Filters</h2>
+ <section className="cg04-panel" hidden={!!selected||!!initialCaseRef}><h2>Advanced Filters</h2>
  <form className="cg04-review-filters" onSubmit={applySearch}>
   <label>Application status<select value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);setSelected(null);setDetail(null);setPassword("");}}>
    {statuses.map(v=><option key={v} value={v}>{v==="ALL"?"All application statuses":readable(v)}</option>)}
@@ -128,21 +133,26 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
  {!page.items.length&&<tr><td colSpan={7}>No membership applications match your permitted filters.</td></tr>}</tbody></table></div>
  <div className="cg04-buttons"><button type="button" disabled={busy||offset===0} onClick={()=>{setOffset(Math.max(0,offset-25));setSelected(null);}}>Previous</button><button type="button" disabled={busy||!page.hasMore} onClick={()=>{setOffset(x=>x+25);setSelected(null);}}>Next</button></div></>:<p>No review data available.</p>}
  </section>
+ {selected&&!detail&&<div className={styles.card}><button type="button" onClick={closeDetail}>← Back</button><p role="status">{error?"Application details could not be loaded.":"Loading application details…"}</p>{error&&<button type="button" onClick={refresh}>Retry</button>}</div>}
  {selected&&detail&&detail.caseRef===selected&&<section className="cg04-panel cg04-review-detail" aria-label="Protected membership application details">
- <div className={styles.sectionHead}><button type="button" onClick={()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");}}>← Back to applications</button><button type="button" onClick={()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");}}>Close</button></div><div className={styles.detailHero}><div className={styles.profile}><span className={styles.avatar} aria-hidden="true">{detail.source.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><h2>{detail.source.name}</h2><p>Application ID: {detail.source.applicationNumber}</p><p>{detail.source.mobile} · {detail.source.email??"No email provided"}</p><p>{detail.source.district??detail.source.city}, {detail.source.state??""}</p></div></div><div className={styles.statusCard}><h3>Current Status</h3><strong>{readable(detail.status)}</strong><p>{detail.source.plan}</p><p>Payment: {readable(detail.fee.paymentStatus)}</p></div></div>
+ <div className={styles.detailBreadcrumb}><button type="button" onClick={closeDetail}>← Back</button><span>Dashboard　›　Members　›　Application Details</span><button className={styles.closeDetail} type="button" onClick={closeDetail}>× Close</button></div>
+ <div className={styles.detailHero}><div className={styles.profile}><ProtectedImage href={detail.files.find(f=>f.classification==="MEMBER_PORTRAIT"&&f.verified)?base+"/"+detail.caseRef+"/files/"+detail.files.find(f=>f.classification==="MEMBER_PORTRAIT"&&f.verified)!.fileRef+"/download":undefined} fallback={detail.source.name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join("").toUpperCase()} portrait/><div className={styles.profileInfo}><h2>{detail.source.name}</h2><p>Application ID: <b>{detail.source.applicationNumber}</b></p><p>☎ {detail.source.mobile}　 ✉ {detail.source.email??"No email provided"}</p><p>◷ {detail.source.dateOfBirth??"Not recorded"}　 ♙ {detail.source.gender?readable(detail.source.gender):"Not recorded"}</p><p>⌖ {detail.source.district??detail.source.city}, {detail.source.state??""}, India</p></div><div className={styles.profileBadge}><strong>{detail.status==="OWNER_COMPLETED"?"Member":detail.status==="SUBMITTED"||detail.status==="PENDING_OWNER"?"Pending Member":readable(detail.status)}</strong><p>Together for a Better Tomorrow</p></div></div><div className={styles.statusCard}><h3>◷ Current Status</h3><strong className={styles.statusPill}>{detail.status==="SUBMITTED"?"Pending Approval":detail.status==="PENDING_OWNER"?"Pending Activation":readable(detail.status)}</strong><p>{detail.source.plan}</p><p>Payment: {readable(detail.fee.paymentStatus)}</p><p>{detail.status==="SUBMITTED"?"Application is under review":detail.status==="PENDING_OWNER"?"Awaiting verified payment and activation":""}</p></div></div>
  <nav className="cg04-review-tabs" role="tablist" aria-label="Applicant details">
   {detailTabs.map(t=><button key={t.key} type="button" role="tab"
    aria-selected={detailTab===t.key} disabled={"pending" in t&&t.pending}
    title={"pending" in t&&t.pending?"Awaiting original approved source integration":undefined}
-   onClick={()=>{setDetailTab(t.key);setPassword("");}}>{t.label}{"pending" in t&&t.pending?" (pending)":""}</button>)}
+   onClick={()=>{setDetailTab(t.key);setPassword("");}}>{t.label}{t.key==="DOCUMENTS"?" ("+detail.files.length+")":""}</button>)}
  </nav>
  <div role="tabpanel" className="cg04-review-tab-panel">
- {detailTab==="OVERVIEW"&&<div className="cg04-review-details">
-  <div><strong>Personal Information</strong><p>Full name: {detail.source.name}</p><p>Date of birth: {detail.source.dateOfBirth??"Not recorded"}</p><p>Gender: {detail.source.gender??"Not recorded"}</p><p>Identity proof: {detail.source.identityProofType?.replaceAll("_"," ")??"Not recorded"}</p><p>Block / Municipality: {detail.source.blockMunicipality??"Not recorded"}</p><p>Mobile: {detail.source.mobile}</p><p>Email: {detail.source.email??"No email provided"}</p><p>Address: {detail.source.address}</p><p>{detail.source.city} · {detail.source.pinCode}</p></div>
-  <div><strong>Membership Information</strong><p>Membership type: {detail.source.plan}</p><p>{readable(detail.source.category)} · {detail.source.branch??"Foundation"}</p><p>Application ID: {detail.source.applicationNumber}</p><p>Accepted fee: {detail.source.currency} {money(detail.source.feeMinor)}</p><p>Payment: {readable(detail.fee.paymentStatus)}</p></div>
-  <div><strong>Quick Actions</strong><p>{readable(detail.status)}</p>{detail.canDecide&&<div className="cg04-buttons">{(["APPROVE","REJECT","RETURN"] as const).map(v=><button key={v} type="button" disabled={busy||!!pending.current} onClick={()=>{setAction(v);setPassword("");setDetailTab("WORKFLOW");}}>{v==="RETURN"?"Send Back":readable(v)}</button>)}</div>}<button type="button" onClick={()=>setDetailTab("DOCUMENTS")}>View uploaded documents ({detail.files.length})</button>{canOpenSlip&&<p><a href={slipHref}>Membership payment slip PDF</a></p>}</div>
-  <div><strong>Verified payment state</strong><p>{readable(detail.fee.paymentStatus)}</p><p>Accepted joining fee: {detail.source.currency} {money(detail.source.feeMinor)}</p></div>
- </div>}
+ {detailTab==="OVERVIEW"&&<div className={styles.overviewLayout}><div className={styles.overviewMain}><div className={styles.overviewPair}>
+ <section className={styles.card}><h3>♟ Personal Information</h3><InfoRows rows={[["Full Name",detail.source.name],["Date of Birth",detail.source.dateOfBirth??"Not recorded"],["Gender",detail.source.gender?readable(detail.source.gender):"Not recorded"],["Identity Proof",detail.source.identityProofType?readable(detail.source.identityProofType):"Not recorded"],["Mobile Number",detail.source.mobile],["Email Address",detail.source.email??"—"],["Address",detail.source.address],["State",detail.source.state??"—"],["District",detail.source.district??"—"],["PIN Code",detail.source.pinCode],["Block / Municipality",detail.source.blockMunicipality||"—"],["Reference",detail.source.referral||"—"]]}/></section>
+ <section className={styles.card}><h3>♙ Membership Information</h3><InfoRows rows={[["Membership Type",detail.source.plan],["Duration",detail.source.durationUnit==="LIFETIME"?"Lifetime":detail.source.durationCount+" "+readable(detail.source.durationUnit)],["Application ID",detail.source.applicationNumber],["Membership Fee","₹"+money(detail.source.feeMinor)],["Payment Status",readable(detail.fee.paymentStatus)],["Approval Status",detail.status==="SUBMITTED"?"Pending Approval":detail.status==="PENDING_OWNER"?"Pending Activation":readable(detail.status)],["Branch",detail.source.branch??"Foundation"],["Member Status",detail.status==="OWNER_COMPLETED"?"Activated":"Not yet activated"]]}/></section></div>
+ <section className={styles.card}><div className={styles.sectionHead}><h3>▤ Uploaded Documents ({detail.files.length})</h3><button type="button" onClick={()=>setDetailTab("DOCUMENTS")}>View All</button></div><EvidenceCards detail={detail}/></section>
+ <section className={styles.card}><h3>▤ Generated Documents</h3>{canOpenSlip?<div className={styles.generated}><strong>Membership Payment Slip</strong><small>Membership fee receipt</small><a href={slipHref}>View / Download PDF</a></div>:<p>Payment slip will be available after verified payment or a zero-fee application.</p>}<button type="button" onClick={()=>setDetailTab("GENERATED")}>View issued documents</button></section>
+ </div><aside className={styles.overviewAside}><section className={styles.card}><h3>☷ Quick Actions</h3><p>{detail.status==="SUBMITTED"?"Pending approval":readable(detail.status)}</p>{detail.canDecide&&<div className={styles.decisionActions}>{(["APPROVE","REJECT","RETURN"] as const).map(v=><button key={v} data-action={v} type="button" disabled={busy||!!pending.current} onClick={()=>{setAction(v);setPassword("");setDetailTab("WORKFLOW");}}>{v==="RETURN"?"Send Back":readable(v)}</button>)}</div>}<div className={styles.secondaryActions}><button type="button" onClick={()=>setDetailTab("DOCUMENTS")}>Documents ({detail.files.length})</button><button type="button" onClick={()=>window.print()}>Print</button></div></section>
+ <section className={styles.card}><h3>✉ Communication &amp; Resend</h3><p>Contact the applicant or view the available payment receipt.</p><div className={styles.secondaryActions}>{detail.source.email&&<a href={"mailto:"+detail.source.email}>Email</a>}<a href={"tel:"+detail.source.mobile}>Call</a></div>{canOpenSlip&&<a href={slipHref}>Membership Payment Slip</a>}<small>Document resend is not available in this workflow yet.</small></section>
+ <section className={styles.card}><div className={styles.sectionHead}><h3>☷ Approval Workflow</h3><button type="button" onClick={()=>setDetailTab("WORKFLOW")}>View All</button></div><ol className={styles.workflow}><li>Application Submitted</li><li>{detail.status==="SUBMITTED"?"Protected reviewer — pending":readable(detail.status)}</li>{detail.status==="PENDING_OWNER"&&<li>Payment verification and activation pending</li>}</ol></section>
+ <section className={styles.card}><div className={styles.sectionHead}><h3>▤ Activity Log</h3><button type="button" onClick={()=>setDetailTab("ACTIVITY")}>View All</button></div>{detail.timeline.slice(0,3).map((e,i)=><p key={i}>{readable(e.action)} · {e.reviewer}</p>)}{!detail.timeline.length&&<p>No recorded review activity.</p>}</section></aside></div>}
  {detailTab==="PERSONAL"&&<div className="cg04-review-details">
   <div><strong>Contact</strong><p>{detail.source.name}</p><p>{detail.source.mobile}</p><p>{detail.source.email??"No email provided"}</p></div>
   <div><strong>Registered address</strong><p>{detail.source.address}</p><p>{detail.source.city} · {detail.source.pinCode}</p><p>{detail.source.district??"District not available"}, {detail.source.state??"State not available"}</p></div>
@@ -155,12 +165,7 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
   <div><strong>Branch</strong><p>{detail.source.branch??"Foundation"}</p></div>
   <div><strong>Accepted fee</strong><p>{detail.source.currency} {money(detail.source.feeMinor)}</p><p>The original accepted amount never changes with new tier prices.</p></div>
  </div>}
- {detailTab==="DOCUMENTS"&&<><h3>Protected original evidence</h3>
-  {detail.files.length===0?<p>No verified evidence is attached to this review.</p>:
-   <div className="cg04-buttons">{detail.files.map(file=><div key={file.fileRef} className="cg04-panel"><p>{readable(file.classification)} · {file.verified?"Verified":"No longer current"}</p>
-    {file.verified&&<a href={base+"/"+detail.caseRef+"/files/"+file.fileRef+"/download"}>Download protected proof</a>}
-   </div>)}</div>}
- </>}
+ {detailTab==="DOCUMENTS"&&<section className={styles.card}><h3>Uploaded Documents ({detail.files.length})</h3><EvidenceCards detail={detail}/></section>}
  {detailTab==="GENERATED"&&<><h3>Original issued membership documents</h3>{canOpenSlip&&<p><a href={slipHref}>Membership payment slip PDF</a></p>}
  {detail.documentPack?<><p>Current issue: <strong>{readable(detail.documentPack.status)}</strong> · revision {detail.documentPack.issueRevision}{detail.documentPack.issuedAt?" · "+new Date(detail.documentPack.issuedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):""}</p>
   {detail.documentPack.files.length>0?<div className="cg04-review-details">{detail.documentPack.files.map(doc=><div key={doc.kind}><strong>{doc.kind==="CARD"?"Member card (front/back)":doc.kind==="CERTIFICATE"?"Membership certificate":"Welcome letter"}</strong><p>{readable(doc.status)}</p></div>)}</div>:<p>No verified document files have been recorded for this issue.</p>}
