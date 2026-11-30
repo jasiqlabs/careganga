@@ -13,9 +13,9 @@ export default async function DonatePage({searchParams}:{searchParams:Promise<{c
  const eligible=!hasCampaign||(!!campaign&&published?.state==="PUBLISHED"&&published.cards.length===1&&published.cards[0].slug===campaign);
  return <HealthcarePublicChrome><main className="cg-site-content cg-public-donate" id="main-content">
 
-  <nav aria-label="Breadcrumb" className="cg-public-campaign-breadcrumb"><Link href="/">Home</Link><span aria-hidden="true"> / </span><span aria-current="page">Donate</span></nav>
-  <header className="cg-public-donate-heading"><p className="cg-site-eyebrow">CareGanga Foundation</p><h1>Donate to CareGanga</h1><p>Support the Foundation through its verified donation process.</p></header>
-  {hasCampaign&&eligible&&published&&<p>Campaign: <strong>{published.cards[0].title}</strong></p>}
+  <nav aria-label="Breadcrumb" className="cg-public-campaign-breadcrumb"><Link href="/campaigns">← Back to Campaigns</Link></nav>
+  <header className="cg-public-donate-heading"><h1>Make a Direct Impact</h1><p>Support CareGanga Foundation and its grassroots projects along the Ganga riverbanks.</p></header>
+  {eligible&&<div className="cg-donate-fund"><span aria-hidden="true">♥</span><div><small>{hasCampaign?"Campaign contribution":"Direct NGO contribution"}</small><strong>{hasCampaign&&published?published.cards[0].title:"CareGanga Foundation General Fund"}</strong></div></div>}
   <div className="cg-public-donate-grid"><div className="cg-public-donate-panel">
   {!eligible?<p role="alert">This campaign is no longer available for new contributions. No donation request has been created.</p>:
    available?<PublicDonationForm campaignSlug={campaign}/>:

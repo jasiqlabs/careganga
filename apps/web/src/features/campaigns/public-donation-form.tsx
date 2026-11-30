@@ -35,7 +35,7 @@ async function api<T>(route:string,value:object):Promise<T>{
 }
 /** Never treat link creation as receipt; private status proof stays in POST body. */
 export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|null}){
- const [amount,setAmount]=useState(""),[name,setName]=useState(""),[mobile,setMobile]=useState(""),
+ const [amount,setAmount]=useState("1000"),[name,setName]=useState(""),[mobile,setMobile]=useState(""),
   [email,setEmail]=useState(""),[pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
   [paymentReferenceNote,setPaymentReferenceNote]=useState(""),[recurringIntent,setRecurringIntent]=useState(false),
@@ -183,22 +183,22 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
   }catch(e){setError(e instanceof Error?e.message:"Receipt download unavailable.");}
   finally{setBusy(false);}
  };
- return <section className="cg-public-donation-form" style={{border:"1px solid #e0e5e9",borderRadius:16,padding:20,
-  display:"grid",gap:15,maxWidth:640,background:"#fffefb"}} aria-label="CareGanga donation">
-  <h2 style={{margin:0}}>Support CareGanga Foundation</h2>
-  <p style={{margin:0,fontSize:14}}>Payment links and pending requests are not receipts.
-   The Foundation records money as received only after verified finance posting.</p>
-  <form onSubmit={e=>void create(e)} style={{display:"grid",gap:12}}>
+ return <section className="cg-public-donation-form" aria-label="CareGanga donation">
+  <form onSubmit={e=>void create(e)} className="cg-donate-form-grid">
+   <section className="cg-donate-card"><h2><span>1</span> Choose Donation Amount (₹)</h2><div className="cg-donate-presets">{["500","1000","2500","5000"].map(v=><button key={v} type="button" aria-pressed={amount===v} disabled={busy||!!intentKey.current} onClick={()=>setAmount(v)}>₹{Number(v).toLocaleString("en-IN")}</button>)}</div>
    <label style={label}>Donation amount in rupees<input style={input} value={amount} readOnly={!!intentKey.current} required
-    inputMode="decimal" placeholder="500.00" maxLength={16}
+    inputMode="decimal" placeholder="Or enter custom amount in INR" maxLength={16}
     onChange={e=>{if(!intentKey.current)setAmount(e.target.value);}}/></label>
-   <label style={label}>Name (optional)<input style={input} readOnly={!!intentKey.current} value={name} maxLength={120}
+   </section><section className="cg-donate-card"><h2><span>2</span> Donor Information</h2><div className="cg-donate-fields"><label style={label}>Full name (optional)<input placeholder="e.g. Anita Roy" style={input} readOnly={!!intentKey.current} value={name} maxLength={120}
     onChange={e=>{if(!intentKey.current)setName(e.target.value);}}/></label>
-   <label style={label}>Mobile (optional)<input style={input} readOnly={!!intentKey.current} value={mobile} maxLength={20}
+   <label style={label}>Mobile number (optional)<input placeholder="e.g. 9876500001" type="tel" style={input} readOnly={!!intentKey.current} value={mobile} maxLength={20}
     onChange={e=>{if(!intentKey.current)setMobile(e.target.value);}}/></label>
-   <label style={label}>Email (optional)<input style={input} readOnly={!!intentKey.current} type="email" value={email} maxLength={254}
+   <label style={label}>Email address (optional)<input placeholder="e.g. anita.donor@example.com" style={input} readOnly={!!intentKey.current} type="email" value={email} maxLength={254}
     onChange={e=>{if(!intentKey.current)setEmail(e.target.value);}}/></label>
-   <label style={label}>Address (optional)<textarea style={{...input,minHeight:70}}
+   <label style={label}>Support message (optional)
+    <textarea placeholder="Supporting CareGanga Foundation!" style={{...input,minHeight:48}} readOnly={!!intentKey.current} value={remarks} maxLength={300}
+     onChange={e=>{if(!intentKey.current)setRemarks(e.target.value);}}/></label>
+   </div><details className="cg-donate-extra"><summary>Additional donor details (optional)</summary><div className="cg-donate-fields"><label style={label}>Address (optional)<textarea style={{...input,minHeight:70}}
     readOnly={!!intentKey.current} value={address} maxLength={300} onChange={e=>{if(!intentKey.current)setAddress(e.target.value);}}/></label>
    <label style={label}>PAN (optional, private Foundation records)
     <input style={input} readOnly={!!intentKey.current} value={pan} maxLength={10} autoCapitalize="characters"
@@ -206,9 +206,6 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
    <label style={label}>City / area (optional)
     <input style={input} readOnly={!!intentKey.current} value={geography} maxLength={100}
      onChange={e=>{if(!intentKey.current)setGeography(e.target.value);}}/></label>
-   <label style={label}>Donation remarks (optional)
-    <textarea style={{...input,minHeight:64}} readOnly={!!intentKey.current} value={remarks} maxLength={300}
-     onChange={e=>{if(!intentKey.current)setRemarks(e.target.value);}}/></label>
    <label style={label}>Payment reference note (optional, unverified)
     <input style={input} readOnly={!!intentKey.current} value={paymentReferenceNote} maxLength={100}
      onChange={e=>{if(!intentKey.current)setPaymentReferenceNote(e.target.value);}}/>
@@ -220,12 +217,13 @@ export function PublicDonationForm({campaignSlug=null}:{campaignSlug?:string|nul
    </label>
    <p style={{fontSize:12,margin:0}}>Typed references do not verify a bank transfer. No recurring payment is scheduled.</p>
    <p style={{fontSize:12,margin:0}}>PAN is optional, kept encrypted, and does not automatically qualify a donation for 80G tax deduction.</p>
-   <label style={{display:"flex",gap:9,alignItems:"flex-start",fontSize:14}}>
+   </div></details><p className="cg-donate-privacy">You may leave personal details blank for an anonymous donation.</p></section>
+   <section className="cg-donate-card cg-donate-consent"><label style={{display:"flex",gap:9,alignItems:"flex-start",fontSize:14}}>
     <input type="checkbox" checked={consent} disabled={!!intentKey.current} required
      onChange={e=>setConsent(e.target.checked)}/>
-    I agree to the donation request and the Foundation's processing of supplied payment-contact information.</label>
-   <button type="submit" style={button} disabled={busy||!consent||!!proof}>
-    {busy?"Checking donation…":"Create donation request"}</button>
+    I agree to the donation request and the Foundation's processing of supplied payment-contact information.</label></section>
+   <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof}>
+    {busy?"Checking donation…":"Continue to secure payment"}</button></section>
   </form>
   {error&&<p role="alert" style={{color:"#9e3030"}}>{error}</p>}
   {proof&&<div style={{display:"grid",gap:12}}>
