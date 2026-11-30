@@ -11,3 +11,15 @@ export function parseApplicationDraft(raw:unknown,editing:boolean){
  return {key:uuid(x.requestKey),expected:editing?int(x.expectedVersion,1,2147483646,"application revision"):null,planCode:x.planCode,offerRevision:int(x.offerRevision,1,2147483647,"current membership offer"),address:plain(x.address,5,1000,"address"),city:plain(x.city,2,120,"city"),pin:x.pinCode.trim(),state:uuid(x.stateRef),district:uuid(x.districtRef),branch:x.branchRef===undefined||x.branchRef===null||x.branchRef===""?null:uuid(x.branchRef),referral:plain(x.referral??"",0,100,"referral"),consentVersion:"MEMBERSHIP_V1" as const,...profile};
 }
 export function parseDraftCancel(raw:unknown){const x=object(raw,["requestKey","expectedVersion"]);return {key:uuid(x.requestKey),expected:int(x.expectedVersion,1,2147483646,"application revision")};}
+
+/** Expected contact binds the guest form to the verified account, never grants identity. */
+export function parseRegistrationContact(raw:unknown){
+ const x=object(raw,["name","mobile","email"]);
+ const name=plain(x.name,2,200,"legal name").replace(/\s+/g," ");
+ if(typeof x.mobile!=="string"||!/^\+91[6-9][0-9]{9}$/.test(x.mobile))return invalid("mobile","Enter a verified mobile number.");
+ if(typeof x.email!=="string"||x.email.length>254||!/^\S+@\S+\.\S+$/.test(x.email))return invalid("email","Enter your email address.");
+ return {name,mobile:x.mobile,email:x.email.trim().toLowerCase()};
+}
+export function matchesRegistrationContact(expected:ReturnType<typeof parseRegistrationContact>,actual:{name:string;mobile:string;email:string|null}){
+ return expected.name===actual.name.trim().replace(/\s+/g," ")&&expected.mobile===actual.mobile&&expected.email===actual.email?.trim().toLowerCase();
+}

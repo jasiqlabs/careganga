@@ -32,6 +32,7 @@ function destination(parts:string[],method:string):string|null{
   return "/api/documents/volunteer/applications/"+parts[3]+"/files";
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="files"&&UUID.test(parts[3])&&["download","revoke"].includes(parts[4])&&((parts[4]==="download"&&method==="GET")||(parts[4]==="revoke"&&method==="POST")))
   return "/api/documents/volunteer/files/"+parts[3]+"/"+parts[4];
+  if(route==="applications/registration"&&method==="POST")return "/api/v1/membership/applications/registration";
   if(route==="applications"&&["GET","POST"].includes(method))return "/api/v1/membership/applications";
  if(route==="applications/postal-lookup"&&method==="GET")return "/api/v1/membership/applications/postal-lookup";
  if(route==="applications/registration-postal-lookup"&&method==="GET")return "/api/v1/membership/applications/registration-postal-lookup";

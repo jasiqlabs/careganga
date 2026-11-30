@@ -8,7 +8,7 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {conflict,object,plain,uuid} from "../domain/tier-input";
 import {prepareMembershipCheckout,readMembershipProvider,saveMembershipProvider} from "../../cg-09-finance-accounting/infrastructure/membership-razorpay";
-import {parseApplicationDraft,parseDraftCancel} from "../domain/member-application-input";
+import {parseApplicationDraft,parseDraftCancel,parseRegistrationContact,matchesRegistrationContact} from "../domain/member-application-input";
 type Actor=VerifiedFoundationActor;
 type Contact={name:string;mobile:string;email:string|null};
 const hash=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
@@ -86,9 +86,11 @@ export class MembershipApplicationsService{
   return this.run(token,async(tx,a)=>({items:(await tx.query("SELECT "+projection+joins+" WHERE m.root_realm_id=$1 AND m.applicant_account_ref=$2 ORDER BY m.created_at DESC,m.id DESC LIMIT 20",[a.realmId,a.accountId])).rows}),true);
  }
  async detail(token:string,raw:unknown){const id=uuid(raw);return this.run(token,(tx,a)=>this.self(tx,a,id),true);}
- async save(token:string,raw:unknown,target?:string){
+ async registerDraft(token:string,raw:unknown){const body=object(raw,["contact","draft"]);return this.save(token,body.draft,undefined,parseRegistrationContact(body.contact));}
+ async save(token:string,raw:unknown,target?:string,expectedContact?:ReturnType<typeof parseRegistrationContact>){
   const id=target===undefined?null:uuid(target),d=parseApplicationDraft(raw,id!==null),kind=id?"EDIT":"CREATE",digest=hash([id,d]);
   return this.run(token,async(tx,a,contact)=>{
+   if(expectedContact&&!matchesRegistrationContact(expectedContact,contact))throw new ConflictException({code:"CG04_REGISTRATION_CONTACT_CHANGED",message:"Your verified account contact changed. Sign in to the correct account before continuing."});
    await this.lock(tx,a);const prior=await this.replay(tx,a,d.key,digest,kind,id);if(prior)return prior;
    if(id){const old=await this.self(tx,a,id,true);if(old.version!==d.expected||!["DRAFT","RETURNED"].includes(old.status))return conflict();
     if(old.identityProofType&&d.identityProofType&&old.identityProofType!==d.identityProofType&&(await tx.query("SELECT 1 FROM cg19_membership_private_file WHERE realm_id=$1 AND application_id=$2 AND classification IN(\'MEMBER_IDENTITY_PROOF\',\'MEMBER_IDENTITY_BACK\') AND revoked_at IS NULL LIMIT 1",[a.realmId,id])).rowCount)throw new ConflictException({code:"CG04_PROOF_TYPE_CHANGED",message:"Remove the previous identity proof files before changing their document type."});}
