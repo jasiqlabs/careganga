@@ -42,7 +42,7 @@ export class RecoveryDelivery {
     }catch{return "UNKNOWN";}
   }
 
-  private async send(to:string,subject:string,text:string):Promise<"PROVIDER_ACCEPTED"|"UNKNOWN"|"UNAVAILABLE">{
+  async send(to:string,subject:string,text:string,options?:{html?:string;attachments?:{filename:string;content:Buffer;contentType:string}[];messageId?:string}):Promise<"PROVIDER_ACCEPTED"|"UNKNOWN"|"UNAVAILABLE">{
     if (!this.isConfigured()) return "UNAVAILABLE";
     const transport=createTransport({
       host:process.env.AUTH_SMTP_HOST,
@@ -53,8 +53,8 @@ export class RecoveryDelivery {
       tls:{minVersion:"TLSv1.2",rejectUnauthorized:true}
     });
     try {
-      await transport.sendMail({from:process.env.AUTH_EMAIL_FROM,to,subject,text});
-      return "PROVIDER_ACCEPTED";
+      const result=await transport.sendMail({from:process.env.AUTH_EMAIL_FROM,to,subject,text,...options});
+      return result.accepted.length>0?"PROVIDER_ACCEPTED":"UNKNOWN";
     } catch {
       return "UNKNOWN";
     } finally {
