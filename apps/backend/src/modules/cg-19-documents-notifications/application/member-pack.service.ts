@@ -128,7 +128,6 @@ export class MemberPackService{
    await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG19:MEMBERPACK:"+a.realmId+":"+id]);
    const member=await this.source(tx,a.realmId,id),brand=await this.brand(tx,a.realmId);
-   const digest=hash(JSON.stringify([member,brand.config.version]));
    const existing=(await tx.query<Pack>(
     "SELECT * FROM cg19_member_pack WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",
     [a.realmId,a.accountId,key])).rows[0];
@@ -188,8 +187,8 @@ export class MemberPackService{
    JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (t.expires_on IS NULL OR t.expires_on>(now() AT TIME ZONE 'Asia/Kolkata')::date)
    JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
    JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED'
-   LEFT JOIN LATERAL (SELECT p.state,p.issued_by,p.attempt_count,p.claim_expires_at FROM cg19_member_pack p WHERE p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id ORDER BY p.issue_revision DESC LIMIT 1) p ON true
-   WHERE (p.state IS NULL OR (p.issued_by=e.actor_ref AND p.attempt_count<5 AND (p.state IN('PENDING','UNKNOWN') OR (p.state='VERIFYING' AND p.claim_expires_at<=now()))))
+   LEFT JOIN LATERAL (SELECT p.state,p.issued_by,p.attempt_count,p.claim_expires_at,p.created_at AS updated_at FROM cg19_member_pack p WHERE p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id ORDER BY p.issue_revision DESC LIMIT 1) p ON true
+   WHERE (p.state IS NULL OR (p.issued_by=e.actor_ref AND p.attempt_count<5 AND (p.state='PENDING' OR (p.state='UNKNOWN' AND p.updated_at<=now()-interval '2 minutes') OR (p.state='VERIFYING' AND p.claim_expires_at<=now()))))
    AND (t.fee_minor=0 OR EXISTS(SELECT 1 FROM finance_membership_verified_collection f WHERE f.root_realm_id=e.root_realm_id AND f.application_id=e.application_id AND f.amount_minor=t.fee_minor))
    AND NOT EXISTS(SELECT 1 FROM finance_membership_verified_refund f WHERE f.root_realm_id=e.root_realm_id AND f.application_id=e.application_id)
    ORDER BY COALESCE(p.attempt_count,0),e.term_id LIMIT 20`)).rows;
