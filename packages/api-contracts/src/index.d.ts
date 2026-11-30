@@ -324,7 +324,7 @@ export type CG04VolunteerOptions={
 export type CG04VolunteerProfile={volunteer:{volunteerNumber:string;name:string;branch:string|null;department:string;
  availability:CG04VolunteerAvailability;skills:string[];status:"ACTIVE"|"INACTIVE"|"SUSPENDED";joinedOn:string}|null};
 export type CG04VolunteerReviewItem={caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
- department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean};
+ department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean;mobile?:string;state?:string;district?:string;reviewedAt?:string|null;volunteerNumber?:string|null};
 export type CG04VolunteerRosterItem={ref:string;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;
  department:string;availability:CG04VolunteerAvailability;joinedOn:string;status:"ACTIVE"|"INACTIVE"|"SUSPENDED";city:string;district:string;skills:string[]};
 export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boolean;offset:number;branchOptions:CG04VolunteerOption[];
@@ -332,8 +332,10 @@ export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boo
 export type CG04VolunteerRosterExport={csv:string;rows:number};
 export type CG04VolunteerReviewPolicy={configured:boolean;version:number;replayed?:boolean};
 export type CG04VolunteerReviewPage={items:CG04VolunteerReviewItem[];hasMore:boolean;offset:number;
- overview:{total:number;active:number;pending:number;rejected:number;today:number;approvalRate:number|null}};
+ stateOptions?:CG04VolunteerOption[];stateCounts?:{state:string;count:number}[];
+ overview:{total:number;active:number;pending:number;rejected:number;today:number;newThisMonth?:number;approvalRate:number|null}};
 export type CG04VolunteerReviewCase={caseRef:string;reference:string;status:string;revision:number;applicationNumber:string;department:string;branch:string|null;
+ state?:string;district?:string;volunteerRef?:string|null;volunteerNumber?:string|null;submittedAt?:string|null;guest?:boolean;
  source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
  timeline:{action:string;occurredAt:string;reviewer:string}[];canDecide:boolean};
 export type CG04ReviewDecisionResult={reference:string;status:string;revision:number;replayed:boolean};

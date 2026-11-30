@@ -27,12 +27,13 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
  const [roster,setRoster]=useState<CG04VolunteerRosterPage|null>(null);
  const [reimbursementRef,setReimbursementRef]=useState<string|null>(null);
  const [status,setStatus]=useState("ALL"),[availability,setAvailability]=useState("ALL"),[q,setQ]=useState(""),[applied,setApplied]=useState(""),[offset,setOffset]=useState(0);
+ const [state,setState]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[detailTab,setDetailTab]=useState<"Overview"|"Personal Info"|"Volunteer Details"|"Documents"|"Generated Documents"|"Expenses"|"Approval Workflow"|"Activity Log">("Overview"),[intakeOpen,setIntakeOpen]=useState(false);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [action,setAction]=useState<Decision>("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[configPassword,setConfigPassword]=useState("");
  const pending=useRef<Pending|null>(null),seq=useRef(0),detailSeq=useRef(0);
  const refresh=useCallback(async()=>{
   const id=++seq.current;setLoading(true);
-  const params=new URLSearchParams({status,q:applied,offset:String(offset),availability});
+  const params=new URLSearchParams({status,q:applied,offset:String(offset),availability});if(tab==="REVIEW"){if(state)params.set("stateRef",state);if(from)params.set("appliedFrom",from);if(to)params.set("appliedTo",to);}
   try{
    if(tab==="REVIEW"&&canReview){
     const [p,items]=await Promise.all([api<CG04VolunteerReviewPolicy>(reviewBase+"/policy"),api<CG04VolunteerReviewPage>(reviewBase+"?"+params)]);
@@ -46,7 +47,7 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
    if(id===seq.current)setError("");
   }catch(e){if(id===seq.current){setError(e instanceof Error?e.message:"Volunteer data is unavailable.");setReviews(null);setRoster(null);}}
   finally{if(id===seq.current)setLoading(false);}
- },[tab,canReview,canRoster,offset,applied,status,availability]);
+ },[tab,canReview,canRoster,offset,applied,status,availability,state,from,to]);
  useEffect(()=>{void refresh();return()=>{seq.current++;};},[refresh]);
  useEffect(()=>{
   const visibility=()=>{
@@ -57,7 +58,7 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
   return()=>document.removeEventListener("visibilitychange",visibility);
  },[refresh]);
  const choose=async(ref:string)=>{
-  if(busy)return;const n=++detailSeq.current;setSelected(ref);setDetail(null);setError("");
+  if(busy)return;const n=++detailSeq.current;setSelected(ref);setDetail(null);setDetailTab("Overview");setError("");
   try{const v=await api<CG04VolunteerReviewCase>(reviewBase+"/"+ref);if(document.visibilityState==="visible"&&n===detailSeq.current)setDetail(v);}
   catch(e){setError(e instanceof Error?e.message:"Volunteer review evidence unavailable.");}
  };
@@ -97,7 +98,7 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
  const switchTab=(value:"REVIEW"|"ROSTER")=>{detailSeq.current++;setTab(value);setOffset(0);setApplied("");setQ("");setStatus("ALL");setAvailability("ALL");setDetail(null);setSelected(null);setPassword("");pending.current=null;};
  return <section className="cg04-panel cg04-volunteer-staff cg-vol-reference-admin" aria-label="Authorized volunteer administration">
   <header className="cg-vol-admin-heading"><h1>Volunteers</h1><p>Complete Command Center &amp; Control Panel</p></header>
-  {!loading&&tab==="REVIEW"&&reviews&&<div className="cg-vol-kpis">{[["Total Volunteers",reviews.overview.total],["Active Volunteers",reviews.overview.active],["Rejected Applications",reviews.overview.rejected],["Pending Verification",reviews.overview.pending],["New Today",reviews.overview.today]].map(([label,value],i)=><div className="cg-vol-kpi" key={label}><span className={"cg-vol-kpi-icon cg-vol-tone-"+i} aria-hidden="true">{["◉","✓","×","◷","+"][i]}</span><div><span>{label}</span><strong>{value}</strong></div></div>)}</div>}
+  {!loading&&tab==="REVIEW"&&reviews&&<div className="cg-vol-kpis">{[["Total Volunteers",reviews.overview.total],["Active Volunteers",reviews.overview.active],["Rejected Applications",reviews.overview.rejected],["New This Month",reviews.overview.newThisMonth??"—"],["Approval Rate",reviews.overview.approvalRate===null?"—":reviews.overview.approvalRate+"%"],["Pending Verification",reviews.overview.pending]].map(([label,value],i)=><div className="cg-vol-kpi" key={label}><span className={"cg-vol-kpi-icon cg-vol-tone-"+i} aria-hidden="true">{["◉","✓","×","+","✓","◷"][i]}</span><div><span>{label}</span><strong>{value}</strong></div></div>)}</div>}
   {!loading&&tab==="ROSTER"&&roster&&<div className="cg-vol-kpis">{[["Approved Volunteers",roster.overview.total],["Active Volunteers",roster.overview.active],["Inactive Volunteers",roster.overview.inactive],["Suspended Volunteers",roster.overview.suspended]].map(([label,value],i)=><div className="cg-vol-kpi" key={label}><span className={"cg-vol-kpi-icon cg-vol-tone-"+i} aria-hidden="true">{["◉","✓","–","×"][i]}</span><div><span>{label}</span><strong>{value}</strong></div></div>)}</div>}
   <div className="cg04-buttons cg-vol-admin-tabs" role="tablist" aria-label="Volunteer administration">
    {canReview&&<button type="button" role="tab" aria-selected={tab==="REVIEW"} onClick={()=>switchTab("REVIEW")}>Application review</button>}
@@ -110,34 +111,39 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
     <button type="button" className="cg04-primary" disabled={busy||!configPassword} onClick={configure}>Configure original protected review</button></>}
   </div>}
   <form className="cg-vol-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setApplied(q.trim());}}><h2>Advanced Filters</h2><div className="cg-vol-filter-fields">
-   <label>Search visible reference or name<input value={q} maxLength={80} onChange={e=>setQ(e.target.value)}/></label>
+   <label>Search Keyword<input placeholder="Name, Mobile, Email, ID…" value={q} maxLength={80} onChange={e=>setQ(e.target.value)}/></label>
    <label>Status<select value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);}}>
     {(tab==="REVIEW"?statusOptions:["ALL","ACTIVE","INACTIVE","SUSPENDED"] as const).map(v=><option key={v} value={v}>{read(v)}</option>)}
    </select></label>
+   {tab==="REVIEW"&&<><label>State<select value={state} onChange={e=>{setState(e.target.value);setOffset(0);}}><option value="">All States</option>{reviews?.stateOptions?.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label><label>Applied From<input type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setOffset(0);}}/></label><label>Applied To<input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setOffset(0);}}/></label></>}
    <label>Availability<select value={availability} onChange={e=>{setAvailability(e.target.value);setOffset(0);}}>
     {availOptions.map(v=><option key={v} value={v}>{read(v)}</option>)}</select></label>
-   </div><div className="cg04-buttons cg-vol-filter-actions"><button type="button" disabled={busy} onClick={()=>{setQ("");setApplied("");setStatus("ALL");setAvailability("ALL");setOffset(0);}}>Reset</button><button type="submit" className="cg04-primary" disabled={busy}>Apply Filters</button>
+   </div><div className="cg04-buttons cg-vol-filter-actions"><button type="button" disabled={busy} onClick={()=>{setQ("");setApplied("");setStatus("ALL");setAvailability("ALL");setState("");setFrom("");setTo("");setOffset(0);}}>Reset</button><button type="submit" className="cg04-primary" disabled={busy}>Apply Filters</button>
    <button type="button" onClick={()=>void refresh()} disabled={busy}>Refresh</button></div>
   </form>
   {loading&&<p role="status">Checking original Foundation volunteer records…</p>}
   {tab==="REVIEW"&&canReview&&!loading&&reviews&&<>
-   <div className="cg-vol-list-toolbar"><div className="cg04-buttons" aria-label="Application status filters">{([["ALL","All Volunteers"],["SUBMITTED","Pending"],["PENDING_OWNER","Approved – awaiting activation"],["REJECTED","Rejected"],["RETURNED","Returned"]] as const).map(([value,label])=><button key={value} type="button" aria-pressed={status===value} onClick={()=>{setStatus(value);setOffset(0);}}>{label}</button>)}</div></div>
+   {!detail&&<div className="cg-vol-dashboard-grid"><div><div className="cg-vol-list-toolbar"><div className="cg04-buttons" aria-label="Application status filters">{([["ALL","All Volunteers"],["SUBMITTED","Pending"],["PENDING_OWNER","Approved – awaiting activation"],["REJECTED","Rejected"],["RETURNED","Returned"]] as const).map(([value,label])=><button key={value} type="button" aria-pressed={status===value} onClick={()=>{setStatus(value);setOffset(0);}}>{label}</button>)}</div>{canImport&&<button type="button" className="cg04-primary" onClick={()=>setIntakeOpen(true)}>Add Volunteer Candidate / Import</button>}</div>
    {!reviews.items.length&&<p>No original volunteer cases match these filters.</p>}
-   <div className="cg-vol-table-wrap"><table className="cg-vol-table"><thead><tr><th>Application ID</th><th>Volunteer Details</th><th>Department</th><th>Availability</th><th>Status</th><th>Actions</th></tr></thead><tbody>{reviews.items.map(v=><tr key={v.caseRef}><td><strong className="cg-vol-ref">{v.applicationNumber}</strong><small>{v.reference}</small></td><td><strong>{v.name}</strong></td><td>{v.department}</td><td>{read(v.availability)}</td><td><span className={"cg-vol-status cg-vol-status-"+v.status.toLowerCase()}>{read(v.status)}</span></td><td><button type="button" aria-pressed={selected===v.caseRef} onClick={()=>void choose(v.caseRef)}>View details</button></td></tr>)}</tbody></table></div>
+   <div className="cg-vol-table-wrap"><table className="cg-vol-table"><thead><tr><th>Volunteer ID / Application</th><th>Volunteer Details</th><th>Location</th><th>Status</th><th>Applied On</th><th>Reviewed On</th><th>Actions</th></tr></thead><tbody>{reviews.items.map(v=><tr key={v.caseRef}><td><strong className="cg-vol-ref">{v.volunteerNumber??v.applicationNumber}</strong><small>{v.volunteerNumber?v.applicationNumber:v.reference}</small></td><td><strong>{v.name}</strong><small>{v.mobile??v.department}</small></td><td>{v.district??"—"}<small>{v.state??"—"}</small></td><td><span className={"cg-vol-status cg-vol-status-"+v.status.toLowerCase()}>{read(v.status)}</span></td><td>{new Date(v.submittedAt).toLocaleDateString("en-IN")}</td><td>{v.reviewedAt?new Date(v.reviewedAt).toLocaleDateString("en-IN"):"—"}</td><td><button type="button" aria-pressed={selected===v.caseRef} onClick={()=>void choose(v.caseRef)}>View details</button></td></tr>)}</tbody></table></div>
    <div className="cg04-buttons">{offset>0&&<button type="button" onClick={()=>setOffset(Math.max(0,offset-25))}>Previous cases</button>}
-    {reviews.hasMore&&<button type="button" onClick={()=>setOffset(x=>x+25)}>More cases</button>}</div>
+    {reviews.hasMore&&<button type="button" onClick={()=>setOffset(x=>x+25)}>More cases</button>}</div></div>
+    <aside className="cg-vol-sidebar"><section className="cg-vol-side-card"><h3>Volunteer Overview</h3><div className="cg-vol-overview-count"><strong>{reviews.overview.total}</strong><small>Total submitted volunteers</small></div><p>Active Volunteers <strong>{reviews.overview.active}</strong></p><p>Pending Verification <strong>{reviews.overview.pending}</strong></p><p>Rejected <strong>{reviews.overview.rejected}</strong></p></section><section className="cg-vol-side-card"><h3>Applications by State</h3>{reviews.stateCounts?.length?reviews.stateCounts.map(s=><div key={s.state}><p>{s.state}<strong>{reviews.overview.total?Math.round(100*s.count/reviews.overview.total):0}%</strong></p><progress max={Math.max(1,reviews.overview.total)} value={s.count}/><small>{s.count} applications</small></div>):<p>No submitted applications.</p>}</section><section className="cg-vol-side-card"><h3>Quick Actions</h3>{canImport&&<button type="button" onClick={()=>setIntakeOpen(true)}>Add Volunteer Candidate / Import</button>}{canExport&&<button type="button" onClick={()=>switchTab("ROSTER")}>Approved directory / Export</button>}</section></aside></div>}
+   {intakeOpen&&canImport&&<div className="cg-vol-modal-backdrop"><section className="cg-vol-modal" role="dialog" aria-modal="true" aria-label="Volunteer staff intake"><header><h2>Volunteer Intake</h2><button type="button" onClick={()=>setIntakeOpen(false)}>Close</button></header><VolunteerStaffIntake/></section></div>}
    {detail&&<section className="cg04-panel" aria-label="Protected original volunteer review details">
     <div className="cg-vol-detail-header"><div><button type="button" onClick={()=>{detailSeq.current++;setDetail(null);setSelected(null);setPassword("");setRemarks("");pending.current=null;}}>← Back to volunteers</button><h2>Volunteer Details</h2><strong>{[detail.source.first_name,detail.source.last_name].filter(x=>typeof x==="string").join(" ")}</strong><p>Application ID: {detail.applicationNumber} · {detail.reference}</p><p>{detail.department}{detail.branch?" · "+detail.branch:""}</p></div><div className="cg-vol-detail-status"><h3>Current Status</h3><span className={"cg-vol-status cg-vol-status-"+detail.status.toLowerCase()}>{read(detail.status)}</span></div></div>
-    <h3>Personal Information</h3>
+    <div className="cg-vol-detail-tabs" role="tablist">{(["Overview","Personal Info","Volunteer Details","Documents","Generated Documents","Expenses","Approval Workflow","Activity Log"] as const).filter(t=>(t!=="Generated Documents"||canIssueCards&&detail.volunteerRef)&&(t!=="Expenses"||canReimburse&&detail.volunteerRef)).map(t=><button type="button" key={t} role="tab" aria-selected={detailTab===t} onClick={()=>setDetailTab(t)}>{t}{t==="Documents"?" ("+detail.files.length+")":""}</button>)}</div>
+    {(detailTab==="Overview"||detailTab==="Personal Info")&&<section className="cg-vol-side-card"><h3>Personal Information</h3><p><strong>Location:</strong> {[detail.district,detail.state].filter(Boolean).join(", ")}</p>
     <div className="cg04-review-details">
-     {(["first_name","last_name","date_of_birth","contact_mobile","contact_email","address_text","city","pin_code","availability","skills","experience","referral_input"] as const).map(key=>
+     {(["first_name","last_name","date_of_birth","gender","blood_group","contact_mobile","contact_email","address_text","city","village","pin_code","referral_input"] as const).map(key=>
       <p key={key}><strong>{read(key)}</strong>: {typeof detail.source[key]==="string"?String(detail.source[key]):Array.isArray(detail.source[key])?(detail.source[key] as string[]).join(", "):"Not supplied"}</p>)}
-    </div>
-    <h3>Uploaded Documents ({detail.files.length})</h3>
+    </div></section>}
+    {(detailTab==="Overview"||detailTab==="Volunteer Details")&&<section className="cg-vol-side-card"><h3>Volunteer Information</h3><div className="cg04-review-details"><p><strong>Department:</strong> {detail.department}</p><p><strong>Volunteer ID:</strong> {detail.volunteerNumber??"Not issued"}</p><p><strong>Registration source:</strong> {detail.guest?"Public website":"Existing applicant account"}</p>{["availability","skills","experience"].map(k=><p key={k}><strong>{read(k)}:</strong> {Array.isArray(detail.source[k])?(detail.source[k] as string[]).join(", "):typeof detail.source[k]==="string"?String(detail.source[k]):"Not supplied"}</p>)}{detail.source.reference_profile&&typeof detail.source.reference_profile==="object"?Object.entries(detail.source.reference_profile as Record<string,unknown>).map(([k,v])=><p key={k}><strong>{k.replace(/([A-Z])/g," $1").replace(/^./,s=>s.toUpperCase())}:</strong> {typeof v==="string"?v:"Not supplied"}</p>):null}</div></section>}
+    {(detailTab==="Overview"||detailTab==="Documents")&&<section className="cg-vol-side-card"><h3>Uploaded Documents ({detail.files.length})</h3><div className="cg-vol-doc-grid">
     {detail.files.length ? (
      detail.files.map(file => (
-      <div key={file.fileRef} className="cg04-buttons">
-       <span>{read(file.classification)} · {file.verified ? "Verified" : "Not currently verified"}</span>
+      <div key={file.fileRef} className="cg-vol-document-card">
+       <strong>{read(file.classification.replace(/^VOLUNTEER_/,""))}</strong><span>{file.verified ? "Security scan passed" : "Not currently verified"}</span>
        {file.verified && ["SUBMITTED","PENDING_OWNER"].includes(detail.status) ? (
         <a href={reviewBase+"/"+detail.caseRef+"/files/"+file.fileRef+"/download"}>Download original private proof</a>
        ) : null}
@@ -146,8 +152,12 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
     ) : (
      <p>No original protected document was found.</p>
     )}
-    <h3>Approval Workflow</h3>{detail.timeline.map((event,i)=><p key={i}>{read(event.action)} · {event.reviewer} · {new Date(event.occurredAt).toLocaleString("en-IN")}</p>)}
-    {detail.canDecide&&detail.status==="SUBMITTED"&&<div className="cg04-panel">
+    </div></section>}
+    {(detailTab==="Overview"||detailTab==="Approval Workflow"||detailTab==="Activity Log")&&<section className="cg-vol-side-card"><h3>{detailTab==="Activity Log"?"Activity Log":"Approval Workflow"}</h3>{detail.timeline.map((event,i)=><p key={i}>{read(event.action)} · {event.reviewer} · {new Date(event.occurredAt).toLocaleString("en-IN")}</p>)}</section>}
+    {detailTab==="Generated Documents"&&canIssueCards&&detail.volunteerRef&&<VolunteerCardManager volunteerRef={detail.volunteerRef}/>}
+    {detailTab==="Expenses"&&canReimburse&&detail.volunteerRef&&<VolunteerReimbursementPanel volunteerRef={detail.volunteerRef} onClose={()=>setDetailTab("Overview")}/>}
+
+    {(detailTab==="Overview"||detailTab==="Approval Workflow")&&detail.canDecide&&detail.status==="SUBMITTED"&&<div className="cg04-panel">
      <h3>Quick Actions</h3>
      <label>Decision<select value={action} onChange={e=>{setAction(e.target.value as Decision);pending.current=null;}}>
       <option value="APPROVE">Approve original volunteer</option><option value="RETURN">Return for correction</option><option value="REJECT">Reject application</option>

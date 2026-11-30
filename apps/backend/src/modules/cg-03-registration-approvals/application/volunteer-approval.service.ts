@@ -83,7 +83,7 @@ export class VolunteerApprovalService{
  }
 
  async inbox(token:string,raw:unknown){
-  const a=await this.reviewer(token),x=object(raw,["status","offset","q","departmentRef","availability"]);
+  const a=await this.reviewer(token),x=object(raw,["status","offset","q","departmentRef","availability","stateRef","appliedFrom","appliedTo"]);
   const status=pick(x.status??"ALL",["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"review status");
   // Express GET @Query yields strings, unlike POST JSON numeric revisions.
   const offset=x.offset===undefined||x.offset===""?0:
@@ -91,43 +91,62 @@ export class VolunteerApprovalService{
   if(!Number.isSafeInteger(offset)||offset<0||offset>5000)throw new BadRequestException("Choose a valid volunteer review page.");
   const term=plain(x.q??"",0,80,"search").toLowerCase();
   const department=x.departmentRef===undefined||x.departmentRef===""?null:uuid(x.departmentRef);
+  const state=x.stateRef===undefined||x.stateRef===""?null:uuid(x.stateRef);
+  const date=(v:unknown)=>{if(v===undefined||v==="")return null;if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new BadRequestException("Choose a valid application date.");return v;};
+  const from=date(x.appliedFrom),to=date(x.appliedTo);if(from&&to&&from>to)throw new BadRequestException("The applied-from date must not be after the applied-to date.");
   const availability=pick(x.availability??"ALL",["ALL","FULL_TIME","PART_TIME","WEEKENDS","FLEXIBLE"] as const,"availability");
   return this.run(a,async tx=>{
    await this.authority(tx,a);
    const keyword=term?"%"+term.replace(/[\\%_]/g,"\\$&")+"%":"";
    const result=await tx.query<{
     caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
-    department:string;availability:string;submittedAt:Date;canDecide:boolean
+    department:string;availability:string;submittedAt:Date;canDecide:boolean;mobile:string;state:string;district:string;reviewedAt:Date|null;volunteerNumber:string|null
    }>(`SELECT c.id AS "caseRef",c.case_number AS reference,c.status,c.revision,
-     (v.first_name||' '||v.last_name) AS name,v.application_ref AS "applicationNumber",
-     d.name AS department,v.availability,c.created_at AS "submittedAt",
+     btrim(v.first_name||' '||v.last_name) AS name,v.application_ref AS "applicationNumber",
+     d.name AS department,v.availability,v.submitted_at AS "submittedAt",v.contact_mobile AS mobile,
+     s.display_name AS state,g.display_name AS district,vol.volunteer_no AS "volunteerNumber",
+     (SELECT max(decision.fresh_password_verified_at) FROM cg03_case_decision decision WHERE decision.realm_id=c.realm_id AND decision.case_id=c.id) AS "reviewedAt",
      (c.status='SUBMITTED' AND c.proposer_id<>$2) AS "canDecide"
      FROM cg03_case c
      JOIN volunteer_application v ON v.root_realm_id=c.realm_id AND v.id=c.volunteer_application_id
      JOIN department d ON d.root_realm_id=v.root_realm_id AND d.id=v.department_ref
+     JOIN geography_area s ON s.root_realm_id=v.root_realm_id AND s.id=v.state_ref
+     JOIN geography_area g ON g.root_realm_id=v.root_realm_id AND g.id=v.district_ref
+     LEFT JOIN volunteer vol ON vol.root_realm_id=v.root_realm_id AND vol.original_application_id=v.id
      WHERE c.realm_id=$1 AND c.case_kind='VOLUNTEER_APPLICATION'
+       AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind='VOLUNTEER_APPLICATION' AND later.volunteer_application_id=c.volunteer_application_id AND later.volunteer_application_version>c.volunteer_application_version)
        AND ($3='ALL' OR c.status=$3)
        AND ($4='' OR lower(c.case_number) LIKE $4 ESCAPE '\\'
          OR lower(v.application_ref) LIKE $4 ESCAPE '\\'
-         OR lower(v.first_name||' '||v.last_name) LIKE $4 ESCAPE '\\')
+         OR lower(v.first_name||' '||v.last_name) LIKE $4 ESCAPE '\\'
+         OR lower(COALESCE(v.contact_email,'')) LIKE $4 ESCAPE '\\'
+         OR v.contact_mobile LIKE $4 ESCAPE '\\'
+         OR lower(COALESCE(vol.volunteer_no,'')) LIKE $4 ESCAPE '\\')
        AND ($5::uuid IS NULL OR v.department_ref=$5)
        AND ($6='ALL' OR v.availability=$6)
+       AND ($8::uuid IS NULL OR v.state_ref=$8)
+       AND ($9::date IS NULL OR (v.submitted_at AT TIME ZONE 'Asia/Kolkata')::date >=$9)
+       AND ($10::date IS NULL OR (v.submitted_at AT TIME ZONE 'Asia/Kolkata')::date <=$10)
      ORDER BY c.created_at DESC,c.id DESC LIMIT 26 OFFSET $7`,
-    [a.realmId,a.accountId,status,keyword,department,availability,offset]);
+    [a.realmId,a.accountId,status,keyword,department,availability,offset,state,from,to]);
    const counts=(await tx.query<{
-     total:string;active:string;pending:string;rejected:string;today:string
+     total:string;active:string;pending:string;rejected:string;today:string;newThisMonth:string;approvedReviews:string
    }>(`SELECT
-    (SELECT count(*)::text FROM volunteer_application app WHERE app.root_realm_id=$1) AS total,
+    (SELECT count(*)::text FROM volunteer_application app WHERE app.root_realm_id=$1 AND app.submitted_at IS NOT NULL) AS total,
     (SELECT count(*)::text FROM volunteer approved WHERE approved.root_realm_id=$1 AND approved.status='ACTIVE') AS active,
     (SELECT count(*)::text FROM volunteer_application pending WHERE pending.root_realm_id=$1 AND pending.status='SUBMITTED') AS pending,
     (SELECT count(*)::text FROM volunteer_application rejected WHERE rejected.root_realm_id=$1 AND rejected.status='REJECTED') AS rejected,
-    (SELECT count(*)::text FROM volunteer_application today WHERE today.root_realm_id=$1 AND (today.created_at AT TIME ZONE 'Asia/Kolkata')::date=(now() AT TIME ZONE 'Asia/Kolkata')::date) AS today`,
+    (SELECT count(*)::text FROM volunteer_application today WHERE today.root_realm_id=$1 AND (today.created_at AT TIME ZONE 'Asia/Kolkata')::date=(now() AT TIME ZONE 'Asia/Kolkata')::date) AS today,
+    (SELECT count(*)::text FROM volunteer_application app WHERE app.root_realm_id=$1 AND date_trunc('month',app.submitted_at AT TIME ZONE 'Asia/Kolkata')=date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata')) AS "newThisMonth",
+    (SELECT count(*)::text FROM cg03_case c WHERE c.realm_id=$1 AND c.case_kind='VOLUNTEER_APPLICATION' AND c.status IN('PENDING_OWNER','OWNER_COMPLETED') AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind=c.case_kind AND later.volunteer_application_id=c.volunteer_application_id AND later.volunteer_application_version>c.volunteer_application_version)) AS "approvedReviews"`,
     [a.realmId])).rows[0];
-   const current=counts??{total:"0",active:"0",pending:"0",rejected:"0",today:"0"};
-   return {items:result.rows.slice(0,25),hasMore:result.rows.length>25,offset,overview:{
+   const current=counts??{total:"0",active:"0",pending:"0",rejected:"0",today:"0",newThisMonth:"0",approvedReviews:"0"};
+   const states=(await tx.query<{value:string;label:string}>("SELECT id AS value,display_name AS label FROM geography_area WHERE root_realm_id=$1 AND level='STATE' AND status='ACTIVE' ORDER BY display_name,id",[a.realmId])).rows;
+   const stateCounts=(await tx.query<{state:string;count:number}>(`SELECT g.display_name AS state,count(*)::int AS count FROM volunteer_application v JOIN geography_area g ON g.root_realm_id=v.root_realm_id AND g.id=v.state_ref WHERE v.root_realm_id=$1 AND v.submitted_at IS NOT NULL GROUP BY g.id,g.display_name ORDER BY count DESC,g.display_name`,[a.realmId])).rows;
+   return {items:result.rows.slice(0,25),hasMore:result.rows.length>25,offset,stateOptions:states,stateCounts,overview:{
     total:Number(current.total),active:Number(current.active),pending:Number(current.pending),
-    rejected:Number(current.rejected),today:Number(current.today),
-    approvalRate:Number(current.total)>0?Math.round(100*Number(current.active)/Number(current.total)):null
+    rejected:Number(current.rejected),today:Number(current.today),newThisMonth:Number(current.newThisMonth),
+    approvalRate:Number(current.approvedReviews)+Number(current.rejected)>0?Math.round(100*Number(current.approvedReviews)/(Number(current.approvedReviews)+Number(current.rejected))):null
    }};
   });
  }
@@ -139,12 +158,17 @@ export class VolunteerApprovalService{
    const timeline=(await tx.query<{action:string;occurredAt:Date;reviewer:string}>(`SELECT e.action,e.occurred_at AS "occurredAt",account.display_name AS reviewer
     FROM cg03_case_event e JOIN account account ON account.id=e.actor_id AND account.realm_id=e.realm_id
     WHERE e.realm_id=$1 AND e.case_id=$2 ORDER BY e.occurred_at,e.id LIMIT 100`,[a.realmId,id])).rows;
-   const names=(await tx.query<{applicationNumber:string;department:string;branch:string|null}>(`SELECT app.application_ref AS "applicationNumber",department.name AS department,branch.name AS branch
+   const names=(await tx.query<{applicationNumber:string;department:string;branch:string|null;state:string;district:string;volunteerRef:string|null;volunteerNumber:string|null;submittedAt:Date;guest:boolean}>(`SELECT app.application_ref AS "applicationNumber",department.name AS department,branch.name AS branch,state.display_name AS state,district.display_name AS district,vol.id AS "volunteerRef",vol.volunteer_no AS "volunteerNumber",app.submitted_at AS "submittedAt",owner.volunteer_guest AS guest
      FROM volunteer_application app JOIN department department ON department.id=app.department_ref AND department.root_realm_id=app.root_realm_id
      LEFT JOIN branch branch ON branch.id=app.branch_ref AND branch.root_realm_id=app.root_realm_id
+     JOIN geography_area state ON state.root_realm_id=app.root_realm_id AND state.id=app.state_ref
+     JOIN geography_area district ON district.root_realm_id=app.root_realm_id AND district.id=app.district_ref
+     JOIN account owner ON owner.realm_id=app.root_realm_id AND owner.id=app.applicant_account_ref
+     LEFT JOIN volunteer vol ON vol.root_realm_id=app.root_realm_id AND vol.original_application_id=app.id
      WHERE app.root_realm_id=$1 AND app.id=$2`,[a.realmId,c.volunteer_application_id])).rows[0];
    return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,
     applicationNumber:names?.applicationNumber??"",department:names?.department??"",branch:names?.branch??null,
+    state:names?.state??"",district:names?.district??"",volunteerRef:names?.volunteerRef??null,volunteerNumber:names?.volunteerNumber??null,submittedAt:names?.submittedAt??null,guest:names?.guest??false,
     source:source.source,files:source.files,timeline,canDecide:c.status==="SUBMITTED"&&c.proposer_id!==a.accountId};
   });
  }
