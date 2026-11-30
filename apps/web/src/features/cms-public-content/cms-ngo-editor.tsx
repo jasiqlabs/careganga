@@ -842,12 +842,21 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                   </div>
                 </div>
                 <div className={styles.fieldsGrid}>
-                  <CustomDropdown label="Public Verification Status" value={str(fields.verification)||"NOT_VERIFIED"} disabled={!editable}
-                    onChange={val=>setSectionField("verification",val)}
-                    options={[
-                      {value:"NOT_VERIFIED",label:"Not Verified (Inactive)"},
-                      {value:"VERIFIED",label:"Verified (Active — requires 80G doc in pos 1)"}
-                    ]}/>
+                  <div className={styles.field}>
+                    <span className={styles.fieldLabel}>Section Status</span>
+                    <div className={styles.radioRow} role="radiogroup" aria-label="Section Status">
+                      <label className={styles.radioOption}>
+                        <input type="radio" name="section-status" checked={str(fields.verification)==="VERIFIED"} disabled={!editable}
+                          onChange={()=>setSectionField("verification","VERIFIED")}/>
+                        Active
+                      </label>
+                      <label className={styles.radioOption}>
+                        <input type="radio" name="section-status" checked={str(fields.verification)!=="VERIFIED"} disabled={!editable}
+                          onChange={()=>setSectionField("verification","NOT_VERIFIED")}/>
+                        Inactive
+                      </label>
+                    </div>
+                  </div>
                   <label className={styles.field}>
                     <span className={styles.fieldLabel}>Page Title</span>
                     <input className={styles.input} value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))}/>
@@ -889,12 +898,51 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                 </article>
               )}
 
-              {(ngoView==="80G"||ngoView==="PAN"||ngoView==="TRANSPARENCY")&&(
+              {ngoView==="PAN"?(
                 <article className={styles.card}>
                   <div className={styles.cardHead}>
                     <div className={styles.cardTitleWrap}>
                       <span className={styles.cardIcon}><CreditCard size={16}/></span>
-                      <div><h3 className={styles.cardTitle}>{ngoView==="PAN"?"PAN & Tax Profile Information":"Organisation Information Card"}</h3><p className={styles.cardSub}>Statutory identifiers, logo, approval validity and source.</p></div>
+                      <div><h3 className={styles.cardTitle}>PAN Card Design (Left Side)</h3><p className={styles.cardSub}>Configure PAN card display and statutory tax profile.</p></div>
+                    </div>
+                  </div>
+                  <div className={styles.fieldsGrid}>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>PAN Number</span>
+                      <input className={styles.input} value={str(fields.pan)} placeholder="ABCDE1234F" onChange={e=>setSectionField("pan",e.target.value.toUpperCase())}/>
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>Department / Issuing Authority</span>
+                      <input className={styles.input} value={str(fields.issuer)} placeholder="Income Tax Department, Govt. of India" onChange={e=>setSectionField("issuer",e.target.value)}/>
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>Top Right Badge Text</span>
+                      <input className={styles.input} value={str(fields.badgeText)} placeholder="VERIFIED / ACTIVE" onChange={e=>setSectionField("badgeText",e.target.value)}/>
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>Approval / Registration No.</span>
+                      <input className={styles.input} value={str(fields.approvalNumber)} onChange={e=>setSectionField("approvalNumber",e.target.value)}/>
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>Reviewed On</span>
+                      <input type="date" className={styles.input} value={str(fields.verifiedAsOf)} onChange={e=>setSectionField("verifiedAsOf",e.target.value)}/>
+                    </label>
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>Official Verification Source</span>
+                      <input className={styles.input} value={str(fields.source)} onChange={e=>setSectionField("source",e.target.value)}/>
+                    </label>
+                  </div>
+                  <label className={styles.field}>
+                    <span className={styles.fieldLabel}>Section Summary / Description</span>
+                    <textarea className={styles.textarea} value={str(fields.summary)} onChange={e=>setSectionField("summary",e.target.value)}/>
+                  </label>
+                </article>
+              ):(ngoView==="80G"||ngoView==="TRANSPARENCY")&&(
+                <article className={styles.card}>
+                  <div className={styles.cardHead}>
+                    <div className={styles.cardTitleWrap}>
+                      <span className={styles.cardIcon}><CreditCard size={16}/></span>
+                      <div><h3 className={styles.cardTitle}>Organisation Information Card</h3><p className={styles.cardSub}>Statutory identifiers, logo, approval validity and source.</p></div>
                     </div>
                   </div>
                   <div className={ngoView==="80G"?styles.orgTopSplit:undefined}>
@@ -1229,7 +1277,51 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                       />
                     )}
 
-                    {(ngoView==="80G"||ngoView==="PAN"||ngoView==="TRANSPARENCY")&&(()=>{
+                    {ngoView==="PAN"?(
+                      <>
+                        <div className={styles.panCardDark}>
+                          <div className={styles.panCardTop}>
+                            <div style={{display:"flex",alignItems:"center",gap:8}}>
+                              <Landmark size={18} color="#CBD5E1"/>
+                              <div>
+                                <p className={styles.panDeptTitle}>INCOME TAX DEPARTMENT</p>
+                                <p className={styles.panDeptSub}>GOVT. OF INDIA</p>
+                              </div>
+                            </div>
+                            <span className={styles.panEntityPill}>SECTION 8 COMPANY / TRUST</span>
+                          </div>
+                          <div>
+                            <p className={styles.panLabelSmall}>PERMANENT ACCOUNT NUMBER</p>
+                            <p className={styles.panNumberGold}>{str(fields.pan)||"—"}</p>
+                            <p className={styles.panHolderName}>CAREGANGA FOUNDATION</p>
+                          </div>
+                          <div className={styles.panCardFoot}>
+                            <span style={{color:"#CBD5E1"}}>Reviewed On: <strong style={{color:"#FFFFFF"}}>{str(fields.verifiedAsOf)||"—"}</strong></span>
+                            <span style={{color:isVerified?"#34D399":"#FBBF24",fontWeight:700,display:"inline-flex",alignItems:"center",gap:4}}>
+                              <CheckCircle2 size={13}/> {isVerified?"Verified Valid":"Pending Verification"}
+                            </span>
+                          </div>
+                        </div>
+                        <div className={styles.pvKvBox}>
+                          <div className={styles.pvKvRow}>
+                            <span className={styles.pvKvKey}>Legal Entity Name</span>
+                            <span className={styles.pvKvVal}>CAREGANGA FOUNDATION</span>
+                          </div>
+                          <div className={styles.pvKvRow}>
+                            <span className={styles.pvKvKey}>Issuing Authority</span>
+                            <span className={styles.pvKvVal}>{str(fields.issuer)||"Income Tax Department"}</span>
+                          </div>
+                          <div className={styles.pvKvRow}>
+                            <span className={styles.pvKvKey}>Approval / Registration No.</span>
+                            <span className={styles.pvKvVal}>{str(fields.approvalNumber)||str(fields.registrationNumber)||"—"}</span>
+                          </div>
+                          <div className={styles.pvKvRow}>
+                            <span className={styles.pvKvKey}>Verification Source</span>
+                            <span className={styles.pvKvVal}>{str(fields.source)||"—"}</span>
+                          </div>
+                        </div>
+                      </>
+                    ):(ngoView==="80G"||ngoView==="TRANSPARENCY")&&(()=>{
                       const aboutAsset=draft.assets.find(a=>a.role==="ABOUT"&&a.order===0);
                       return <>
                         <div className={styles.pvNavyCard}>
@@ -1239,7 +1331,7 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                           ):<Building2 size={20} color="#FBBF24"/>}
                           <p className={styles.pvNavyBrand}>CareGanga Foundation</p>
                           <p className={styles.pvNavySub}>
-                            {ngoView==="PAN"?"Registered Non-Profit Tax Profile":ngoView==="80G"?"Eligible Charitable Organisation":"Transparency & Statutory Compliance"}
+                            {ngoView==="80G"?"Eligible Charitable Organisation":"Transparency & Statutory Compliance"}
                           </p>
                         </div>
                         <div className={styles.pvKvBox}>
@@ -1262,22 +1354,6 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                               <div className={styles.pvKvRow}>
                                 <span className={styles.pvKvKey}><Calendar size={14} color="#4F46E5"/> Validity</span>
                                 <span className={styles.pvKvVal}>{str(fields.validFrom)||"—"} → {str(fields.validUntil)||"—"}</span>
-                              </div>
-                            </>
-                          )}
-                          {ngoView==="PAN"&&(
-                            <>
-                              <div className={styles.pvKvRow}>
-                                <span className={styles.pvKvKey}><CreditCard size={14} color="#4F46E5"/> Permanent Account Number (PAN)</span>
-                                <span className={styles.pvKvVal} style={{fontFamily:"monospace",fontSize:"0.84rem"}}>{str(fields.pan)||"—"}</span>
-                              </div>
-                              <div className={styles.pvKvRow}>
-                                <span className={styles.pvKvKey}><Landmark size={14} color="#4F46E5"/> Issuing Authority</span>
-                                <span className={styles.pvKvVal}>{str(fields.issuer)||"Income Tax Department"}</span>
-                              </div>
-                              <div className={styles.pvKvRow}>
-                                <span className={styles.pvKvKey}><ShieldCheck size={14} color="#059669"/> Verification Source</span>
-                                <span className={styles.pvKvVal}>{str(fields.source)||"—"}</span>
                               </div>
                             </>
                           )}
