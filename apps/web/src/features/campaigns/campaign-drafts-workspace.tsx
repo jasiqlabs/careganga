@@ -13,7 +13,7 @@ type CampaignFilters={stateRef:string;districtRef:string;leaderRef:string;branch
 const emptyCampaignFilters=():CampaignFilters=>({stateRef:"",districtRef:"",leaderRef:"",branchRef:"",featured:"ALL",createdFrom:"",createdTo:""});
 type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
 type Draft={
- basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[]};
+ basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[];organizer:string};
  project:{category:string;branchRef:string|null;projectRef:string|null;eventRef:string|null;stateRef:string|null;districtRef:string|null;location:string;
   targetGroup:string;plannedBeneficiaries:number|null};
  team:{coordinatorRef:string|null;volunteerRef:string|null};
@@ -21,7 +21,7 @@ type Draft={
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};review:Record<string,never>;
 };
 const blank=():Draft=>({
- basic:{title:"",type:"GENERAL",summary:"",description:"",tags:[]},
+ basic:{title:"",type:"GENERAL",summary:"",description:"",tags:[],organizer:""},
  project:{category:"GENERAL",branchRef:null,projectRef:null,eventRef:null,stateRef:null,districtRef:null,
   location:"",targetGroup:"",plannedBeneficiaries:null},
  team:{coordinatorRef:null,volunteerRef:null},
@@ -41,7 +41,7 @@ function fromRow(row:Row):Draft{
   media=p.media as Partial<Draft["media"]>|undefined;
  return {...blank(),
   basic:{...blank().basic,title:basic?.title??row.title,summary:basic?.summary??"",
-   description:basic?.description??"",tags:Array.isArray(basic?.tags)?basic.tags:[]},
+   description:basic?.description??"",tags:Array.isArray(basic?.tags)?basic.tags:[],organizer:basic?.organizer??""},
   project:{...blank().project,category:project?.category??"GENERAL",branchRef:project?.branchRef??null,
    projectRef:project?.projectRef??null,eventRef:project?.eventRef??null,
    stateRef:project?.stateRef??null,districtRef:project?.districtRef??null,location:project?.location??"",
@@ -348,6 +348,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     {step===0&&<>
      {input("Campaign title (required)",draft.basic.title,v=>update("basic","title",v))}
      <label style={field}>Campaign Code<input style={entry} readOnly value={selected?.code??"Generated on save"}/></label><label style={field}>Campaign Type<input style={entry} readOnly value="General Foundation Campaign"/></label><label style={field}>Status<input style={entry} readOnly value={selected?.status.replaceAll("_"," ")??"Draft"}/></label>
+     {input("Organizer / Initiative Tag (optional, public after approval)",draft.basic.organizer,v=>update("basic","organizer",v))}
      {input("Short description",draft.basic.summary,v=>update("basic","summary",v),true)}
      {input("Full campaign explanation",draft.basic.description,v=>update("basic","description",v),true)}
      {input("Tags (comma-separated)",draft.basic.tags.join(", "),v=>update("basic","tags",v.split(",").map(x=>x.trim()).filter(Boolean)))}
@@ -436,7 +437,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
      <section className={styles.wizardSideCard}>
       <h3>Campaign Preview</h3>
       <div className={styles.previewThumb} aria-hidden="true">▧</div>
-      <strong>{draft.basic.title||"Campaign Title"}</strong>
+      <strong>{draft.basic.title||"Campaign Title"}</strong>{draft.basic.organizer&&<p>{draft.basic.organizer}</p>}
       <p>{draft.basic.summary||"Short description will appear here when entered."}</p>
       <p>Dates: {draft.budget.startAt||"Not set"} – {draft.budget.endAt||"Not set"}</p>
       <p>Location: {draft.project.location||"Not set"}</p>

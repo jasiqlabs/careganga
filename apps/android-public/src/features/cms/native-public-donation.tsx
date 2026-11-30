@@ -20,7 +20,7 @@ async function request<T>(path:string,value:object):Promise<T>{
 /** True Public Android self-service, never a synthetic receipt or paid claim. */
 export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|null}){
  const [enabled,setEnabled]=useState(false),[amount,setAmount]=useState(""),
-  [name,setName]=useState(""),[mobile,setMobile]=useState(""),[email,setEmail]=useState(""),
+  [name,setName]=useState(""),[anonymousPublic,setAnonymousPublic]=useState(false),[mobile,setMobile]=useState(""),[email,setEmail]=useState(""),
   [pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
   [paymentReferenceNote,setPaymentReferenceNote]=useState(""),
@@ -51,7 +51,7 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   if(!key.current)key.current=Crypto.randomUUID();
   const v=await request<{status:string;statusToken:string}>("",{
    requestKey:key.current,campaignSlug,amount,consent:true,
-   donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote}});
+   donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote,...(anonymousPublic?{anonymousPublic:true}:{})}});
   setToken(v.statusToken);setStatus(v.status);setReceived(v.status==="RECEIVED_POSTED");
  });
  const pay=()=>call(async()=>{
@@ -183,6 +183,7 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
    <TextInput accessibilityLabel="Unverified payment reference note" maxLength={100}
     style={{minHeight:46,borderWidth:1,borderColor:t.border,padding:11}}
     editable={!key.current} value={paymentReferenceNote} onChangeText={setPaymentReferenceNote}/>
+   <Pressable accessibilityRole="checkbox" accessibilityState={{checked:anonymousPublic,disabled:!!key.current}} disabled={!!key.current} onPress={()=>setAnonymousPublic(v=>!v)}><Text>{anonymousPublic?"☑":"☐"} Keep my name anonymous on public donor lists</Text></Pressable>
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:recurringIntent}}
     onPress={()=>{if(!key.current)setRecurringIntent(x=>!x);}}>
     <Text>{recurringIntent?"☑":"☐"} I may donate again (no automatic recurring charge).</Text>

@@ -9,7 +9,7 @@ type Options={donationNumber:string;amountMinor:string;cashAccounts:Choice[];inc
  years:Choice[];complete:boolean};
 type QueueItem={evidenceRef:string;voucher:string;status:string;amountMinor:string;
  donationNumber:string;postingDate:string;recordedAt:string;canReview:boolean};
-type MaskedDonor={donationNumber:string;name:string;mobileMasked:string;emailMasked:string;panMasked:string;location:string};
+type MaskedDonor={donationNumber:string;name:string;mobileMasked:string;emailMasked:string;panMasked:string;location:string;anonymousPublic?:boolean};
 type DonationItem={donationNumber:string;donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;
  amountMinor:string;status:string;method:string|null;
  campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string};
@@ -310,7 +310,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <span>Mobile: {donor.mobileMasked||"Not provided"}</span>
      <span>Email: {donor.emailMasked||"Not provided"}</span>
      <span>PAN (masked): {donor.panMasked||"Not provided"}</span>
-     <span>Location: {donor.location}</span>
+     <span>Location: {donor.location}</span>{donor.anonymousPublic&&<span>Public name visibility: Anonymous requested</span>}
      <button type="button" onClick={()=>setDonor(null)}>Close donor details</button>
     </section>}
 <section className={styles.sideCard}><h3>Verified finance totals</h3><p>Gross received: {data?.summary.receivedMinor?rupees(data.summary.receivedMinor):"—"}</p><p>Confirmed refunds: {data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):"—"}</p><p>Net received: {data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):"—"}</p></section></aside></div></>}

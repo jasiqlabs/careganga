@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {ActivityIndicator,AppState,BackHandler,Image,Pressable,StyleSheet,Text,View} from "react-native";
 import {NativePublicDonation} from "./native-public-donation";
 import {careGangaPublicTheme as t} from "../../../../../packages/design-tokens/src/index";
-type Campaign={slug:string;title:string;category:string;summary:string;description:string;
+type Campaign={slug:string;title:string;category:string;summary:string;description:string;organizer?:string;
  goalMinor:string|null;raisedMinor:string;startAt:string|null;endAt:string|null;area:string;
  coverSrc:string|null;heroSrc:string|null;heroAlt:string};
 const slug=/^cg-camp-[0-9]{8}$/;
@@ -24,6 +24,7 @@ const clean=(v:unknown):v is Campaign=>{
  return typeof x.slug==="string"&&slug.test(x.slug)&&
   typeof x.title==="string"&&x.title.length>=2&&x.title.length<=160&&
   typeof x.category==="string"&&x.category.length<=80&&
+  (x.organizer===undefined||typeof x.organizer==="string"&&x.organizer.length<=120)&&
   typeof x.summary==="string"&&x.summary.length<=500&&
   typeof x.description==="string"&&x.description.length<=4000&&
   typeof x.area==="string"&&x.area.length<=250&&
@@ -82,7 +83,7 @@ export function NativePublicCampaigns(){
     {button("Back to campaigns",()=>setSelected(null))}
     {!!safeImage(campaign.heroSrc)&&<Image source={{uri:safeImage(campaign.heroSrc)!}}
      accessibilityLabel={campaign.heroAlt||campaign.title} resizeMode="cover" style={styles.image}/>}
-    <Text style={styles.label}>{campaign.category}</Text>
+    <Text style={styles.label}>{campaign.category}{campaign.organizer?" · "+campaign.organizer:""}</Text>
     <Text accessibilityRole="header" style={styles.heading}>{campaign.title}</Text>
     {!!campaign.area&&<Text>Area: {campaign.area}</Text>}
     {!!campaign.summary&&<Text style={styles.body}>{campaign.summary}</Text>}
@@ -96,7 +97,7 @@ export function NativePublicCampaigns(){
    items.map(c=><View key={c.slug} style={styles.card}>
     {!!safeImage(c.coverSrc||c.heroSrc)&&<Image source={{uri:safeImage(c.coverSrc||c.heroSrc)!}}
      accessibilityLabel={c.heroAlt||c.title} resizeMode="cover" style={styles.image}/>}
-    <Text style={styles.label}>{c.category}</Text>
+    <Text style={styles.label}>{c.category}{c.organizer?" · "+c.organizer:""}</Text>
     <Text accessibilityRole="header" style={styles.heading}>{c.title}</Text>
     {!!c.summary&&<Text style={styles.body}>{c.summary}</Text>}
     {!!money(c.goalMinor)&&<Text>Fundraising goal: {money(c.goalMinor)} (planned)</Text>}

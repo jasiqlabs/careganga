@@ -67,11 +67,12 @@ const BASE=`
       AND i.owner_kind='CG07_CAMPAIGN' AND i.status='VALIDATED'
       AND i.campaign_media_rights_confirmed AND i.classification='CAMPAIGN_BANNER'))
  `;
-type Source={sourceRef:string;slug:string;title:string;category:string;summary:string;
+type Source={sourceRef:string;slug:string;title:string;category:string;summary:string;organizer:string;
  description:string;goalMinor:string|null;raisedMinor:string;startAt:string|null;endAt:string|null;
  area:string;coverSrc:string|null;heroSrc:string|null;heroAlt:string};
 const PUBLIC_COLUMNS=`c.id AS "sourceRef",lower(c.code_norm) AS slug,c.title,c.category,
   left(rev.step1_basic->>'summary',500) AS summary,
+  left(coalesce(rev.step1_basic->>'organizer',''),120) AS organizer,
   left(rev.step1_basic->>'description',4000) AS description,
   c.goal_minor::text AS "goalMinor",
  (

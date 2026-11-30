@@ -736,3 +736,9 @@ test("US002-QA03/09: public pay action retains original private proof and reques
  assert.match(web,/statusToken:token,requestKey:linkKey\.current/);
  assert.match(web,/u\.hostname!=="rzp\.io"/);
 });
+
+test("Public anonymity preference is validated and old request digests remain compatible",()=>{
+ const v=raw();assert.deepEqual(parseDonationIntent({...v,donor:{...v.donor,anonymousPublic:false}}),parseDonationIntent(v));
+ assert.equal(parseDonationIntent({...v,donor:{...v.donor,anonymousPublic:true}}).donor.anonymousPublic,true);
+ assert.throws(()=>parseDonationIntent({...v,donor:{...v.donor,anonymousPublic:"true"}}));
+});

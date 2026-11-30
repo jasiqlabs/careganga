@@ -7,7 +7,7 @@ import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/ind
 
 const steps=["Basic Details","Project & Category","Team & Assignment","Budget & Targets","Documents & Media","Review & Submit"];
 type Draft={
- basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[]};
+ basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[];organizer:string};
  project:{category:string;branchRef:string|null;projectRef:string|null;eventRef:string|null;stateRef:string|null;districtRef:string|null;location:string;targetGroup:string;plannedBeneficiaries:number|null};
  team:{coordinatorRef:string|null;volunteerRef:string|null};
  budget:{goal:string;expectedCost:string;startAt:string;endAt:string};
@@ -18,7 +18,7 @@ type Page={items:Row[];offset:number;hasMore:boolean};
 type Saved={ref:string;version:number;code:string;replayed:boolean;status:string};
 type Choice={value:string;label:string};
 type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
-const blank=():Draft=>({basic:{title:"",type:"GENERAL",summary:"",description:"",tags:[]},
+const blank=():Draft=>({basic:{title:"",type:"GENERAL",summary:"",description:"",tags:[],organizer:""},
  project:{category:"GENERAL",branchRef:null,projectRef:null,eventRef:null,stateRef:null,districtRef:null,location:"",targetGroup:"",plannedBeneficiaries:null},
  team:{coordinatorRef:null,volunteerRef:null},budget:{goal:"",expectedCost:"",startAt:"",endAt:""},media:{coverRef:null,fileRef:null,supportingFileRefs:[],alt:""},review:{}});
 const rupees=(v:unknown)=>{try{if(typeof v!=="string"||!/^[0-9]+$/.test(v))return "";
@@ -30,7 +30,7 @@ function fromRow(row:Row):Draft{
  const g=row.steps?.budget as {goalMinor?:string;expectedCostMinor?:string;startAt?:string|null;endAt?:string|null}|undefined;
  const media=row.steps?.media as Partial<Draft["media"]>|undefined;
  return {...blank(),basic:{...blank().basic,title:b?.title??row.title,summary:b?.summary??"",
-  description:b?.description??"",tags:Array.isArray(b?.tags)?b.tags:[]},
+  description:b?.description??"",tags:Array.isArray(b?.tags)?b.tags:[],organizer:b?.organizer??""},
   project:{...blank().project,category:p?.category??row.category,branchRef:p?.branchRef??null,
    projectRef:p?.projectRef??null,eventRef:p?.eventRef??null,
    stateRef:p?.stateRef??null,districtRef:p?.districtRef??null,location:p?.location??"",targetGroup:p?.targetGroup??"",
@@ -229,6 +229,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
    {selected&&!editable&&<Text style={s.muted}>This campaign is {selected.status.replaceAll("_"," ")}. The submitted or approved source is read-only.</Text>}
    {step===0&&<>
     {field("Campaign title (required)",form.basic.title,v=>change("basic","title",v))}
+     {field("Organizer / Initiative Tag (optional, public after approval)",form.basic.organizer,v=>change("basic","organizer",v))}
     <Text>General Foundation Campaign</Text>
     {field("Short explanation",form.basic.summary,v=>change("basic","summary",v),true)}
     {field("Full explanation",form.basic.description,v=>change("basic","description",v),true)}

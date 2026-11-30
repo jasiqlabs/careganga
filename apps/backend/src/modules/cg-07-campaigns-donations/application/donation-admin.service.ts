@@ -365,7 +365,7 @@ export class DonationAdminService{
     scope.branchRefs.some(ref=>!latest.branchRefs.includes(ref)))
    throw new ForbiddenException("Your donation access changed. Refresh this record.");
   return {donationNumber:row.donation_number,name:donor.name||"Anonymous",
-   mobileMasked:mobile,emailMasked:email,panMasked:pan,location:donor.geography||"Not provided"};
+   mobileMasked:mobile,emailMasked:email,panMasked:pan,location:donor.geography||"Not provided",anonymousPublic:donor.anonymousPublic===true};
  }
 
 }

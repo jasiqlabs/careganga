@@ -36,7 +36,7 @@ function money(v:unknown,name:string):string|null{
 }
 export type CampaignDraft={
  key:string;expected:number|null;
- basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[]};
+ basic:{title:string;type:"GENERAL";summary:string;description:string;tags:string[];organizer?:string};
  project:{category:string;branchRef:string|null;projectRef:string|null;eventRef:string|null;
   stateRef:string|null;districtRef:string|null;location:string;targetGroup:string;plannedBeneficiaries:number|null};
  team:{coordinatorRef:string|null;volunteerRef:string|null};
@@ -47,13 +47,14 @@ export type CampaignDraft={
 export function parseCampaignDraft(raw:unknown,editing=false):CampaignDraft{
  const input=fields(raw,["requestKey",...(editing?["expectedVersion"]:[]),"steps"],"campaign request");
  const steps=fields(input.steps,["basic","project","team","budget","media","review"],"six-step campaign");
- const basic=fields(steps.basic,["title","type","summary","description","tags"],"basic details");
+ const basic=fields(steps.basic,["title","type","summary","description","tags","organizer"],"basic details");
  const project=fields(steps.project??{},["category","branchRef","projectRef","eventRef","stateRef","districtRef",
   "location","targetGroup","plannedBeneficiaries"],"project and category");
  const team=fields(steps.team??{},["coordinatorRef","volunteerRef"],"team assignment");
  const budget=fields(steps.budget??{},["goal","expectedCost","startAt","endAt"],"budget and targets");
  const media=fields(steps.media??{},["coverRef","fileRef","supportingFileRefs","alt"],"documents and media");
  fields(steps.review??{},[],"review and submission");
+ const organizer=optionalText(basic.organizer,"organizer",120);
  const rawTags=basic.tags??[];
  if(!Array.isArray(rawTags)||rawTags.length>12)return fail("Use up to 12 short campaign tags.");
  const tags=rawTags.map(v=>txt(v,"tag",1,32));
@@ -79,7 +80,7 @@ export function parseCampaignDraft(raw:unknown,editing=false):CampaignDraft{
  return {
   key:campaignRef(input.requestKey),expected:editing?Number(version):null,
   basic:{title:txt(basic.title,"title",2,160),type:"GENERAL",
-   summary:optionalText(basic.summary,"summary",500),description:optionalText(basic.description,"description",4000),tags},
+   summary:optionalText(basic.summary,"summary",500),description:optionalText(basic.description,"description",4000),tags,...(organizer?{organizer}:{})},
   project:{category:optionalText(project.category,"category",80)||"GENERAL",
    branchRef:optionalRef(project.branchRef),projectRef:optionalRef(project.projectRef),eventRef:optionalRef(project.eventRef),
    stateRef:optionalRef(project.stateRef),districtRef:optionalRef(project.districtRef),

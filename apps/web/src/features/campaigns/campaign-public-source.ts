@@ -1,4 +1,4 @@
-export type PublicCampaign={slug:string;title:string;category:string;summary:string;description:string;
+export type PublicCampaign={slug:string;title:string;category:string;summary:string;description:string;organizer?:string;
  goalMinor:string|null;raisedMinor:string;startAt:string|null;endAt:string|null;area:string;
  coverSrc:string|null;heroSrc:string|null;heroAlt:string};
 type Result={state:"PUBLISHED"|"NOT_PUBLISHED"|"UNAVAILABLE";cards:PublicCampaign[];donationsEnabled:boolean};
@@ -17,6 +17,7 @@ function valid(raw:unknown):raw is PublicCampaign{
   typeof x.summary==="string"&&x.summary.length<=500&&
   typeof x.description==="string"&&x.description.length<=4000&&
   typeof x.category==="string"&&x.category.length<=80&&
+  (x.organizer===undefined||typeof x.organizer==="string"&&x.organizer.length<=120)&&
   typeof x.area==="string"&&x.area.length<=250&&
   typeof x.heroAlt==="string"&&x.heroAlt.length<=240&&
   (x.goalMinor===null||typeof x.goalMinor==="string"&&/^[1-9][0-9]{0,13}$/.test(x.goalMinor))&&

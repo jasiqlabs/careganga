@@ -6,7 +6,7 @@ import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-a
 type D={id:string;donation_number:string;amount_minor:string;currency:string;
  donor_private_ciphertext:string;branch_ref:string|null;source_digest:string;
  posting_date:string;donation_kind:string};
-export type PrivateDonor=Readonly<{name:string;mobile:string;email:string;pan:string;address:string;geography:string}>;
+export type PrivateDonor=Readonly<{name:string;mobile:string;email:string;pan:string;address:string;geography:string;anonymousPublic?:true}>;
 export function readPrivateDonor(ciphertext:string):PrivateDonor{
  const key=Buffer.from(process.env.IDENTITY_ENCRYPTION_KEY??"","base64");
  if(key.length!==32)throw new ServiceUnavailableException("Donation private identity key unavailable.");
@@ -27,7 +27,7 @@ export function readPrivateDonor(ciphertext:string):PrivateDonor{
   };
   return {name:read("name",120),mobile:read("mobile",20),
    email:read("email",254),pan:read("pan",10),
-   address:read("address",300),geography:read("geography",100)};
+   address:read("address",300),geography:read("geography",100),...(fields.anonymousPublic===true?{anonymousPublic:true as const}:{})};
  }catch{throw new ConflictException("Original donor identity verification unavailable.");}
 }
 const donorName=(ciphertext:string)=>readPrivateDonor(ciphertext).name;

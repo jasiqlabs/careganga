@@ -15,7 +15,7 @@ export function CampaignPublicCards({cards,heading="Campaigns",donationsEnabled=
     {visible.map(c=><article key={c.slug} className="cg-site-campaign-card">
      {(c.coverSrc||c.heroSrc)&&<img alt={c.heroAlt||c.title} src={c.coverSrc||c.heroSrc||""}
       loading="lazy" className="cg-site-campaign-image"/>}
-     <span className="cg-site-eyebrow">{c.category}</span>
+     <span className="cg-site-eyebrow">{c.category}{c.organizer?" · "+c.organizer:""}</span>
      <h3 style={{margin:0}}>{c.title}</h3>
      {c.area&&<p style={{margin:0}}>{c.area}</p>}
      {c.summary&&<p style={{margin:0}}>{c.summary}</p>}

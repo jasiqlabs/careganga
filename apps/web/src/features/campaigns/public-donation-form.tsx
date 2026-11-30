@@ -35,7 +35,7 @@ async function api<T>(route:string,value:object):Promise<T>{
 }
 /** Never treat link creation as receipt; private status proof stays in POST body. */
 export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug?:string|null;policies?:{label:string;href:string}[]}){
- const [amount,setAmount]=useState("1000"),[name,setName]=useState(""),[mobile,setMobile]=useState(""),
+ const [amount,setAmount]=useState("1000"),[name,setName]=useState(""),[anonymousPublic,setAnonymousPublic]=useState(false),[mobile,setMobile]=useState(""),
   [email,setEmail]=useState(""),[pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
   [paymentReferenceNote,setPaymentReferenceNote]=useState(""),[recurringIntent,setRecurringIntent]=useState(false),
@@ -60,7 +60,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug
   setBusy(true);setError("");
   try{
    const out=await api<Outcome>("",{requestKey:intentKey.current,campaignSlug,amount,consent:true,
-    donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote}});
+    donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote,...(anonymousPublic?{anonymousPublic:true}:{})}});
    if(typeof out.statusToken!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(out.statusToken)||!sourceStatuses.includes(out.status)||out.amountMinor!==expectedMinor||out.currency!=="INR"||typeof out.replayed!=="boolean"||!Number.isFinite(Date.parse(out.expiresAt))||Date.parse(out.expiresAt)<=Date.now())throw Error("Donation request cannot be confirmed.");
    setProof(out.statusToken);setStatus(out.status);setReceived(false);
    if(!linkKey.current)linkKey.current=crypto.randomUUID();
@@ -220,7 +220,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug
    </label>
    <p style={{fontSize:12,margin:0}}>Typed references do not verify a bank transfer. No recurring payment is scheduled.</p>
    <p style={{fontSize:12,margin:0}}>PAN is optional, kept encrypted, and does not automatically qualify a donation for 80G tax deduction.</p>
-   </div></details><p className="cg-donate-privacy">You may leave personal details blank for an anonymous donation.</p></section>
+   </div></details><label style={{display:"flex",gap:8,alignItems:"center",fontSize:14}}><input type="checkbox" checked={anonymousPublic} disabled={!!intentKey.current} onChange={e=>setAnonymousPublic(e.target.checked)}/>Keep my name anonymous on public donor lists</label><p className="cg-donate-privacy">Donor records are private. You may also leave personal details blank for an anonymous donation.</p></section>
    <section className="cg-donate-card cg-donate-consent"><label style={{display:"flex",gap:9,alignItems:"flex-start",fontSize:14}}>
     <input type="checkbox" checked={consent} disabled={!!intentKey.current} required
      onChange={e=>setConsent(e.target.checked)}/>
