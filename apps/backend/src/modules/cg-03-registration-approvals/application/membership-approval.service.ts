@@ -166,8 +166,8 @@ export class MembershipApprovalService{
   ].join(" "),[a.realmId,source.tier_version_id,source.branch_ref??null,source.state_ref,source.district_ref])).rows[0];
   if(!labels)throw changed();
   const currentFee=await this.fees.statusInTx(tx,a.realmId,c.membership_application_id);
-  const member=(await tx.query<{memberNumber:string;startsOn:string;expiresOn:string|null;status:string}>(
-   'SELECT m.member_no AS "memberNumber",t.starts_on::text AS "startsOn",t.expires_on::text AS "expiresOn",m.status FROM membership_application_effect e JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.member_id=m.id WHERE e.root_realm_id=$1 AND e.application_id=$2',[a.realmId,c.membership_application_id])).rows[0]??null;
+  const member=(await tx.query<{memberRef:string;memberNumber:string;startsOn:string;expiresOn:string|null;status:string}>(
+   'SELECT m.id AS "memberRef",m.member_no AS "memberNumber",t.starts_on::text AS "startsOn",t.expires_on::text AS "expiresOn",m.status FROM membership_application_effect e JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.member_id=m.id WHERE e.root_realm_id=$1 AND e.application_id=$2',[a.realmId,c.membership_application_id])).rows[0]??null;
   const summary={applicationNumber:source.application_ref,name:source.display_name,mobile:source.contact_mobile,email:source.contact_email,
    dateOfBirth:source.date_of_birth??null,gender:source.gender??null,blockMunicipality:source.block_municipality??null,identityProofType:source.identity_proof_type??null,address:source.address_text,city:source.city,pinCode:source.pin_code,feeMinor:source.accepted_fee_minor,currency:source.currency,
    plan:labels.plan,category:labels.category,durationUnit:labels.duration_unit,durationCount:labels.duration_count,
@@ -187,7 +187,7 @@ export class MembershipApprovalService{
   const generatedFiles=generated?(await tx.query<{kind:string;status:string}>(
    'SELECT kind,state AS status FROM cg19_member_pack_document WHERE root_realm_id=$1 AND pack_id=$2 ORDER BY kind',
    [a.realmId,generated.packRef])).rows:[];
-  const documentPack=generated?{status:generated.state,issueRevision:generated.issueRevision,
+  const documentPack=generated?{packRef:generated.packRef,status:generated.state,issueRevision:generated.issueRevision,
    issuedAt:generated.issuedAt?.toISOString()??null,files:generatedFiles}:null;
   return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,submittedAt:c.submitted_at.toISOString(),member,source:summary,fee:currentFee,documentPack,
    files:frozen.files,timeline,canDecide:c.proposer_id!==a.accountId&&c.status==="SUBMITTED"};
