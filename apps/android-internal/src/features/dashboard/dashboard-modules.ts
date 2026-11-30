@@ -72,6 +72,8 @@ export interface ModuleActionHandlers {
   openOwnCenterPortal: () => void;
   openWebsiteCms: () => void;
   openOurImpactPage?: () => void;
+  openNgoInfoPage?: () => void;
+  openFinancialReportsPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -592,6 +594,32 @@ export function getAuthorizedModules(
         iconBg: "#EFF6FF",
         iconColor: "#2563EB",
         onOpen: handlers.openOurImpactPage
+      });
+    }
+    if (handlers.openNgoInfoPage) {
+      list.push({
+        key: "foundationNgoInfo",
+        title: "NGO Information & 80G",
+        shortLabel: "NGO Info",
+        description: "Edit 80G tax benefit, PAN details, certificates, annual reports and compliance.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EEF2FF",
+        iconColor: "#4F46E5",
+        onOpen: handlers.openNgoInfoPage
+      });
+    }
+    if (handlers.openFinancialReportsPage) {
+      list.push({
+        key: "foundationFinancialReports",
+        title: "Financial Reports",
+        shortLabel: "Financials",
+        description: "Manage financial reports and official publications.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EEF2FF",
+        iconColor: "#4F46E5",
+        onOpen: handlers.openFinancialReportsPage
       });
     }
   }

@@ -167,7 +167,7 @@ export function StaffAuthenticationScreen() {
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [ownCenterOpen, setOwnCenterOpen] = useState(false);
   const [websiteCmsOpen, setWebsiteCmsOpen] = useState(false);
-  const [websiteCmsImpactOnly, setWebsiteCmsImpactOnly] = useState(false);
+  const [websiteCmsInitialKind, setWebsiteCmsInitialKind] = useState<"IMPACT" | "COMPLIANCE" | "FINANCIAL" | undefined>(undefined);
   const [platformConfigOpen,setPlatformConfigOpen] = useState(false);
   const [healthDoctorOpen, setHealthDoctorOpen] = useState(false);
   const [centerPublisherOpen, setCenterPublisherOpen] = useState(false);
@@ -710,8 +710,10 @@ export function StaffAuthenticationScreen() {
       openPatientBooking: () => openOnly(setPatientBookingOpen),
       openDoctorLeaveReviews: () => openOnly(setDoctorLeaveReviewsOpen),
       openOwnCenterPortal: () => openOnly(setOwnCenterOpen),
-      openWebsiteCms: () => { setWebsiteCmsImpactOnly(false); openOnly(setWebsiteCmsOpen); },
-      openOurImpactPage: () => { setWebsiteCmsImpactOnly(true); openOnly(setWebsiteCmsOpen); },
+      openWebsiteCms: () => { setWebsiteCmsInitialKind(undefined); openOnly(setWebsiteCmsOpen); },
+      openOurImpactPage: () => { setWebsiteCmsInitialKind("IMPACT"); openOnly(setWebsiteCmsOpen); },
+      openNgoInfoPage: () => { setWebsiteCmsInitialKind("COMPLIANCE"); openOnly(setWebsiteCmsOpen); },
+      openFinancialReportsPage: () => { setWebsiteCmsInitialKind("FINANCIAL"); openOnly(setWebsiteCmsOpen); },
       openPlatformConfiguration: () => openOnly(setPlatformConfigOpen),
       openHealthDoctorManagement: () => openOnly(setHealthDoctorOpen),
       openCenterContentPublisher: () => openOnly(setCenterPublisherOpen),
@@ -1205,7 +1207,7 @@ export function StaffAuthenticationScreen() {
     return renderInShell(<ScreenErrorBoundary onExit={closeWebsiteCms}>
       <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
         <NativeCmsEditorial token={token}
-          initialKind={websiteCmsImpactOnly ? "IMPACT" : undefined}
+          initialKind={websiteCmsInitialKind}
           canManage={roleActions.includes("cms.content.manage")}
           canPublish={roleActions.includes("cms.content.publish")}
           canReview={roleActions.includes("approvals.review")}

@@ -5,6 +5,7 @@ import {CmsAdminWorkspace,CmsPageListProvider} from "../../../../features/cms-pu
 import {publishedCmsNavigation} from "../../../../features/cms-public-content/cms-public-source";
 import {CmsExtendedWorkspace} from "../../../../features/cms-public-content/cms-extended-workspace";
 import {CmsImpactEditor} from "../../../../features/cms-public-content/cms-impact-editor";
+import {CmsNgoEditor} from "../../../../features/cms-public-content/cms-ngo-editor";
 import {AccessDeniedView} from "../../../../shared/access-denied-view";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 export const dynamic="force-dynamic";
@@ -58,7 +59,8 @@ export default async function WebsiteCmsAdmin({searchParams}:{searchParams:Promi
     canReview={actions.has("approvals.review")} navigation={navigation}/>}
     <div id="editorial-pages">
      {requested==="impact"?<CmsImpactEditor canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
-     <CmsExtendedWorkspace key={ngoView??sectionKind??"ALL"} sectionKind={sectionKind} ngoView={ngoView} canManage={actions.has("cms.content.manage")}
+     ngoView?<CmsNgoEditor key={ngoView} ngoView={ngoView} canManage={actions.has("cms.content.manage")} canPublish={actions.has("cms.content.publish")}/>:
+     <CmsExtendedWorkspace key={sectionKind??"ALL"} sectionKind={sectionKind} ngoView={ngoView} canManage={actions.has("cms.content.manage")}
       canPublish={actions.has("cms.content.publish")}
       canViewNoticeSources={actions.has("cms.content.manage")&&
        actions.has("communications.notices.manage")}/>}

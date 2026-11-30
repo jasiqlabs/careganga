@@ -10,6 +10,7 @@ import {IconArrowLeft,IconCheckCircle,IconClock,IconFileText,IconRefresh,IconSea
 import {NativeCmsMediaUploader} from "./native-cms-media-uploader";
 import {NativeCmsReviewer} from "./native-cms-reviewer";
 import {NativeImpactPageEditor} from "./native-impact-editor";
+import {NativeNgoEditor} from "./native-ngo-editor";
 type Page={pageRef:string;kind:string;slug:string;title:string;
  version:string;draftStatus:string;publicStatus:string|null};
 type Section={kind:string;order:number;fields:Record<string,unknown>};
@@ -97,7 +98,7 @@ const canonicalFor=(kind:NewKind,slug:string)=>kind==="HOME"?"/":
  "/ngo-information":kind==="ARTICLE"?"/blog/"+slug:
  kind==="POLICY"?"/policies/"+slug:"/"+slug;
 type Props={token:string;canManage:boolean;canPublish:boolean;
- canReview:boolean;initialKind?:"IMPACT";
+ canReview:boolean;initialKind?:"IMPACT"|"COMPLIANCE"|"FINANCIAL";
  onExit:()=>void;onExpired:()=>void};
 type Command={kind:string;key:string;path:string;
  method:"PUT"|"POST";payload:Record<string,unknown>};
@@ -332,14 +333,15 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,initial
  },[list,readFailure]);
  const autoOpened=useRef(false);
  useEffect(()=>{
-  if(openKind==="IMPACT"&&!autoOpened.current&&pages.length>0){
-   const target=pages.find(p=>p.kind==="IMPACT");
+  if(openKind&&!autoOpened.current&&pages.length>0){
+   const targetKind=openKind==="FINANCIAL"?"GALLERY":openKind;
+   const target=pages.find(p=>p.kind===targetKind);
    if(target){
     autoOpened.current=true;
     void open(target.pageRef).catch(readFailure);
    }else if(canManage&&!newPage){
     autoOpened.current=true;
-    setNewPage(initialKind("IMPACT"));
+    setNewPage(initialKind(targetKind));
    }
   }
  },[openKind,pages,open,readFailure,canManage,newPage]);
@@ -600,7 +602,10 @@ export function NativeCmsEditorial({token,canManage,canPublish,canReview,initial
    </>}
    {draft&&selected&&selected.kind==="IMPACT"?<NativeImpactPageEditor token={token} selected={selected} canManage={canManage} canPublish={canPublish}
     onReload={async(ref)=>{await list();await open(ref);}} onBack={()=>{setSelected(null);setDraft(null);}} onExpired={onExpired}/>:null}
-   {draft&&selected&&selected.kind!=="IMPACT"&&<View style={styles.panel}>
+   {draft&&selected&&(selected.kind==="COMPLIANCE"||(selected.kind==="GALLERY"&&openKind==="FINANCIAL"))?<NativeNgoEditor token={token} selected={selected}
+    initialView={openKind==="FINANCIAL"?"FINANCIAL":"80G"} canManage={canManage} canPublish={canPublish}
+    onReload={async(ref)=>{await list();await open(ref);}} onBack={()=>{setSelected(null);setDraft(null);}} onExpired={onExpired}/>:null}
+   {draft&&selected&&selected.kind!=="IMPACT"&&selected.kind!=="COMPLIANCE"&&!(selected.kind==="GALLERY"&&openKind==="FINANCIAL")&&<View style={styles.panel}>
     <Text style={styles.heading}>{draft.title}</Text>
     <Text style={styles.note}>Original page: {title(draft.kind)} ·
      Draft: {title(selected.status)} ·
