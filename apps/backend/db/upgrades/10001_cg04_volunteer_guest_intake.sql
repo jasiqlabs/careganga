@@ -1,9 +1,20 @@
 -- Scoped anonymous volunteer intake. No login credentials, verified contact or staff grants.
-ALTER TABLE account ADD COLUMN volunteer_guest boolean NOT NULL DEFAULT false;
-ALTER TABLE account DROP CONSTRAINT ck_cg01_login_mobile_or_email_present;
-ALTER TABLE account ADD CONSTRAINT ck_cg01_login_mobile_or_email_present CHECK(
- (NOT volunteer_guest AND (normalized_mobile IS NOT NULL OR normalized_email IS NOT NULL))
- OR (volunteer_guest AND normalized_mobile IS NULL AND normalized_email IS NULL AND contact_phone_verified_at IS NULL AND email_verified_at IS NULL AND contact_phone IS NOT NULL));
+ALTER TABLE account ADD COLUMN IF NOT EXISTS volunteer_guest boolean NOT NULL DEFAULT false;
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='account' AND column_name='membership_guest') THEN
+  ALTER TABLE account DROP CONSTRAINT IF EXISTS ck_cg01_login_mobile_or_email_present;
+  ALTER TABLE account ADD CONSTRAINT ck_cg01_login_mobile_or_email_present CHECK(
+   ((NOT volunteer_guest) AND (NOT membership_guest) AND (normalized_mobile IS NOT NULL OR normalized_email IS NOT NULL))
+   OR (volunteer_guest AND normalized_mobile IS NULL AND normalized_email IS NULL AND contact_phone_verified_at IS NULL AND email_verified_at IS NULL AND contact_phone IS NOT NULL)
+   OR (membership_guest AND normalized_mobile IS NULL AND normalized_email IS NULL AND contact_phone_verified_at IS NULL AND email_verified_at IS NULL AND contact_phone IS NOT NULL));
+ ELSE
+  ALTER TABLE account DROP CONSTRAINT IF EXISTS ck_cg01_login_mobile_or_email_present;
+  ALTER TABLE account ADD CONSTRAINT ck_cg01_login_mobile_or_email_present CHECK(
+   (NOT volunteer_guest AND (normalized_mobile IS NOT NULL OR normalized_email IS NOT NULL))
+   OR (volunteer_guest AND normalized_mobile IS NULL AND normalized_email IS NULL AND contact_phone_verified_at IS NULL AND email_verified_at IS NULL AND contact_phone IS NOT NULL));
+ END IF;
+END; $$;
 CREATE TABLE volunteer_guest_session(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),root_realm_id uuid NOT NULL,account_id uuid NOT NULL UNIQUE,
  token_digest char(64) NOT NULL UNIQUE CHECK(token_digest~'^[a-f0-9]{64}$'),

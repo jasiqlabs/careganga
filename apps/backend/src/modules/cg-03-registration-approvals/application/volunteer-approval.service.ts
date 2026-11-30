@@ -10,7 +10,7 @@ import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access
 import {VolunteerEvidenceService} from "../../cg-19-documents-notifications/application/volunteer-evidence.service";
 import {recordCommittedReferralAttribution} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {int,object,pick,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
-type Case={id:string;case_number:string;proposer_id:string;volunteer_review_ref:string;volunteer_application_id:string;volunteer_application_version:number;volunteer_review_digest:string;status:string;revision:number;process_id:string;current_step:number;created_at:Date};
+type Case={id:string;case_number:string;proposer_id:string;volunteer_review_ref:string;volunteer_application_id:string;volunteer_application_version:number;volunteer_review_digest:string;status:string;revision:number;process_id:string;current_step:number;submitted_at:Date};
 type Snapshot={id:string;source_digest:string;source_snapshot:Record<string,unknown>;application_version:number;submitted_by:string;request_key:string};
 const changed=()=>new ConflictException("The application or review changed. Refresh and review the current record.");
 const unavailable=()=>new NotFoundException("Volunteer review is not available.");
@@ -45,7 +45,7 @@ export class VolunteerApprovalService{
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:VOLUNTEER:"+a.realmId+":"+a.accountId]);
    const row=(await tx.query<{version:number;status:string;source:Record<string,unknown>;display_name:string}>("SELECT a.version,a.status,(a.first_name||' '||a.last_name) AS display_name,to_jsonb(a)-'status'-'version'-'updated_at'-'submitted_at'-'submitted_digest' AS source FROM volunteer_application a WHERE a.root_realm_id=$1 AND a.id=$2 AND a.applicant_account_ref=$3 FOR UPDATE OF a",[a.realmId,id,a.accountId])).rows[0];if(!row)throw unavailable();
    const prior=(await tx.query<{application_id:string;actor_ref:string;payload_digest:string;action:string;result_version:number}>("SELECT application_id,actor_ref,payload_digest,action,result_version FROM volunteer_application_command WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];
-   if(prior){if(prior.application_id!==id||prior.actor_ref!==a.accountId||prior.action!=="SUBMIT"||prior.payload_digest!==requestDigest||prior.result_version!==expected+1)throw changed();const c=(await tx.query<Case>("SELECT * FROM cg03_case WHERE realm_id=$1 AND case_kind='VOLUNTEER_APPLICATION' AND volunteer_application_id=$2 AND volunteer_application_version=$3",[a.realmId,id,prior.result_version])).rows[0];if(!c)throw changed();return {reference:c.case_number,status:c.status,submittedAt:c.created_at.toISOString(),replayed:true};}
+   if(prior){if(prior.application_id!==id||prior.actor_ref!==a.accountId||prior.action!=="SUBMIT"||prior.payload_digest!==requestDigest||prior.result_version!==expected+1)throw changed();const c=(await tx.query<Case>("SELECT * FROM cg03_case WHERE realm_id=$1 AND case_kind='VOLUNTEER_APPLICATION' AND volunteer_application_id=$2 AND volunteer_application_version=$3",[a.realmId,id,prior.result_version])).rows[0];if(!c)throw changed();return {reference:c.case_number,status:c.status,submittedAt:c.submitted_at.toISOString(),replayed:true};}
    if(row.version!==expected||!["DRAFT","RETURNED"].includes(row.status))throw changed();
    if(a.volunteerGuest){
     await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:VOLUNTEER_PHONE:"+a.realmId+":"+row.source.contact_mobile]);
@@ -73,7 +73,7 @@ export class VolunteerApprovalService{
     originalSubmitKey:key,
     code:typeof row.source.referral_input==="string"?row.source.referral_input:null
    });
-   return {reference:c.case_number,status:c.status,submittedAt:c.created_at.toISOString(),replayed:false};
+   return {reference:c.case_number,status:c.status,submittedAt:c.submitted_at.toISOString(),replayed:false};
   });
  }
  private async case(tx:PoolClient,a:Actor,id:string,write=false){const v=(await tx.query<Case>("SELECT * FROM cg03_case WHERE realm_id=$1 AND id=$2 AND case_kind='VOLUNTEER_APPLICATION'"+(write?" FOR UPDATE":" FOR SHARE"),[a.realmId,id])).rows[0];if(!v)throw unavailable();return v;}
@@ -108,7 +108,7 @@ export class VolunteerApprovalService{
     department:string;availability:string;submittedAt:Date;canDecide:boolean;mobile:string;state:string;district:string;reviewedAt:Date|null;volunteerNumber:string|null
    }>(`SELECT c.id AS "caseRef",c.case_number AS reference,c.status,c.revision,
      btrim(v.first_name||' '||v.last_name) AS name,v.application_ref AS "applicationNumber",
-     d.name AS department,v.availability,c.created_at AS "submittedAt",v.contact_mobile AS mobile,
+     d.name AS department,v.availability,c.submitted_at AS "submittedAt",v.contact_mobile AS mobile,
      s.display_name AS state,g.display_name AS district,vol.volunteer_no AS "volunteerNumber",
      (SELECT max(decision.fresh_password_verified_at) FROM cg03_case_decision decision WHERE decision.realm_id=c.realm_id AND decision.case_id=c.id) AS "reviewedAt",
      (c.status='SUBMITTED' AND c.proposer_id<>$2) AS "canDecide"
@@ -130,9 +130,9 @@ export class VolunteerApprovalService{
        AND ($5::uuid IS NULL OR v.department_ref=$5)
        AND ($6='ALL' OR v.availability=$6)
        AND ($8::uuid IS NULL OR v.state_ref=$8)
-       AND ($9::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Kolkata')::date >=$9)
-       AND ($10::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Kolkata')::date <=$10)
-     ORDER BY c.created_at DESC,c.id DESC LIMIT 26 OFFSET $7`,
+       AND ($9::date IS NULL OR (c.submitted_at AT TIME ZONE 'Asia/Kolkata')::date >=$9)
+       AND ($10::date IS NULL OR (c.submitted_at AT TIME ZONE 'Asia/Kolkata')::date <=$10)
+     ORDER BY c.submitted_at DESC,c.id DESC LIMIT 26 OFFSET $7`,
     [a.realmId,a.accountId,status,keyword,department,availability,offset,state,from,to]);
    const counts=(await tx.query<{
      total:string;active:string;pending:string;rejected:string;today:string;newThisMonth:string;approvedReviews:string
