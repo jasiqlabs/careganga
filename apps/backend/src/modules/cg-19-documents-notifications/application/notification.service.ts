@@ -93,7 +93,8 @@ export class NotificationService{
         const person=await this.people.get(client,realm,event.recipientRef);
         if(person?.active){
           const channels:Channel[]=["IN_APP"];
-          if(person.emailVerified&&await this.hasConsent(client,realm,person.accountRef,"EMAIL","TRANSACTIONAL"))
+          const specialized=process.env.CG19_APPLICATION_NOTIFICATIONS_ENABLED==="1"&&!!(await client.query("SELECT 1 FROM cg19_application_notification WHERE realm_id=$1 AND case_id=$2 AND channel='EMAIL' AND event IN('APPROVED','REJECTED')",[realm,event.caseRef])).rowCount;
+          if(!specialized&&person.emailVerified&&await this.hasConsent(client,realm,person.accountRef,"EMAIL","TRANSACTIONAL"))
             channels.push("EMAIL");
           if(person.mobileVerified&&await this.hasConsent(client,realm,person.accountRef,"SMS","TRANSACTIONAL"))
             channels.push("SMS");
