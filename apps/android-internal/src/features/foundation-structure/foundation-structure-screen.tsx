@@ -128,6 +128,19 @@ const parentLevels: Record<string, string[]> = {
   BLOCK: ["DISTRICT", "SUBDIVISION"]
 };
 
+function departmentQuery(search:string,kind:string,status:string,parent:string,head:string,from:string,to:string,area:string){
+  const params=new URLSearchParams();
+  if(search.trim())params.set("search",search.trim());
+  if(kind!=="ALL")params.set("kind",kind);
+  if(status!=="ALL")params.set("status",status);
+  if(parent!=="ALL")params.set("parent",parent||"NONE");
+  if(head!=="ALL")params.set("head",head||"NONE");
+  if(from)params.set("from",from);
+  if(to)params.set("to",to);
+  if(area!=="ALL")params.set("area",area);
+  return params.toString();
+}
+
 export function FoundationStructureScreen({
   token,
   roleActions,
@@ -182,6 +195,10 @@ export function FoundationStructureScreen({
   const [deptOpeningFrom, setDeptOpeningFrom] = useState("");
   const [deptOpeningTo, setDeptOpeningTo] = useState("");
   const [deptFiltersOpen, setDeptFiltersOpen] = useState(true);
+  const [deptAreaFilter,setDeptAreaFilter]=useState("ALL");
+  const [appliedDeptQuery,setAppliedDeptQuery]=useState("");
+  const [deptOptions,setDeptOptions]=useState<Dept[]>([]);
+  const [deptFilterRequest,setDeptFilterRequest]=useState(0);
   const [deptModalOpen, setDeptModalOpen] = useState(false);
   const [deptRef, setDeptRef] = useState<string | null>(null);
   const [deptName, setDeptName] = useState("");
@@ -315,14 +332,16 @@ export function FoundationStructureScreen({
 
     if (canViewDepartments) {
       tasks.push(
-        api<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("departments")
+        api<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("departments"+(appliedDeptQuery?"?"+appliedDeptQuery:""))
           .then((res) => {
             setDepartments(res.departments);
+            if(!appliedDeptQuery)setDeptOptions(res.departments);
             setDeptSummary(res.summary);
             setDeptNextOffset(res.nextOffset);
           })
           .catch((err) => {
             setDepartments([]);
+            if(!appliedDeptQuery)setDeptOptions([]);
             setDeptSummary(null);
             setDeptNextOffset(null);
             throw err;
@@ -330,6 +349,9 @@ export function FoundationStructureScreen({
       );
     }
 
+    if(canViewDepartments&&appliedDeptQuery){
+      tasks.push(api<{departments:Dept[]}>("departments").then(x=>setDeptOptions(x.departments)).catch(()=>setDeptOptions([])));
+    }
     if (canAssignDepartments) {
       tasks.push(
         api<{ options: Officeholder[] }>("officeholders/options")
@@ -343,7 +365,7 @@ export function FoundationStructureScreen({
       setError("Some Foundation information could not be verified. Tap refresh to retry.");
     }
     setLoading(false);
-  }, [api, canViewProfile, canViewGeography, canViewDepartments, canAssignDepartments]);
+  }, [api, canViewProfile, canViewGeography, canViewDepartments, canAssignDepartments,appliedDeptQuery,deptFilterRequest]);
 
   useEffect(() => {
     void reload();
@@ -533,19 +555,14 @@ export function FoundationStructureScreen({
   }
 
   // Departments helpers
-  const visibleDepartments = useMemo(() => {
-    return departments.filter(
-      (x) =>
-        [x.name, x.description, x.headDisplayName ?? ""].some(value => value.toLowerCase().includes(deptSearch.trim().toLowerCase())) &&
-        (deptParentFilter === "ALL" || (x.parentRef ?? "") === deptParentFilter) &&
-        (deptHeadFilter === "ALL" || (x.headAccountRef ?? "") === deptHeadFilter) &&
-        (!deptOpeningFrom || (!!x.openingDate && x.openingDate >= deptOpeningFrom)) &&
-        (!deptOpeningTo || (!!x.openingDate && x.openingDate <= deptOpeningTo)) &&
-        (deptKindFilter === "ALL" || x.kind === deptKindFilter) &&
-        (deptStatusFilter === "ALL" || (x.active ? "ACTIVE" : "INACTIVE") === deptStatusFilter)
-    );
-  }, [departments, deptSearch, deptKindFilter, deptStatusFilter, deptParentFilter, deptHeadFilter, deptOpeningFrom, deptOpeningTo]);
-
+  const visibleDepartments=departments;
+  function applyDeptFilters(kind=deptKindFilter,status=deptStatusFilter){
+    setAppliedDeptQuery(departmentQuery(deptSearch,kind,status,deptParentFilter,deptHeadFilter,deptOpeningFrom,deptOpeningTo,deptAreaFilter));
+    setFocusedDeptRef(null);setDeptFilterRequest(x=>x+1);
+  }
+  function resetDeptFilters(){
+    setDeptSearch("");setDeptKindFilter("ALL");setDeptStatusFilter("ALL");setDeptParentFilter("ALL");setDeptHeadFilter("ALL");setDeptOpeningFrom("");setDeptOpeningTo("");setDeptAreaFilter("ALL");setAppliedDeptQuery("");setFocusedDeptRef(null);setDeptFilterRequest(x=>x+1);
+  }
   const focusedDept = departments.find((x) => x.departmentRef === focusedDeptRef);
 
   function resetDeptForm() {
@@ -600,12 +617,13 @@ export function FoundationStructureScreen({
     setBusy(true);
     try {
       const data = await api<{ departments: Dept[]; nextOffset: number | null }>(
-        "departments?offset=" + deptNextOffset
+        "departments?offset=" + deptNextOffset+(appliedDeptQuery?"&"+appliedDeptQuery:"")
       );
       setDepartments((prev) => {
         const seen = new Set(prev.map((x) => x.departmentRef));
         return [...prev, ...data.departments.filter((x) => !seen.has(x.departmentRef))];
       });
+      if(!appliedDeptQuery)setDeptOptions(previous=>Array.from(new Map([...previous,...data.departments].map(d=>[d.departmentRef,d])).values()));
       setDeptNextOffset(data.nextOffset);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Additional departments could not be loaded.");
@@ -1311,7 +1329,8 @@ export function FoundationStructureScreen({
                   style={styles.searchInput}
                   value={deptSearch}
                   onChangeText={setDeptSearch}
-                  placeholder="Search loaded departments..."
+                  placeholder="Department / Committee name"
+                  maxLength={80}
                   placeholderTextColor="#94A3B8"
                 />
               </View>
@@ -1342,21 +1361,22 @@ export function FoundationStructureScreen({
               </View>
 
               <Text style={styles.listItemMetaText}>Parent department</Text>
-              <NativeCustomDropdown value={deptParentFilter} onChange={setDeptParentFilter} options={[{ value: "ALL", label: "All departments" }, { value: "", label: "Organization root" }, ...departments.map(d => ({value:d.departmentRef,label:d.name}))]} />
+              <NativeCustomDropdown value={deptParentFilter} onChange={setDeptParentFilter} options={[{ value: "ALL", label: "All departments" }, { value: "", label: "Organization root" }, ...deptOptions.map(d => ({value:d.departmentRef,label:d.name}))]} />
               <Text style={styles.listItemMetaText}>Managed by</Text>
-              <NativeCustomDropdown value={deptHeadFilter} onChange={setDeptHeadFilter} options={[{value:"ALL",label:"All managers"},{value:"",label:"Unassigned"},...Array.from(new Map(departments.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([value,label]) => ({value,label}))]} />
+              <NativeCustomDropdown value={deptHeadFilter} onChange={setDeptHeadFilter} options={[{value:"ALL",label:"All managers"},{value:"",label:"Unassigned"},...Array.from(new Map(deptOptions.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([value,label]) => ({value,label}))]} />
+              {canViewGeography&&<NativeCustomDropdown label="Foundation area" value={deptAreaFilter} onChange={setDeptAreaFilter} options={[{value:"ALL",label:"All areas"},...areas.map(a=>({value:a.areaRef,label:a.name+" · "+a.level.toLowerCase()}))]} />}
               <Text style={styles.listItemMetaText}>Opening date from / to (YYYY-MM-DD)</Text>
               <View style={{flexDirection:"row",gap:8,marginVertical:8}}>
                 <View style={[styles.searchBox,{flex:1}]}><TextInput accessibilityLabel="Opening date from" style={styles.searchInput} value={deptOpeningFrom} onChangeText={setDeptOpeningFrom} placeholder="YYYY-MM-DD" maxLength={10} /></View>
                 <View style={[styles.searchBox,{flex:1}]}><TextInput accessibilityLabel="Opening date to" style={styles.searchInput} value={deptOpeningTo} onChangeText={setDeptOpeningTo} placeholder="YYYY-MM-DD" maxLength={10} /></View>
               </View>
-              <Text style={styles.listItemMetaText}>Filters apply to loaded records. Load more to include additional departments.</Text>
-              <Pressable accessibilityRole="button" style={[styles.secondaryButton,{marginVertical:8}]} onPress={() => {setDeptSearch("");setDeptKindFilter("ALL");setDeptStatusFilter("ALL");setDeptParentFilter("ALL");setDeptHeadFilter("ALL");setDeptOpeningFrom("");setDeptOpeningTo("");}}><Text style={styles.secondaryButtonText}>Reset filters</Text></Pressable>
+              <Text style={styles.listItemMetaText}>Search matches all Foundation records. Parent and manager options show known directory entries.</Text>
+              <View style={[styles.actionRow,{marginVertical:8}]}><Pressable accessibilityRole="button" disabled={busy||loading} style={styles.secondaryButton} onPress={resetDeptFilters}><Text style={styles.secondaryButtonText}>Reset filters</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||loading||Boolean(deptOpeningFrom&&deptOpeningTo&&deptOpeningFrom>deptOpeningTo)} style={styles.primaryButton} onPress={()=>applyDeptFilters()}><Text style={styles.primaryButtonText}>Apply Filters</Text></Pressable></View>
               </>}
               <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:12}}>
                 {[{label:"All departments",kind:"ALL",status:"ALL"},{label:"Active",kind:"ALL",status:"ACTIVE"},{label:"Inactive",kind:"ALL",status:"INACTIVE"},{label:"Committees",kind:"COMMITTEE",status:"ALL"}].map(item => {
                   const selected = deptKindFilter === item.kind && deptStatusFilter === item.status;
-                  return <Pressable key={item.label} accessibilityRole="button" accessibilityState={{selected}} style={[styles.itemSmallButton,selected && {backgroundColor:"#EEEBFF",borderColor:"#C7D2FE"}]} onPress={() => {setDeptKindFilter(item.kind);setDeptStatusFilter(item.status);}}><Text style={[styles.itemSmallButtonText,selected && {color:"#5138EE"}]}>{item.label}</Text></Pressable>;
+                  return <Pressable key={item.label} accessibilityRole="button" accessibilityState={{selected}} style={[styles.itemSmallButton,selected && {backgroundColor:"#EEEBFF",borderColor:"#C7D2FE"}]} disabled={busy||loading} onPress={() => {setDeptKindFilter(item.kind);setDeptStatusFilter(item.status);applyDeptFilters(item.kind,item.status);}}><Text style={[styles.itemSmallButtonText,selected && {color:"#5138EE"}]}>{item.label}</Text></Pressable>;
                 })}
               </View>
               {/* Departments List */}
@@ -1601,7 +1621,7 @@ export function FoundationStructureScreen({
                     onChange={setDeptParent}
                     options={[
                       { value: "", label: "Foundation top level" },
-                      ...departments
+                      ...deptOptions
                         .filter((x) => x.active && x.departmentRef !== deptRef)
                         .map((x) => ({
                           value: x.departmentRef,

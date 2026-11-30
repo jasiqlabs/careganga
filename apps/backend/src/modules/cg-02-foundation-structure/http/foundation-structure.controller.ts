@@ -37,11 +37,13 @@ export class FoundationStructureController {
   }
   @Get("departments")
   departments(@Headers("authorization") bearer:string,@Query("search") search?:string,
-    @Query("kind") kind?:string,@Query("offset") offset?:string){
+    @Query("kind") kind?:string,@Query("offset") offset?:string,
+    @Query("status") status?:string,@Query("parent") parent?:string,@Query("head") head?:string,
+    @Query("from") from?:string,@Query("to") to?:string,@Query("area") area?:string){
     if(search!==undefined&&typeof search!=="string"||kind!==undefined&&typeof kind!=="string"||
       offset!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offset))
       throw new BadRequestException("Check department filters");
-    return this.service.departments(bearer,search??"",kind,offset?Number(offset):0);
+    return this.service.departments(bearer,search??"",kind,offset?Number(offset):0,{status,parent,head,from,to,area});
   }
   @Post("departments")
   createDepartment(@Headers("authorization") bearer:string,@Body() body:unknown){

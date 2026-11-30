@@ -266,12 +266,23 @@ export class FoundationStructureService {
         return updated.rows[0];
       },true);
   }
-  async departments(bearer:string,search="",kind?:string,offset=0){
+  async departments(bearer:string,search="",kind?:string,offset=0,filters:{
+    status?:string;parent?:string;head?:string;from?:string;to?:string;area?:string
+  }={}){
     const actor=await this.actor(bearer,"foundation.departments.view");
     if(typeof search!=="string"||search.length>80||(kind!==undefined&&!["DEPARTMENT","COMMITTEE"].includes(kind))||
        !Number.isInteger(offset)||offset<0||offset>50000)
       throw new BadRequestException("Check department filters");
-    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&");
+    if(filters.status!==undefined&&!["ACTIVE","INACTIVE"].includes(filters.status))
+      throw new BadRequestException("Check department filters");
+    const parent=filters.parent===undefined||filters.parent==="NONE"?null:id(filters.parent);
+    const head=filters.head===undefined||filters.head==="NONE"?null:id(filters.head);
+    const area=filters.area===undefined?null:id(filters.area);
+    const from=date(filters.from),to=date(filters.to);
+    if(from&&to&&from>to)throw new BadRequestException("Check department filters");
+    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\    const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&");
+    const r=await this.db.query<{
+      id:string;kind:string;name:string;description:string;active:boolean;version:number;");
     const r=await this.db.query<{
       id:string;kind:string;name:string;description:string;active:boolean;version:number;
       parent_department_id:string|null;geography_area_id:string|null;
@@ -286,9 +297,18 @@ export class FoundationStructureService {
         FROM department d LEFT JOIN department parent ON parent.id=d.parent_department_id
           AND parent.root_realm_id=d.root_realm_id AND parent.scope_kind='FOUNDATION'
         WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND ($2::text IS NULL OR d.kind=$2)
-        AND ($3='' OR d.normalized_name LIKE $3 ESCAPE '\\')
-        ORDER BY d.name,d.id LIMIT 100 OFFSET $4`,
-      [actor.realmId,kind??null,term?"%"+term+"%":"",offset]);
+        AND ($3='' OR d.normalized_name LIKE $3 ESCAPE '\\' OR lower(d.description) LIKE $3 ESCAPE '\\')
+        AND ($5::boolean IS NULL OR d.active=$5)
+        AND (NOT $6::boolean OR d.parent_department_id IS NOT DISTINCT FROM $7::uuid)
+        AND (NOT $8::boolean OR d.head_account_ref IS NOT DISTINCT FROM $9::uuid)
+        AND ($10::date IS NULL OR d.opening_date >= $10)
+        AND ($11::date IS NULL OR d.opening_date <= $11)
+        AND ($12::uuid IS NULL OR d.geography_area_id=$12)
+        ORDER BY d.name,d.id LIMIT 101 OFFSET $4`,
+      [actor.realmId,kind??null,term?"%"+term+"%":"",offset,
+       filters.status===undefined?null:filters.status==="ACTIVE",filters.parent!==undefined,parent,
+       filters.head!==undefined,head,from,to,area]);
+    const page=r.rows.slice(0,100);
     // Read-only CG-01 name projection; no account table imports into the CG-02 owner.
     const count=await this.db.query<{total:string;active:string;inactive:string;committees:string;assigned_count:string}>(`
       SELECT count(*)::text AS total,
@@ -307,16 +327,16 @@ export class FoundationStructureService {
     let labels:Record<string,string>;
     try{
       labels=await this.identity.accountLabels(labelClient,actor,
-        r.rows.flatMap(d=>d.head_account_ref?[d.head_account_ref]:[]));
+        page.flatMap(d=>d.head_account_ref?[d.head_account_ref]:[]));
     }finally{labelClient.release();}
-    return {departments:r.rows.map(d=>({
+    return {departments:page.map(d=>({
       departmentRef:d.id,kind:d.kind,name:d.name,description:d.description,
       active:d.active,version:d.version,parentRef:d.parent_department_id,
       geographyRef:d.geography_area_id,headAccountRef:d.head_account_ref,
       headDisplayName:d.head_account_ref?labels[d.head_account_ref]??null:null,
       openingDate:d.opening_date,scope:"Foundation",
       parentName:d.parent_name,assignedOfficeholders:Number(d.assigned_count)
-    })),limit:100,offset,nextOffset:r.rows.length===100?offset+100:null,summary:{
+    })),limit:100,offset,nextOffset:r.rows.length>100&&offset<50000?offset+100:null,summary:{
       total:Number(count.rows[0].total),active:Number(count.rows[0].active),
       inactive:Number(count.rows[0].inactive),committees:Number(count.rows[0].committees),
       assignedOfficeholders:Number(count.rows[0].assigned_count)

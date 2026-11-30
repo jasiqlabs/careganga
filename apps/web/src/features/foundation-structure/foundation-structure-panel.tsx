@@ -127,6 +127,19 @@ const parentLevels: Record<string, string[]> = {
   BLOCK: ["DISTRICT", "SUBDIVISION"],
 };
 
+function departmentQuery(search:string,kind:string,status:string,parent:string,head:string,from:string,to:string,area:string){
+  const params=new URLSearchParams();
+  if(search.trim())params.set("search",search.trim());
+  if(kind!=="ALL")params.set("kind",kind);
+  if(status!=="ALL")params.set("status",status);
+  if(parent!=="ALL")params.set("parent",parent||"NONE");
+  if(head!=="ALL")params.set("head",head||"NONE");
+  if(from)params.set("from",from);
+  if(to)params.set("to",to);
+  if(area!=="ALL")params.set("area",area);
+  return params.toString();
+}
+
 export function FoundationStructurePanel({ actions }: { actions: string[] }) {
   const can = (permission: string) => actions.includes(permission);
   const available: Tab[] = [
@@ -205,6 +218,11 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
   const [departmentFiltersOpen, setDepartmentFiltersOpen] = useState(true);
   const [departmentPage, setDepartmentPage] = useState(0);
   const [departmentPageSize, setDepartmentPageSize] = useState(10);
+  const [departmentSearch,setDepartmentSearch]=useState("");
+  const [departmentAreaFilter,setDepartmentAreaFilter]=useState("ALL");
+  const [appliedDepartmentQuery,setAppliedDepartmentQuery]=useState("");
+  const [departmentOptions,setDepartmentOptions]=useState<Dept[]>([]);
+  const [departmentFilterRequest,setDepartmentFilterRequest]=useState(0);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -251,20 +269,25 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
     }
     if (can("foundation.departments.view")) {
       work.push(
-        json<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("/departments")
+        json<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("/departments"+(appliedDepartmentQuery?"?"+appliedDepartmentQuery:""))
           .then((x) => {
             setDepartments(x.departments);
+            if(!appliedDepartmentQuery)setDepartmentOptions(x.departments);
             setDepartmentSummary(x.summary);
             setDepartmentNextOffset(x.nextOffset);
           })
           .catch((err) => {
             setDepartments([]);
             setDepartmentSummary(null);
+            if(!appliedDepartmentQuery)setDepartmentOptions([]);
             setDepartmentNextOffset(null);
             setFocusedDept(null);
             throw err;
           })
       );
+    }
+    if (can("foundation.departments.view") && appliedDepartmentQuery) {
+      work.push(json<{departments:Dept[]}>("/departments").then(x=>setDepartmentOptions(x.departments)).catch(()=>setDepartmentOptions([])));
     }
     if (can("foundation.departments.assign")) {
       work.push(
@@ -282,7 +305,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
       setError("Some Foundation information could not be verified. Try refreshing the section.");
     }
     setLoading(false);
-  }, [actions.join(",")]);
+  }, [actions.join(","),appliedDepartmentQuery,departmentFilterRequest]);
 
   useEffect(() => {
     void reload();
@@ -322,23 +345,21 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
   );
   const selectedDept = departments.find((x) => x.departmentRef === focusedDept);
   const visibleAreas = areas.filter((x) => x.name.toLowerCase().includes(search.toLowerCase()));
-  const visibleDepartments = departments.filter(
-    (x) =>
-      [x.name, x.description, x.headDisplayName ?? ""].some(value => value.toLowerCase().includes(search.trim().toLowerCase())) &&
-      (departmentParentFilter === "ALL" || (x.parentRef ?? "") === departmentParentFilter) &&
-      (departmentHeadFilter === "ALL" || (x.headAccountRef ?? "") === departmentHeadFilter) &&
-      (!departmentOpeningFrom || (!!x.openingDate && x.openingDate >= departmentOpeningFrom)) &&
-      (!departmentOpeningTo || (!!x.openingDate && x.openingDate <= departmentOpeningTo)) &&
-      (departmentKindFilter === "ALL" || x.kind === departmentKindFilter) &&
-      (departmentStatusFilter === "ALL" || (x.active ? "ACTIVE" : "INACTIVE") === departmentStatusFilter)
-  );
+  const visibleDepartments = departments;
+  function applyDepartmentFilters(kind=departmentKindFilter,status=departmentStatusFilter){
+    setAppliedDepartmentQuery(departmentQuery(departmentSearch,kind,status,departmentParentFilter,departmentHeadFilter,departmentOpeningFrom,departmentOpeningTo,departmentAreaFilter));
+    setDepartmentPage(0);setFocusedDept(null);setDepartmentFilterRequest(x=>x+1);
+  }
+  function resetDepartmentFilters(){
+    setDepartmentSearch("");setDepartmentKindFilter("ALL");setDepartmentStatusFilter("ALL");setDepartmentParentFilter("ALL");setDepartmentHeadFilter("ALL");setDepartmentOpeningFrom("");setDepartmentOpeningTo("");setDepartmentAreaFilter("ALL");setAppliedDepartmentQuery("");setFocusedDept(null);setDepartmentPage(0);setDepartmentFilterRequest(x=>x+1);
+  }
 
   const departmentPageCount = Math.max(1, Math.ceil(visibleDepartments.length / departmentPageSize));
   const currentDepartmentPage = Math.min(departmentPage, departmentPageCount - 1);
   const pagedDepartments = visibleDepartments.slice(currentDepartmentPage * departmentPageSize, (currentDepartmentPage + 1) * departmentPageSize);
   useEffect(() => {
     setDepartmentPage(0);
-  }, [search, departmentKindFilter, departmentStatusFilter, departmentParentFilter, departmentHeadFilter, departmentOpeningFrom, departmentOpeningTo, departmentPageSize]);
+  }, [appliedDepartmentQuery,departmentPageSize]);
 
   async function send(write: Pending) {
     setBusy(true);
@@ -438,12 +459,13 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
     setError("");
     try {
       const data = await json<{ departments: Dept[]; nextOffset: number | null }>(
-        "/departments?offset=" + departmentNextOffset
+        "/departments?offset=" + departmentNextOffset+(appliedDepartmentQuery?"&"+appliedDepartmentQuery:"")
       );
       setDepartments((previous) => {
         const seen = new Set(previous.map((x) => x.departmentRef));
         return [...previous, ...data.departments.filter((x) => !seen.has(x.departmentRef))];
       });
+      if(!appliedDepartmentQuery)setDepartmentOptions(previous=>Array.from(new Map([...previous,...data.departments].map(d=>[d.departmentRef,d])).values()));
       setDepartmentNextOffset(data.nextOffset);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Additional departments could not be loaded.");
@@ -1118,16 +1140,17 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                 </div>
                 {departmentFiltersOpen && <>
                   <div className="cg-reference-dept-filters">
-                    <label>Search keyword<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Department / Committee name" /></label>
+                    <label>Search keyword<input value={departmentSearch} maxLength={80} onChange={e => setDepartmentSearch(e.target.value)} placeholder="Department / Committee name" /></label>
                     <label>Department type<select value={departmentKindFilter} onChange={e => setDepartmentKindFilter(e.target.value)}><option value="ALL">All types</option><option value="DEPARTMENT">Department</option><option value="COMMITTEE">Committee</option></select></label>
-                    <label>Parent department<select value={departmentParentFilter} onChange={e => setDepartmentParentFilter(e.target.value)}><option value="ALL">All departments</option><option value="">Organization root</option>{departments.map(d => <option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}</select></label>
+                    <label>Parent department<select value={departmentParentFilter} onChange={e => setDepartmentParentFilter(e.target.value)}><option value="ALL">All departments</option><option value="">Organization root</option>{departmentOptions.map(d => <option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}</select></label>
                     <label>Status<select value={departmentStatusFilter} onChange={e => setDepartmentStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-                    <label>Managed by<select value={departmentHeadFilter} onChange={e => setDepartmentHeadFilter(e.target.value)}><option value="ALL">All managers</option><option value="">Unassigned</option>{Array.from(new Map(departments.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([ref, name]) => <option key={ref} value={ref}>{name}</option>)}</select></label>
+                    <label>Managed by<select value={departmentHeadFilter} onChange={e => setDepartmentHeadFilter(e.target.value)}><option value="ALL">All managers</option><option value="">Unassigned</option>{Array.from(new Map(departmentOptions.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([ref, name]) => <option key={ref} value={ref}>{name}</option>)}</select></label>
+                    {can("foundation.geography.view")&&<label>Foundation area<select value={departmentAreaFilter} onChange={e=>setDepartmentAreaFilter(e.target.value)}><option value="ALL">All areas</option>{areas.map(a=><option key={a.areaRef} value={a.areaRef}>{a.name} · {a.level.toLowerCase()}</option>)}</select></label>}
                     <label>Opening date from<input type="date" value={departmentOpeningFrom} max={departmentOpeningTo || undefined} onChange={e => setDepartmentOpeningFrom(e.target.value)} /></label>
                     <label>Opening date to<input type="date" value={departmentOpeningTo} min={departmentOpeningFrom || undefined} onChange={e => setDepartmentOpeningTo(e.target.value)} /></label>
                   </div>
-                  <div className="cg-reference-dept-heading"><small>Filters apply to loaded records. Load more to include additional departments.</small>
-                    <button type="button" className="cg-btn-secondary" onClick={() => { setSearch(""); setDepartmentKindFilter("ALL"); setDepartmentStatusFilter("ALL"); setDepartmentParentFilter("ALL"); setDepartmentHeadFilter("ALL"); setDepartmentOpeningFrom(""); setDepartmentOpeningTo(""); }}>Reset</button>
+                  <div className="cg-reference-dept-heading"><small>Search matches all Foundation records. Parent and manager options show known directory entries.</small>
+                    <div className="cg-reference-dept-actions"><button type="button" disabled={busy||loading} className="cg-btn-secondary" onClick={resetDepartmentFilters}>Reset</button><button type="button" disabled={busy||loading||Boolean(departmentOpeningFrom&&departmentOpeningTo&&departmentOpeningFrom>departmentOpeningTo)} className="cg-btn-primary" onClick={()=>applyDepartmentFilters()}>Apply Filters</button></div>
                   </div>
                 </>}
               </section>
@@ -1139,7 +1162,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                       { label: "Active", kind: "ALL", status: "ACTIVE" },
                       { label: "Inactive", kind: "ALL", status: "INACTIVE" },
                       { label: "Committees", kind: "COMMITTEE", status: "ALL" }
-                    ].map(item => <button type="button" key={item.label} aria-pressed={departmentKindFilter === item.kind && departmentStatusFilter === item.status} onClick={() => { setDepartmentKindFilter(item.kind); setDepartmentStatusFilter(item.status); }}>{item.label}</button>)}
+                    ].map(item => <button type="button" key={item.label} aria-pressed={departmentKindFilter === item.kind && departmentStatusFilter === item.status} disabled={busy||loading} onClick={() => { setDepartmentKindFilter(item.kind); setDepartmentStatusFilter(item.status); applyDepartmentFilters(item.kind,item.status); }}>{item.label}</button>)}
                   </div>
                   <div className="cg-reference-dept-actions">
                     <button type="button" className="cg-btn-secondary" disabled={busy} onClick={() => void downloadPage("DEPARTMENTS")}><Download size={14} /> Export {exportOffset.DEPARTMENTS ? "(next page)" : ""}</button>
@@ -1165,7 +1188,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                     </tr>)}</tbody>
                   </table>
                 </div>
-                {visibleDepartments.length === 0 && <p className="cg-module-empty" role="status">No recorded departments match the loaded filters.</p>}
+                {visibleDepartments.length === 0 && <p className="cg-module-empty" role="status">No departments match the applied filters.</p>}
                 <div className="cg-reference-dept-heading cg-reference-dept-pagination">
                   <small>Showing {visibleDepartments.length ? currentDepartmentPage * departmentPageSize + 1 : 0}–{Math.min((currentDepartmentPage + 1) * departmentPageSize, visibleDepartments.length)} of {visibleDepartments.length} loaded matches</small>
                   <div className="cg-reference-dept-actions">
@@ -1321,7 +1344,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                       onChange={(val) => setDeptParent(val)}
                       options={[
                         { value: "", label: "Foundation top level" },
-                        ...departments
+                        ...departmentOptions
                           .filter((x) => x.active && x.departmentRef !== deptRef)
                           .map((x) => ({
                             value: x.departmentRef,
