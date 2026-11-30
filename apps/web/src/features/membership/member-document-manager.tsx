@@ -38,6 +38,7 @@ export function MemberDocumentManager(props:Props){
   finally{if(n===seq.current)setLoading(false);}
  },[memberRef]);
  useEffect(()=>{if(opened)void refresh();},[opened,refresh]);
+ useEffect(()=>{if(!opened||settings||busy||!brand?.configured||!brand.qrConfigured||pack?.status==="ISSUED"||pack?.status==="REVOKED")return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&!working.current)void refresh();},15000);return()=>window.clearInterval(timer);},[opened,settings,busy,brand?.configured,brand?.qrConfigured,pack?.status,refresh]);
  useEffect(()=>{
   if(memberRef){setPack(null);}
  },[memberRef]);
@@ -103,7 +104,9 @@ export function MemberDocumentManager(props:Props){
     <label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
     <div className="cg04-buttons"><button type="button" className="cg04-primary" disabled={busy||loading||!!pending.current||!assets.LOGO||!assets.SIGNATURE||!assets.SEAL||displayName.trim().length<3||signatoryName.trim().length<2||password.length<8} onClick={()=>void approve()}>Approve original branding</button></div>
    </div>}
+   {settings&&brand&&<p role="status">QR verification: <strong>{brand.qrConfigured?"Configured":"Not configured"}</strong>{!brand.qrConfigured&&" — ask the deployment administrator to configure the backend signing key."}</p>}
    {settings&&brand?.configured&&<p role="status">Approved official brand: <strong>{brand.displayName}</strong> · Authorized signatory: {brand.signatoryName}. Version {brand.version}.</p>}
+   {!settings&&brand?.configured&&!brand.qrConfigured&&<p role="status">The QR verification key is not configured. Ask the deployment administrator to complete the one-time setup.</p>}
    {!settings&&brand&&!brand.configured&&<p role="status">Official document branding has not been configured. <a href="/admin/settings/documents">Open Document Settings</a> to complete setup.</p>}
    {!settings&&memberRef&&<div className="cg04-panel">
     <h4>Member documents · {memberNumber??"Selected member"}</h4>
@@ -114,7 +117,7 @@ export function MemberDocumentManager(props:Props){
       {pack.status==="ISSUED"&&<button type="button" className="cg04-primary" disabled={busy||loading||!!pending.current||password.length<8} onClick={()=>{if(window.confirm("Regenerate all three membership PDFs? The previous verification QR will be revoked."))void submit({kind:"regenerate",path:"/packs/"+pack.packRef+"/regenerate",body:{requestKey:crypto.randomUUID()}},password);}}>Regenerate documents</button>}
       <button type="button" disabled={busy||password.length<8} onClick={()=>void work(async()=>{await api("/packs/"+pack.packRef+"/revoke",{currentPassword:password});await refresh();onUpdated?.();setNote("Original official document pack revoked.");})}>Revoke existing pack</button></>}
     </>:<p>Documents are not issued yet. Eligible active memberships are automatically processed after branding is approved.</p>}
-    {brand?.configured&&(!pack||pack.status==="REVOKED")&&<><label>Confirm current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+    {brand?.configured&&brand.qrConfigured&&(!pack||pack.status==="REVOKED")&&<><label>Confirm current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
      <button type="button" disabled={busy||loading||!!pending.current||password.length<8} className="cg04-primary" onClick={issue}>Issue three verified membership documents</button></>}
    </div>}
    {pending.current&&<div className="cg04-warning" role="status"><p>The official request result is uncertain. Refresh its current status before retrying the identical command. No duplicate issue should be created.</p>
