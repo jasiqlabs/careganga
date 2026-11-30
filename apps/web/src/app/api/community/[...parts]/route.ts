@@ -13,6 +13,7 @@ function destination(parts:string[],method:string):string|null{
  if(route==="mobile/status"&&method==="GET")return "/api/identity/mobile/status";
  if(route==="mobile/start"&&method==="POST")return "/api/identity/mobile/verify/start";
  if(route==="mobile/confirm"&&method==="POST")return "/api/identity/mobile/verify/confirm";
+ if(["volunteers/claim/start","volunteers/claim/complete"].includes(route)&&method==="POST")return "/api/identity/community/volunteer-claim/"+parts[2];
  if(route==="volunteers/applications/guest-registration"&&method==="POST")return "/api/v1/volunteers/applications/guest-registration";
  if(route==="volunteers/applications"&&["GET","POST"].includes(method))return "/api/v1/volunteers/applications";
  if(route==="volunteers/applications/options"&&method==="GET")return "/api/v1/volunteers/applications/options";
@@ -57,8 +58,8 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const incoming=(await ctx.params).parts;
  const guestScoped=incoming[0]==="volunteers"&&incoming[1]==="guest";
  const parts=guestScoped?["volunteers",...incoming.slice(2)]:incoming;
- if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
- if(!guestScoped&&parts.join("/")==="volunteers/applications/guest-registration")return reply({message:"That volunteer application action is unavailable."},404);
+ if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files"].includes(parts[2])||parts[1]==="claim"&&["start","complete"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
+ if(!guestScoped&&(parts.join("/")==="volunteers/applications/guest-registration"||parts[1]==="claim"&&parts[0]==="volunteers"))return reply({message:"That volunteer application action is unavailable."},404);
  const target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
@@ -119,6 +120,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
    if(typeof key!=="string"||!/^vg_[a-f0-9]{64}$/.test(key))return reply({message:"Volunteer session could not be confirmed."},503);
    const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest",key,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers/guest",maxAge:604800});return out;
   }
+  if(guestScoped&&route==="volunteers/claim/complete"){const out=reply(v,r.status);out.cookies.set("cg_volunteer_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/api/community/volunteers/guest",maxAge:0});return out;}
   return reply(v,r.status);
  }catch{return reply({message:"The result is uncertain. Refresh the application status before trying again."},503);}
 }

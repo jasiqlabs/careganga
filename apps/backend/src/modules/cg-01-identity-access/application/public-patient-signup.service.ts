@@ -6,6 +6,7 @@ import {createHmac} from "node:crypto";
 import type {Pool} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {hashPassword} from "../domain/secret-crypto";
+import {SessionService} from "./session.service";
 
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const MOBILE=/^[6-9][0-9]{9}$/;
@@ -29,7 +30,60 @@ function providerConfigured(){
 }
 @Injectable()
 export class PublicPatientSignupService{
- constructor(@Inject(DATABASE)private readonly db:Pool){}
+ constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService){}
+ /** A guest can claim their own submitted application, never an existing account.
+  * The OTP is deliberately post-submission and uses the original CG01 provider.
+  */
+ private async volunteerClaimSource(token:string){
+  const actor=await this.sessions.verifyVolunteerSession(token);
+  if(!actor.volunteerGuest)throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_INVALID",message:"Open your private volunteer application first."});
+  const person=(await this.db.query<{mobile:string;email:string}>(`SELECT a.contact_phone AS mobile,g.claimed_email AS email
+   FROM volunteer_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id
+   WHERE g.id=$1 AND g.account_id=$2 AND g.root_realm_id=$3 AND g.revoked_at IS NULL AND g.expires_at>now()
+   AND a.volunteer_guest AND a.status='ACTIVE' AND EXISTS(SELECT 1 FROM volunteer_application v
+    WHERE v.root_realm_id=a.realm_id AND v.applicant_account_ref=a.id AND v.submitted_at IS NOT NULL)`,
+   [actor.activeSessionId,actor.accountId,actor.realmId])).rows[0];
+  if(!person||!/^\+91[6-9][0-9]{9}$/.test(person.mobile)||!EMAIL.test(person.email))throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_INVALID",message:"Submit your volunteer application before setting up account access."});
+  return {actor,...person,digits:person.mobile.slice(3)};
+ }
+ async startVolunteerClaim(token:string,remote:string){
+  const source=await this.volunteerClaimSource(token);
+  return this.requestCode({mobile:source.digits},remote);
+ }
+ async completeVolunteerClaim(token:string,raw:unknown,remote:string){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["password","code"].includes(k)))throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_INVALID"});
+  const v=raw as Record<string,unknown>,password=v.password,code=v.code;
+  if(typeof password!=="string"||password.length<8||Buffer.byteLength(password,"utf8")>1024||typeof code!=="string"||!/^\d{4,10}$/.test(code))throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_INVALID",message:"Enter the received code and a password of at least 8 characters."});
+  const {actor,mobile,digits,email}=await this.volunteerClaimSource(token);
+  await this.attempt(remote,digits,secret(),"finish");
+  const check=await this.provider("VerificationCheck",new URLSearchParams({To:mobile,Code:code}));
+  if(check!=="approved")throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_CODE_INVALID",message:"The verification code is incorrect or expired."});
+  const passwordHash=await hashPassword(password),tx=await this.db.connect();
+  try{
+   await tx.query("BEGIN");
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG01:PATIENT_SHARED_CONTACT:"+digits]);
+   const own=(await tx.query(`SELECT 1 FROM volunteer_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id
+    WHERE g.id=$1 AND g.account_id=$2 AND g.root_realm_id=$3 AND g.revoked_at IS NULL AND g.expires_at>now()
+    AND a.volunteer_guest AND a.status='ACTIVE' AND a.contact_phone=$4 AND g.claimed_email=$5
+    AND EXISTS(SELECT 1 FROM volunteer_application v WHERE v.root_realm_id=a.realm_id AND v.applicant_account_ref=a.id AND v.submitted_at IS NOT NULL)
+    FOR UPDATE OF g,a`,[actor.activeSessionId,actor.accountId,actor.realmId,mobile,email])).rowCount;
+   if(!own)throw new ConflictException({code:"CG01_PUBLIC_SIGNUP_CONFLICT",message:"Your volunteer application session changed. Contact the Foundation."});
+   // Never attach to or overwrite an existing identity on a matching phone/email.
+   if((await tx.query("SELECT 1 FROM account WHERE normalized_mobile=$1 OR normalized_email=$2 LIMIT 1",[digits,email])).rowCount)
+    throw new ConflictException({code:"CG01_PUBLIC_SIGNUP_EXISTS",message:"An existing account uses this contact. Contact the Foundation for secure application linkage."});
+   const role=(await tx.query<{id:string}>(`SELECT r.id FROM role r WHERE r.realm_id=$1 AND r.normalized_name='careganga community applicant'
+     AND r.active AND NOT r.is_protected AND NOT EXISTS(SELECT 1 FROM role_grant g WHERE g.role_id=r.id) FOR SHARE OF r`,[actor.realmId])).rows[0];
+   if(!role)throw new ServiceUnavailableException({code:"CG01_PUBLIC_SIGNUP_UNAVAILABLE"});
+   // Changing login identifiers resets mobile proof via CG01's trigger; set verified proof only after the provider confirmed ownership.
+   await tx.query("UPDATE account SET volunteer_guest=false,normalized_mobile=$3,normalized_email=$4,updated_at=now() WHERE id=$1 AND realm_id=$2",[actor.accountId,actor.realmId,digits,email]);
+   await tx.query("UPDATE account SET contact_phone_verified_at=now(),updated_at=now() WHERE id=$1 AND realm_id=$2 AND contact_phone=$3",[actor.accountId,actor.realmId,mobile]);
+   await tx.query("INSERT INTO identity_credential(account_id,password_hash) VALUES($1,$2)",[actor.accountId,passwordHash]);
+   await tx.query("INSERT INTO account_role(account_id,role_id,realm_id) VALUES($1,$2,$3)",[actor.accountId,role.id,actor.realmId]);
+   await tx.query("UPDATE volunteer_guest_session SET revoked_at=now() WHERE id=$1 AND account_id=$2",[actor.activeSessionId,actor.accountId]);
+   await tx.query("COMMIT");
+   return {status:"ACCOUNT_CREATED" as const,nextStep:"SIGN_IN_TO_VIEW_APPLICATION" as const};
+  }catch(e){await tx.query("ROLLBACK").catch(()=>{});if(e&&typeof e==="object"&&"code" in e&&e.code==="23505")throw new ConflictException({code:"CG01_PUBLIC_SIGNUP_EXISTS",message:"An existing account uses this contact. Contact the Foundation."});throw e;}finally{tx.release();}
+ }
  private async provider(path:"Verifications"|"VerificationCheck",form:URLSearchParams){
   if(!providerConfigured())
    throw new ServiceUnavailableException({code:"CG01_PUBLIC_SIGNUP_UNAVAILABLE"});

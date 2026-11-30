@@ -143,6 +143,7 @@ export class VolunteerApplicationsService{
    throw new BadRequestException("Enter a valid mobile number and email address.");
   if(!d.profile)throw new BadRequestException("Complete the volunteer profile and interests.");
   const token=body.sessionKey,digest=createHash("sha256").update(token).digest("hex"),phone="+91"+mobile,name=[d.first,d.last].filter(Boolean).join(" ");
+  if(name.length<2||name.length>160)throw new BadRequestException("Enter your full name within 160 characters.");
   const bucket=hash(["CG04:VOLUNTEER_GUEST_START",remote]);
   const limit=await this.db.query<{attempt_count:number}>(`INSERT INTO auth_login_attempt(key_digest,window_started_at,attempt_count) VALUES($1,now(),1)
     ON CONFLICT(key_digest) DO UPDATE SET attempt_count=CASE WHEN auth_login_attempt.window_started_at<now()-interval '1 hour' THEN 1 ELSE LEAST(auth_login_attempt.attempt_count+1,2147483647) END,
@@ -183,7 +184,7 @@ export class VolunteerApplicationsService{
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
     ["CG04:VOLUNTEER_PHONE:"+a.realmId+":"+contact.mobile]);
    const old=await this.replay(tx,a,d.key,digest,action,ref);if(old)return old;
-   if(a.volunteerGuest&&!ref&&(await tx.query("SELECT 1 FROM volunteer_application WHERE root_realm_id=$1 AND contact_mobile=$2 AND status IN('DRAFT','SUBMITTED','RETURNED','APPROVED') LIMIT 1",[a.realmId,contact.mobile])).rowCount)throw new ConflictException("An application may already exist for this contact. Contact the Foundation for assistance.");
+   if(a.volunteerGuest&&!ref&&(await tx.query("SELECT 1 FROM volunteer_application WHERE root_realm_id=$1 AND contact_mobile=$2 AND lower(contact_email)=lower($3) AND lower(first_name)=lower($4) AND lower(last_name)=lower($5) AND date_of_birth=$6 AND status IN('SUBMITTED','RETURNED','APPROVED') LIMIT 1",[a.realmId,contact.mobile,contact.email,d.first,d.last,d.dob])).rowCount)throw new ConflictException("An application may already exist for this contact. Contact the Foundation for assistance.");
    if(ref){
     const current=await this.self(tx,a,ref,true);
     if(current.version!==d.expected||!["DRAFT","RETURNED"].includes(current.status))throw changed();
@@ -191,6 +192,7 @@ export class VolunteerApplicationsService{
    await this.branches.membershipApplicantBranch(tx,a,d.branch);
    await this.branches.projectGeography(tx,a,d.state,d.district);
    await this.eligibleDepartment(tx,a,d.department,d.branch);
+   if(d.profile&&!(await tx.query("SELECT 1 FROM geography_area WHERE root_realm_id=$1 AND level='STATE' AND status='ACTIVE' AND display_name=$2",[a.realmId,d.profile.workingLocation])).rowCount)throw new BadRequestException("Select an available preferred working location.");
    const values=[d.first,d.last,d.dob,d.gender,d.blood,contact.mobile,contact.email,
     d.address,d.city,d.village,d.pin,d.state,d.district,d.branch,d.department,d.availability,
     JSON.stringify(d.skills),d.experience,d.referral,d.consentVersion,JSON.stringify(d.profile)];
