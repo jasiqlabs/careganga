@@ -4,12 +4,13 @@ import {PDFDocument} from "pdf-lib";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
+import {ProtectedAccessOwnerService} from "../../cg-01-identity-access/application/protected-access-owner.service";
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {object,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
 import {MemberBrandService,type BrandAsset,type BrandConfig} from "./member-brand.service";
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
-import {renderMemberPackDocument,type MemberDocumentKind,type MemberPackSource,type VerifiedMemberBrand} from "./member-pack-renderer";
+import {renderMemberPackDocument,renderMembershipPaymentSlip,type MembershipPaymentSlipSource,type MemberDocumentKind,type MemberPackSource,type VerifiedMemberBrand} from "./member-pack-renderer";
 
 const hash=(input:string|Buffer)=>createHash("sha256").update(input).digest("hex");
 const kinds=["CARD","CERTIFICATE","WELCOME"] as const;
@@ -33,7 +34,7 @@ const outward=(p:Pack)=>({packRef:p.id,status:p.state,issueRevision:p.issue_revi
 export class MemberPackService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,
   private readonly identity:FoundationStructureIdentityFacade,private readonly brandService:MemberBrandService,
-  private readonly objects:PrivateObjectStorage){}
+  private readonly objects:PrivateObjectStorage,private readonly protectedOwner:ProtectedAccessOwnerService){}
  private async transaction<T>(fn:(tx:PoolClient)=>Promise<T>){
   const tx=await this.db.connect();
   try{await tx.query("BEGIN");await tx.query("SET LOCAL lock_timeout='3s'");const result=await fn(tx);await tx.query("COMMIT");return result;}
@@ -160,6 +161,53 @@ export class MemberPackService{
     [a.realmId,a.accountId])).rows;
    return {items:rows.slice(0,25).map(outward),hasMore:rows.length>25};
   });
+ }
+ async paymentSlip(token:string,ref:string,mode:"review"|"self"){
+  const id=uuid(ref);
+  const a=mode==="review"?await this.sessions.requireAction(token,"approvals.review"):await this.sessions.verifySession(token);
+  if(mode==="review")await this.sessions.requireAction(token,"membership.applications.review");
+  const load=()=>this.transaction(async tx=>{
+   if(mode==="review"){
+    await this.protectedOwner.verifyReviewer(tx,a,"approvals.review",true);
+    await this.identity.assertCurrent(tx,a,"membership.applications.review");
+    await this.identity.assertCurrent(tx,a,"documents.files.view");
+   }else await this.identity.verifiedCommunityApplicant(tx,a);
+   const row=(await tx.query<MembershipPaymentSlipSource>(`
+    SELECT m.application_ref AS "applicationNumber",m.display_name AS name,
+     m.address_text AS address,m.contact_mobile AS mobile,m.contact_email AS email,v.name AS plan,
+     m.accepted_fee_minor::text AS "feeMinor",
+     COALESCE(paid.statement_date,(m.submitted_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "paymentDate",
+     bank.bank_item_ref AS "bankReference",
+     p.legal_name AS "legalName",p.official_contact AS "officialContact",p.postal_address AS "postalAddress",
+     p.legal_registration_ref AS "registrationRef",p.registration_authority AS "registrationAuthority"
+    FROM membership_application m
+    JOIN cg03_case c ON c.realm_id=m.root_realm_id AND c.membership_application_id=m.id
+      AND c.case_kind='MEMBER_APPLICATION' AND c.membership_review_digest=m.submitted_digest
+      AND ((m.status='SUBMITTED' AND c.status IN('SUBMITTED','PENDING_OWNER') AND m.version=c.membership_application_version)
+        OR (m.status='APPROVED' AND c.status='OWNER_COMPLETED'))
+    JOIN membership_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.membership_review_ref
+      AND snap.application_id=m.id AND snap.application_version=c.membership_application_version AND snap.source_digest=c.membership_review_digest
+    JOIN membership_tier_version v ON v.root_realm_id=m.root_realm_id AND v.id=m.tier_version_id
+    JOIN foundation_profile p ON p.root_realm_id=m.root_realm_id
+    LEFT JOIN finance_membership_collection fc ON fc.root_realm_id=m.root_realm_id AND fc.application_id=m.id
+      AND fc.submitted_digest=m.submitted_digest AND fc.submitted_version=c.membership_application_version
+    LEFT JOIN finance_membership_verified_collection paid ON paid.root_realm_id=fc.root_realm_id
+      AND paid.application_id=fc.application_id AND paid.amount_minor=m.accepted_fee_minor AND paid.journal_id=fc.journal_id
+    LEFT JOIN finance_bank_reconciliation bank ON bank.root_realm_id=paid.root_realm_id AND bank.id=paid.reconciliation_id
+    WHERE m.root_realm_id=$1 AND (($4='review' AND c.id=$2) OR ($4='self' AND m.id=$2 AND m.applicant_account_ref=$3))
+      AND (m.accepted_fee_minor=0 OR paid.application_id IS NOT NULL)
+      AND NOT EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=m.root_realm_id AND f.application_id=m.id)
+    LIMIT 1`,[a.realmId,id,a.accountId,mode])).rows[0];
+   if(!row)throw new NotFoundException("A current verified membership payment slip is unavailable.");
+   return {row,brand:await this.brand(tx,a.realmId)};
+  });
+  const first=await load();
+  const brand:VerifiedMemberBrand={displayName:first.brand.config.display_name,signatoryName:first.brand.config.signatory_name,
+   logo:await this.readAsset(first.brand.assets.LOGO),signature:await this.readAsset(first.brand.assets.SIGNATURE),seal:await this.readAsset(first.brand.assets.SEAL)};
+  const out=await renderMembershipPaymentSlip(first.row,brand);
+  const latest=await load();
+  if(hash(JSON.stringify(first.row))!==hash(JSON.stringify(latest.row))||first.brand.config.version!==latest.brand.config.version)throw changed();
+  return out;
  }
  private async readAsset(row:BrandAsset){
   if(row.status!=="VALIDATED"||!row.object_version)throw changed();

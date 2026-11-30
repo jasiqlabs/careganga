@@ -62,11 +62,11 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setMessage("");try{await job();}catch(e){setMessage(e instanceof Error?e.message:"The outcome is uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const button=(label:string,fn:()=>void,disabled=false)=> <Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&{opacity:.45}]}><Text style={s.buttonText}>{label}</Text></Pressable>;
  const command=(c:Pending)=>void act(async()=>{if(!token)throw Error("Sign in again.");pending.current=c;await memberInvoke(c.path,"POST",c.body,token);pending.current=null;await refresh(token);setMessage("Original membership action confirmed.");});
- const openOfficialPdf=(ref:string,kind:"CARD"|"CERTIFICATE"|"WELCOME")=>void act(async()=>{
+ const openOfficialPdf=(ref:string,kind:"CARD"|"CERTIFICATE"|"WELCOME"|"PAYMENT_SLIP")=>void act(async()=>{
   if(!token)throw Error("Sign in again to open official membership documents.");
   let file:File|null=null;
   try{
-   const url=memberEndpoint("/api/v1/membership/documents/packs/"+ref+"/"+kind+"/download");
+   const url=memberEndpoint(kind==="PAYMENT_SLIP"?"/api/v1/membership/documents/applications/"+ref+"/payment-slip/download":"/api/v1/membership/documents/packs/"+ref+"/"+kind+"/download");
    const result=await expoFetch(url,{headers:{Authorization:"Bearer "+token}});
    if(!result.ok)throw Error("This official membership document is no longer available. Refresh your membership status.");
    if((result.headers.get("content-type")??"").split(";")[0].trim()!=="application/pdf")throw Error("Official document format could not be confirmed.");
@@ -134,7 +134,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  {(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<NativeMemberApplication token={token} application={selected} initialPlan={initialPlan} plans={plans} onSaved={()=>refresh(token)}/>}
  {selected&&<View style={s.card}><Text style={s.heading}>{selected.applicationNumber}</Text><Text>Status: {selected.status} · {selected.plan}</Text><Text>Accepted fee: {rupees(selected.feeMinor)}</Text>
  {!!selected.reviewReference&&<Text>Review {selected.reviewReference} · {selected.reviewStatus}</Text>}{!!selected.reviewRemarks&&<Text>Reviewer notes: {selected.reviewRemarks}</Text>}
- <Text>Payment: {fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}. A posted bank entry is not verified payment.</Text>
+ <Text>Payment: {fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}. A posted bank entry is not verified payment.</Text>{["SUBMITTED","APPROVED"].includes(selected.status)&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&button("Open membership payment slip PDF",()=>openOfficialPdf(selected.ref,"PAYMENT_SLIP"))}
  {["DRAFT","RETURNED"].includes(selected.status)&&<><NativeMemberProof token={token} applicationRef={selected.ref} version={selected.version} editable onChange={()=>void refresh(token)}/>{button("Submit for review",()=>action("submit"))}{button("Cancel draft",()=>action("cancel"))}</>}
  {selected.status==="SUBMITTED"&&selected.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&button("Complete approved membership",()=>action("activate"))}
  </View>}

@@ -18,6 +18,14 @@ export class MemberPackController{
  asset(@Headers("authorization")token:string,@Param("ref")ref:string){return this.brands.assetStatus(token,ref);}
  @Post("assets/:ref/confirm") @Header("Cache-Control","private, no-store")
  confirmAsset(@Headers("authorization")token:string,@Param("ref")ref:string){return this.brands.confirm(token,ref);}
+ @Get("applications/:ref/payment-slip/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async ownPaymentSlip(@Headers("authorization")token:string,@Param("ref")ref:string){
+  return new StreamableFile(await this.packs.paymentSlip(token,ref,"self"),{type:"application/pdf",disposition:'attachment; filename="CareGanga-membership-payment-slip.pdf"'});
+ }
+ @Get("reviews/:ref/payment-slip/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async reviewPaymentSlip(@Headers("authorization")token:string,@Param("ref")ref:string){
+  return new StreamableFile(await this.packs.paymentSlip(token,ref,"review"),{type:"application/pdf",disposition:'attachment; filename="CareGanga-membership-payment-slip.pdf"'});
+ }
  @Get("me") @Header("Cache-Control","private, no-store")
  mine(@Headers("authorization")token:string){return this.packs.mine(token);}
  @Get("members/:ref") @Header("Cache-Control","private, no-store")

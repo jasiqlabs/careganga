@@ -94,7 +94,7 @@ export function MemberSelfService(){
  {chosen&&<section className="cg04-panel"><h2>Application {chosen.applicationNumber}</h2><p>Status: <strong>{chosen.status}</strong>. Plan: {chosen.plan}. Accepted fee: {priceText(chosen.feeMinor)}.</p>
  {chosen.reviewReference&&<p>Review {chosen.reviewReference} · {chosen.reviewStatus}</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
- <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. A posted bank entry is not verified payment.</p>
+ <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. A posted bank entry is not verified payment.</p>{["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<p><a href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"}>Download membership payment slip PDF</a></p>}
  {["DRAFT","RETURNED"].includes(chosen.status)&&<><MemberEvidencePanel applicationRef={chosen.ref} version={chosen.version} editable onChange={refresh}/><div className="cg04-buttons"><button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("submit")}>Submit for approval</button><button disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div></>}
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
  </section>}

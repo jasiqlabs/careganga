@@ -62,6 +62,8 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
    .catch(e=>{if(active)setError(e.message);});return()=>{active=false;};
  },[selected,epoch]);
  const refresh=()=>setEpoch(x=>x+1);
+ const canOpenSlip=!!detail&&["SUBMITTED","PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&["NOT_DUE","VERIFIED"].includes(detail.fee.paymentStatus);
+ const slipHref=detail?"/api/membership/documents/reviews/"+detail.caseRef+"/payment-slip/download":"";
  const applySearch=(e:FormEvent)=>{e.preventDefault();
   if(draftSearch.submittedFrom&&draftSearch.submittedTo&&draftSearch.submittedFrom>draftSearch.submittedTo){setError("The start date cannot be after the end date.");return;}
   setError("");setSearch({...draftSearch,q:draftSearch.q.trim()});setOffset(0);setSelected(null);setDetail(null);setPassword("");
@@ -137,7 +139,7 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
  {detailTab==="OVERVIEW"&&<div className="cg04-review-details">
   <div><strong>Personal Information</strong><p>Full name: {detail.source.name}</p><p>Mobile: {detail.source.mobile}</p><p>Email: {detail.source.email??"No email provided"}</p><p>Address: {detail.source.address}</p><p>{detail.source.city} · {detail.source.pinCode}</p></div>
   <div><strong>Membership Information</strong><p>Membership type: {detail.source.plan}</p><p>{readable(detail.source.category)} · {detail.source.branch??"Foundation"}</p><p>Application ID: {detail.source.applicationNumber}</p><p>Accepted fee: {detail.source.currency} {money(detail.source.feeMinor)}</p><p>Payment: {readable(detail.fee.paymentStatus)}</p></div>
-  <div><strong>Quick Actions</strong><p>{readable(detail.status)}</p>{detail.canDecide&&<div className="cg04-buttons">{(["APPROVE","REJECT","RETURN"] as const).map(v=><button key={v} type="button" disabled={busy||!!pending.current} onClick={()=>{setAction(v);setPassword("");setDetailTab("WORKFLOW");}}>{v==="RETURN"?"Send Back":readable(v)}</button>)}</div>}<button type="button" onClick={()=>setDetailTab("DOCUMENTS")}>View uploaded documents ({detail.files.length})</button></div>
+  <div><strong>Quick Actions</strong><p>{readable(detail.status)}</p>{detail.canDecide&&<div className="cg04-buttons">{(["APPROVE","REJECT","RETURN"] as const).map(v=><button key={v} type="button" disabled={busy||!!pending.current} onClick={()=>{setAction(v);setPassword("");setDetailTab("WORKFLOW");}}>{v==="RETURN"?"Send Back":readable(v)}</button>)}</div>}<button type="button" onClick={()=>setDetailTab("DOCUMENTS")}>View uploaded documents ({detail.files.length})</button>{canOpenSlip&&<p><a href={slipHref}>Membership payment slip PDF</a></p>}</div>
   <div><strong>Verified payment state</strong><p>{readable(detail.fee.paymentStatus)}</p><p>Accepted joining fee: {detail.source.currency} {money(detail.source.feeMinor)}</p></div>
  </div>}
  {detailTab==="PERSONAL"&&<div className="cg04-review-details">
@@ -158,13 +160,13 @@ export function MemberReviewPanel({canConfigure=false}:{canConfigure?:boolean}){
     {file.verified&&<a href={base+"/"+detail.caseRef+"/files/"+file.fileRef+"/download"}>Download protected proof</a>}
    </div>)}</div>}
  </>}
- {detailTab==="GENERATED"&&<><h3>Original issued membership documents</h3>
+ {detailTab==="GENERATED"&&<><h3>Original issued membership documents</h3>{canOpenSlip&&<p><a href={slipHref}>Membership payment slip PDF</a></p>}
  {detail.documentPack?<><p>Current issue: <strong>{readable(detail.documentPack.status)}</strong> · revision {detail.documentPack.issueRevision}{detail.documentPack.issuedAt?" · "+new Date(detail.documentPack.issuedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):""}</p>
   {detail.documentPack.files.length>0?<div className="cg04-review-details">{detail.documentPack.files.map(doc=><div key={doc.kind}><strong>{doc.kind==="CARD"?"Member card (front/back)":doc.kind==="CERTIFICATE"?"Membership certificate":"Welcome letter"}</strong><p>{readable(doc.status)}</p></div>)}</div>:<p>No verified document files have been recorded for this issue.</p>}
   <p className="cg04-muted">This panel displays original CG-19 state only. Issuance and authenticated downloads are restricted to the separate authorized document tools and member account.</p>
  </>:<p>No original membership document pack has been issued for this application.</p>}
  </>}
- {detailTab==="PAYMENT"&&<><h3>Membership fee verification</h3>
+ {detailTab==="PAYMENT"&&<><h3>Membership fee verification</h3>{canOpenSlip&&<p><a href={slipHref}>Download membership payment slip PDF</a></p>}
   <div className="cg04-review-details">
    <div><strong>Accepted fee</strong><p>{detail.source.currency} {money(detail.fee.feeMinor)}</p></div>
    <div><strong>Payment status</strong><p>{readable(detail.fee.paymentStatus)}</p></div>

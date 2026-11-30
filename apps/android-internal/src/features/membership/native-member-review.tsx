@@ -87,14 +87,14 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
   }catch(e){setError(e instanceof Error?e.message:"Decision outcome uncertain. Check the case before retrying.");}
   finally{setPassword("");setRetryPassword("");running.current=false;setBusy(false);}
  }
- async function shareProof(fileRef:string){
+ async function shareProof(fileRef:string,slip=false){
   if(running.current||!detail)return;running.current=true;setBusy(true);setError("");let file:File|null=null;
   try{
-   const r=await identityRequest("/api/v1/membership/reviews/"+detail.caseRef+"/files/"+fileRef+"/download",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   const r=await identityRequest(slip?"/api/v1/membership/documents/reviews/"+detail.caseRef+"/payment-slip/download":"/api/v1/membership/reviews/"+detail.caseRef+"/files/"+fileRef+"/download",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(r.status===401){onExpired();throw Error("Sign in again.");}
    if(!r.ok)throw Error("Current protected evidence is unavailable. Refresh the review.");
    const mime=(r.headers.get("content-type")??"").split(";")[0].trim();
-   if(!["application/pdf","image/png","image/jpeg","image/webp"].includes(mime))throw Error("This evidence format is unavailable.");
+   if(slip?mime!=="application/pdf":!["application/pdf","image/png","image/jpeg","image/webp"].includes(mime))throw Error("This evidence format is unavailable.");
    const bytes=new Uint8Array(await r.arrayBuffer());
    if(!bytes.length||bytes.length>10485760)throw Error("Protected evidence is unavailable.");
    if(!await Sharing.isAvailableAsync())throw Error("Private file sharing is not available on this device.");
@@ -210,7 +210,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
     </>:<Text style={styles.muted}>No signed original membership documents have been issued for this application.</Text>}
    </View>}
    {detailTab==="PAYMENT"&&<View style={styles.item}>
-    <Text style={styles.title}>Membership fee verification</Text>
+    <Text style={styles.title}>Membership fee verification</Text>{["SUBMITTED","PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&["NOT_DUE","VERIFIED"].includes(detail.fee.paymentStatus)&&chip("Open membership payment slip PDF",()=>void shareProof("",true),false,busy)}
     <Text>Accepted fee: {amount(detail.fee.feeMinor)}</Text>
     <Text>Payment state: {label(detail.fee.paymentStatus)}</Text>
     <Text>Bank verified: {amount(detail.fee.verifiedMinor)}</Text>

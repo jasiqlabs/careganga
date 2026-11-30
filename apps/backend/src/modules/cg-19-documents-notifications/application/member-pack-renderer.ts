@@ -123,3 +123,85 @@ export async function renderMemberPackDocument(input:{
  if(result.length>10*1024*1024)throw new ServiceUnavailableException("Member document exceeds private storage limit");
  return result;
 }
+
+
+/** Current membership payment slip: not a tax receipt or an issued membership credential. */
+export type MembershipPaymentSlipSource={
+ applicationNumber:string;name:string;address:string;mobile:string;email:string|null;plan:string;
+ feeMinor:string;paymentDate:string;bankReference:string|null;
+ legalName:string;officialContact:string;postalAddress:string;registrationRef:string|null;registrationAuthority:string|null;
+};
+function amountWords(value:bigint):string{
+ const units=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"];
+ const tens=["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+ const below=(n:number):string=>n<20?units[n]:n<100?tens[Math.floor(n/10)]+(n%10?" "+units[n%10]:""):units[Math.floor(n/100)]+" hundred"+(n%100?" "+below(n%100):"");
+ if(value===0n)return "zero";
+ const names=["","thousand","million","billion","trillion"];
+ const parts:string[]=[];let i=0;
+ while(value>0n){const group=Number(value%1000n);if(group)parts.unshift(below(group)+(names[i]?" "+names[i]:""));value/=1000n;i++;}
+ return parts.join(" ");
+}
+export async function renderMembershipPaymentSlip(s:MembershipPaymentSlipSource,brand:VerifiedMemberBrand):Promise<Buffer>{
+ if(!/^\d{1,15}$/.test(s.feeMinor)||!s.applicationNumber||!s.name||!s.plan||!s.legalName||!s.postalAddress)throw new ServiceUnavailableException("Verified membership payment slip details are incomplete.");
+ const minor=BigInt(s.feeMinor),whole=minor/100n,paise=minor%100n;
+ if(minor>0n&&!s.bankReference)throw new ServiceUnavailableException("Verified payment reference is unavailable.");
+ const path=process.env.CG19_PDF_FONT_PATH;
+ if(!path?.startsWith("/")||path.includes(".."))throw new ServiceUnavailableException("Approved document font is not configured.");
+ const bytes=await readFile(path);if(bytes.length<1000||bytes.length>10485760)throw new ServiceUnavailableException("Approved document font unavailable.");
+ const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit);
+ const font=await pdf.embedFont(bytes,{subset:true}),logo=await embed(pdf,brand.logo);
+ const W=842,H=595,p=pdf.addPage([W,H]),red=rgb(.78,.13,.26),pink=rgb(.93,.73,.78),cream=rgb(.99,.97,.91);
+ const date=new Date(s.paymentDate+"T00:00:00.000Z");if(!Number.isFinite(date.getTime()))throw new ServiceUnavailableException("Membership payment date unavailable.");
+ pdf.setTitle("CareGanga membership payment slip");pdf.setCreationDate(date);pdf.setModificationDate(date);
+ const frame=(x:number,y:number,w:number,h:number)=>p.drawRectangle({x,y,width:w,height:h,borderColor:pink,borderWidth:1});
+ const text=(v:string,x:number,y:number,size:number,width:number,color=navy)=>line(p,font,v,x,y,size,width,color);
+ const box=(title:string,x:number,y:number,w:number,h:number)=>{frame(x,y,w,h);text(title,x+10,y+h-15,11,w-20,red);};
+ const continuation:{label:string;value:string}[]=[];
+ const field=(label:string,value:string,x:number,y:number,width:number)=>{
+  text(label,x,y,9,75,navy);
+  const clean=value.replace(/[\u0000-\u001f\u007f]/g," ").trim();let short=clean;
+  while(short.length&&font.widthOfTextAtSize(short,9)>width-83)short=short.slice(0,-1);
+  if(short!==clean){while(short.length&&font.widthOfTextAtSize(short+"...",9)>width-83)short=short.slice(0,-1);continuation.push({label,value:clean});short+="...";}
+  text(short||"Not provided",x+80,y,9,width-80,grey);
+ };
+ p.drawRectangle({x:12,y:12,width:W-24,height:H-24,borderColor:red,borderWidth:1.5});
+ image(p,logo,36,457,118,112);
+ text(brand.displayName,184,548,28,460,navy);
+ text("MEMBERSHIP PAYMENT SLIP",184,523,13,440,red);
+ p.drawRectangle({x:182,y:451,width:445,height:60,color:cream});
+ text("Registered address",193,495,10,420,navy);
+ field("Address",s.postalAddress,193,479,422);
+ field("Contact",s.officialContact,193,464,422);
+ box("Application / receipt reference",642,500,172,62);text(s.applicationNumber,652,519,12,152);
+ box("Date",642,451,172,43);text(s.paymentDate,652,462,12,152);
+ box("Membership fee",28,394,786,47);
+ const words=amountWords(whole)+(paise?" rupees and "+amountWords(paise)+" paise":" rupees")+" only";
+ text(words,40,407,11,565);text("INR "+whole.toLocaleString("en-IN")+"."+String(paise).padStart(2,"0"),625,407,17,175);
+ box("Member details",28,240,384,143);
+ field("Name",s.name,40,348,358);field("Address",s.address,40,323,358);field("Mobile",s.mobile,40,298,358);field("Email",s.email??"",40,273,358);
+ box("Payment details",424,240,390,143);
+ field("Plan",s.plan,436,348,364);field("Payment",minor===0n?"No fee due":"Verified bank collection",436,323,364);
+ field("Bank reference",s.bankReference??"Not applicable",436,298,364);field("Payment date",s.paymentDate,436,273,364);
+ box("Foundation registration details",28,147,486,82);
+ field("Legal name",s.legalName,40,195,460);field("Registration",s.registrationRef??"Not configured",40,177,460);field("Authority",s.registrationAuthority??"Not configured",40,159,460);
+ box("Mode of payment",526,147,288,82);
+ text(minor===0n?"NO FEE DUE":"BANK COLLECTION",539,191,13,260,navy);
+ text("Original membership fee source",539,168,10,260,grey);
+ p.drawRectangle({x:28,y:97,width:786,height:36,color:cream});
+ text("This slip reflects the current verified fee record. It is not a tax receipt or proof of membership activation.",40,113,10,758,navy);
+ text("Please note:",35,77,11,765,red);
+ text("No payment was received when the accepted fee is zero. For changes or refunds, check the current membership record.",35,57,9,765,grey);
+ text("Computer-generated payment status document. No handwritten or copied signature is applied.",35,40,9,765,grey);
+ if(continuation.length){
+  let extra=pdf.addPage([W,H]),y=550;
+  line(extra,font,"Membership payment slip — continued",35,y,19,765,navy);y-=35;
+  for(const row of continuation){
+   if(y<90){extra=pdf.addPage([W,H]);y=550;}
+   y=line(extra,font,row.label,35,y,12,765,red);
+   let part="";
+   for(const ch of row.value){if(part&&font.widthOfTextAtSize(part+ch,10)>760){if(y<60){extra=pdf.addPage([W,H]);y=550;}y=line(extra,font,part,35,y,10,765);part="";}part+=ch;}
+   if(part){if(y<60){extra=pdf.addPage([W,H]);y=550;}y=line(extra,font,part,35,y,10,765);}y-=15;
+  }
+ }
+ const out=Buffer.from(await pdf.save({useObjectStreams:false}));if(out.length<100||out.length>10485760)throw new ServiceUnavailableException("Membership payment slip could not be generated.");return out;
+}
