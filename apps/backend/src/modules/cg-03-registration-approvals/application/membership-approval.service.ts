@@ -1,3 +1,4 @@
+import {assertMembershipOnlineTransition,membershipOnlineReview} from "../../cg-09-finance-accounting/infrastructure/membership-razorpay";
 import {MembershipFeesService} from "../../cg-09-finance-accounting/application/membership-fees.service";
 import {recordCommittedReferralAttribution} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
@@ -195,6 +196,14 @@ export class MembershipApprovalService{
   if(!updated.rowCount)throw changed();await this.event(tx,a,caseRef,"OWNER_COMPLETED");
  }
  async proof(token:string,ref:string,file:string){const a=await this.reviewer(token);await this.run(a,async tx=>{await this.authority(tx,a);const v=await this.case(tx,a,uuid(ref));if(v.proposer_id===a.accountId||!["SUBMITTED","PENDING_OWNER"].includes(v.status))throw unavailable();await this.exact(tx,a,v,true);});return this.evidence.reviewDownload(token,ref,file);}
+ async onlinePayment(token:string,ref:string,raw:unknown){
+  const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["cancelUnpaid"]);
+  if(typeof x.cancelUnpaid!=="boolean")throw new BadRequestException("Choose a payment status action.");
+  return this.run(a,async tx=>{await this.authority(tx,a);const c=await this.case(tx,a,id,true);
+   await tx.query("SELECT id FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id]);
+   return membershipOnlineReview(tx,a.realmId,c.membership_application_id,x.cancelUnpaid===true);
+  });
+ }
  async decide(token:string,ref:string,raw:unknown){
   const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["requestKey","expectedRevision","action","remarks","currentPassword"]),key=uuid(x.requestKey),expected=int(x.expectedRevision,1,2147483646,"review revision"),action=pick(x.action,["APPROVE","RETURN","REJECT"] as const,"decision"),remarks=plain(x.remarks??"",action==="APPROVE"?0:3,500,"review remarks");
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password to confirm the decision.");const password=x.currentPassword,digest=hash([action,expected,remarks]);await this.sessions.limitFoundationRootProof(a);
@@ -204,6 +213,7 @@ export class MembershipApprovalService{
    if(old){if(old.actor_id!==a.accountId||old.request_digest!==digest)throw changed();return {reference:c.case_number,status:c.status,revision:c.revision,replayed:true};}
    if(c.status!=="SUBMITTED"||c.revision!==expected||!(await tx.query("SELECT 1 FROM cg03_process p JOIN cg03_process_step s ON s.process_id=p.id WHERE p.realm_id=$1 AND p.id=$2 AND p.process_kind='MEMBER_APPLICATION' AND s.ordinal=1 AND s.capability_key='approvals.review' AND s.protected_root_required FOR SHARE OF p,s",[a.realmId,c.process_id])).rowCount)throw changed();
    await this.exact(tx,a,c,true);await this.sessions.requireFreshFoundationRootProof(tx,a,password);
+   if(action!=="APPROVE"){await tx.query("SELECT id FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id]);await assertMembershipOnlineTransition(tx,a.realmId,c.membership_application_id,"REVIEW");}
    const next=action==="APPROVE"?"PENDING_OWNER":action==="RETURN"?"RETURNED":"REJECTED";
    await tx.query("UPDATE cg03_case SET status=$3,revision=revision+1,updated_at=now() WHERE realm_id=$1 AND id=$2 AND revision=$4",[a.realmId,c.id,next,expected]);
    await tx.query("INSERT INTO cg03_case_decision(realm_id,case_id,actor_id,action,step_ordinal,expected_case_revision,accepted_case_revision,request_key,request_digest,safe_remarks,fresh_password_verified_at) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,now())",[a.realmId,c.id,a.accountId,action,c.revision,c.revision+1,key,digest,remarks]);

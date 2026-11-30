@@ -7,6 +7,7 @@ import {SessionService} from "../../cg-01-identity-access/application/session.se
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {conflict,object,plain,uuid} from "../domain/tier-input";
+import {prepareMembershipCheckout,readMembershipProvider,saveMembershipProvider} from "../../cg-09-finance-accounting/infrastructure/membership-razorpay";
 import {parseApplicationDraft,parseDraftCancel} from "../domain/member-application-input";
 type Actor=VerifiedFoundationActor;
 type Contact={name:string;mobile:string;email:string|null};
@@ -87,6 +88,16 @@ export class MembershipApplicationsService{
    else{result=(await tx.query<{id:string;version:number}>(`INSERT INTO membership_application(root_realm_id,applicant_account_ref,branch_ref,tier_version_id,accepted_fee_minor,currency,display_name,contact_mobile,contact_email,address_text,city,pin_code,state_ref,district_ref,referral_input,consent_version,date_of_birth,gender,block_municipality,identity_proof_type,status,version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'DRAFT',1) RETURNING id,version`,[a.realmId,a.accountId,...values])).rows[0];}
    if(!result)return conflict();await this.audit(tx,a,result.id,result.version,d.key,digest,kind);return {record:await this.self(tx,a,result.id),replayed:false};
   });
+ }
+ async checkout(token:string,ref:string,create:boolean){
+  const id=uuid(ref);
+  const reserved=await this.run(token,async(tx,a)=>{
+   const row=await this.self(tx,a,id,true);
+   return {realm:a.realmId,...await prepareMembershipCheckout(tx,a.realmId,{id,version:row.version,status:row.status,fee:row.feeMinor,digest:(await tx.query<{submitted_digest:string|null}>("SELECT submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2",[a.realmId,id])).rows[0]?.submitted_digest??null},create)};
+  });
+  if(!reserved.attempt||!reserved.merchant)return reserved.result;
+  const result=await readMembershipProvider(reserved.attempt,reserved.merchant,reserved.fresh);
+  return this.run(token,async(tx,a)=>{const row=await this.self(tx,a,id,true);if(a.realmId!==reserved.realm||row.version!==reserved.attempt!.application_version||row.status!=="SUBMITTED")return {status:"UNKNOWN",checkoutUrl:null,paymentReference:null};return saveMembershipProvider(tx,a.realmId,id,reserved.attempt!,result,true);});
  }
  async cancel(token:string,ref:string,raw:unknown){
   const id=uuid(ref),d=parseDraftCancel(raw),digest=hash([id,d]);return this.run(token,async(tx,a)=>{await this.lock(tx,a);const prior=await this.replay(tx,a,d.key,digest,"CANCEL",id);if(prior)return prior;

@@ -8,6 +8,7 @@ function path(parts:string[],method:"GET"|"POST"):string|null{
  if(parts.length===0&&method==="GET")return "/api/v1/membership/reviews";
  if(parts.length===1&&parts[0]==="policy")return "/api/v1/membership/reviews/policy";
  if(parts.length===1&&id.test(parts[0])&&method==="GET")return "/api/v1/membership/reviews/"+parts[0];
+ if(parts.length===2&&id.test(parts[0])&&parts[1]==="online-payment"&&method==="POST")return "/api/v1/membership/reviews/"+parts[0]+"/online-payment";
  if(parts.length===2&&id.test(parts[0])&&parts[1]==="decide"&&method==="POST")return "/api/v1/membership/reviews/"+parts[0]+"/decide";
  if(parts.length===4&&id.test(parts[0])&&parts[1]==="files"&&id.test(parts[2])&&parts[3]==="download"&&method==="GET")
   return "/api/v1/membership/reviews/"+parts[0]+"/files/"+parts[2]+"/download";

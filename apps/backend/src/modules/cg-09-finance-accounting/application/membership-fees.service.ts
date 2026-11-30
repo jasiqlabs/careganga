@@ -7,6 +7,7 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {ProtectedAccessOwnerService} from "../../cg-01-identity-access/application/protected-access-owner.service";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
+import {assertMembershipOnlineTransition} from "../infrastructure/membership-razorpay";
 import {FinanceJournalPostingService} from "./finance-journal-posting.service";
 import {object,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
 type Application={id:string;application_ref:string;version:number;status:string;accepted_fee_minor:string;branch_ref:string|null;submitted_digest:string|null};
@@ -49,6 +50,7 @@ export class MembershipFeesService{
    if(app.status!=="SUBMITTED"||!app.submitted_digest||BigInt(app.accepted_fee_minor)<=0n)throw new ConflictException("An eligible submitted application with a payable membership fee is required.");
    const process=(await tx.query("SELECT 1 FROM cg03_case WHERE realm_id=$1 AND membership_application_id=$2 AND membership_application_version=$3 AND membership_review_digest=$4 AND case_kind='MEMBER_APPLICATION' AND status IN('SUBMITTED','PENDING_OWNER')",[a.realmId,id,app.version,app.submitted_digest])).rowCount;
    if(!process)throw changed();
+   await assertMembershipOnlineTransition(tx,a.realmId,id,"FINANCE");
    await this.checkAccounts(tx,a,app.branch_ref,bank,income,year,day);
    const j=await this.posting.postBalanced(tx,a,{financialYearRef:year,postingDate:day,sourceRef:id,eventKey:key,immutableDigest:digest([requestDigest,app.version,app.submitted_digest,app.accepted_fee_minor,app.branch_ref]),kind:"GENERAL",description:"Membership fee "+app.application_ref+" — awaiting bank verification",lines:[{accountRef:bank,branchRef:app.branch_ref,debitMinor:app.accepted_fee_minor,creditMinor:"0"},{accountRef:income,branchRef:app.branch_ref,debitMinor:"0",creditMinor:app.accepted_fee_minor}]});
    await tx.query("INSERT INTO finance_membership_collection(root_realm_id,application_id,submitted_version,submitted_digest,amount_minor,branch_id,bank_account_id,income_account_id,journal_id,request_key,request_digest,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[a.realmId,id,app.version,app.submitted_digest,app.accepted_fee_minor,app.branch_ref,bank,income,j,key,requestDigest,a.accountId]);

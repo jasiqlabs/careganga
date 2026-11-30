@@ -39,6 +39,7 @@ function destination(parts:string[],method:string):string|null{
   return "/api/v1/membership/applications/"+parts[1];
  if(parts.length===3&&parts[0]==="applications"&&UUID.test(parts[1])&&["submit","cancel","activate"].includes(parts[2])&&method==="POST")
   return "/api/v1/membership/applications/"+parts[1]+"/"+parts[2];
+ if(parts.length===3&&parts[0]==="applications"&&UUID.test(parts[1])&&parts[2]==="checkout"&&["GET","POST"].includes(method))return "/api/v1/membership/applications/"+parts[1]+"/checkout";
  if(parts.length===3&&parts[0]==="applications"&&UUID.test(parts[1])&&parts[2]==="fee"&&method==="GET")
   return "/api/v1/membership/applications/"+parts[1]+"/fee";
  if(route==="me"&&method==="GET")return "/api/v1/membership/me";
