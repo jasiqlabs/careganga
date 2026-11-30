@@ -490,6 +490,124 @@
   }
 }
 
+/* Reference Main Content & Organisation Information Card Layouts */
+.mainContentSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(190px, 0.7fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.orgTopSplit {
+  display: grid;
+  grid-template-columns: minmax(175px, 210px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.refDropCard {
+  position: relative;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  min-height: 170px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.refDropCard:hover {
+  border-color: #4f46e5;
+  background: #f8fafc;
+}
+
+.refDropTrash {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.refDropTrash:hover {
+  background: #fee2e2;
+}
+
+.refLogoPreview {
+  width: 100%;
+  max-height: 120px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #0f172a;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.refHeroPreview {
+  width: 100%;
+  max-height: 125px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.infoDetailsTitle {
+  margin: 6px 0 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.infoDetailsBox {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: visible;
+}
+
+.infoDetailRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.95fr) minmax(0, 1.35fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.infoDetailRow:last-child {
+  border-bottom: none;
+}
+
+.infoDetailLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+@media (max-width: 768px) {
+  .mainContentSplit,
+  .orgTopSplit,
+  .infoDetailRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Reference-style Enable / Disable Switch */
 .switchBtn {
   display: inline-flex;

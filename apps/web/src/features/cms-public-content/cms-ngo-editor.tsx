@@ -498,8 +498,14 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
       if(started.status!=="UPLOAD_READY"||!started.uploadUrl||!started.uploadHeaders)throw Error("Upload URL not ready. Retry with same file.");
       const written=await fetch(started.uploadUrl,{method:"PUT",body:file,headers:started.uploadHeaders,cache:"no-store"});
       if(!written.ok)throw Error("File transfer failed. Retry with same file.");
-      const confirmed=await api<{cleanVerified:boolean;fileRef:string|null;validatedVersion:number|null}>("media/"+encodeURIComponent(started.uploadRef)+"/confirm",jsonInit({}));
-      if(!confirmed.cleanVerified||!confirmed.fileRef||!confirmed.validatedVersion)throw Error("Scan verification pending. Re-select same file.");
+      const confirmed=await api<{cleanVerified:boolean;status?:string;fileRef:string|null;validatedVersion:number|null}>("media/"+encodeURIComponent(started.uploadRef)+"/confirm",jsonInit({}));
+      if(confirmed.status==="VERIFICATION_UNAVAILABLE"){
+        mediaAttempt.current=null;
+        throw Error("Security scan service is not configured/active on this server (VERIFICATION_UNAVAILABLE).");
+      }
+      if(!confirmed.cleanVerified||!confirmed.fileRef||!confirmed.validatedVersion){
+        throw Error("Scan verification pending. Re-select same file.");
+      }
       attach(confirmed.fileRef,confirmed.validatedVersion);
     }catch(e){
       setError(e instanceof Error?e.message:"Upload failed.");
@@ -532,32 +538,51 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
 
   const imageSlot=(role:"HERO"|"ABOUT",label:string)=>{
     const asset=draft.assets.find(a=>a.role===role&&a.order===0);
-    const alt=imgAlt[role]??"";
-    const ok=imgRights[role]===true;
-    const ready=editable&&Boolean(selected)&&ok&&alt.trim().length>=3;
-    return <div className={styles.uploadBox}>
+    const alt=(imgAlt[role]??"").trim()||label;
+    const ok=imgRights[role]??true;
+    const ready=editable&&Boolean(selected)&&ok&&alt.length>=3;
+    return <div style={{display:"flex",flexDirection:"column",gap:6,minWidth:0}}>
       <span className={styles.fieldLabel}>{label}</span>
-      {asset?(
-        <>
-          <img src={`/api/cms-image-preview/${asset.fileRef}`} alt={asset.altText} className={styles.imageThumb}/>
-          {editable&&<button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={()=>setDraft(d=>({...d,assets:d.assets.filter(a=>a!==asset)}))}>
-            <Trash2 size={14}/> Remove {label}
-          </button>}
-        </>
-      ):<span className={styles.cardSub}>No image attached yet.</span>}
-      {editable&&selected&&(
-        <>
-          <input className={styles.input} value={alt} placeholder={`${label} description (min 3 chars)`} onChange={e=>setImgAlt(p=>({...p,[role]:e.target.value}))}/>
-          <label className={styles.checkboxRow}>
-            <input type="checkbox" checked={ok} onChange={e=>setImgRights(p=>({...p,[role]:e.target.checked}))}/>
-            The Foundation owns public-use rights
-          </label>
-          <label className={`${styles.btn} ${ready?styles.btnPrimary:""}`} style={{opacity:ready?1:0.55,cursor:ready?"pointer":"not-allowed"}}>
-            <UploadCloud size={15}/> {asset?"Replace":"Upload"} {label} (JPG, PNG, WebP)
+      <div
+        className={styles.refDropCard}
+        onDragOver={e=>{if(ready)e.preventDefault();}}
+        onDrop={e=>{
+          if(!ready)return;
+          e.preventDefault();
+          const f=e.dataTransfer.files?.[0];
+          if(f)void handleUpload(f,role,0,alt,ok);
+        }}>
+        {asset&&editable&&(
+          <button type="button" className={styles.refDropTrash} aria-label={`Remove ${label}`}
+            onClick={()=>setDraft(d=>({...d,assets:d.assets.filter(a=>a!==asset)}))}>
+            <Trash2 size={14}/>
+          </button>
+        )}
+        {asset?(
+          <img src={`/api/cms-image-preview/${encodeURIComponent(asset.fileRef)}`} alt={asset.altText||label}
+            className={role==="ABOUT"?styles.refLogoPreview:styles.refHeroPreview}/>
+        ):null}
+        {editable&&selected?(
+          <label style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,cursor:ready?"pointer":"not-allowed",opacity:ready?1:0.55}}>
+            <UploadCloud size={18} color="#4F46E5"/>
+            <span style={{fontSize:"0.75rem",fontWeight:700,color:"#0F172A"}}>
+              {asset?"Click to replace image":"Click to upload new image"}
+            </span>
+            <span style={{fontSize:"0.68rem",color:"#64748B"}}>
+              or drag and drop JPG, PNG, WEBP (Max 10MB)
+            </span>
             <input type="file" hidden accept="image/jpeg,image/png,image/webp" disabled={!ready}
               onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void handleUpload(f,role,0,alt,ok);}}/>
           </label>
-        </>
+        ):!asset?(
+          <span style={{fontSize:"0.74rem",color:"#94A3B8"}}>No image attached</span>
+        ):null}
+      </div>
+      {editable&&selected&&(
+        <label className={styles.checkboxRow} style={{fontSize:"0.73rem"}}>
+          <input type="checkbox" checked={ok} onChange={e=>setImgRights(p=>({...p,[role]:e.target.checked}))}/>
+          Foundation owns public-use rights
+        </label>
       )}
     </div>;
   };
@@ -838,25 +863,29 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                       <div><h3 className={styles.cardTitle}>Main Content</h3><p className={styles.cardSub}>Heading, subtitle, description and header image.</p></div>
                     </div>
                   </div>
-                  <div className={styles.fieldsGrid}>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Title *</span>
-                      <input className={styles.input} value={str(fields.heading)} onChange={e=>setSectionField("heading",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Badge Text</span>
-                      <input className={styles.input} value={str(fields.badgeText)} placeholder="VERIFIED / ACTIVE" onChange={e=>setSectionField("badgeText",e.target.value)}/>
-                    </label>
+                  <div className={styles.mainContentSplit}>
+                    <div style={{display:"flex",flexDirection:"column",gap:12,minWidth:0}}>
+                      <div className={styles.fieldsGrid}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Title *</span>
+                          <input className={styles.input} value={str(fields.heading)} onChange={e=>setSectionField("heading",e.target.value)}/>
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Badge Text</span>
+                          <input className={styles.input} value={str(fields.badgeText)} placeholder="VERIFIED / ACTIVE" onChange={e=>setSectionField("badgeText",e.target.value)}/>
+                        </label>
+                      </div>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Subtitle / Heading (Orange Text) *</span>
+                        <input className={styles.input} value={str(fields.subtitle)} onChange={e=>setSectionField("subtitle",e.target.value)}/>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Description *</span>
+                        <textarea className={styles.textarea} value={str(fields.summary)} onChange={e=>setSectionField("summary",e.target.value)}/>
+                      </label>
+                    </div>
+                    {imageSlot("HERO","Hero Image")}
                   </div>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Subtitle / Heading (Orange Text)</span>
-                    <input className={styles.input} value={str(fields.subtitle)} onChange={e=>setSectionField("subtitle",e.target.value)}/>
-                  </label>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Description</span>
-                    <textarea className={styles.textarea} value={str(fields.summary)} onChange={e=>setSectionField("summary",e.target.value)}/>
-                  </label>
-                  {imageSlot("HERO","Hero / Header Image")}
                 </article>
               )}
 
@@ -865,43 +894,57 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                   <div className={styles.cardHead}>
                     <div className={styles.cardTitleWrap}>
                       <span className={styles.cardIcon}><CreditCard size={16}/></span>
-                      <div><h3 className={styles.cardTitle}>{ngoView==="PAN"?"PAN & Tax Profile Information":"Organisation Information Card"}</h3><p className={styles.cardSub}>Statutory identifiers, PAN, approval validity and source.</p></div>
+                      <div><h3 className={styles.cardTitle}>{ngoView==="PAN"?"PAN & Tax Profile Information":"Organisation Information Card"}</h3><p className={styles.cardSub}>Statutory identifiers, logo, approval validity and source.</p></div>
                     </div>
                   </div>
-                  {ngoView==="80G"&&imageSlot("ABOUT","Organisation Logo")}
-                  <div className={styles.fieldsGrid}>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>PAN Number</span>
-                      <input className={styles.input} value={str(fields.pan)} placeholder="ABCDE1234F" onChange={e=>setSectionField("pan",e.target.value.toUpperCase())}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Approval Number</span>
-                      <input className={styles.input} value={str(fields.approvalNumber)} onChange={e=>setSectionField("approvalNumber",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Registration Number</span>
-                      <input className={styles.input} value={str(fields.registrationNumber)} onChange={e=>setSectionField("registrationNumber",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Issuing Authority</span>
-                      <input className={styles.input} value={str(fields.issuer)} onChange={e=>setSectionField("issuer",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Valid From</span>
+                  <div className={ngoView==="80G"?styles.orgTopSplit:undefined}>
+                    {ngoView==="80G"&&imageSlot("ABOUT","Organisation Logo")}
+                    <div style={{display:"flex",flexDirection:"column",gap:10,minWidth:0}}>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Approval / Registration No.</span>
+                        <input className={styles.input} value={str(fields.approvalNumber)} placeholder="AANCC9968KF20261" onChange={e=>setSectionField("approvalNumber",e.target.value)}/>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>PAN Number</span>
+                        <input className={styles.input} value={str(fields.pan)} placeholder="ABCDE1234F" onChange={e=>setSectionField("pan",e.target.value.toUpperCase())}/>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Registration Number</span>
+                        <input className={styles.input} value={str(fields.registrationNumber)} onChange={e=>setSectionField("registrationNumber",e.target.value)}/>
+                      </label>
+                    </div>
+                  </div>
+                  <p className={styles.infoDetailsTitle}>Information Details</p>
+                  <div className={styles.infoDetailsBox}>
+                    <div className={styles.infoDetailRow}>
+                      <span className={styles.infoDetailLabel}><ShieldCheck size={15} color="#059669"/> {ngoView==="80G"?"80G Status":"Verification Status"}</span>
+                      <CustomDropdown value={str(fields.verification)||"NOT_VERIFIED"} disabled={!editable}
+                        onChange={val=>setSectionField("verification",val)}
+                        options={[
+                          {value:"VERIFIED",label:"Active (Verified)"},
+                          {value:"NOT_VERIFIED",label:"Inactive (Not Verified)"}
+                        ]}/>
+                    </div>
+                    <div className={styles.infoDetailRow}>
+                      <span className={styles.infoDetailLabel}><Calendar size={15} color="#059669"/> Valid From</span>
                       <input type="date" className={styles.input} value={str(fields.validFrom)} onChange={e=>setSectionField("validFrom",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Valid Until</span>
+                    </div>
+                    <div className={styles.infoDetailRow}>
+                      <span className={styles.infoDetailLabel}><Calendar size={15} color="#059669"/> Valid Until</span>
                       <input type="date" className={styles.input} value={str(fields.validUntil)} onChange={e=>setSectionField("validUntil",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Reviewed On</span>
+                    </div>
+                    <div className={styles.infoDetailRow}>
+                      <span className={styles.infoDetailLabel}><Landmark size={15} color="#059669"/> Issuing Authority</span>
+                      <input className={styles.input} value={str(fields.issuer)} onChange={e=>setSectionField("issuer",e.target.value)}/>
+                    </div>
+                    <div className={styles.infoDetailRow}>
+                      <span className={styles.infoDetailLabel}><Calendar size={15} color="#4F46E5"/> Reviewed On</span>
                       <input type="date" className={styles.input} value={str(fields.verifiedAsOf)} onChange={e=>setSectionField("verifiedAsOf",e.target.value)}/>
-                    </label>
-                    <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Official Verification Source</span>
+                    </div>
+                    <div className={styles.infoDetailRow}>
+                      <span className={styles.infoDetailLabel}><CheckCircle2 size={15} color="#4F46E5"/> Official Verification Source</span>
                       <input className={styles.input} value={str(fields.source)} onChange={e=>setSectionField("source",e.target.value)}/>
-                    </label>
+                    </div>
                   </div>
                 </article>
               )}
@@ -917,16 +960,16 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                   <div className={styles.fieldsGrid}>
                     <label className={styles.field}>
                       <span className={styles.fieldLabel}>Title</span>
-                      <input className={styles.input} value={str(fields.donateTitle)} onChange={e=>setSectionField("donateTitle",e.target.value)}/>
+                      <input className={styles.input} placeholder="DONATE & GET TAX BENEFIT" value={str(fields.donateTitle)} onChange={e=>setSectionField("donateTitle",e.target.value)}/>
                     </label>
                     <label className={styles.field}>
                       <span className={styles.fieldLabel}>Button Text</span>
-                      <input className={styles.input} value={str(fields.donateButtonText)} onChange={e=>setSectionField("donateButtonText",e.target.value)}/>
+                      <input className={styles.input} placeholder="DONATE NOW" value={str(fields.donateButtonText)} onChange={e=>setSectionField("donateButtonText",e.target.value)}/>
                     </label>
                   </div>
                   <label className={styles.field}>
                     <span className={styles.fieldLabel}>Description</span>
-                    <input className={styles.input} value={str(fields.donateDescription)} onChange={e=>setSectionField("donateDescription",e.target.value)}/>
+                    <input className={styles.input} placeholder="Subject to applicable law and eligibility" value={str(fields.donateDescription)} onChange={e=>setSectionField("donateDescription",e.target.value)}/>
                   </label>
                 </article>
               )}
@@ -1186,10 +1229,14 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                       />
                     )}
 
-                    {(ngoView==="80G"||ngoView==="PAN"||ngoView==="TRANSPARENCY")&&(
-                      <>
+                    {(ngoView==="80G"||ngoView==="PAN"||ngoView==="TRANSPARENCY")&&(()=>{
+                      const aboutAsset=draft.assets.find(a=>a.role==="ABOUT"&&a.order===0);
+                      return <>
                         <div className={styles.pvNavyCard}>
-                          <Building2 size={20} color="#FBBF24"/>
+                          {aboutAsset?(
+                            <img src={`/api/cms-image-preview/${encodeURIComponent(aboutAsset.fileRef)}`} alt={aboutAsset.altText||"Organisation Logo"}
+                              style={{width:44,height:44,objectFit:"contain",borderRadius:8,marginBottom:4}}/>
+                          ):<Building2 size={20} color="#FBBF24"/>}
                           <p className={styles.pvNavyBrand}>CareGanga Foundation</p>
                           <p className={styles.pvNavySub}>
                             {ngoView==="PAN"?"Registered Non-Profit Tax Profile":ngoView==="80G"?"Eligible Charitable Organisation":"Transparency & Statutory Compliance"}
@@ -1251,8 +1298,8 @@ export function CmsNgoEditor({ngoView,canManage,canPublish}:{
                             </>
                           )}
                         </div>
-                      </>
-                    )}
+                      </>;
+                    })()}
 
                     {/* Certificates / Annual Reports / Documents Cards */}
                     <div className={styles.pvCertList}>
