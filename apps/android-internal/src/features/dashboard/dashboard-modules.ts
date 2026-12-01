@@ -199,7 +199,7 @@ export function getAuthorizedModules(
   }
 
   // 5. Registration & Approval
-  if (roleActions.includes("approvals.view") || roleActions.includes("approvals.propose")) {
+  if (roleActions.includes("approvals.view") || roleActions.includes("approvals.propose") || (roleActions.includes("approvals.review")&&roleActions.includes("documents.files.view")&&(roleActions.includes("membership.applications.review")||roleActions.includes("volunteers.applications.review")))) {
     list.push({
       key: "approvals",
       title: "Registration & Approval",
