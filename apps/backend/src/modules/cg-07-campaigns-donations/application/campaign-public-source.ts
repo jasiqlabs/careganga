@@ -1,10 +1,8 @@
 import {BadRequestException} from "@nestjs/common";
 import type {Pool,PoolClient} from "pg";
 
-/** CG07 original operational eligibility; independent CG18 CMS effective
- * placement is REQUIRED for anonymous publication, not just CG03 approval.
- * No donation, financial receipt, donor, internal staff or private docs flow.
- */
+/** Original CG03 operational approval and current CG07 publication intent.
+ * CMS teaser placement is editorial only. Private files and financial data remain protected. */
 const PUBLIC_SLUG=/^cg-camp-[0-9]{8}$/;
 const BASE=`
  FROM campaign c
@@ -106,8 +104,8 @@ export function campaignTeaserRefs(raw:unknown):string[]{
   throw new BadRequestException({code:"CMS_CAMPAIGN_SOURCE_INVALID",field:"sourceRefs"});
  return (raw as string[]).map(v=>v.toLowerCase());
 }
-export async function eligibleCampaignSources(db:Pool|PoolClient,root:string,refs?:string[]){
- const rows=await db.query<Source>(`SELECT ${PUBLIC_COLUMNS}${BASE}
+export async function eligibleCampaignSources(db:Pool|PoolClient,root:string,refs?:string[],publishedOnly=false){
+ const rows=await db.query<Source>(`SELECT ${PUBLIC_COLUMNS}${BASE}${publishedOnly?PUBLISHED:""}
   AND c.root_realm_id=$1
   ${refs?"AND c.id=ANY($2::uuid[])":""}
   ORDER BY c.created_at DESC,c.id DESC LIMIT 100`,refs?[root,refs]:[root]);
@@ -118,37 +116,24 @@ export async function validateCampaignTeaser(db:PoolClient,root:string,fields:Re
  if(refs.length&&(await eligibleCampaignSources(db,root,refs)).length!==refs.length)
   throw new BadRequestException({code:"CMS_CAMPAIGN_SOURCE_UNAVAILABLE",field:"sourceRefs"});
 }
-/** Cross-owner CMS source check per request, never a cached CG07 boolean. */
-const PUBLISHED=`
- AND EXISTS(SELECT 1 FROM cms_page p
-  JOIN cms_page_effective effective ON effective.page_id=p.id
-    AND effective.foundation_root_id=p.foundation_root_id
-  JOIN cms_publication publication ON publication.id=effective.publication_id
-    AND publication.page_id=p.id AND publication.foundation_root_id=p.foundation_root_id
-  JOIN cg03_case cg18review ON cg18review.realm_id=p.foundation_root_id
-    AND cg18review.case_kind='CMS_PUBLICATION'
-    AND cg18review.cms_page_id=p.id AND cg18review.cms_page_revision_id=publication.page_revision_id
-    AND cg18review.cms_content_digest=publication.source_content_digest
-    AND cg18review.status='OWNER_COMPLETED'
-  JOIN cg03_case_decision cms_decision ON cms_decision.realm_id=cg18review.realm_id
-    AND cms_decision.case_id=cg18review.id
-    AND cms_decision.id=publication.cg03_final_decision_ref
-    AND cms_decision.action='APPROVE'
-    AND cms_decision.actor_id<>cg18review.proposer_id
-    AND cms_decision.fresh_password_verified_at IS NOT NULL
-  JOIN cms_section_revision section ON section.foundation_root_id=p.foundation_root_id
-    AND section.page_revision_id=publication.page_revision_id
-  WHERE p.foundation_root_id=c.root_realm_id AND p.kind IN('HOME','ABOUT')
-    AND p.archived_at IS NULL
-    AND publication.state='EFFECTIVE' AND publication.effective_at<=now()
-    AND (publication.expires_at IS NULL OR publication.expires_at>now())
-    AND section.section_kind='CAMPAIGN_TEASER'
-    AND (section.structured_fields->'sourceRefs') ? c.id::text)`;
+/** Latest immutable publication choice is bound to the exact approved revision. */
+const latestPublication=(alias:string)=>`SELECT e.sequence,e.operation,e.source_revision,e.source_digest FROM cg07_campaign_publication_event e WHERE e.root_realm_id=${alias}.root_realm_id AND e.campaign_id=${alias}.id ORDER BY e.sequence DESC LIMIT 1`;
+const PUBLISHED=` AND EXISTS(SELECT 1 FROM (${latestPublication("c")}) publication
+ WHERE publication.operation IN('PUBLISH','MIGRATED') AND publication.source_revision=c.current_revision
+ AND publication.source_digest=rev.immutable_digest)`;
+export const campaignPublicationProjection=`
+ COALESCE((SELECT x.sequence::text FROM (${latestPublication("c")}) x),'0') AS "publicationVersion",
+ EXISTS(SELECT 1 FROM (${latestPublication("c")}) x WHERE x.operation IN('PUBLISH','MIGRATED') AND x.source_revision=c.current_revision AND x.source_digest=r.immutable_digest) AS "publicationEnabled",
+ (c.root_realm_id,c.id) IN(SELECT c.root_realm_id,c.id ${BASE}${PUBLISHED}) AS "publicLive"`;
+export async function campaignCanPublish(db:PoolClient,root:string,id:string){
+ const q=await db.query(`SELECT 1 ${BASE} AND c.root_realm_id=$1 AND c.id=$2 LIMIT 1`,[root,id]);
+ return q.rows.length===1;
+}
 /** Public DTO deliberately strips the opaque source id. No donation CTA
  * becomes active until US002's genuine verified donation route exists.
  */
 /** Actual live public count under the caller's current CG02 branch scope.
- * Uses exactly the same original CG07/CG03/CG18/CG19 eligibility as the
+ * Uses exactly the same original CG07/CG03/CG19 eligibility as the
  * public cards (no 100-item pagination), unlike operational APPROVED totals.
  */
 export async function countPublishedCampaignSources(db:Pool|PoolClient,root:string,

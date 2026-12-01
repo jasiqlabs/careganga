@@ -262,7 +262,7 @@ async function grantFreshRuntime(c,role){
  for(const x of tables.rows){
   const name="public."+ident(x.relname);
   if(x.relkind==="S"){await c.query("GRANT USAGE,SELECT ON SEQUENCE "+name+" TO "+q);continue;}
-  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":"SELECT,INSERT,UPDATE,DELETE";
+  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":x.relname==="cg07_campaign_publication_event"?"SELECT,INSERT":"SELECT,INSERT,UPDATE,DELETE";
   await c.query("GRANT "+access+" ON TABLE "+name+" TO "+q);
  }
  // The install marker is insert-once with an immutable database trigger.
@@ -285,6 +285,8 @@ const UPGRADE_RUNTIME_TABLES=new Map([
 async function grantUpgradeTablesRuntime(c,role,pending){
  const q=ident(role);
  for(const u of pending){
+  if(u.filename==="10015_cg07_direct_campaign_publication.sql")
+   await c.query("GRANT SELECT,INSERT ON TABLE public.cg07_campaign_publication_event TO "+q);
   const tables=UPGRADE_RUNTIME_TABLES.get(u.filename);
   if(!tables)continue;
   for(const t of tables)await c.query("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public."+ident(t)+" TO "+q);

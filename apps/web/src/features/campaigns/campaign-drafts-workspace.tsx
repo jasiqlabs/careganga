@@ -3,7 +3,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./campaigns-reference-ui.module.css";
 import {CampaignBannerPanel,CampaignSupportingDocumentsPanel} from "./campaign-banner-panel";
 const steps=["Basic Details","Project & Category","Team & Assignment","Budget & Targets","Documents & Media","Review & Submit"];
-type Row={ref:string;code:string;title:string;category:string;status:string;version:number;revision:number;
+type Row={publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;category:string;status:string;version:number;revision:number;
  branch:string|null;goalMinor:string|null;updatedAt:string;steps?:Record<string,unknown>};
 type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string;raisedMinor?:string|null};
 type Activity={code:string;title:string;action:string;at:string;by:string};
@@ -78,7 +78,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
  const choiceSeq=useRef(0),filterSeq=useRef(0);
  const pending=useRef<{key:string;body:Record<string,unknown>;method:"POST"|"PATCH";path:string}|null>(null);
  const submitPending=useRef<{key:string;ref:string;version:number}|null>(null);
- const lifecyclePending=useRef<{key:string;ref:string;version:number;action:"PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"}|null>(null);
+ const lifecyclePending=useRef<{key:string;ref:string;version:number;publicationVersion:string;action:"PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH"}|null>(null);
  const serial=useRef(0),editingSerial=useRef(0);
  const refresh=useCallback(async()=>{
   const id=++serial.current;setLoading(true);
@@ -157,25 +157,25 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
    setFailure(e instanceof Error?e.message:"Submission outcome unknown. Retry using the same original request.");
   }finally{setBusy(false);}
  };
- const lifecycle=async(row:Row,action:"PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW")=>{
+ const lifecycle=async(row:Row,action:"PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH")=>{
   if(!canManage||busy||pending.current||submitPending.current)return;
   const prior=lifecyclePending.current;
   if(prior&&(prior.ref!==row.ref||prior.version!==row.version||prior.action!==action)){
    setFailure("The previous campaign status change has an uncertain result. Retry its original action before changing another campaign.");return;
   }
-  const allowed=row.status==="APPROVED"?["PAUSE","CLOSE","WITHDRAW"]:
-   row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW"]:
+  const allowed=row.status==="APPROVED"?["PAUSE","CLOSE","WITHDRAW",row.publicationEnabled?"UNPUBLISH":"PUBLISH"]:
+   row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW",...(row.publicationEnabled?["UNPUBLISH"]:[])]:
    ["DRAFT","RETURNED"].includes(row.status)?["WITHDRAW"]:[];
   if(!allowed.includes(action))return;
-  if(!lifecyclePending.current)lifecyclePending.current={key:crypto.randomUUID(),ref:row.ref,version:row.version,action};
+  if(!lifecyclePending.current)lifecyclePending.current={key:crypto.randomUUID(),ref:row.ref,version:row.version,publicationVersion:row.publicationVersion??"0",action};
   const request=lifecyclePending.current;
   setBusy(true);setFailure("");setNotice("");
   try{
-   const result=await api<{status:string;version:number;replayed:boolean}>(request.ref+"/lifecycle","POST",
-    {requestKey:request.key,expectedVersion:request.version,action:request.action});
+   const publication=request.action==="PUBLISH"||request.action==="UNPUBLISH";
+   const result=await api<{status:string;version:number;replayed:boolean;publicLive?:boolean}>(request.ref+(publication?"/publication":"/lifecycle"),"POST",
+    {requestKey:request.key,expectedVersion:request.version,action:request.action,...(publication?{expectedPublicationVersion:request.publicationVersion}:{})});
    lifecyclePending.current=null;
-   setNotice("Campaign "+row.code+" is now "+result.status.replaceAll("_"," ").toLowerCase()+
-    ". Public visibility is independently checked on every request.");
+   setNotice(publication?(result.publicLive?"Campaign is live on the website.":request.action==="UNPUBLISH"?"Campaign unpublished.":"Publication saved; campaign is not currently eligible for public visibility."):"Campaign "+row.code+" is now "+result.status.replaceAll("_"," ").toLowerCase()+".");
    setEditing(false);setSelected(null);setDraft(blank());setSavedDraft(blank());void refresh();
   }catch(e){
    const code=e&&typeof e==="object"&&"status" in e?Number(e.status):0;
@@ -278,18 +278,18 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       {rows.map(row=><article key={row.ref} style={{...panel,padding:12}}>
        <div style={{...actions,justifyContent:"space-between"}}>
         <div><strong>{row.title}</strong>
-         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · <span className={styles.statusPill}>{row.status.replaceAll("_"," ")}</span> · {row.category}{(row.steps?.basic as {organizer?:string}|undefined)?.organizer?" · "+(row.steps?.basic as {organizer?:string}).organizer:""}{row.goalMinor?" · Goal ₹"+minorToRupees(row.goalMinor):""}</p></div>
+         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · <span className={styles.statusPill}>{row.status==="APPROVED"?(row.publicLive?"Live on Website":row.publicationEnabled?"Approved · Not currently live":"Approved · Not Published"):row.status.replaceAll("_"," ")}</span> · {row.category}{(row.steps?.basic as {organizer?:string}|undefined)?.organizer?" · "+(row.steps?.basic as {organizer?:string}).organizer:""}{row.goalMinor?" · Goal ₹"+minorToRupees(row.goalMinor):""}</p></div>
         <div style={actions}>
          <button type="button" disabled={busy||!!pending.current||!!submitPending.current||!!lifecyclePending.current}
           onClick={()=>void open(row)}>{canManage?"Open campaign":"View details"}</button>
          {canManage&&(row.status==="APPROVED"||row.status==="PAUSED"||row.status==="DRAFT"||row.status==="RETURNED")&&
-          <>{(row.status==="APPROVED"?["PAUSE","CLOSE","WITHDRAW"]:
-            row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW"]:["WITHDRAW"]).map(action=>
-           <button key={action} type="button" disabled={busy||!!pending.current||!!submitPending.current||
+          <>{(row.status==="APPROVED"?[row.publicationEnabled?"UNPUBLISH":"PUBLISH","PAUSE","CLOSE","WITHDRAW"]:
+            row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW",...(row.publicationEnabled?["UNPUBLISH"]:[])]:["WITHDRAW"]).map(action=>
+           <button key={action} type="button" className={action==="PUBLISH"?styles.launch:undefined} disabled={busy||!!pending.current||!!submitPending.current||
              !!lifecyclePending.current&&(lifecyclePending.current.ref!==row.ref||lifecyclePending.current.action!==action)}
-            onClick={()=>void lifecycle(row,action as "PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW")}>
+            onClick={()=>void lifecycle(row,action as "PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH")}>
             {lifecyclePending.current?.ref===row.ref&&lifecyclePending.current.action===action?"Retry ":""}
-            {action==="WITHDRAW"?"Cancel / withdraw":action==="PAUSE"?"Pause":action==="RESUME"?"Resume":"Complete"}
+            {action==="PUBLISH"?"Publish Live":action==="UNPUBLISH"?"Unpublish":action==="WITHDRAW"?"Cancel / withdraw":action==="PAUSE"?"Pause":action==="RESUME"?"Resume":"Complete"}
            </button>)}</>}
         </div>
        </div>
@@ -306,7 +306,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       <p>Approved campaigns: {summary?.active??"—"}</p>
       <p>Currently published campaigns: {summary?.publicCount??"—"}</p>
       <p>Awaiting verification: {summary?<button type="button" className={styles.inlineLink} onClick={()=>{setOffset(0);setStatusFilter("SUBMITTED");}}>View pending review</button>:"Not available"}</p>
-      <p>Approved campaigns are published separately.</p></>}</section>
+      <p>Publish approved campaigns directly from their campaign card.</p></>}</section>
      <section className={styles.sideCard}><h3>Funding Overview (₹)</h3>
       <p>Total goal: {summary?"₹"+minorToRupees(summary.goalMinor):"Not available"}</p>
       <p>Raised so far (verified net): <strong>{summary?.raisedMinor!=null?"₹"+minorToRupees(summary.raisedMinor):"Unavailable in current finance scope"}</strong></p>
@@ -426,7 +426,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
      <p><strong>Category:</strong> {draft.project.category} · <strong>Location:</strong> {draft.project.location||"Not selected"}</p>
      <p><strong>Goal:</strong> {draft.budget.goal||"Not entered"} INR · <strong>Expected cost:</strong> {draft.budget.expectedCost||"Not entered"} INR</p>
      <p><strong>Dates:</strong> {draft.budget.startAt||"Not entered"} – {draft.budget.endAt||"Not entered"}</p>
-     <p>After verification, approved campaigns can be published separately.</p>
+     <p>After verification, select Publish Live from All Campaigns.</p>
      {canManage&&<button type="button" disabled={busy||!!pending.current||!selected||
       selected.status!=="DRAFT"||hasUnsavedChanges}
        onClick={()=>void submitForReview()}>
