@@ -125,7 +125,7 @@ export class VolunteerApprovalService{
      LEFT JOIN volunteer vol ON vol.root_realm_id=v.root_realm_id AND vol.original_application_id=v.id
      WHERE c.realm_id=$1 AND c.case_kind='VOLUNTEER_APPLICATION'
        AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind='VOLUNTEER_APPLICATION' AND later.volunteer_application_id=c.volunteer_application_id AND later.volunteer_application_version>c.volunteer_application_version)
-       AND ($3='ALL' OR c.status=$3 OR ($3='ACTIVE' AND vol.status='ACTIVE') OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))
+       AND ($3='ALL' OR c.status=$3 OR ($3='APPROVED' AND c.status IN('PENDING_OWNER','OWNER_COMPLETED','FINAL_APPROVED')) OR ($3='ACTIVE' AND vol.status='ACTIVE') OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))
        AND ($4='' OR lower(c.case_number) LIKE $4 ESCAPE '\\'
          OR lower(v.application_ref) LIKE $4 ESCAPE '\\'
          OR lower(v.first_name||' '||v.last_name) LIKE $4 ESCAPE '\\'
