@@ -1,3 +1,4 @@
+import {readVerifiedBrandAsset} from "./verified-brand-asset";
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {PDFDocument} from "pdf-lib";
@@ -127,10 +128,7 @@ export class VolunteerCardService{
  }
  private async asset(row:BrandAsset){
   if(row.status!=="VALIDATED"||!row.object_version)throw conflict();
-  const bytes=await this.objects.readVerifiedPrivateObject({objectKey:row.object_key,objectVersion:row.object_version,maxBytes:2097152});
-  if(bytes.length!==Number(row.size_bytes)||hash(bytes)!==row.expected_sha256)
-   throw new ServiceUnavailableException("Original approved Foundation brand bytes could not be verified.");
-  return {bytes,mime:row.mime};
+  return readVerifiedBrandAsset(this.objects,row);
  }
  async issue(token:string,ref:string,raw:unknown){
   const a=await this.issuer(token),volunteerId=uuid(ref),x=object(raw,["requestKey","currentPassword","replaceCardRef"]),requestKey=uuid(x.requestKey),replaceCardRef=x.replaceCardRef===undefined?null:uuid(x.replaceCardRef);
