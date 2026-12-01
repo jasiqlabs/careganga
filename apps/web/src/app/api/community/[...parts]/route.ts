@@ -30,8 +30,8 @@ function destination(parts:string[],method:string):string|null{
   if(route==="volunteers/documents/intents"&&method==="POST")return "/api/documents/volunteer/intents";
  if(parts.length===4&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="intents"&&UUID.test(parts[3])&&method==="GET")
   return "/api/documents/volunteer/intents/"+parts[3];
- if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="intents"&&UUID.test(parts[3])&&parts[4]==="confirm"&&method==="POST")
-  return "/api/documents/volunteer/intents/"+parts[3]+"/confirm";
+ if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="intents"&&UUID.test(parts[3])&&["confirm","discard"].includes(parts[4])&&method==="POST")
+  return "/api/documents/volunteer/intents/"+parts[3]+"/"+parts[4];
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="applications"&&UUID.test(parts[3])&&parts[4]==="files"&&method==="GET")
   return "/api/documents/volunteer/applications/"+parts[3]+"/files";
  if(parts.length===5&&parts[0]==="volunteers"&&parts[1]==="documents"&&parts[2]==="files"&&UUID.test(parts[3])&&["download","revoke"].includes(parts[4])&&((parts[4]==="download"&&method==="GET")||(parts[4]==="revoke"&&method==="POST")))
@@ -59,7 +59,7 @@ function destination(parts:string[],method:string):string|null{
  if(parts.length===5&&parts[0]==="documents"&&parts[1]==="packs"&&UUID.test(parts[2])&&["CARD","CERTIFICATE","WELCOME"].includes(parts[3])&&parts[4]==="download"&&method==="GET")return "/api/v1/membership/documents/packs/"+parts[2]+"/"+parts[3]+"/download";
  if(route==="documents/intents"&&method==="POST")return "/api/documents/membership/intents";
  if(parts.length===3&&parts[0]==="documents"&&parts[1]==="intents"&&UUID.test(parts[2])&&method==="GET")return "/api/documents/membership/intents/"+parts[2];
- if(parts.length===4&&parts[0]==="documents"&&parts[1]==="intents"&&UUID.test(parts[2])&&parts[3]==="confirm"&&method==="POST")return "/api/documents/membership/intents/"+parts[2]+"/confirm";
+ if(parts.length===4&&parts[0]==="documents"&&parts[1]==="intents"&&UUID.test(parts[2])&&["confirm","discard"].includes(parts[3])&&method==="POST")return "/api/documents/membership/intents/"+parts[2]+"/"+parts[3];
  if(parts.length===4&&parts[0]==="documents"&&parts[1]==="applications"&&UUID.test(parts[2])&&parts[3]==="files"&&method==="GET")return "/api/documents/membership/applications/"+parts[2]+"/files";
  if(parts.length===4&&parts[0]==="documents"&&parts[1]==="files"&&UUID.test(parts[2])&&parts[3]==="download"&&method==="GET")return "/api/documents/membership/files/"+parts[2]+"/download";
  if(parts.length===4&&parts[0]==="documents"&&parts[1]==="files"&&UUID.test(parts[2])&&parts[3]==="revoke"&&method==="POST")return "/api/documents/membership/files/"+parts[2]+"/revoke";
@@ -71,9 +71,13 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const parts=guestScoped?["volunteers",...incoming.slice(2)]:incoming;
  if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files","me","cards"].includes(parts[2])||parts[1]==="claim"&&["start","complete"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
  if(!guestScoped&&(parts.join("/")==="volunteers/applications/guest-registration"||parts[1]==="claim"&&parts[0]==="volunteers"))return reply({message:"That volunteer application action is unavailable."},404);
+ const route=parts.join("/");
+ if(method==="POST"&&(route==="applications/session/new"||guestScoped&&route==="volunteers/applications/session/new")){
+  if(!isAllowedOrigin(request))return reply({message:"Submit this form from the CareGanga website."},403);
+  const out=reply({reset:true});out.cookies.set(guestScoped?"cg_volunteer_guest":"cg_membership_guest","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:guestScoped?"/api/community/volunteers/guest":"/",maxAge:0});return out;
+ }
  let target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
- const route=parts.join("/");
  if(method!=="GET"&&!isAllowedOrigin(request))return reply({message:"Submit this form from the CareGanga website."},403);
  const volunteerGuestStart=guestScoped&&route==="volunteers/applications/guest-registration";
  const publicRoute=["signup/start","signup","login","applications/guest-registration","applications/registration-options","applications/registration-postal-lookup"].includes(route)||volunteerGuestStart;

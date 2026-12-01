@@ -38,8 +38,11 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  useEffect(()=>{setProofReady(false);setReviewAccepted(false);},[chosen?.ref,chosen?.version]);
  const refresh=useCallback(async(preferredRef?:string)=>{
   const n=++sequence.current;
+  const query=new URLSearchParams(window.location.search);
+  const freshPlanStart=!preferredRef&&!chosenRef.current&&query.has("plan")&&!query.has("applicationRef")&&query.get("track")!=="1"&&query.get("paymentReturn")!=="1";
+  if(freshPlanStart){setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);chosenRef.current=null;setMember(null);setHistory(null);setIssued(null);setFee(null);return;}
   let phone:{verified?:boolean;guest?:boolean};
-  try{phone=await api<{verified?:boolean;guest?:boolean}>("/applications/session"+(new URLSearchParams(window.location.search).has("plan")?"?guestOnly=1":""));}catch(e){if(n===sequence.current){setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}if((e as {status?:number})?.status===401&&!preferredRef)return;throw e;}
+  try{phone=await api<{verified?:boolean;guest?:boolean}>("/applications/session"+(query.has("plan")?"?guestOnly=1":""));}catch(e){if(n===sequence.current){setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}if((e as {status?:number})?.status===401&&!preferredRef)return;throw e;}
   if(n!==sequence.current)return;
   if(!phone.verified&&!phone.guest){if(preferredRef)throw Error("Your private application could not be loaded. Retry the original save request in this browser.");setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
   const list=await api<{items:CG04Application[]}>("/applications");
@@ -75,7 +78,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
   const load=async()=>{try{const x=await api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee");if(active&&document.visibilityState==="visible")setFee({ref:chosen.ref,version:chosen.version,value:x});}
    catch{if(active&&document.visibilityState==="visible"&&failures<4){timer=window.setTimeout(()=>void load(),Math.min(2000*2**failures++,16000));}}
   };void load();return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);};},[chosen?.ref,chosen?.version,feeEpoch]);
- const saveAndContinue=async(record?:CG04Application)=>{await refresh(record?.ref);if(record&&["DRAFT","RETURNED"].includes(record.status)){setStepChoice({ref:record.ref,step:2});setResume(false);}setProofReady(false);setReviewAccepted(false);};
+ const saveAndContinue=async(record?:CG04Application)=>{if(record?.ref){const q=new URLSearchParams(window.location.search);q.set("applicationRef",record.ref);window.history.replaceState(window.history.state,"",window.location.pathname+"?"+q.toString());}await refresh(record?.ref);if(record&&["DRAFT","RETURNED"].includes(record.status)){setStepChoice({ref:record.ref,step:2});setResume(false);}setProofReady(false);setReviewAccepted(false);};
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError("");setNotice("");try{await job();}catch(e){setError(e instanceof Error?e.message:"Outcome uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;if(cmd.path.endsWith("/submit"))autoCheckout.current=cmd.path.split("/")[2];await refresh();if(!cmd.path.endsWith("/submit"))setNotice("Your application status has been updated.");});
  const saveProofType=(value:string=proofType)=>{
@@ -106,12 +109,18 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
   if(!current||busy||pending.current||(kind==="submit"&&(!proofReady||!reviewAccepted||step!==3)))return;
   send({path:"/applications/"+current.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:current.version}),...(kind==="submit"?{whatsappOptIn}:{})}});
  };
+ const startAnother=()=>void act(async()=>{
+  if(!window.confirm("Start a separate membership application? This browser will stop showing the previous private application. Save its reference and payment receipt first. This does not cancel your existing application or payment."))return;
+  await api("/applications/session/new","POST",{});
+  const q=new URLSearchParams(window.location.search);q.delete("applicationRef");q.delete("track");q.delete("paymentReturn");window.history.replaceState(window.history.state,"",window.location.pathname+(q.toString()?"?"+q.toString():""));
+  sequence.current++;pending.current=null;proofCommand.current=null;autoCheckout.current=null;chosenRef.current=null;setStepChoice(null);setProofType("");setProofReady(false);setReviewAccepted(false);setResume(false);setSigned(false);setHasAccess(false);setGuestSession(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);setLoading(false);
+ });
  const logout=()=>void act(async()=>{await api("/applications/session/logout","POST",{});pending.current=null;setSigned(false);setHasAccess(false);setGuestSession(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);});
  return <section className={`cg04-public cg04-self-service ${styles.wizard}`}><header className={styles.wizardHeader}><div className={styles.wizardBrand}><span aria-hidden="true">CG</span><div><strong>CareGanga Foundation</strong><p>Membership Registration{chosen?<>&nbsp;— <span className={styles.greenPlan}>{chosen.plan}</span> ({priceText(chosen.feeMinor)})</>:selectedPlan?<>&nbsp;— <span className={styles.greenPlan}>{selectedPlan.name}</span> ({priceText(selectedPlan.feeMinor)})</>:""}</p></div></div><a href="/membership">× Close</a></header>
  <nav className={styles.steps} aria-label="Registration progress">{["Personal Details","Documents","Review","Payment"].map((label,i)=><div key={label} aria-current={step===i+1?"step":undefined} data-done={step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"}><span>{step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"?"✓":i+1}</span><strong>{label}</strong></div>)}</nav><div className={styles.wizardBody}>
  {error&&<p className="cg04-error" role="alert">{error}</p>}{notice&&<p role="status" className="cg04-panel">{notice}</p>}
  {loading?<p role="status">Loading membership registration…</p>:!signed?<>{!requestedPlan&&resume?<><button type="button" onClick={()=>setResume(false)}>← New membership application</button><CommunityAuth heading="Resume your membership application" onSignedIn={async()=>{setError("");await refresh();}}/></>:<>{!requestedPlan&&<div className={styles.resumeLink}><span>Already a member?</span><button type="button" onClick={()=>setResume(true)}>Member sign in</button></div>}<MemberApplicationForm application={null} plans={plans} guest onSaved={saveAndContinue}/></>}</>:
- <>{!guestSession&&<div className="cg04-panel cg04-buttons"><strong>Your private membership account</strong><button disabled={busy} onClick={logout}>Sign out</button></div>}
+ <>{guestSession&&<div className="cg04-panel cg04-buttons"><button type="button" disabled={busy||!!pending.current} onClick={startAnother}>Register Another Member</button></div>}{!guestSession&&<div className="cg04-panel cg04-buttons"><strong>Your private membership account</strong><button disabled={busy} onClick={logout}>Sign out</button></div>}
  {hasAccess&&<>
  {(!guestSession||member)&&<details className="cg04-panel"><summary>Current membership and history</summary>{member?<p>{member.memberNumber} · {member.plan} · {member.status} · Valid {member.expiresOn?"until "+member.expiresOn:"for lifetime"}</p>:<p>No membership identity has been issued yet.</p>}
  {member&&history&&<details><summary>Membership renewals and branch history</summary>
