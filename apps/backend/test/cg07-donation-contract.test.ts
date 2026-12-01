@@ -762,3 +762,36 @@ test("Staff receipt download retains role, scope, byte and immutable ledger vali
  assert.match(code,/status='ISSUED'/);assert.match(code,/readVerifiedPrivateObject/);
  assert.match(code,/content_sha256/);assert.match(code,/getSubject/);
 });
+
+test("CG07 Standard Checkout binds the original order and signed captured payment",()=>{
+ const online=source("application/donation-online.service.ts");
+ const web=root("apps/web/src/features/campaigns/donation-checkout-sdk.ts");
+ const result=root("apps/web/src/features/campaigns/donation-payment-result.tsx");
+ const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
+ assert.match(online,/orderMode\?"RAZORPAY_ORDER":"RAZORPAY_LINK"/);
+ const validation=source("domain/donation-order-verification.ts");
+ assert.match(online,/matchesDonationOrder\(order,a\.id,d\.amount_minor,a\.external_reference\)/);
+ assert.match(online,/verifyDonationCheckoutSignature\(original\.external_reference,v\.paymentId,v\.signature,config\(\)\.secret\)/);
+ assert.match(online,/matchesCapturedDonationPayment\(order,payment,orderId,paymentId,d\.amount_minor\)/);
+ assert.match(validation,/order\.receipt===attemptId\.replaceAll/);
+ assert.match(validation,/timingSafeEqual/);
+ assert.match(validation,/payment\.order_id===orderId/);
+ assert.match(validation,/payment\.status==="captured"/);
+ assert.match(validation,/order\.amount_paid===amount/);
+ assert.match(online,/provider_payment_id=\$2 AND outcome='SUCCESS'/);
+ assert.match(web,/order_id:order\.orderId/);
+ assert.match(web,/verify-checkout/);
+ assert.match(result,/data\.paymentVerified===true\|\|data\.received===true/);
+ assert.match(result,/resume-checkout/);
+ assert.match(bff,/httpOnly:true/);
+ assert.match(bff,/parsed\.orderId!==resumeLink/);
+});
+test("CG07 instant payment acknowledgment is separate from the posted donation receipt",()=>{
+ const capture=source("application/donation-receipt-source.facade.ts");
+ const doc=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
+ assert.match(capture,/d\.status_token_digest=\$1 AND d\.status_token_expires_at>now\(\)/);
+ assert.match(capture,/p\.outcome='SUCCESS'/);
+ assert.match(doc,/capturedWithProof/);
+ assert.match(doc,/CG07-CAPTURE:/);
+ assert.match(doc,/Accounting reconciliation and the official donation receipt are separate/);
+});

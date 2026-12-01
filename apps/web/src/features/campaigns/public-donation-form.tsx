@@ -1,5 +1,6 @@
 "use client";
-import {useRef,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {isDonationCheckoutOrder,openDonationCheckout} from "./donation-checkout-sdk";
 type Outcome={status:string;amountMinor:string;currency:string;statusToken:string;expiresAt:string;replayed:boolean};
 type Payment={status:string;checkoutUrl:string|null;message?:string};
 type CorrectionRow={correctionNumber:string;originalNumber:string;amountMinor:string;issuedAt:string};
@@ -53,8 +54,14 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
  const intentKey=useRef<string|null>(null),linkKey=useRef<string|null>(null);
  const receiptMessageKeys=useRef<{EMAIL:string|null;WHATSAPP:string|null}>({EMAIL:null,WHATSAPP:null});
  const [receiptMessage,setReceiptMessage]=useState("");
+ const [recentPayment,setRecentPayment]=useState(false);
+ const [checkingRecent,setCheckingRecent]=useState(true);
+ useEffect(()=>{let active=true;const check=async()=>{try{
+  const r=await fetch("/api/public/donations/resume",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(18000)});
+  if(active&&r.status!==404)setRecentPayment(true);
+ }catch{if(active)setRecentPayment(true);}finally{if(active)setCheckingRecent(false);}};void check();return()=>{active=false;};},[]);
  const create=async(event:FormEvent)=>{
-  event.preventDefault();if(busy||!consent||proof||!paymentAvailable)return;
+  event.preventDefault();if(busy||!consent||proof||!paymentAvailable||recentPayment||checkingRecent)return;
   const expectedMinor=amountInMinor(amount);if(expectedMinor===null){setError("Enter a donation of at least ₹1, with no more than two decimal places.");return;}
   if(!intentKey.current)intentKey.current=crypto.randomUUID();
   setBusy(true);setError("");
@@ -73,13 +80,18 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
   if(!linkKey.current)linkKey.current=crypto.randomUUID();
   setError("");
   try{
-   const out=await api<Payment>("/payment-link",{statusToken:token,requestKey:linkKey.current});
+   const out=await api<Payment>("/payment-link",{statusToken:token,requestKey:linkKey.current,standardCheckout:true});
    setCheckout("");setLinkState(out.status);
-   if(out.status==="LINK_READY"&&out.checkoutUrl){
+   if(out.status==="LINK_READY"&&isDonationCheckoutOrder(out)){
+    if(out.amountMinor!==amountInMinor(amount))throw Error("Original order amount does not match your donation.");
+    setStatus("LINK_READY");await openDonationCheckout(out,{name,email,contact:mobile});
+   }else if(out.status==="LINK_READY"&&out.checkoutUrl){
     const u=new URL(out.checkoutUrl);
     if(u.protocol!=="https:"||u.hostname!=="rzp.io"||u.username||u.password||u.port)throw Error("The secure payment link could not be verified.");
-    setCheckout(u.toString());
-   }else setError(out.message??"Payment link is not confirmed. Check status before trying again.");
+    setCheckout(u.toString());setStatus("LINK_READY");
+    window.location.assign(u.toString());
+   }else if(["VERIFIED_EXTERNAL","RECEIVED_POSTED","RECONCILIATION_PENDING"].includes(out.status)){window.location.assign("/donate/success");}
+   else setError(out.message??"Payment link is not confirmed. Check status before trying again.");
   }catch(e){setError(e instanceof Error?e.message:"Payment outcome uncertain.");}
  };
  const payment=async()=>{
@@ -187,6 +199,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
   finally{setBusy(false);}
  };
  return <section className="cg-public-donation-form" aria-label="CareGanga donation">
+  {recentPayment&&!proof&&<section className="cg-donate-card" role="status"><h2>Continue your recent donation</h2><p>Check the original payment before starting another donation.</p><a className="cg-donate-result-primary" href="/donate/success">View payment status</a></section>}
   <form onSubmit={e=>void create(e)} className="cg-donate-form-grid">
    <section className="cg-donate-card"><h2><span>1</span> Choose Donation Amount (₹)</h2><div className="cg-donate-presets">{["500","1000","2500","5000"].map(v=><button key={v} type="button" aria-pressed={amount===v} disabled={busy||!!intentKey.current} onClick={()=>setAmount(v)}>₹{Number(v).toLocaleString("en-IN")}</button>)}</div>
    <label style={label}>Donation amount in rupees<input style={input} value={amount} readOnly={!!intentKey.current} required
@@ -225,19 +238,17 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
     <input type="checkbox" checked={consent} disabled={!!intentKey.current} required
      onChange={e=>setConsent(e.target.checked)}/>
     I confirm that I am voluntarily making this donation and agree to the Foundation's processing of supplied payment-contact information.{policies.length>0&&" I have read and agree to the published policies linked below."}</label>{policies.length>0&&<nav className="cg-donate-policies" aria-label="Published donation policies">{policies.map(p=><a key={p.href} href={p.href} target="_blank" rel="noopener noreferrer">{p.label}</a>)}</nav>}</section>
-   <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof||!paymentAvailable}>
-    {busy?"Checking donation…":"♥ Pay Securely"}</button>{!paymentAvailable&&<p className="cg-donate-unavailable" role="status">Online payment is temporarily unavailable. No payment will be taken. <a href="/contact">Contact the Foundation</a> or <button type="button" className="cg-donate-retry" onClick={()=>window.location.reload()}>try again</button>.</p>}</section>
+   <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof||recentPayment||checkingRecent||!paymentAvailable}>
+    {busy?"Processing payment…":"♥ Pay Securely"}</button>{!paymentAvailable&&<p className="cg-donate-unavailable" role="status">Online payment is temporarily unavailable. No payment will be taken. <a href="/contact">Contact the Foundation</a> or <button type="button" className="cg-donate-retry" onClick={()=>window.location.reload()}>try again</button>.</p>}</section>
   </form>
   {error&&<p role="alert" style={{color:"#9e3030"}}>{error}</p>}
   {proof&&<div style={{display:"grid",gap:12}}>
    <p role="status">Donation status: <strong>{status.replaceAll("_"," ").toLowerCase()}</strong>.
     {received?" Verified received.":status==="RECEIVED_POSTED"?" Check current status to confirm the received amount and receipt.":" Payment is not yet confirmed."}</p>
-   <p style={{fontSize:13}}>Save this private status proof somewhere safe. Do not post it publicly.</p>
-   <textarea aria-label="Private donation status proof" rows={2} style={{...input,fontFamily:"monospace",fontSize:12}}
-    readOnly value={proof}/>
+   <p style={{fontSize:13}}>Your payment will be confirmed after verification. Do not pay twice.</p>
    {!received&&!checkout&&["REQUESTED","LINK_READY"].includes(status)&&<button type="button" style={button} disabled={busy} onClick={()=>void payment()}>
-    Generate verified payment link</button>}
-   {checkout&&!received&&["REQUESTED","LINK_READY"].includes(status)&&<a href={checkout} target="_blank" rel="noopener noreferrer"
+    Retry secure checkout</button>}
+   {checkout&&!received&&["REQUESTED","LINK_READY"].includes(status)&&<a href={checkout}
     referrerPolicy="no-referrer" style={{...button,textAlign:"center",textDecoration:"none"}}>Open secure Razorpay payment page</a>}
    {status==="PAYMENT_PENDING"&&<p role="status">Your bank or other payment is awaiting original finance verification. Do not create another payment link.</p>}
    {linkState==="OUTCOME_UNKNOWN"&&<p role="alert">Payment-link outcome is uncertain. Do not create another request.</p>}
@@ -272,7 +283,8 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
      onClick={()=>void downloadCorrection(item.correctionNumber)}>
      Download separate verified correction</button>
    </div>)}
-   <div style={{display:"grid",gap:8,borderTop:"1px solid #d4d9e1",paddingTop:14}}>
+   <details className="cg-donate-extra"><summary>Private donation history and recovery</summary><div style={{display:"grid",gap:8,borderTop:"1px solid #d4d9e1",paddingTop:14}}>
+    <p style={{fontSize:13}}>Keep this private access reference only if you need to recover the donation later.</p><textarea aria-label="Private donation access reference" rows={2} style={{...input,fontFamily:"monospace",fontSize:12}} readOnly value={proof}/>
     <h3>My donation history</h3>
     <p style={{fontSize:13}}>Paste up to 19 other private donation proofs. Only donations proven by your supplied tokens will appear. No account lookup by phone, PAN or email.</p>
     <textarea aria-label="Additional private donation proofs" style={{...input,minHeight:72}}
@@ -295,7 +307,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
         onClick={()=>void listCorrections(historyTokens[item.proofIndex])}>
         View this donation's refund corrections</button>}
      </div>)}
-   </div>
+   </div></details>
    <button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Check donation status</button>
   </div>}
  </section>;

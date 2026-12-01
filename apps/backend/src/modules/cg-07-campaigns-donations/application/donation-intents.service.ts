@@ -137,8 +137,16 @@ export class DonationIntentsService{
   // existing truthful status rather than retrying or inventing payment.
   await this.online.refreshDonorStatus(token).catch(()=>undefined);
   const q=await this.db.query<{source_status:string;amount_minor:string;currency:string;
-   created_at:Date;refunded_minor:string;pending_refund_minor:string;receipt_status:string;attempt_status:string|null;provider_refund_state:string|null}>(`
+   created_at:Date;refunded_minor:string;pending_refund_minor:string;receipt_status:string;attempt_status:string|null;provider_refund_state:string|null;payment_verified:boolean}>(`
     SELECT d.source_status,d.amount_minor::text,d.currency,d.created_at,
+      EXISTS(SELECT 1 FROM donation_payment_event p JOIN donation_payment_attempt a
+       ON a.root_realm_id=p.root_realm_id AND a.id=p.attempt_id AND a.donation_id=p.donation_id
+       WHERE p.root_realm_id=d.root_realm_id AND p.donation_id=d.id
+        AND p.provider='razorpay' AND a.provider=p.provider AND a.method='ONLINE'
+        AND a.merchant_reference=p.merchant_reference AND p.outcome='SUCCESS'
+        AND p.amount_minor=d.amount_minor AND p.currency=d.currency
+        AND p.signed_verified_at IS NOT NULL AND p.provider_payment_id IS NOT NULL
+        AND a.status IN('VERIFIED_EXTERNAL','RECEIVED_POSTED')) AS payment_verified,
       (SELECT p.state FROM donation_provider_refund p
        JOIN donation_refund_request r ON r.root_realm_id=p.root_realm_id
         AND r.id=p.refund_request_id
@@ -180,6 +188,7 @@ export class DonationIntentsService{
    refundPendingMinor:pendingRefund.toString(),refundPending:pendingRefund>0n,
    refundStatus,netReceivedMinor:net.toString(),
    receiptStatus:row.receipt_status,currency:row.currency,received:posted,
+   paymentVerified:row.payment_verified,
    createdAt:row.created_at.toISOString(),
    message:posted&&gatewayRefundPending?
     row.provider_refund_state==="PROVIDER_PROCESSED"?

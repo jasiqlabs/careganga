@@ -35,6 +35,24 @@ const donorName=(ciphertext:string)=>readPrivateDonor(ciphertext).name;
 @Injectable()
 export class DonationReceiptSourceFacade{
  constructor(private readonly branches:BranchSourceFacade){}
+ /** Payment capture acknowledgment is not an official ledger receipt. It
+  * uses the original expiring donor capability and exact immutable capture. */
+ async capturedWithProof(tx:PoolClient,proofDigest:string){
+  if(!/^[a-f0-9]{64}$/.test(proofDigest))throw new NotFoundException("Original verified payment unavailable.");
+  const q=await tx.query<{donation_number:string;amount_minor:string;payment_id:string;verified_at:Date;source_digest:string}>(`
+   SELECT d.donation_number,d.amount_minor::text,p.provider_payment_id AS payment_id,
+    p.signed_verified_at AS verified_at,p.immutable_digest AS source_digest
+   FROM donation d JOIN donation_payment_event p ON p.root_realm_id=d.root_realm_id AND p.donation_id=d.id
+   JOIN donation_payment_attempt a ON a.root_realm_id=p.root_realm_id AND a.id=p.attempt_id AND a.donation_id=d.id
+   WHERE d.status_token_digest=$1 AND d.status_token_expires_at>now()
+    AND d.currency='INR' AND d.source_status IN('VERIFIED_EXTERNAL','RECEIVED_POSTED')
+    AND p.provider='razorpay' AND p.outcome='SUCCESS' AND p.currency=d.currency AND p.amount_minor=d.amount_minor
+    AND p.provider_payment_id IS NOT NULL AND a.method='ONLINE' AND a.provider=p.provider
+    AND a.merchant_reference=p.merchant_reference AND a.status IN('VERIFIED_EXTERNAL','RECEIVED_POSTED')
+   LIMIT 2 FOR SHARE OF d,p,a`,[proofDigest]);
+  if(q.rows.length!==1)throw new NotFoundException("Original verified payment unavailable.");
+  return q.rows[0];
+ }
  async original(tx:PoolClient,actor:VerifiedFoundationActor,ref:string){
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(ref))
    throw new NotFoundException("Donation is unavailable.");
