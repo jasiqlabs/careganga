@@ -5,6 +5,7 @@ export type RoleOption = {
   label: string;
   context: string;
   areaLevel?:CG01RoleAreaLevel;
+  protected?:boolean;
 };
 
 export type UserNotice = {

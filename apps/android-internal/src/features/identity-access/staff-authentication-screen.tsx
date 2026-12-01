@@ -25,7 +25,7 @@ const SecurityPolicyScreen = lazy(() => import("./security-policy-screen").then(
 const AccountsScreen = lazy(() => import("./accounts-screen").then(m => ({ default: m.AccountsScreen })));
 const ChangePasswordScreen = lazy(() => import("./change-password-screen").then(m => ({ default: m.ChangePasswordScreen })));
 const MyAccountScreen = lazy(() => import("./my-account-screen").then(m => ({ default: m.MyAccountScreen })));
-const ProposalScreen = lazy(() => import("../registration-approvals/proposal-screen").then(m => ({ default: m.ProposalScreen })));
+const NativeRegistrationInbox = lazy(() => import("../registration-approvals/native-registration-inbox").then(m => ({ default: m.NativeRegistrationInbox })));
 const NativeOwnCenterPortal = lazy(() => import("../health-network/native-own-center-portal").then(m => ({ default: m.NativeOwnCenterPortal })));
 const NativePlatformConfiguration = lazy(() => import("../platform-configuration/native-platform-configuration").then(m => ({ default: m.NativePlatformConfiguration })));
 const NativeCmsEditorial = lazy(() => import("../cms/native-cms-editorial").then(m => ({ default: m.NativeCmsEditorial })));
@@ -1036,7 +1036,10 @@ export function StaffAuthenticationScreen() {
     );
   }
   if (approvalsOpen && token && actor) {
-    if (!roleActions.includes("approvals.view") && !roleActions.includes("approvals.propose"))
+    const canAccess=roleActions.includes("approvals.view")||roleActions.includes("approvals.propose");
+    const canMember=["approvals.review","membership.applications.review","documents.files.view"].every(k=>roleActions.includes(k));
+    const canVolunteer=["approvals.review","volunteers.applications.review","documents.files.view"].every(k=>roleActions.includes(k));
+    if (!canAccess&&!canMember&&!canVolunteer)
       return (
         <AccessDeniedScreen
           reason="Protected approval records require permission."
@@ -1046,7 +1049,7 @@ export function StaffAuthenticationScreen() {
     return (
       renderInShell(<ScreenErrorBoundary onExit={() => setApprovalsOpen(false)}>
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
-          <ProposalScreen token={token} canConfigure={roleActions.includes("approvals.process.manage")}
+          <NativeRegistrationInbox key={token} token={token} canAccess={canAccess} canMember={canMember} canVolunteer={canVolunteer} canConfigure={roleActions.includes("approvals.process.manage")}
             canPropose={roleActions.includes("approvals.propose")}
             canReview={roleActions.includes("approvals.review")}
             onExit={() => setApprovalsOpen(false)} onExpired={expireSession} />

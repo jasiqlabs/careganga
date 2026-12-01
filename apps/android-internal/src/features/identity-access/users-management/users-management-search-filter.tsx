@@ -72,12 +72,13 @@ export function UsersSearchFilter({
 
         <TextInput
           accessibilityLabel="Search staff by name, mobile or email"
-          placeholder="Search by name, ID, email, mob…"
+          placeholder="Search by name, email, mobile…"
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={onSearchChange}
           onSubmitEditing={()=>onSubmitSearch(search)}
           returnKeyType="search"
+          maxLength={80}
           autoCapitalize="none"
           autoCorrect={false}
           style={styles.searchInput}

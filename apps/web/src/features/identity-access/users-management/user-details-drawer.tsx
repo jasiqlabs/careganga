@@ -119,12 +119,13 @@ export function UserDetailsDrawer({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [statusDropdownOpen]);
 
-  // Load audit history when audit viewing is authorized
+  // Load audit history when drawer opens and audit viewing is authorized
+  const canViewAudit = actions.includes("access.audit.view");
   useEffect(() => {
-    if (account && actions.includes("access.audit.view")) {
+    if (isOpen && account?.accountRef && canViewAudit) {
       onLoadHistory(account.accountRef);
     }
-  }, [account, actions, onLoadHistory]);
+  }, [isOpen, account?.accountRef, canViewAudit, onLoadHistory]);
 
   // Reset internal states on account change
   useEffect(() => {

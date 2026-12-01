@@ -101,7 +101,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
-  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">(initialAccountRef?"accounts":"employees");
+  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">("accounts");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [density, setDensity] = useState<Density>("comfortable");
 
@@ -116,6 +116,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [currentPassword,setCurrentPassword]=useState("");
   const [roleRef, setRoleRef] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [searchRole, setSearchRole] = useState("");
@@ -132,6 +133,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
     ++roleRead.current;
     ++historyRead.current;
     setList(null);
+    setCurrentPassword("");setNewPassword("");
     setRoles([]);
     setRolesLoading(false);
     setActions([]);
@@ -216,14 +218,15 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const canAssign = actions.includes("roles.assign");
   const canStatus = !roleAssignment && actions.includes("accounts.status.manage");
   const ownerDirectories=[{key:"accounts" as const,label:"Staff accounts",allowed:actions.includes("accounts.view")},{key:"employees" as const,label:"Employees",allowed:actions.includes("hr.employees.view")},{key:"members" as const,label:"Members",allowed:actions.includes("membership.members.view")},{key:"volunteers" as const,label:"Volunteers",allowed:actions.includes("volunteers.view")}].filter(x=>x.allowed);
-  const activeDirectory=roleAssignment||createOnly?"accounts":ownerDirectories.some(x=>x.key===directory)?directory:(ownerDirectories[0]?.key??"accounts");
+  const visibleDirectories=ownerDirectories.filter(item=>item.key==="accounts");
+  const activeDirectory=roleAssignment||createOnly?"accounts":visibleDirectories.some(x=>x.key===directory)?directory:(visibleDirectories[0]?.key??"accounts");
   const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
-  async function roleSearch(value: string) {
+  async function roleSearch(value: string,create=false) {
     const request = ++roleRead.current;
     setRolesLoading(true);
     try {
-      const params = new URLSearchParams({ search: value });
+      const params = new URLSearchParams({ search: value,...(create?{purpose:"create-account"}:{}) });
       const result = await read<{ options: RoleOption[] }>("roles/options?" + params.toString());
       if (request !== roleRead.current) return;
       if (!Array.isArray(result.options)) throw new Error("Invalid role response");
@@ -252,12 +255,12 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
     setFullName("");
     setEmail("");
     setPhone("");
-    setNewPassword("");
+    setNewPassword("");setCurrentPassword("");
     setRoleRef("");
     setSearchRole("");
     setNotice(null);
     requestKey.current = crypto.randomUUID();
-    void roleSearch("");
+    void roleSearch("",true);
   }
 
   useEffect(() => {
@@ -316,8 +319,10 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
     requestKey.current = crypto.randomUUID();
   }
 
-  async function loadAccountHistory(accountRef: string) {
-    if (!actions.includes("access.audit.view")) return;
+  const canAudit = actions.includes("access.audit.view");
+
+  const loadAccountHistory = useCallback(async (accountRef: string) => {
+    if (!canAudit) return;
     const request = ++historyRead.current;
     try {
       const result = await read<{
@@ -341,12 +346,12 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         setNotice({ kind: "error", text: "Access history could not be verified." });
       }
     }
-  }
+  }, [canAudit, purge]);
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canCreate || busy || createLock.current || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef)) return;
-    if (fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8) return;
+    if (fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8 || (roles.find(r=>r.value===roleRef)?.protected&&currentPassword.length<8)) return;
     createLock.current = true;
     setBusy(true);
     setNotice(null);
@@ -357,29 +362,35 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         mobile: phone.trim(),
         password: newPassword,
         roleRef,
+        ...(roles.find(r=>r.value===roleRef)?.protected?{currentPassword}:{}),
         requestKey: requestKey.current
       });
       setEditor(null);
-      setNewPassword("");
+      setNewPassword("");setCurrentPassword("");
       setDirectory("accounts");
       setNotice({ kind: "success", text: "Staff account created. Complete the role’s area assignment before sign-in if required." });
       requestKey.current = "";
       await load(applied, 0, filter);
     } catch (e) {
+      const isProtected = Boolean(roles.find(r=>r.value===roleRef)?.protected);
       if (e instanceof Error && e.message === "UNKNOWN") setUncertain(true);
-      if (e instanceof Error && /session expired|permission denied/i.test(e.message)) purge(e.message);
+      if (e instanceof Error && /session expired/i.test(e.message)) purge(e.message);
+      else if (e instanceof Error && /permission denied/i.test(e.message) && !isProtected) purge(e.message);
       else {
         setNotice({
           kind: e instanceof Error && e.message === "UNKNOWN" ? "uncertain" : "error",
           text:
             e instanceof Error && e.message === "UNKNOWN"
               ? "Account creation is unconfirmed. Refresh before another attempt."
+              : e instanceof Error && /permission denied/i.test(e.message) && isProtected
+              ? "Verify your current Super Admin password and account creation permission."
               : e instanceof Error
               ? e.message
               : "Staff account creation could not be confirmed."
         });
       }
     } finally {
+      setCurrentPassword("");
       createLock.current = false;
       setBusy(false);
     }
@@ -567,7 +578,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         </div>
       )}
 
-      {!createOnly&&!roleAssignment&&ownerDirectories.length>1&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{ownerDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
+      {!createOnly&&!roleAssignment&&visibleDirectories.length>0&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{visibleDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
       {!createOnly&&activeDirectory==="employees"&&<HrEnrollmentWorkspace canViewApps={false} canManage={false} canViewEmployees canSelectAccounts={false} canSelectRoles={actions.includes("roles.select")} canViewPrivate={false} canManagePrivate={false} referenceLayout onAddStaff={canCreate?openCreate:undefined}/>}
       {!createOnly&&activeDirectory==="members"&&<div className="cg04-admin"><MemberRoster canExport={actions.includes("membership.members.export")} canIssueDocs={actions.includes("membership.documents.issue")}/></div>}
       {!createOnly&&activeDirectory==="volunteers"&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={actions.includes("volunteers.export")} canConfigure={false} canIssueCards={actions.includes("volunteers.documents.issue")} canReimburse={false} canImport={false}/>}
@@ -645,12 +656,12 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
       {/* Section 3: Add New Staff Account Drawer */}
       <AddStaffDrawer
         isOpen={editor === "create"}
-        onClose={() => setEditor(null)}
+        onClose={() => {setEditor(null);setCurrentPassword("");setNewPassword("");}}
         roles={roles}
         rolesLoading={rolesLoading}
         searchRole={searchRole}
         onSearchRoleChange={setSearchRole}
-        onSearchRoleSubmit={() => void roleSearch(searchRole)}
+        onSearchRoleSubmit={() => void roleSearch(searchRole,true)}
         fullName={fullName}
         onFullNameChange={setFullName}
         email={email}
@@ -659,8 +670,9 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         onPhoneChange={setPhone}
         newPassword={newPassword}
         onNewPasswordChange={setNewPassword}
+        currentPassword={currentPassword} onCurrentPasswordChange={setCurrentPassword}
         roleRef={roleRef}
-        onRoleRefChange={setRoleRef}
+        onRoleRefChange={v=>{setRoleRef(v);setCurrentPassword("");}}
         busy={busy}
         uncertain={uncertain}
         notice={notice}
@@ -687,7 +699,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         isOpen={editor === "edit"}
         onClose={() => setEditor(null)}
         account={target}
-        roles={roles}
+        roles={roles.filter(r=>!r.protected)}
         rolesLoading={rolesLoading}
         roleRef={roleRef}
         onRoleRefChange={setRoleRef}
@@ -706,7 +718,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         isOpen={activeModal === "assignRole"}
         onClose={() => setActiveModal(null)}
         account={target}
-        roles={roles}
+        roles={roles.filter(r=>!r.protected)}
         rolesLoading={rolesLoading}
         selectedRoleRef={roleRef}
         onSelectRoleRef={setRoleRef}

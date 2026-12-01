@@ -167,7 +167,7 @@ export class RolesService {
       }
     };
   }
-  async options(bearer:string,search=""){
+  async options(bearer:string,search="",purpose?:string){
     let actor:VerifiedFoundationActor;
     try{actor=await this.sessions.requireAction(bearer,"roles.select");}
     catch(error){
@@ -179,16 +179,22 @@ export class RolesService {
       }
     }
     if(typeof search!=="string"||search.length>80)throw new BadRequestException();
-    const rows=await this.db.query<{id:string;name:string;area_level:AreaLevel}>(`
-      SELECT r.id,r.name,r.area_level FROM role r WHERE r.realm_id=$1 AND r.active=true AND r.is_protected=false
+    if(purpose!==undefined&&purpose!=="create-account")throw new BadRequestException("Choose a valid role lookup.");
+    let includeRoot=false;
+    if(purpose==="create-account"){
+      await this.sessions.requireAction(bearer,"accounts.create");await this.sessions.requireAction(bearer,"roles.assign");
+      const root=await this.db.query(`SELECT 1 FROM account_role ar JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id JOIN access_realm realm ON realm.id=ar.realm_id WHERE ar.account_id=$1 AND ar.realm_id=$2 AND ar.revoked_at IS NULL AND r.active AND r.is_protected AND realm.realm_key=\'FOUNDATION_ROOT\'`,[actor.accountId,actor.realmId]);includeRoot=Boolean(root.rowCount);
+    }
+    const rows=await this.db.query<{id:string;name:string;area_level:AreaLevel;is_protected:boolean}>(`
+      SELECT r.id,r.name,r.area_level,r.is_protected FROM role r WHERE r.realm_id=$1 AND r.active=true AND ((r.is_protected=false
       AND NOT EXISTS(
         SELECT 1 FROM role_grant g WHERE g.role_id=r.id
           AND g.capability_key IN ('roles.manage','identity.security-policy.manage')
-      )
+      )) OR ($3::boolean AND r.is_protected AND r.normalized_name='super admin'))
       AND ($2='' OR r.normalized_name LIKE $2)
-      ORDER BY r.normalized_name,r.id LIMIT 30`,
-      [actor.realmId,search?("%"+search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):""]);
-    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation",areaLevel:r.area_level}))};
+      ORDER BY r.is_protected DESC,r.normalized_name,r.id LIMIT 30`,
+      [actor.realmId,search?("%"+search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",includeRoot]);
+    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation",areaLevel:r.area_level,...(r.is_protected?{protected:true}:{})}))};
   }
 
   /** CG10 may freeze only an original active, non-protected role proposal;
