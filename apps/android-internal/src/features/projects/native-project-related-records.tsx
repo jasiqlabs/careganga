@@ -1,0 +1,25 @@
+import React,{useEffect,useState} from "react";
+import {ActivityIndicator,Pressable,Text,View} from "react-native";
+import {identityRequest} from "../identity-access/http-client";
+import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
+import type {CG05TaskList,CG05ActivityList,CG05VisitList} from "@careganga/api-contracts";
+type Kind="Tasks"|"Field Visits"|"Activities"|"Beneficiaries";
+type Result={count:number;rows:{ref:string;title:string;status:string}[];hasMore:boolean};
+type Beneficiaries={summary:{total:number};items:{ref:string;reference:string;name:string;verification:string}[];hasMore:boolean};
+const sources=[{kind:"Tasks",permission:"projects.tasks.view",manage:"projects.tasks.manage",path:"project-tasks",mine:"field/me/tasks"},{kind:"Field Visits",permission:"projects.visits.view",manage:"projects.visits.manage",path:"field-visits",mine:"field-visits"},{kind:"Activities",permission:"projects.activities.view",manage:"projects.activities.manage",path:"activities",mine:"field/me/activities"},{kind:"Beneficiaries",permission:"beneficiaries.view",manage:"beneficiaries.view",path:"beneficiaries",mine:"beneficiaries"}] as const;
+const nice=(x:string)=>x.toLowerCase().replaceAll("_"," ").replace(/^./,s=>s.toUpperCase());
+function normalize(kind:Kind,v:unknown):Result{
+ if(kind==="Tasks"){const x=v as CG05TaskList;return {count:x.counts.total,rows:x.items.map(t=>({ref:t.ref,title:t.title,status:t.status})),hasMore:x.hasMore};}
+ if(kind==="Field Visits"){const x=v as CG05VisitList;return {count:x.total,rows:x.items.map(t=>({ref:t.ref,title:t.code+" · "+t.visitType,status:t.status})),hasMore:x.hasMore};}
+ if(kind==="Activities"){const x=v as CG05ActivityList;return {count:x.counts.total,rows:x.items.map(t=>({ref:t.ref,title:t.title,status:t.status})),hasMore:x.hasMore};}
+ const x=v as Beneficiaries;return {count:x.summary.total,rows:x.items.map(t=>({ref:t.ref,title:t.reference+" · "+t.name,status:t.verification})),hasMore:x.hasMore};
+}
+export function NativeProjectRelatedRecords({token,projectRef,actions,onExpired,onOpen}:{token:string;projectRef:string;actions:string[];onExpired:()=>void;onOpen?:(kind:Kind)=>void}){
+ const available=sources.filter(s=>actions.includes(s.permission));
+ const [selected,setSelected]=useState<Kind|null>(null),[result,setResult]=useState<Result|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(""),[revision,setRevision]=useState(0);
+ const current=available.find(s=>s.kind===selected),manage=current?actions.includes(current.manage):false;
+ useEffect(()=>{let live=true;setResult(null);setError("");if(!current){setLoading(false);return;}setLoading(true);const q=new URLSearchParams({projectRef});if(current.kind!=="Beneficiaries")q.set("tab",manage?"ALL":"MY");void identityRequest("/api/v1/"+(manage?current.path:current.mine)+"?"+q,{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){if(live)onExpired();throw Error("Sign in again.");}if(!r.ok)throw Error("Related records unavailable.");return normalize(current.kind,await r.json());}).then(v=>{if(live)setResult(v);}).catch(()=>{if(live)setError("Current related records unavailable.");}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[current,manage,projectRef,token,revision]);
+ if(!available.length)return null;
+ const button=(label:string,press:()=>void,active=false)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:active}} onPress={press} style={{borderWidth:1,borderColor:theme.border,borderRadius:8,padding:10,minHeight:44,justifyContent:"center",backgroundColor:active?theme.primary:theme.surface}}><Text style={{color:active?theme.primaryText:theme.text,fontWeight:"600"}}>{label}</Text></Pressable>;
+ return <View style={{backgroundColor:theme.surface,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:14,gap:10}}><Text style={{fontWeight:"700",color:theme.text}}>Related Operations</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{available.map(s=>button(s.kind,()=>{setResult(null);setError("");setSelected(s.kind);setRevision(v=>v+1);},selected===s.kind))}</View>{!current?<Text>Select a section to view current project records.</Text>:<><Text style={{fontWeight:"600"}}>{current.kind}{result?" ("+result.count+")":""}</Text>{onOpen&&button("Open "+current.kind+" module",()=>onOpen(current.kind))}{loading?<ActivityIndicator accessibilityLabel="Loading related records"/>:error?<><Text accessibilityRole="alert">{error}</Text>{button("Retry",()=>setRevision(v=>v+1))}</>:result&&!result.rows.length?<Text>No permitted related records.</Text>:result?<>{result.rows.map(r=><View key={r.ref} style={{paddingVertical:8,borderTopWidth:1,borderColor:theme.border}}><Text style={{fontWeight:"600"}}>{r.title}</Text><Text style={{color:theme.mutedText}}>{nice(r.status)}</Text></View>)}{result.hasMore&&<Text>More records are available in the full module.</Text>}</>:null}</>}</View>;
+}
