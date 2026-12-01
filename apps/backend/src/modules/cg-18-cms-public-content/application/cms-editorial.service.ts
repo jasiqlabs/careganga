@@ -494,18 +494,26 @@ export class CmsEditorialService{
    const root=(await tx.query<{id:string}>("SELECT id FROM access_realm WHERE realm_key='FOUNDATION_ROOT' FOR UPDATE")).rows[0]?.id;
    if(!root)throw Error("CMS Foundation root unavailable");
    for(const v of entries){
-    const existing=(await tx.query<{id:string;eligible:boolean}>(
+    const existing=(await tx.query<{id:string;eligible:boolean;recover_terms:boolean;next_revision:number}>(
      "SELECT p.id,(p.kind='POLICY' AND p.release_baseline AND p.archived_at IS NULL AND p.draft_revision_no=1 "+
      "AND EXISTS(SELECT 1 FROM cms_page_revision r WHERE r.foundation_root_id=p.foundation_root_id AND r.page_id=p.id AND r.revision_no=1 AND r.release_baseline AND NOT r.policy_release_v1) "+
      "AND NOT EXISTS(SELECT 1 FROM cms_page_revision r WHERE r.foundation_root_id=p.foundation_root_id AND r.page_id=p.id AND r.revision_no<>1) "+
      "AND NOT EXISTS(SELECT 1 FROM cms_publication q WHERE q.foundation_root_id=p.foundation_root_id AND q.page_id=p.id)) AS eligible "+
+     ",(p.slug='terms-and-conditions' AND p.kind='POLICY' AND p.archived_at IS NULL "+
+     "AND NOT EXISTS(SELECT 1 FROM cms_publication q WHERE q.foundation_root_id=p.foundation_root_id AND q.page_id=p.id) "+
+     "AND NOT EXISTS(SELECT 1 FROM cms_page_revision r WHERE r.foundation_root_id=p.foundation_root_id AND r.page_id=p.id AND r.policy_release_v1)) AS recover_terms "+
+     ",(SELECT COALESCE(MAX(r.revision_no),0)+1 FROM cms_page_revision r WHERE r.foundation_root_id=p.foundation_root_id AND r.page_id=p.id) AS next_revision "+
      "FROM cms_page p WHERE p.foundation_root_id=$1 AND p.slug=$2 FOR UPDATE OF p",[root,v.slug])).rows[0];
-    if(existing&&!existing.eligible)continue;
-    const revisionNo=existing?2:1;
+    // An existing staff draft can otherwise prevent Terms from ever being published.
+    // Publish a distinct default revision; keep the staff draft pointer and content intact.
+    const recoverTerms=!!existing&&!existing.eligible&&existing.recover_terms&&v.slug==="terms-and-conditions";
+    if(existing&&!existing.eligible&&!recoverTerms)continue;
+    const revisionNo=existing?Number(existing.next_revision):1;
     const page=existing?.id??(await tx.query<{id:string}>("INSERT INTO cms_page(foundation_root_id,slug,kind,draft_revision_no,release_baseline) VALUES($1,$2,$3,1,true) RETURNING id",[root,v.slug,v.kind])).rows[0].id;
-    if(existing)await tx.query("UPDATE cms_page SET draft_revision_no=2,version=version+1 WHERE foundation_root_id=$1 AND id=$2",[root,page]);
+    if(existing&&!recoverTerms)await tx.query("UPDATE cms_page SET draft_revision_no=2,version=version+1 WHERE foundation_root_id=$1 AND id=$2",[root,page]);
+    if(recoverTerms)await tx.query("UPDATE cms_page SET version=version+1 WHERE foundation_root_id=$1 AND id=$2",[root,page]);
     const digest=sha(v);
-    const rev=(await tx.query<{id:string}>("INSERT INTO cms_page_revision(foundation_root_id,page_id,revision_no,title,seo_title,seo_description,seo_canonical_path,content_digest,release_baseline,policy_release_v1) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,true) RETURNING id",[root,page,revisionNo,v.title,v.seoTitle,v.seoDescription,v.canonicalPath,digest])).rows[0].id;
+    const rev=(await tx.query<{id:string}>("INSERT INTO cms_page_revision(foundation_root_id,page_id,revision_no,title,seo_title,seo_description,seo_canonical_path,content_digest,release_baseline,policy_release_v1,terms_release_recovery) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,true,$9) RETURNING id",[root,page,revisionNo,v.title,v.seoTitle,v.seoDescription,v.canonicalPath,digest,recoverTerms])).rows[0].id;
     for(const sec of v.sections)await tx.query("INSERT INTO cms_section_revision(foundation_root_id,page_revision_id,section_kind,order_no,structured_fields) VALUES($1,$2,$3,$4,$5::jsonb)",[root,rev,sec.kind,sec.order,JSON.stringify(sec.fields)]);
     const pub=(await tx.query<{id:string}>("INSERT INTO cms_publication(foundation_root_id,page_id,page_revision_id,source_content_digest,publication_key,state,effective_at,release_baseline) VALUES($1,$2,$3,$4,$5,'EFFECTIVE',now(),true) RETURNING id",[root,page,rev,digest,randomUUID()])).rows[0].id;
     await tx.query("INSERT INTO cms_page_effective(foundation_root_id,page_id,publication_id) VALUES($1,$2,$3)",[root,page,pub]);
