@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec extracted exact Standard Checkout signature/order/capture predicates into a pure CG07 domain helper and added eight executable unit cases covering valid capture, forged signature, different order/payment, wrong currency/amount, partial/failed/authorized/unpaid states. Full application suite and live Razorpay still not run.
+
 - 1 Dec payment status parity: additive paid/unpaid pending scoped dashboard metrics and filters distinguish signed capture from original posted finance totals; native status label and retry guard recognize verified capture. Added Standard Checkout and payment acknowledgment source regression assertions. Existing finance report fields, cash/bank/refund workflows retained. Full build, executable test, live Razorpay and independent review NOT_RUN; do not claim release-ready.
 
 - 1 Dec instant verified payment document: CG19 renders a private capture acknowledgment only from a unique original signed Razorpay capture and expiring donor proof. The success-screen Download Receipt action returns the existing official PDF if issued, otherwise the explicitly labeled payment acknowledgment (not an accounting receipt/tax certificate). No change to immutable official receipt/ledger issuance or provider refund logic. Runtime and independent review pending.

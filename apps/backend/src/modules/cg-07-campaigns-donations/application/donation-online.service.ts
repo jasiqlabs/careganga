@@ -4,6 +4,7 @@ import {createHash,createHmac,timingSafeEqual} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {donationUuid} from "../domain/donation-input";
+import {verifyDonationCheckoutSignature,matchesDonationOrder,matchesCapturedDonationPayment} from "../domain/donation-order-verification";
 import {publicCampaignSources} from "./campaign-public-source";
 import {DonationProviderRefundService} from "./donation-provider-refund.service";
 import type {StaffDonationContext} from "./staff-donation-context";
@@ -247,9 +248,7 @@ export class DonationOnlineService{
   return v as Record<string,unknown>;
  }
  private orderMatches(order:Record<string,unknown>,a:Attempt,d:Donation){
-  return typeof order.id==="string"&&/^order_[A-Za-z0-9]{8,}$/.test(order.id)&&
-   (!a.external_reference||a.external_reference===order.id)&&order.receipt===a.id.replaceAll("-","")&&
-   order.amount===Number(d.amount_minor)&&order.currency==="INR";
+  return matchesDonationOrder(order,a.id,d.amount_minor,a.external_reference);
  }
  private async standardOrder(a:Attempt,d:Donation,created:boolean){
   const unknown={status:"OUTCOME_UNKNOWN",checkoutUrl:null,message:"Original checkout is uncertain. Check the same donation; do not create a second payment."};
@@ -306,8 +305,7 @@ export class DonationOnlineService{
   const proofHash=createHash("sha256").update(v.statusToken).digest("hex");
   const original=(await this.db.query<{external_reference:string}>("SELECT a.external_reference FROM donation_payment_attempt a JOIN donation d ON d.root_realm_id=a.root_realm_id AND d.id=a.donation_id WHERE d.status_token_digest=$1 AND d.status_token_expires_at>now() AND a.external_reference=$2 AND a.method='ONLINE' AND a.provider='razorpay' LIMIT 1",[proofHash,v.orderId])).rows[0];
   if(!original)throw new NotFoundException("Original checkout unavailable.");
-  const expected=createHmac("sha256",config().secret).update(original.external_reference+"|"+v.paymentId).digest();
-  if(!timingSafeEqual(expected,Buffer.from(v.signature,"hex")))throw new UnauthorizedException("Checkout signature could not be verified.");
+  if(!verifyDonationCheckoutSignature(original.external_reference,v.paymentId,v.signature,config().secret))throw new UnauthorizedException("Checkout signature could not be verified.");
   return this.confirmOrderCapture(original.external_reference,v.paymentId,"checkout_"+v.paymentId,hash([original.external_reference,v.paymentId,v.signature]),proofHash);
  }
  private async confirmOrderCapture(orderId:string,paymentId:string,eventId:string,eventDigest:string,proofHash?:string){
@@ -321,8 +319,7 @@ export class DonationOnlineService{
    const a=(await tx.query<Attempt>("SELECT * FROM donation_payment_attempt WHERE root_realm_id=$1 AND id=$2 AND donation_id=$3 FOR UPDATE",[source.root_realm_id,source.id,source.donation_id])).rows[0];
    if(!d||!a||a.external_reference!==orderId||!this.orderMatches(order,a,d))throw fail();
    const merchant=await this.merchant(tx,d.root_realm_id);
-   if(a.merchant_reference!==merchant.key||order.status!=="paid"||order.amount_paid!==Number(d.amount_minor)||order.amount_due!==0||
-    payment.id!==paymentId||payment.order_id!==orderId||payment.status!=="captured"||payment.captured!==true||payment.amount!==Number(d.amount_minor)||payment.currency!=="INR")throw new ConflictException("Payment capture is not yet confirmed.");
+   if(a.merchant_reference!==merchant.key||!matchesCapturedDonationPayment(order,payment,orderId,paymentId,d.amount_minor))throw new ConflictException("Payment capture is not yet confirmed.");
    const prior=(await tx.query<{donation_id:string;attempt_id:string}>("SELECT donation_id,attempt_id FROM donation_payment_event WHERE root_realm_id=$1 AND provider='razorpay' AND provider_payment_id=$2 AND outcome='SUCCESS' FOR SHARE",[d.root_realm_id,paymentId])).rows[0];
    if(prior){if(prior.donation_id!==d.id||prior.attempt_id!==a.id)throw fail();return {accepted:true,status:d.source_status,replayed:true};}
    if(!["LINK_READY","PAYMENT_PENDING","RECONCILIATION_PENDING","VERIFIED_EXTERNAL"].includes(d.source_status)||!["LINK_READY","PAYMENT_PENDING","RECONCILIATION_PENDING","VERIFIED_EXTERNAL"].includes(a.status))throw fail();
