@@ -299,64 +299,61 @@ export function CmsAboutView({
   return (
     <div className="cg-about-root">
       {/* Hero Section */}
-      <section className="cg-about-hero" aria-label="About CareGanga Foundation">
-        <div className="cg-about-hero-bg-grid">
-          <div className="cg-about-hero-left">
-            <p className="cg-about-eyebrow">
-              <span aria-hidden="true">—</span> {text(hero?.fields.eyebrow) || "ABOUT US"}{" "}
-              <span aria-hidden="true">—</span>
-            </p>
-            <h1>
-              {heroLead}{" "}
-              {heroAccent && (
-                <span className="cg-about-hero-script">
-                  {heroAccent}
-                  <Leaf size={20} className="cg-about-hero-leaf" aria-hidden="true" />
-                </span>
+      {heroAsset ? (
+        <section className="cg-about-hero cg-about-hero-banner-only" aria-label="About CareGanga Foundation">
+          <img src={heroAsset.src} alt={heroAsset.altText} className="cg-about-hero-banner-img" />
+        </section>
+      ) : (
+        <section className="cg-about-hero" aria-label="About CareGanga Foundation">
+          <div className="cg-about-hero-bg-grid">
+            <div className="cg-about-hero-left">
+              <p className="cg-about-eyebrow">
+                <span aria-hidden="true">—</span> {text(hero?.fields.eyebrow) || "ABOUT US"}{" "}
+                <span aria-hidden="true">—</span>
+              </p>
+              <h1>
+                {heroLead}{" "}
+                {heroAccent && (
+                  <span className="cg-about-hero-script">
+                    {heroAccent}
+                    <Leaf size={20} className="cg-about-hero-leaf" aria-hidden="true" />
+                  </span>
+                )}
+              </h1>
+              {heroSubtitle && <p className="cg-about-hero-desc">{heroSubtitle}</p>}
+
+              {quickCards.length > 0 && (
+                <div className="cg-about-quick-grid">
+                  {quickCards.map((card) => (
+                    <Link key={card.title} href={card.href} className="cg-about-quick-card">
+                      <span className={"cg-about-quick-icon " + card.cls} aria-hidden="true">
+                        <card.Icon size={18} />
+                      </span>
+                      <strong>{card.title}</strong>
+                    </Link>
+                  ))}
+                </div>
               )}
-            </h1>
-            {heroSubtitle && <p className="cg-about-hero-desc">{heroSubtitle}</p>}
-
-            {quickCards.length > 0 && (
-              <div className="cg-about-quick-grid">
-                {quickCards.map((card) => (
-                  <Link key={card.title} href={card.href} className="cg-about-quick-card">
-                    <span className={"cg-about-quick-icon " + card.cls} aria-hidden="true">
-                      <card.Icon size={18} />
-                    </span>
-                    <strong>{card.title}</strong>
-                  </Link>
-                ))}
-              </div>
-            )}
+            </div>
           </div>
-        </div>
 
-        {heroAsset && (
-          <div className="cg-about-hero-right">
-            <img src={heroAsset.src} alt={heroAsset.altText} className="cg-about-hero-img" />
-            <div className="cg-about-hero-fade" aria-hidden="true" />
-            {text(hero?.fields.description) && (
-              <span className="cg-about-hero-motto">{text(hero?.fields.description)}</span>
-            )}
-          </div>
-        )}
-        <svg
-          className="cg-about-hero-wave"
-          viewBox="0 0 1440 72"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M0,36 C360,72 720,8 1080,44 C1260,60 1380,42 1440,28 L1440,72 L0,72 Z"
-            fill="#15803D"
-          />
-          <path
-            d="M0,54 C420,24 840,68 1440,38 L1440,72 L0,72 Z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      </section>
+          <svg
+            className="cg-about-hero-wave"
+            viewBox="0 0 1440 72"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,36 C360,72 720,8 1080,44 C1260,60 1380,42 1440,28 L1440,72 L0,72 Z"
+              fill="#15803D"
+            />
+            <path
+              d="M0,54 C420,24 840,68 1440,38 L1440,72 L0,72 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </section>
+      )}
 
       {/* Who We Are */}
       {primaryRich && (

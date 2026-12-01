@@ -2442,6 +2442,8 @@
 /* ===== ABOUT US, MISSION & VISION, FOUNDER MESSAGE & LEADERSHIP DIRECTORY ===== */
 .cg-about-root { background: #ffffff; color: #0f172a; }
 .cg-about-hero { position: relative; background: linear-gradient(135deg, #f8fcf7 0%, #f1faf1 52%, #e8f7ec 100%); overflow: hidden; padding: 2.75rem 1.5rem 5.25rem; min-height: 430px; display: flex; align-items: center; }
+.cg-about-hero.cg-about-hero-banner-only { padding: 0; min-height: 0; display: block; background: #ffffff; }
+.cg-about-hero-banner-img { width: 100%; height: auto; display: block; object-fit: contain; }
 .cg-about-hero-bg-grid { position: relative; z-index: 2; width: 100%; max-width: 1220px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 2rem; align-items: center; }
 .cg-about-hero-left { position: relative; z-index: 3; }
 .cg-about-eyebrow { margin: 0 0 0.5rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #15803d; display: inline-flex; align-items: center; gap: 0.5rem; }
