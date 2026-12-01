@@ -133,9 +133,11 @@ export class DonationOnlineService{
  async linkForStaff(raw:unknown,staff:StaffDonationContext){return this.linkInternal(raw,staff);}
  private async linkInternal(raw:unknown,staff?:StaffDonationContext){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>
-    !["statusToken","requestKey","webCheckout"].includes(k)))throw new BadRequestException("Check donation payment request.");
+    !["statusToken","requestKey","webCheckout","standardCheckout"].includes(k)))throw new BadRequestException("Check donation payment request.");
   const v=raw as Record<string,unknown>,key=donationUuid(v.requestKey),proof=v.statusToken;
   if(v.webCheckout!==undefined&&(v.webCheckout!==true||staff))throw new BadRequestException("Check donation checkout request.");
+  if(v.standardCheckout!==undefined&&(v.standardCheckout!==true||staff||v.webCheckout===true))throw new BadRequestException("Check donation checkout request.");
+  const orderMode=v.standardCheckout===true;
   const returnUrl=v.webCheckout===true?donationReturnUrl():null;
   if(typeof proof!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(proof))
    throw new NotFoundException("Private donation proof unavailable.");
@@ -149,7 +151,7 @@ export class DonationOnlineService{
    if(!d||staff&&staff.actor.realmId!==d.root_realm_id)throw new NotFoundException("Donation proof expired or unavailable.");
    if(staff)await staff.assertScope(tx,d.branch_ref);
    const merchant=await this.merchant(tx,d.root_realm_id);
-   const reqDigest=hash(["RAZORPAY_LINK",d.id,key,d.amount_minor,merchant.key]);
+   const reqDigest=hash([orderMode?"RAZORPAY_ORDER":"RAZORPAY_LINK",d.id,key,d.amount_minor,merchant.key]);
    const otherMethod=await tx.query(
     "SELECT 1 FROM donation_payment_attempt WHERE root_realm_id=$1 AND donation_id=$2 "+
     "AND method<>'ONLINE' AND status NOT IN('FAILED','EXPIRED') LIMIT 1",
@@ -184,6 +186,7 @@ export class DonationOnlineService{
    return {attempt,donation:d,created:true};
   });
   const {attempt,donation}=reserved;
+  if(orderMode)return this.standardOrder(attempt,donation,reserved.created);
   if(!reserved.created){
    if(attempt.status==="LINK_READY"&&urlAllowed(attempt.checkout_url)&&
      attempt.expires_at&&attempt.expires_at.getTime()>Date.now())
@@ -230,6 +233,103 @@ export class DonationOnlineService{
     "WHERE root_realm_id=$1 AND id=$2 AND source_status='REQUESTED'",[d.root_realm_id,d.id]);
    return {status:"LINK_READY",checkoutUrl:link.short_url,linkId:link.id,expiresAt:attempt.expires_at?.toISOString(),
     replayed:false};
+  });
+ }
+
+ /** Standard Checkout uses a real server-owned order; legacy hosted links retain their original flow. */
+ private async orderApi(path:string,method:"GET"|"POST"="GET",body?:Record<string,unknown>){
+  const c=config();
+  const r=await fetch("https://api.razorpay.com/v1/"+path,{method,
+   headers:{Authorization:"Basic "+Buffer.from(c.key+":"+c.secret).toString("base64"),...(body?{"Content-Type":"application/json"}:{})},
+   body:body?JSON.stringify(body):undefined,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(9000)});
+  if(!r.ok)throw new ServiceUnavailableException("Original Razorpay order is unavailable.");
+  const v:unknown=await r.json();if(!v||typeof v!=="object"||Array.isArray(v))throw fail();
+  return v as Record<string,unknown>;
+ }
+ private orderMatches(order:Record<string,unknown>,a:Attempt,d:Donation){
+  return typeof order.id==="string"&&/^order_[A-Za-z0-9]{8,}$/.test(order.id)&&
+   (!a.external_reference||a.external_reference===order.id)&&order.receipt===a.id.replaceAll("-","")&&
+   order.amount===Number(d.amount_minor)&&order.currency==="INR";
+ }
+ private async standardOrder(a:Attempt,d:Donation,created:boolean){
+  const unknown={status:"OUTCOME_UNKNOWN",checkoutUrl:null,message:"Original checkout is uncertain. Check the same donation; do not create a second payment."};
+  let remote:Record<string,unknown>;
+  try{
+   if(a.external_reference){
+    if(!/^order_[A-Za-z0-9]{8,}$/.test(a.external_reference))throw fail();
+    remote=await this.orderApi("orders/"+a.external_reference);
+   }else if(created){
+    remote=await this.orderApi("orders","POST",{amount:Number(d.amount_minor),currency:"INR",receipt:a.id.replaceAll("-",""),partial_payment:false});
+   }else{
+    const list=await this.orderApi("orders?receipt="+encodeURIComponent(a.id.replaceAll("-",""))+"&count=10");
+    const matches=Array.isArray(list.items)?list.items.filter((x:unknown)=>!!x&&typeof x==="object"&&(x as Record<string,unknown>).receipt===a.id.replaceAll("-","")):[];
+    if(matches.length!==1)return unknown;remote=matches[0] as Record<string,unknown>;
+   }
+  }catch{
+   if(created)await this.db.query("UPDATE donation_payment_attempt SET status='OUTCOME_UNKNOWN' WHERE root_realm_id=$1 AND id=$2 AND status='DRAFT'",[d.root_realm_id,a.id]).catch(()=>undefined);
+   return unknown;
+  }
+  if(!this.orderMatches(remote,a,d))return unknown;
+  const orderId=String(remote.id);
+  return this.tx(async tx=>{
+   const current=(await tx.query<Donation>("SELECT id,root_realm_id,amount_minor::text,source_status FROM donation WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[d.root_realm_id,d.id])).rows[0];
+   const attempt=(await tx.query<Attempt>("SELECT * FROM donation_payment_attempt WHERE root_realm_id=$1 AND id=$2 AND donation_id=$3 FOR UPDATE",[d.root_realm_id,a.id,d.id])).rows[0];
+   if(!current||!attempt||!this.orderMatches(remote,attempt,current)||attempt.source_digest!==a.source_digest)throw fail();
+   const merchant=await this.merchant(tx,d.root_realm_id);if(attempt.merchant_reference!==merchant.key)throw fail();
+   if(["VERIFIED_EXTERNAL","RECEIVED_POSTED"].includes(current.source_status))return {status:current.source_status,checkoutUrl:null,linkId:orderId};
+   if(!["DRAFT","OUTCOME_UNKNOWN","LINK_READY","PAYMENT_PENDING","RECONCILIATION_PENDING"].includes(attempt.status))throw fail();
+   const ready=["created","attempted"].includes(String(remote.status))&&remote.amount_paid===0&&remote.amount_due===Number(current.amount_minor);
+   const paid=remote.status==="paid"&&remote.amount_paid===Number(current.amount_minor)&&remote.amount_due===0;
+   if(!ready&&!paid)return unknown;
+   if(paid){
+    await tx.query("UPDATE donation_payment_attempt SET status='RECONCILIATION_PENDING',external_reference=$3 WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,a.id,orderId]);
+    if(current.source_status!=="RECONCILIATION_PENDING")await tx.query("UPDATE donation SET source_status='RECONCILIATION_PENDING',version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,d.id]);
+    return {status:"RECONCILIATION_PENDING",checkoutUrl:null,linkId:orderId};
+   }
+   if(current.source_status==="RECONCILIATION_PENDING")return unknown;
+   if(attempt.status!=="LINK_READY"||!attempt.external_reference){
+    await tx.query("UPDATE donation_payment_attempt SET status='LINK_READY',external_reference=$3 WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,a.id,orderId]);
+    if(current.source_status!=="LINK_READY")await tx.query("UPDATE donation SET source_status='LINK_READY',version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,d.id]);
+   }
+   return {status:"LINK_READY",checkoutUrl:null,linkId:orderId,orderId,keyId:merchant.key,amountMinor:current.amount_minor,replayed:!created};
+  });
+ }
+ /** Verify the original order signature, then authenticate the exact captured payment at Razorpay. */
+ async verifyCheckout(raw:unknown){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["statusToken","orderId","paymentId","signature"].includes(k)))throw new BadRequestException("Invalid checkout result.");
+  const v=raw as Record<string,unknown>;
+  if(typeof v.statusToken!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(v.statusToken)||
+   typeof v.orderId!=="string"||!/^order_[A-Za-z0-9]{8,}$/.test(v.orderId)||
+   typeof v.paymentId!=="string"||!/^pay_[A-Za-z0-9]{8,}$/.test(v.paymentId)||
+   typeof v.signature!=="string"||!/^[a-f0-9]{64}$/i.test(v.signature))throw new BadRequestException("Invalid checkout result.");
+  await this.throttleLink(v.statusToken);
+  const proofHash=createHash("sha256").update(v.statusToken).digest("hex");
+  const original=(await this.db.query<{external_reference:string}>("SELECT a.external_reference FROM donation_payment_attempt a JOIN donation d ON d.root_realm_id=a.root_realm_id AND d.id=a.donation_id WHERE d.status_token_digest=$1 AND d.status_token_expires_at>now() AND a.external_reference=$2 AND a.method='ONLINE' AND a.provider='razorpay' LIMIT 1",[proofHash,v.orderId])).rows[0];
+  if(!original)throw new NotFoundException("Original checkout unavailable.");
+  const expected=createHmac("sha256",config().secret).update(original.external_reference+"|"+v.paymentId).digest();
+  if(!timingSafeEqual(expected,Buffer.from(v.signature,"hex")))throw new UnauthorizedException("Checkout signature could not be verified.");
+  return this.confirmOrderCapture(original.external_reference,v.paymentId,"checkout_"+v.paymentId,hash([original.external_reference,v.paymentId,v.signature]),proofHash);
+ }
+ private async confirmOrderCapture(orderId:string,paymentId:string,eventId:string,eventDigest:string,proofHash?:string){
+  if(!/^order_[A-Za-z0-9]{8,}$/.test(orderId)||!/^pay_[A-Za-z0-9]{8,}$/.test(paymentId))throw fail();
+  const rows=(await this.db.query<Attempt & {root_realm_id:string}>("SELECT * FROM donation_payment_attempt WHERE method='ONLINE' AND provider='razorpay' AND external_reference=$1 LIMIT 2",[orderId])).rows;
+  if(rows.length!==1)throw new NotFoundException("Original order unavailable.");
+  const source=rows[0];
+  const [order,payment]=await Promise.all([this.orderApi("orders/"+orderId),this.orderApi("payments/"+paymentId)]);
+  return this.tx(async tx=>{
+   const d=(await tx.query<Donation>("SELECT id,root_realm_id,amount_minor::text,source_status FROM donation WHERE root_realm_id=$1 AND id=$2 AND ($3::text IS NULL OR (status_token_digest=$3 AND status_token_expires_at>now())) FOR UPDATE",[source.root_realm_id,source.donation_id,proofHash??null])).rows[0];
+   const a=(await tx.query<Attempt>("SELECT * FROM donation_payment_attempt WHERE root_realm_id=$1 AND id=$2 AND donation_id=$3 FOR UPDATE",[source.root_realm_id,source.id,source.donation_id])).rows[0];
+   if(!d||!a||a.external_reference!==orderId||!this.orderMatches(order,a,d))throw fail();
+   const merchant=await this.merchant(tx,d.root_realm_id);
+   if(a.merchant_reference!==merchant.key||order.status!=="paid"||order.amount_paid!==Number(d.amount_minor)||order.amount_due!==0||
+    payment.id!==paymentId||payment.order_id!==orderId||payment.status!=="captured"||payment.captured!==true||payment.amount!==Number(d.amount_minor)||payment.currency!=="INR")throw new ConflictException("Payment capture is not yet confirmed.");
+   const prior=(await tx.query<{donation_id:string;attempt_id:string}>("SELECT donation_id,attempt_id FROM donation_payment_event WHERE root_realm_id=$1 AND provider='razorpay' AND provider_payment_id=$2 AND outcome='SUCCESS' FOR SHARE",[d.root_realm_id,paymentId])).rows[0];
+   if(prior){if(prior.donation_id!==d.id||prior.attempt_id!==a.id)throw fail();return {accepted:true,status:d.source_status,replayed:true};}
+   if(!["LINK_READY","PAYMENT_PENDING","RECONCILIATION_PENDING","VERIFIED_EXTERNAL"].includes(d.source_status)||!["LINK_READY","PAYMENT_PENDING","RECONCILIATION_PENDING","VERIFIED_EXTERNAL"].includes(a.status))throw fail();
+   await tx.query("INSERT INTO donation_payment_event(root_realm_id,donation_id,attempt_id,provider,merchant_reference,external_event_id,immutable_digest,amount_minor,currency,outcome,signed_verified_at,provider_payment_id) VALUES($1,$2,$3,'razorpay',$4,$5,$6,$7,'INR','SUCCESS',now(),$8)",[d.root_realm_id,d.id,a.id,merchant.key,eventId,eventDigest,d.amount_minor,paymentId]);
+   await tx.query("UPDATE donation_payment_attempt SET status='VERIFIED_EXTERNAL' WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,a.id]);
+   await tx.query("UPDATE donation SET source_status='VERIFIED_EXTERNAL',version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,d.id]);
+   return {accepted:true,status:"VERIFIED_EXTERNAL",replayed:false};
   });
  }
  /** Explicit donor status refresh only: no idle polling, no new charge, no
@@ -332,6 +432,15 @@ export class DonationOnlineService{
   // and refunds; a second provider webhook subscription is never required.
   if(["refund.processed","refund.failed"].includes(String(eventKind)))
    return this.refunds.webhook(req);
+  if(["order.paid","payment.captured"].includes(String(eventKind))){
+   const payload=body.payload as Record<string,unknown>|undefined;
+   const payment=(payload?.payment as Record<string,unknown>|undefined)?.entity as Record<string,unknown>|undefined;
+   const orderId=payment?.order_id,paymentId=payment?.id;
+   if(typeof orderId!=="string"||!/^order_[A-Za-z0-9]{8,}$/.test(orderId)||typeof paymentId!=="string"||!/^pay_[A-Za-z0-9]{8,}$/.test(paymentId))return {accepted:true,ignored:true};
+   const matches=await this.db.query("SELECT 1 FROM donation_payment_attempt WHERE method='ONLINE' AND provider='razorpay' AND external_reference=$1 LIMIT 1",[orderId]);
+   if(!matches.rowCount)return {accepted:true,ignored:true};
+   return this.confirmOrderCapture(orderId,paymentId,eventId,createHash("sha256").update(bytes).digest("hex"));
+  }
   if(!["payment_link.paid","payment_link.expired","payment_link.cancelled"].includes(String(eventKind)))
    return {accepted:true,ignored:true};
   const terminal=eventKind==="payment_link.expired"||eventKind==="payment_link.cancelled";
