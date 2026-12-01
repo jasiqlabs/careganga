@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft,Calendar,RefreshCw,Stethoscope} from "lucide-react";
 type Channel="foundation"|"center";
 type ScheduleTab="WEEKLY"|"CALENDAR"|"SLOTS"|"LEAVE"|"HOLIDAY"|"RULES";
 type Row={associationRef:string;doctorRef:string;centerRef:string;doctorName:string;
@@ -486,34 +488,43 @@ export function DoctorScheduleWorkspace({channel,centerRef,canManage=true}:{
    .cg15-h07-roster-list button{text-align:left;white-space:normal;min-height:44px}
    .cg15-h07-roster-list button[aria-pressed="true"]{border-color:currentColor;font-weight:700}
    .cg15-h07-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
-   .cg15-h07-kpi{background:var(--cg-surface);border:1px solid var(--cg-border);
-    border-radius:12px;padding:14px;min-height:100px;box-shadow:0 3px 12px rgba(10,31,68,.04)}
-   .cg15-h07-kpi strong{display:block;color:var(--cg-sidebar);font-size:1.7rem;font-variant-numeric:tabular-nums}
-   .cg15-h07-kpi p{font-size:.84rem;margin:0 0 6px;color:var(--cg-muted)}
-   .cg15-h07-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:5px;padding:5px;
-    border-bottom:1px solid var(--cg-border);scroll-snap-type:x proximity}
-   .cg15-h07-tabs [role=tab]{flex-shrink:0;min-height:44px;padding:.65rem 1rem;
-    border:1px solid transparent;border-radius:7px;
-    color:var(--cg-text);background:transparent;scroll-snap-align:start}
-   .cg15-h07-tabs [aria-selected=true]{background:var(--cg-accent);
-    color:var(--cg-accent-text);font-weight:700}
+   .cg15-h07-kpi{background:linear-gradient(135deg,#F0FDF4 0%,#FFFFFF 100%);border:1px solid #BBF7D0;
+    border-radius:12px;padding:14px;min-height:96px;box-shadow:0 2px 8px rgba(10,59,44,.05)}
+   .cg15-h07-kpi strong{display:block;color:#0B3D24;font-size:1.65rem;font-variant-numeric:tabular-nums}
+   .cg15-h07-kpi p{font-size:.82rem;font-weight:600;margin:0 0 6px;color:#4B5563}
+   .cg15-h07-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:6px;
+    border-bottom:1px solid #E2E8F0;scroll-snap-type:x proximity}
+   .cg15-h07-tabs [role=tab]{flex-shrink:0;min-height:42px;padding:.55rem 1rem;
+    border:1px solid #E2E8F0;border-radius:999px;
+    color:#1F2937;background:#FFFFFF;font-weight:600;font-size:.84rem;scroll-snap-align:start}
+   .cg15-h07-tabs [aria-selected=true]{background:linear-gradient(90deg,#0D5C2E 0%,#0A4623 100%);
+    color:#FFFFFF;border-color:#0D5C2E;font-weight:700}
    .cg15-h07-save-bar{position:sticky;bottom:0;background:var(--cg-surface);
     z-index:2;border-top:1px solid var(--cg-border);padding:12px;
     box-shadow:0 -4px 14px rgba(10,31,68,.045);border-radius:0 0 10px 10px}
+   .cg15-h07-save-bar button.primary,
+   .cg-health-workspace button.primary{background:#0F6E38 !important;border-color:#0F6E38 !important;color:#FFFFFF !important}
+   .cg15-h07-save-bar button.primary:hover:not(:disabled),
+   .cg-health-workspace button.primary:hover:not(:disabled){background:#0B532A !important;border-color:#0B532A !important}
    .cg15-h07-roster-list button{background:var(--cg-surface);
-    border:1px solid var(--cg-border);border-radius:8px;padding:12px}
-   .cg15-h07-roster-list button[aria-pressed=true]{background:#EEF3FF;
-    color:var(--cg-sidebar);border-color:var(--cg-accent)}
+    border:1px solid var(--cg-border);border-radius:10px;padding:12px}
+   .cg15-h07-roster-list button[aria-pressed=true]{background:#DCFCE7;
+    color:#0B3D24;border-color:#0F6E38}
    @media(max-width:860px){.cg15-h07-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
    .cg15-h07-body .role-table-wrap{overflow-x:auto;max-width:100%}
    @media(max-width:860px){.cg15-h07-body{grid-template-columns:minmax(0,1fr)}}
   `}</style>
   <header className="topbar"><div>
-   <p className="cg-health-eyebrow">Healthcare / Doctor scheduling</p>
-   <h1>Doctor Schedule & Availability</h1>
+   <p className="cg-health-eyebrow" style={{color:"#0F6E38"}}>Healthcare / Doctor scheduling</p>
+   <h1><Calendar size={24} aria-hidden="true" style={{verticalAlign:"-4px",marginRight:"8px",color:"#0F6E38"}}/>Doctor Schedule &amp; Availability</h1>
    <p>Choose a currently verified doctor and center, then set real working hours.
     These are scheduling rules, not bookable slots or confirmed appointments.</p>
-  </div></header>
+  </div>
+  {channel==="foundation"&&<div className="cg-htopbar-actions">
+   <button type="button" className="cg-hbtn-outline" disabled={working||uncertain||detailLoading||loading} onClick={()=>void refresh()}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>
+   <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+  </div>}
+  </header>
   {!!error&&<p className="notice error" role="alert">{error}</p>}
   {!!notice&&<p className="notice" role="status">{notice}</p>}
   {uncertain&&<p role="alert">The last change could already have been saved.
