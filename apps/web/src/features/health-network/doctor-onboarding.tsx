@@ -272,29 +272,29 @@ export function DoctorOnboarding({canManage,canVerify}:{canManage:boolean;canVer
           onClick={()=>{if(window.confirm("Discard unsaved registration changes?"))setEditing("none");}}>Cancel</button>
       </div>
     </form>}
-    {!loading&&<div className="cg-hstats-grid" aria-label="Loaded doctor summary">
+    <div className="cg-hstats-grid" aria-label="Loaded doctor summary" aria-busy={loading}>
       <div className="cg-hstat-card cg-hstat-card--green">
         <div className="cg-hstat-icon cg-hstat-icon--green">D</div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Loaded Doctors</span>
-          <strong className="cg-hstat-value">{rows.length}</strong>
+          <strong className="cg-hstat-value">{loading?"—":rows.length}</strong>
         </div>
       </div>
       <div className="cg-hstat-card cg-hstat-card--blue">
         <div className="cg-hstat-icon cg-hstat-icon--blue">✓</div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Verified Doctors</span>
-          <strong className="cg-hstat-value">{rows.filter(r=>r.status==="VERIFIED").length}</strong>
+          <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="VERIFIED").length}</strong>
         </div>
       </div>
       <div className="cg-hstat-card cg-hstat-card--amber">
         <div className="cg-hstat-icon cg-hstat-icon--amber">⏳</div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Pending Review</span>
-          <strong className="cg-hstat-value">{rows.filter(r=>r.status==="PENDING").length}</strong>
+          <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="PENDING").length}</strong>
         </div>
       </div>
-    </div>}
+    </div>
     <div className="cg-diagnostics-layout">
     <section className="cg-hcard">
       <div className="cg-hcard-header">

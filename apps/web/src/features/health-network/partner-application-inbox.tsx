@@ -109,36 +109,36 @@ export function PartnerApplicationInbox({canManage}:{canManage:boolean}){
   </header>
   {message&&<p role="status" className="notice">{message}</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
-  {!loading&&<div className="cg-hstats-grid" aria-label="Loaded partner applications summary">
+  <div className="cg-hstats-grid" aria-label="Loaded partner applications summary" aria-busy={loading}>
    <div className="cg-hstat-card cg-hstat-card--green">
     <div className="cg-hstat-icon cg-hstat-icon--green">A</div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Loaded Applications</span>
-     <strong className="cg-hstat-value">{list.length}</strong>
+     <strong className="cg-hstat-value">{loading?"—":list.length}</strong>
     </div>
    </div>
    <div className="cg-hstat-card cg-hstat-card--amber">
     <div className="cg-hstat-icon cg-hstat-icon--amber">⏳</div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Pending / In Review</span>
-     <strong className="cg-hstat-value">{list.filter(a=>["PENDING","IN_REVIEW"].includes(a.status)).length}</strong>
+     <strong className="cg-hstat-value">{loading?"—":list.filter(a=>["PENDING","IN_REVIEW"].includes(a.status)).length}</strong>
     </div>
    </div>
    <div className="cg-hstat-card cg-hstat-card--blue">
     <div className="cg-hstat-icon cg-hstat-icon--blue">✓</div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Linked Partners</span>
-     <strong className="cg-hstat-value">{list.filter(a=>a.status==="LINKED").length}</strong>
+     <strong className="cg-hstat-value">{loading?"—":list.filter(a=>a.status==="LINKED").length}</strong>
     </div>
    </div>
    <div className="cg-hstat-card cg-hstat-card--purple">
     <div className="cg-hstat-icon cg-hstat-icon--purple">↩</div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Returned / Declined</span>
-     <strong className="cg-hstat-value">{list.filter(a=>["RETURNED","DECLINED"].includes(a.status)).length}</strong>
+     <strong className="cg-hstat-value">{loading?"—":list.filter(a=>["RETURNED","DECLINED"].includes(a.status)).length}</strong>
     </div>
    </div>
-  </div>}
+  </div>
   <div className="cg-hbento-2">
    <section className="cg-hcard">
     <div className="cg-hcard-header"><h2>Status Breakdown (Loaded)</h2></div>

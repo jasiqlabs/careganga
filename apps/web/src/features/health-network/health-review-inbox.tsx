@@ -160,29 +160,29 @@ function reviewBadgeClass(status:string){
     <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
    </div>
   </header>
-  {!loading&&<div className="cg-hstats-grid" aria-label="Loaded verification queue summary">
+  <div className="cg-hstats-grid" aria-label="Loaded verification queue summary" aria-busy={loading}>
     <div className="cg-hstat-card cg-hstat-card--green">
       <div className="cg-hstat-icon cg-hstat-icon--green">Q</div>
       <div className="cg-hstat-meta">
         <span className="cg-hstat-label">Loaded Cases</span>
-        <strong className="cg-hstat-value">{cases.length}</strong>
+        <strong className="cg-hstat-value">{loading?"—":cases.length}</strong>
       </div>
     </div>
     <div className="cg-hstat-card cg-hstat-card--blue">
       <div className="cg-hstat-icon cg-hstat-icon--blue">⏳</div>
       <div className="cg-hstat-meta">
         <span className="cg-hstat-label">Awaiting Review</span>
-        <strong className="cg-hstat-value">{cases.filter(c=>["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(c.status)).length}</strong>
+        <strong className="cg-hstat-value">{loading?"—":cases.filter(c=>["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(c.status)).length}</strong>
       </div>
     </div>
     <div className="cg-hstat-card cg-hstat-card--purple">
       <div className="cg-hstat-icon cg-hstat-icon--purple">✓</div>
       <div className="cg-hstat-meta">
         <span className="cg-hstat-label">Verified &amp; Applied</span>
-        <strong className="cg-hstat-value">{cases.filter(c=>c.status==="OWNER_COMPLETED").length}</strong>
+        <strong className="cg-hstat-value">{loading?"—":cases.filter(c=>c.status==="OWNER_COMPLETED").length}</strong>
       </div>
     </div>
-  </div>}
+  </div>
   <form className="cg-hcard" onSubmit={e=>{e.preventDefault();if(!busy&&!uncertain&&!detailLoading&&!pageLoading)setAppliedSearch(searchText.trim());}}>
     <div className="cg-hcard-header">
       <h2>Find registrations</h2>
