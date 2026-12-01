@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
+import {useRouter} from "next/navigation";
 import {House,UserRound,Award,FileText,Receipt,IdCard,MessagesSquare,Workflow,History,Eye,Download,ExternalLink,Phone,Mail,CalendarDays,MapPin,Star,Clock,CheckCircle2,XCircle,Undo2,ShieldCheck,LockKeyhole,Send} from "lucide-react";
 import styles from "./members-reference.module.css";
 import {MemberPdfCard,MemberPdfDownload} from "./member-pdf-actions";
@@ -64,6 +65,7 @@ function GeneratedDocuments({detail,canOpenSlip,slipHref,canIssueDocs,onUpdated,
  {active&&!canIssueDocs&&<p className="cg04-muted">An authorized document issuer can generate and download the official member credentials.</p>}</>;
 }
 export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initialCaseRef,onBack}:{canConfigure?:boolean;canIssueDocs?:boolean;initialCaseRef?:string;onBack?:()=>void}){
+ const router=useRouter();
  const [policy,setPolicy]=useState<CG04ReviewPolicy|null>(null),[page,setPage]=useState<CG04ReviewPage|null>(null),[detail,setDetail]=useState<CG04ReviewCase|null>(null);
  const [detailTab,setDetailTab]=useState<DetailTab>("OVERVIEW");
  const [receiptPreview,setReceiptPreview]=useState(false);
@@ -99,7 +101,7 @@ export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initial
  },[selected,epoch]);
  useEffect(()=>{if(!selected||detail?.status!=="OWNER_COMPLETED"||detail.documentPack?.status==="ISSUED"||detail.documentPack?.status==="REVOKED"||busy||pending.current)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")setEpoch(x=>x+1);},15000);return()=>window.clearInterval(timer);},[selected,detail?.status,detail?.documentPack?.status,busy]);
  const refresh=()=>setEpoch(x=>x+1);
- const closeDetail=()=>{setSelected(null);setDetail(null);setPassword("");setRemarks("");onBack?.();};
+ const closeDetail=()=>{setPassword("");setRemarks("");if(onBack){setSelected(null);setDetail(null);onBack();return;}if(initialCaseRef){router.push("/admin/approvals");return;}setSelected(null);setDetail(null);};
  const canOpenSlip=!!detail&&["SUBMITTED","PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(detail.fee.paymentStatus);
  const slipHref=detail?"/api/membership/documents/reviews/"+detail.caseRef+"/payment-slip/download":"";
  const applySearch=(e:FormEvent)=>{e.preventDefault();

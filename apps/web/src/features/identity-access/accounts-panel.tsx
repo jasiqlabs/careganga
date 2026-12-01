@@ -318,8 +318,10 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
     requestKey.current = crypto.randomUUID();
   }
 
-  async function loadAccountHistory(accountRef: string) {
-    if (!actions.includes("access.audit.view")) return;
+  const canAudit = actions.includes("access.audit.view");
+
+  const loadAccountHistory = useCallback(async (accountRef: string) => {
+    if (!canAudit) return;
     const request = ++historyRead.current;
     try {
       const result = await read<{
@@ -343,7 +345,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         setNotice({ kind: "error", text: "Access history could not be verified." });
       }
     }
-  }
+  }, [canAudit, purge]);
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -369,14 +371,18 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
       requestKey.current = "";
       await load(applied, 0, filter);
     } catch (e) {
+      const isProtected = Boolean(roles.find(r=>r.value===roleRef)?.protected);
       if (e instanceof Error && e.message === "UNKNOWN") setUncertain(true);
-      if (e instanceof Error && /session expired|permission denied/i.test(e.message)) purge(e.message);
+      if (e instanceof Error && /session expired/i.test(e.message)) purge(e.message);
+      else if (e instanceof Error && /permission denied/i.test(e.message) && !isProtected) purge(e.message);
       else {
         setNotice({
           kind: e instanceof Error && e.message === "UNKNOWN" ? "uncertain" : "error",
           text:
             e instanceof Error && e.message === "UNKNOWN"
               ? "Account creation is unconfirmed. Refresh before another attempt."
+              : e instanceof Error && /permission denied/i.test(e.message) && isProtected
+              ? "Verify your current Super Admin password and account creation permission."
               : e instanceof Error
               ? e.message
               : "Staff account creation could not be confirmed."

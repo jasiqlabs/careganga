@@ -551,8 +551,10 @@ export function AccountsScreen({
       await load(search, 0, filter);
     } catch (e) {
       const reason = e instanceof Error ? e.message : "UNAVAILABLE";
-      if (reason === "SESSION_EXPIRED" || reason === "PERMISSION_DENIED") deny(reason);
-      else if (reason === "UNKNOWN") {
+      if (reason === "SESSION_EXPIRED" || (reason === "PERMISSION_DENIED" && !data.currentPassword)) deny(reason);
+      else if (reason === "PERMISSION_DENIED") {
+        setNotice({ kind: "error", text: "Verify your current Super Admin password and permission before creating a protected account." });
+      } else if (reason === "UNKNOWN") {
         setUnknown(true);
         setNotice({
           kind: "uncertain",
