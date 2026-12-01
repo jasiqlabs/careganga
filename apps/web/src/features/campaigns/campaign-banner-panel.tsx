@@ -74,7 +74,7 @@ export function CampaignBannerPanel({campaignRef,version,canUpload,currentFileRe
   finally{running.current=false;setBusy(false);}
  };
  const selected=files?.find(f=>f.fileRef===currentFileRef);
- return <section aria-label={"Optional campaign "+display} style={{padding:14,border:"1px dashed var(--cg-border)",borderRadius:12,display:"grid",gap:9}}>
+ return <section aria-label={"Optional campaign "+display} style={{padding:14,border:"1px dashed var(--cg-border)",borderRadius:12,display:"grid",gap:9,minWidth:0,maxWidth:"100%",boxSizing:"border-box",overflowWrap:"anywhere"}}>
   <h3 style={{margin:0}}>{display} (optional)</h3>
   <p style={{margin:0,fontSize:12}}>{kind==="COVER"?"JPG or PNG":"JPG, PNG or WebP"} · maximum {kind==="COVER"?2:5} MB. Uploaded privately and scanned by CG19. Only independently approved campaign content can become public.</p>
   {currentFileRef&&selected?<div><p role="status">Verified original banner selected. Save your latest draft to attach it.</p>
@@ -84,9 +84,9 @@ export function CampaignBannerPanel({campaignRef,version,canUpload,currentFileRe
     :<p>No banner attached. Text-only campaigns are valid.</p>}
   {files===null&&<p role="status">Checking currently verified files…</p>}
   {canUpload&&<>
-   <label><input type="file" accept={acceptedTypes.join(",")} disabled={busy}
+   <label style={{display:"grid",gap:6,minWidth:0,maxWidth:"100%"}}><input type="file" accept={acceptedTypes.join(",")} disabled={busy} style={{width:"100%",maxWidth:"100%",minWidth:0}}
     onChange={e=>{setChosen(e.target.files?.[0]??null);setConsent(false);command.current=null;setIntent("");setError("");}}/>
-    {chosen&&<span> Selected: {chosen.name} (not yet verified)</span>}
+    {chosen&&<span style={{display:"block",fontSize:12,overflowWrap:"anywhere",wordBreak:"break-word",minWidth:0}}>Selected: {chosen.name} (not yet verified)</span>}
    </label>
    <label style={{fontSize:12,display:"flex",gap:7,alignItems:"start"}}>
     <input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>
@@ -162,7 +162,7 @@ export function CampaignSupportingDocumentsPanel({campaignRef,version,canUpload,
   }catch(e){setError(e instanceof Error?e.message:"Supporting document unavailable.");}
   finally{running.current=false;setBusy(false);}
  };
- return <section aria-label="Private campaign supporting documents" style={{padding:14,border:"1px dashed var(--cg-border)",borderRadius:12,display:"grid",gap:9}}>
+ return <section aria-label="Private campaign supporting documents" style={{padding:14,border:"1px dashed var(--cg-border)",borderRadius:12,display:"grid",gap:9,minWidth:0,maxWidth:"100%",boxSizing:"border-box",overflowWrap:"anywhere"}}>
   <h3 style={{margin:0}}>Supporting Documents (optional)</h3>
   <p style={{fontSize:12,margin:0}}>Up to six private, scanner-verified images or PDFs. Consent is recorded; public access requires a separate authorized publication.</p>
   {refs.length===0?<p>No supporting documents attached.</p>:refs.map((ref,i)=>{
@@ -175,9 +175,9 @@ export function CampaignSupportingDocumentsPanel({campaignRef,version,canUpload,
   })}
   {canUpload&&refs.length<6&&<>
    <input type="file" aria-label="Choose campaign supporting document"
-    accept={[...allowed,"application/pdf"].join(",")} disabled={busy}
+    accept={[...allowed,"application/pdf"].join(",")} disabled={busy} style={{width:"100%",maxWidth:"100%",minWidth:0}}
     onChange={e=>{setPicked(e.target.files?.[0]??null);setConsent(false);command.current=null;setIntent("");setError("");}}/>
-   {picked&&<p>Selected: {picked.name} — not yet verified</p>}
+   {picked&&<p style={{margin:0,fontSize:12,overflowWrap:"anywhere",wordBreak:"break-word",minWidth:0}}>Selected: {picked.name} — not yet verified</p>}
    <label style={{display:"flex",gap:8,fontSize:12}}>
     <input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>
     I confirm permission to retain this supporting document privately.

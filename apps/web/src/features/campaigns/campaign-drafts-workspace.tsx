@@ -211,6 +211,11 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false,canReview
   {name:"Cancelled Campaigns",count:summary?.cancelled,style:styles.statRed,icon:<XCircle size={20}/>}];
  return <section aria-label="Foundation campaigns" className={styles.workspace+" "+styles.campaignWorkspace}>
   {!editing&&<>
+   <div className={styles.wizardFeedback} aria-live="polite">
+    {lifecyclePending.current&&<p role="alert" className={styles.feedbackWarning}><span>A campaign status result is uncertain. Retry its original action before changing another campaign.</span></p>}
+    {failure&&<p role="alert" className={styles.feedbackError}><span><strong>Action failed</strong><span>{failure}</span></span><button type="button" onClick={()=>setFailure("")} aria-label="Dismiss error">×</button></p>}
+    {notice&&<p role="status" className={styles.feedbackSuccess}><span>{notice}</span><button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></p>}
+   </div>
    <div className={styles.statGrid} aria-label="Campaign source status overview">
     {kpis.map(item=><article className={styles.statCard+" "+item.style} key={item.name}>
      <span className={styles.statIcon} aria-hidden="true">{item.icon}</span>
@@ -348,9 +353,10 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false,canReview
    <div className={styles.wizardGrid}>
     <form onSubmit={e=>void save(e)} className={styles.wizardMain} aria-label="Six-step campaign draft wizard">
      <div className={styles.wizardFeedback} aria-live="polite">
-     {failure&&<p role="alert">{failure}</p>}{notice&&<p role="status">{notice}</p>}
-     {pending.current&&<p role="alert">Original save outcome unknown. Retry the same request; do not change campaign fields until confirmed.</p>}
-     {submitPending.current&&<p role="alert">Review submission outcome may be uncertain; retry with its original request key before changing the draft.</p>}
+     {failure&&<p role="alert" className={styles.feedbackError}><span><strong>Unable to save campaign</strong><span>{failure}</span></span><button type="button" onClick={()=>setFailure("")} aria-label="Dismiss error">×</button></p>}
+     {notice&&<p role="status" className={styles.feedbackSuccess}><span>{notice}</span><button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></p>}
+     {pending.current&&<p role="alert" className={styles.feedbackWarning}>Original save outcome unknown. Retry the same request; do not change campaign fields until confirmed.</p>}
+     {submitPending.current&&<p role="alert" className={styles.feedbackWarning}>Review submission outcome may be uncertain; retry with its original request key before changing the draft.</p>}
      </div>
     {selected&&!editable&&<p role="status">This campaign is currently {selected.status.replaceAll("_"," ")}. Its submitted and approved information is read-only; corrections require an original returned review.</p>}
     <section id="campaign-stage-1" className={styles.formPanel} aria-label="Campaign Basic Details"><header className={styles.sectionHeading}><span>1</span><div><h3>Campaign Basic Details</h3><p>Enter the basic information for your campaign</p></div></header><div className={styles.formGrid}>
@@ -454,8 +460,5 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false,canReview
     </aside>
    </div>
   </>}
-  {lifecyclePending.current&&<p role="alert">A campaign status result is uncertain. Retry its original action before changing another campaign.</p>}
-  {!editing&&failure&&<p role="alert">{failure}</p>}
-  {!editing&&notice&&<p role="status">{notice}</p>}
  </section>;
 }

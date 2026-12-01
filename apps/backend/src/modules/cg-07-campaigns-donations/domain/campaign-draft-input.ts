@@ -2,6 +2,7 @@ import {BadRequestException} from "@nestjs/common";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BAD=/[<>\u0000-\u001f\u007f]/;
+const MULTILINE_BAD=/[<>\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/;
 const fail=(message:string):never=>{throw new BadRequestException({code:"CG07_CAMPAIGN_DRAFT_INVALID",message});};
 export function campaignRef(value:unknown):string{
  if(typeof value!=="string"||!UUID.test(value))return fail("Choose a valid current campaign.");
@@ -19,6 +20,11 @@ const txt=(v:unknown,name:string,min:number,max:number)=>{
  return v.trim().replace(/ +/g," ");
 };
 const optionalText=(v:unknown,name:string,max:number)=>v===null||v===undefined||v===""?"":txt(v,name,1,max);
+const optionalMultilineText=(v:unknown,name:string,max:number)=>{
+ if(v===null||v===undefined||v==="")return "";
+ if(typeof v!=="string"||v.trim().length<1||v.trim().length>max||MULTILINE_BAD.test(v))return fail("Check the campaign "+name+".");
+ return v.replace(/\r\n?/g,"\n").trim();
+};
 function day(v:unknown,label:string):string|null{
  if(v===null||v===undefined||v==="")return null;
  if(typeof v!=="string"||!/^20\d\d-\d\d-\d\d$/.test(v)||Number.isNaN(Date.parse(v))||
@@ -83,7 +89,7 @@ export function parseCampaignDraft(raw:unknown,editing=false):CampaignDraft{
  return {
   key:campaignRef(input.requestKey),expected:editing?Number(version):null,
   basic:{title:txt(basic.title,"title",2,160),type:"GENERAL",
-   summary:optionalText(basic.summary,"summary",500),description:optionalText(basic.description,"description",4000),tags,...(organizer?{organizer}:{})},
+   summary:optionalMultilineText(basic.summary,"summary",500),description:optionalMultilineText(basic.description,"description",4000),tags,...(organizer?{organizer}:{})},
   project:{category:optionalText(project.category,"category",80)||"GENERAL",
    branchRef:optionalRef(project.branchRef),projectRef:optionalRef(project.projectRef),eventRef:optionalRef(project.eventRef),
    stateRef:optionalRef(project.stateRef),districtRef:optionalRef(project.districtRef),
