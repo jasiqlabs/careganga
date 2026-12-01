@@ -83,7 +83,7 @@ export class MembershipApprovalService{
  }
  async inbox(token:string,q:unknown){
   const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo","branch","state","feeClass"]);
-  const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
+  const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","IN_REVIEW","APPROVED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
   const category=pick(x.category??"ALL",["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const,"membership category");
   const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","GATEWAY_CAPTURED","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
   const term=plain(x.q??"",0,100,"application search").toLowerCase(),offset=x.offset===undefined?0:int(Number(x.offset),0,10000,"page");
@@ -101,7 +101,7 @@ export class MembershipApprovalService{
    await this.authority(tx,a);
    const sql=[
     'SELECT c.id AS "caseRef",c.case_number AS reference,app.application_ref AS "applicationNumber",c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
-    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.contact_mobile AS mobile,app.city,geo.display_name AS state,dist.display_name AS district',
+    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.accepted_fee_minor::text AS "feeMinor",app.contact_mobile AS mobile,app.city,geo.display_name AS state,dist.display_name AS district',
     'FROM cg03_case c',
     'JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id',
     'JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id',
@@ -119,7 +119,8 @@ export class MembershipApprovalService{
     "WHEN EXISTS(SELECT 1 FROM finance_membership_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'AWAITING_BANK_VERIFICATION'",
     "ELSE 'PENDING' END AS status) pay",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'",
-    "AND ($3='ALL' OR c.status=$3 OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))",
+    "AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind=c.case_kind AND later.membership_application_id=c.membership_application_id AND later.membership_application_version>c.membership_application_version)",
+    "AND ($3='ALL' OR c.status=$3 OR ($3='APPROVED' AND c.status IN('PENDING_OWNER','OWNER_COMPLETED','FINAL_APPROVED')) OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))",
     "AND ($4='' OR strpos(lower(c.case_number),$4)>0 OR strpos(lower(c.account_name_snapshot),$4)>0",
     "OR strpos(lower(app.application_ref),$4)>0 OR strpos(lower(app.contact_mobile),$4)>0",
     "OR strpos(lower(coalesce(app.contact_email,'')),$4)>0 OR strpos(lower(coalesce(m.member_no,'')),$4)>0)",
@@ -149,7 +150,8 @@ export class MembershipApprovalService{
    ].join(" "),[a.realmId])).rows[0];
    const pendingSummary=(await tx.query<{plan:string;total:number;new_this_month:number}>("SELECT v.name AS plan,count(*)::int AS total,count(*) FILTER(WHERE c.submitted_at>=date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS new_this_month FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER') GROUP BY v.name ORDER BY total DESC,plan",[a.realmId])).rows;
    const pendingStates=(await tx.query<{value:string;label:string}>("SELECT DISTINCT app.state_ref AS value,g.display_name AS label FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id JOIN geography_area g ON g.root_realm_id=app.root_realm_id AND g.id=app.state_ref WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER') ORDER BY label,value",[a.realmId])).rows;
-   return {items:rows.slice(0,25),hasMore:rows.length>25,offset,pendingStates,pendingPlans:pendingSummary.map(p=>({name:p.plan,count:p.total})),pendingNewThisMonth:pendingSummary.reduce((n,p)=>n+p.new_this_month,0),
+   const registrationSummary=(await tx.query<{total:number;pending:number;underReview:number;approved:number;rejected:number;returned:number;today:number;decisionCount:number;decisionHours:number}>(`SELECT count(*)::int AS total, count(*) FILTER(WHERE c.status='SUBMITTED')::int AS pending, count(*) FILTER(WHERE c.status='IN_REVIEW')::int AS "underReview", count(*) FILTER(WHERE c.status IN('PENDING_OWNER','OWNER_COMPLETED','FINAL_APPROVED'))::int AS approved, count(*) FILTER(WHERE c.status='REJECTED')::int AS rejected, count(*) FILTER(WHERE c.status='RETURNED')::int AS returned, count(*) FILTER(WHERE (c.submitted_at AT TIME ZONE 'Asia/Kolkata')::date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::int AS today, count(decision.decided_at)::int AS "decisionCount", COALESCE(sum(extract(epoch FROM (decision.decided_at-c.submitted_at))/3600),0)::float8 AS "decisionHours" FROM cg03_case c LEFT JOIN LATERAL (SELECT min(e.occurred_at) AS decided_at FROM cg03_case_event e WHERE e.realm_id=c.realm_id AND e.case_id=c.id AND e.action='FINAL_APPROVED' AND e.occurred_at>=c.submitted_at) decision ON true WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind=c.case_kind AND later.membership_application_id=c.membership_application_id AND later.membership_application_version>c.membership_application_version)`,[a.realmId])).rows[0];
+   return {registrationSummary,items:rows.slice(0,25),hasMore:rows.length>25,offset,pendingStates,pendingPlans:pendingSummary.map(p=>({name:p.plan,count:p.total})),pendingNewThisMonth:pendingSummary.reduce((n,p)=>n+p.new_this_month,0),
     overview:{total:stats.total,pending:stats.pending,approved:stats.approved,rejected:stats.rejected,today:stats.today,
      averageDecisionHours:stats.average_hours===null?null:Number(stats.average_hours)}};
 
