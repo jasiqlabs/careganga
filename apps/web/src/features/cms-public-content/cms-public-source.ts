@@ -119,7 +119,7 @@ export async function publishedCmsNavigation():Promise<PublicCmsNavigation|null>
 }
 
 export type CmsArticleSummary={slug:string;title:string;category:string;
- excerpt:string;asOfDate:string;path:string};
+ excerpt:string;asOfDate:string;path:string;coverSrc?:string|null;authorLabel?:string};
 export async function publishedCmsArticles(category="",cursor="",eventsOnly=false):
  Promise<{posts:CmsArticleSummary[];nextCursor:string|null;available:boolean}>{
  const backend=process.env.BACKEND_URL;
@@ -146,7 +146,9 @@ export async function publishedCmsArticles(category="",cursor="",eventsOnly=fals
     p.path==="/blog/"+p.slug&&typeof p.title==="string"&&
     typeof p.category==="string"&&p.category.length<=80&&
     typeof p.excerpt==="string"&&p.excerpt.length<=400&&
-    validDate(p.asOfDate);
+    validDate(p.asOfDate)&&
+    (p.coverSrc===undefined||p.coverSrc===null||(typeof p.coverSrc==="string"&&/^\/api\/public\/content\/media\/[0-9a-f-]{36}$/i.test(p.coverSrc)))&&
+    (p.authorLabel===undefined||typeof p.authorLabel==="string");
   };
   if(x.schemaVersion!==1||x.posts.length>20||!x.posts.every(valid)||
     new Set(x.posts.map(p=>p.slug)).size!==x.posts.length||
