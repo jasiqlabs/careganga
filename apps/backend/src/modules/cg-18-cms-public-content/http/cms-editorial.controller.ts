@@ -5,8 +5,6 @@ import {CmsEditorialService} from "../application/cms-editorial.service";
 @Controller("api/cms")
 export class CmsEditorialController{
  constructor(private readonly cms:CmsEditorialService){}
- @Get("policy-reference/:slug") @Header("Cache-Control","private, no-store")
- policyReference(@Headers("authorization")auth:string,@Param("slug")slug:string){return this.cms.policyReference(auth,slug);}
  @Get("beneficiary-impact-source") @Header("Cache-Control","private, no-store")
  beneficiaryImpact(@Headers("authorization")auth:string){return this.cms.beneficiaryImpact(auth);}
  @Get("event-sources") @Header("Cache-Control","private, no-store")
