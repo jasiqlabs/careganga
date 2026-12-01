@@ -101,7 +101,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // View Preferences State
-  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">(initialAccountRef?"accounts":"employees");
+  const [directory, setDirectory] = useState<"accounts"|"employees"|"members"|"volunteers">("accounts");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [density, setDensity] = useState<Density>("comfortable");
 
