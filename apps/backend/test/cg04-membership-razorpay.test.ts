@@ -72,3 +72,15 @@ test("duplicate signed paid webhook acknowledges the already captured attempt wi
  try{assert.deepEqual(await reconcileMembershipWebhook(pool,raw,sig),{received:true});assert.deepEqual(await reconcileMembershipWebhook(pool,raw,sig),{received:true});assert.equal(writes,0);}
  finally{if(prior===undefined)delete process.env.CG04_RAZORPAY_WEBHOOK_SECRET;else process.env.CG04_RAZORPAY_WEBHOOK_SECRET=prior;}
 });
+
+test("membership hosted link rejects captured payments belonging to another Razorpay order",async t=>{
+ const paid={...link,status:"paid",amount_paid:99900,order_id:"order_original",payments:[{payment_id:"pay_example123"}]};
+ const payment={id:"pay_example123",status:"captured",currency:"INR",amount:99900,amount_refunded:0,order_id:"order_other"};
+ const m=t.mock.method(globalThis,"fetch",async(url:unknown)=>response(String(url).includes("/payments/")?payment:paid));
+ const pinned={...attempt,provider_link_id:link.id,status:"LINK_READY" as const};
+ assert.equal((await readMembershipProvider(pinned,merchant)).status,"UNKNOWN");
+ m.mock.mockImplementation(async(url:unknown)=>response(String(url).includes("/payments/")?{...payment,order_id:"order_original"}:paid));
+ assert.equal((await readMembershipProvider(pinned,merchant)).status,"CAPTURED");
+ m.mock.mockImplementation(async()=>new Response("rate limited",{status:429}));
+ assert.equal((await readMembershipProvider(pinned,merchant)).status,"UNKNOWN");
+});
