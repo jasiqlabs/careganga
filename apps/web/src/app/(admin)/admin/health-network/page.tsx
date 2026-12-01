@@ -43,28 +43,30 @@ export default async function HealthNetworkPage(){
         <h1>Healthcare reviews</h1>
         <p>Select an authorized review task below.</p>
        </div>}
-      {actions.has("health.providers.view")&&
-       <p><Link href="/admin/health-network/partner-applications">
-        Review public partner applications</Link></p>}
-      {actions.has("approvals.review")&&
-       (actions.has("health.providers.verify")||actions.has("health.doctors.verify"))&&
-       <p><Link href="/admin/health-network/reviews">Review healthcare registrations</Link></p>}
-
-      {actions.has("health.schedules.view")&&
-        <p><Link href="/admin/health-network/schedules">
-         Doctor Schedule & Availability</Link></p>}
-      {(actions.has("health.schedules.manage")||
-        actions.has("approvals.review")&&actions.has("health.schedules.view"))&&
-        <p><Link href="/admin/health-network/doctor-leaves">
-         Doctor Leave & Schedule Approvals</Link></p>}
-      {(actions.has("health.centers.publish")||
-        actions.has("approvals.review")&&actions.has("health.providers.verify"))&&
-        <p><Link href="/admin/health-network/content-reviews">
-          Review or publish approved center content</Link></p>}
-      {(actions.has("health.centers.publish")||
-        actions.has("approvals.review")&&actions.has("health.providers.verify"))&&
-        <p><Link href="/admin/health-network/erp-grants">
-         Optional center capability approvals</Link></p>}
+      <nav aria-label="Healthcare network quick navigation" className="cg-hnav-bar">
+        {actions.has("health.providers.view")&&
+         <Link className="cg-hnav-pill" href="/admin/health-network/partner-applications">
+          Review public partner applications</Link>}
+        {actions.has("approvals.review")&&
+         (actions.has("health.providers.verify")||actions.has("health.doctors.verify"))&&
+         <Link className="cg-hnav-pill" href="/admin/health-network/reviews">
+          Review healthcare registrations</Link>}
+        {(actions.has("health.centers.publish")||
+          actions.has("approvals.review")&&actions.has("health.providers.verify"))&&
+         <Link className="cg-hnav-pill" href="/admin/health-network/content-reviews">
+          Review or publish center content</Link>}
+        {(actions.has("health.centers.publish")||
+          actions.has("approvals.review")&&actions.has("health.providers.verify"))&&
+         <Link className="cg-hnav-pill" href="/admin/health-network/erp-grants">
+          Optional center capability approvals</Link>}
+        {actions.has("health.schedules.view")&&
+          <Link className="cg-hnav-pill cg-hnav-pill--secondary" href="/admin/health-network/schedules">
+           Doctor Schedule & Availability</Link>}
+        {(actions.has("health.schedules.manage")||
+          actions.has("approvals.review")&&actions.has("health.schedules.view"))&&
+          <Link className="cg-hnav-pill cg-hnav-pill--secondary" href="/admin/health-network/doctor-leaves">
+           Doctor Leave & Schedule Approvals</Link>}
+      </nav>
         {actions.has("health.providers.view")&&actions.has("diagnostics.catalog.view")&&
         <FoundationLabOfferOverview/>}
       {process.env.CAREGANGA_ERP_LAB_ENABLED==="true"&&

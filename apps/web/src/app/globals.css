@@ -18679,3 +18679,272 @@ button:disabled {
 .cg-cms-inline-editor .cg-cms-close-sticky { position: static; }
 .cg-ngo-editor-layout .cg-cms-form, .cg-ngo-editor-layout .cg-cms-form fieldset { min-width: 0; }
 .cg-ngo-editor-layout .cg-cms-preview { min-width: 0; overflow-wrap: anywhere; }
+
+/* CareGanga CG-14 Healthcare Forest Green Card & Pill Design System */
+.cg-health-admin-workspace {
+  background: #F4F6F5;
+}
+.cg-hnav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+  margin-bottom: 1.1rem;
+  padding: .75rem 1rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: .95rem;
+  box-shadow: 0 2px 8px rgba(10, 59, 44, .05);
+}
+.cg-hnav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .45rem .9rem;
+  border-radius: 999px;
+  background: #F8FAF9;
+  border: 1px solid #D1DDD6;
+  color: #0A3B2C;
+  font-size: .8rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.cg-hnav-pill:hover {
+  background: #D8F3DC;
+  border-color: #0D5C3A;
+  color: #082F23;
+}
+.cg-hnav-pill--secondary {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #334155;
+}
+.cg-hnav-pill--secondary:hover {
+  background: #E2E8F0;
+  color: #0F172A;
+}
+.cg-hstats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  gap: .9rem;
+  margin-bottom: 1rem;
+}
+.cg-hstat-card {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .95rem 1.05rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: .95rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+}
+.cg-hstat-icon {
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: .75rem;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+.cg-hstat-icon--green { background: #D8F3DC; color: #0D5C3A; }
+.cg-hstat-icon--blue { background: #E0F2FE; color: #0284C7; }
+.cg-hstat-icon--amber { background: #FEF3C7; color: #D97706; }
+.cg-hstat-icon--purple { background: #EDE9FE; color: #7C3AED; }
+.cg-hstat-meta {
+  min-width: 0;
+  display: grid;
+  gap: .15rem;
+}
+.cg-hstat-label {
+  font-size: .76rem;
+  font-weight: 600;
+  color: #6B7280;
+}
+.cg-hstat-value {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #111827;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.cg-hcard {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 1rem;
+  box-shadow: 0 2px 10px rgba(10, 59, 44, .05);
+  overflow: hidden;
+  margin-bottom: 1rem;
+}
+.cg-hcard-header {
+  background: #0D5C3A;
+  color: #FFFFFF;
+  padding: .8rem 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.cg-hcard-header h2,
+.cg-hcard-header h3 {
+  margin: 0;
+  color: #FFFFFF !important;
+  font-size: .95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.cg-hcard-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.cg-hpill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .38rem .85rem;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, .95);
+  color: #0D5C3A;
+  font-size: .78rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cg-hpill-btn:hover:not(:disabled) {
+  background: #FFFFFF;
+}
+.cg-hpill-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.cg-hcard-body {
+  padding: 1.15rem;
+}
+.cg-hcard .table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+.cg-hcard .table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.cg-hcard .table-wrap thead th {
+  background: #F3F4F6;
+  color: #374151;
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding: .7rem .9rem;
+  border-bottom: 1px solid #E5E7EB;
+  text-align: left;
+}
+.cg-hcard .table-wrap tbody td {
+  padding: .75rem .9rem;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: .84rem;
+  color: #1F2937;
+}
+.cg-hcard .table-wrap tbody tr:hover {
+  background: rgba(216, 243, 220, .25);
+}
+.cg-hbadge {
+  display: inline-flex;
+  align-items: center;
+  padding: .22rem .72rem;
+  border-radius: 999px;
+  font-size: .73rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #FFFFFF;
+  background: #6B7280;
+}
+.cg-hbadge--verified { background: #0D5C3A; color: #FFFFFF; }
+.cg-hbadge--pending { background: #F59E0B; color: #FFFFFF; }
+.cg-hbadge--submitted { background: #2563EB; color: #FFFFFF; }
+.cg-hbadge--suspended { background: #DC2626; color: #FFFFFF; }
+.cg-hbadge--purple { background: #7C3AED; color: #FFFFFF; }
+.cg-hempty-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 1rem;
+  padding: 2.25rem 1.5rem;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: .75rem;
+  box-shadow: 0 2px 10px rgba(10, 59, 44, .05);
+  max-width: 36rem;
+  margin: 1rem auto;
+}
+.cg-hempty-icon {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  background: #D8F3DC;
+  color: #0D5C3A;
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.cg-hempty-card h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 750;
+  color: #111827;
+}
+.cg-hempty-card p {
+  margin: 0;
+  font-size: .88rem;
+  color: #6B7280;
+  max-width: 44ch;
+}
+
+/* Public Partner Application Page (/collaboration/healthcare-partner) */
+.cg-health-partner-page .cg-public-header {
+  background: linear-gradient(115deg, #0A3B2C, #0D5C3A);
+  color: #FFFFFF;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 1rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 4px 16px rgba(10, 59, 44, .12);
+}
+.cg-health-partner-page .cg-public-header :is(h1, p, a, nav) {
+  color: #FFFFFF;
+}
+.cg-health-partner-page .cg-public-header .cg-eyebrow {
+  color: #D8F3DC;
+}
+.cg-health-partner-page > .cg-public-section {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 1rem;
+  padding: clamp(1.1rem, 2.5vw, 1.75rem);
+  box-shadow: 0 2px 10px rgba(10, 59, 44, .06);
+}
+.cg-health-partner-page button.primary,
+.cg-health-partner-page button[type="submit"] {
+  background: #0D5C3A;
+  color: #FFFFFF;
+  border: 0;
+  border-radius: 999px;
+  padding: .65rem 1.35rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cg-health-partner-page button.primary:hover:not(:disabled),
+.cg-health-partner-page button[type="submit"]:hover:not(:disabled) {
+  background: #0A3B2C;
+}
+
