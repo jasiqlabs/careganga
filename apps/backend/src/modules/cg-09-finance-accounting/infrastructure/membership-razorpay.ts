@@ -46,10 +46,18 @@ async function locate(a:Attempt,m:Merchant){
 function validLink(a:Attempt,v:Record<string,unknown>){
  return typeof v.id==="string"&&/^plink_[A-Za-z0-9]+$/.test(v.id)&&(!a.provider_link_id||a.provider_link_id===v.id)&&v.reference_id===refOf(a)&&v.currency==="INR"&&v.amount===Number(a.amount_minor)&&v.accept_partial===false&&Number.isSafeInteger(v.expire_by)&&Number(v.expire_by)<=Math.floor(a.expires_at.getTime()/1000);
 }
+// Optional deployment-specific return URL. It is navigation only, never payment proof.
+export function membershipPaymentReturn(applicationId:string,configured=process.env.CG04_RAZORPAY_RETURN_URL){
+ if(!configured)return {};
+ try{const u=new URL(configured);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||u.pathname!=="/membership/apply")return {};
+  u.searchParams.set("track","1");u.searchParams.set("paymentReturn","1");u.searchParams.set("applicationRef",applicationId);
+  return {callback_url:u.toString(),callback_method:"get"};
+ }catch{return {};}
+}
 export async function readMembershipProvider(a:Attempt,m:Merchant,fresh=false,cancel=false){
  checkMerchant(a,m);
  try{
-  let v=fresh?await provider(m,"payment_links","POST",{amount:Number(a.amount_minor),currency:"INR",accept_partial:false,reference_id:refOf(a),description:"CareGanga Foundation membership fee",expire_by:Math.floor(a.expires_at.getTime()/1000),notify:{sms:false,email:false},reminder_enable:false,options:{checkout:{name:"CareGanga Foundation",theme:{color:"#00565b"}}}}):await locate(a,m);
+  let v=fresh?await provider(m,"payment_links","POST",{amount:Number(a.amount_minor),currency:"INR",accept_partial:false,reference_id:refOf(a),description:"CareGanga Foundation membership fee",expire_by:Math.floor(a.expires_at.getTime()/1000),notify:{sms:false,email:false},reminder_enable:false,...membershipPaymentReturn(a.application_id),options:{checkout:{name:"CareGanga Foundation",theme:{color:"#00565b"}}}}):await locate(a,m);
   if(!v||!validLink(a,v))return {status:"UNKNOWN" as const,linkId:a.provider_link_id,url:null,paymentId:null,orderId:null};
   const orderId=typeof v.order_id==="string"?v.order_id:null;
   if(cancel&&v.status==="created"){await provider(m,"payment_links/"+v.id+"/cancel","POST");v=await provider(m,"payment_links/"+v.id);if(!validLink(a,v))throw unavailable();}
