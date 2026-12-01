@@ -5,7 +5,8 @@ import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {CampaignReviewWorkspace} from "../../../../../features/campaigns/campaign-review-workspace";
 export const dynamic="force-dynamic";
 export const metadata={title:"Campaign Verification | CareGanga Foundation",robots:{index:false,follow:false}};
-export default async function CampaignVerificationPage(){
+export default async function CampaignVerificationPage({searchParams}:{searchParams:Promise<{status?:string|string[]}>}){
+ const initialStatus=(await searchParams).status==="SUBMITTED"?"SUBMITTED":"ALL";
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -26,7 +27,7 @@ export default async function CampaignVerificationPage(){
    canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace" style={{display:"grid",gap:16}}>
-    <CampaignReviewWorkspace canConfigure={actions.includes("approvals.process.manage")} canViewCampaigns={actions.includes("campaigns.view")}/>
+    <CampaignReviewWorkspace initialStatus={initialStatus} canConfigure={actions.includes("approvals.process.manage")} canViewCampaigns={actions.includes("campaigns.view")}/>
    </main></div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;
