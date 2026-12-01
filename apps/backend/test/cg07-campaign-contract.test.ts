@@ -266,7 +266,7 @@ test("US001-QA02/04/06/13/18: original CG19 private scanned upload and real Web/
 
 test("US001-QA01/05/07/10/12/16/17/20: CG18 effective original publication is separate from CG03 operational approval",()=>{
  const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
- const migration=root("apps/backend/db/migrations/9998_cg07_direct_campaign_publication.sql");
+ const migration=root("apps/backend/db/upgrades/10015_cg07_direct_campaign_publication.sql");
  const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
  const controller=root("apps/backend/src/modules/cg-18-cms-public-content/http/cms-editorial.controller.ts");
  const media=root("apps/backend/src/modules/cg-19-documents-notifications/application/campaign-public-media.service.ts");
@@ -402,7 +402,7 @@ test("US001-QA04/13 exact A13 cover versus A15 banner server and DB media proof"
 test("Direct campaign publishing preserves approval, scope, audit and shared public eligibility",()=>{
  const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
  const owner=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-drafts.service.ts");
- const migration=root("apps/backend/db/migrations/9998_cg07_direct_campaign_publication.sql");
+ const migration=root("apps/backend/db/upgrades/10015_cg07_direct_campaign_publication.sql");
  const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
  assert.match(owner,/async publication\(token:string,ref:string,raw:unknown\)/);
  assert.match(owner,/campaignCanPublish\(tx,a.realmId,id\)/);
@@ -410,6 +410,8 @@ test("Direct campaign publishing preserves approval, scope, audit and shared pub
  assert.match(source,/publication.source_digest=rev.immutable_digest/);
  assert.doesNotMatch(source,/JOIN cms_publication/);
  assert.match(migration,/cg07_publication_immutable/);
+ assert.match(migration,/cg07_publication_insert_guard/);
+ assert.match(migration,/last_sequence<>NEW.expected_publication_version/);
  assert.match(migration,/CMS_PUBLICATION/);
  assert.match(cms,/eligibleCampaignSources\(this.db,x.foundation_root_id,refs,true\)/);
 });

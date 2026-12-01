@@ -124,7 +124,7 @@ const PUBLISHED=` AND EXISTS(SELECT 1 FROM (${latestPublication("c")}) publicati
 export const campaignPublicationProjection=`
  COALESCE((SELECT x.sequence::text FROM (${latestPublication("c")}) x),'0') AS "publicationVersion",
  EXISTS(SELECT 1 FROM (${latestPublication("c")}) x WHERE x.operation IN('PUBLISH','MIGRATED') AND x.source_revision=c.current_revision AND x.source_digest=r.immutable_digest) AS "publicationEnabled",
- c.id IN(SELECT c.id ${BASE}${PUBLISHED}) AS "publicLive"`;
+ (c.root_realm_id,c.id) IN(SELECT c.root_realm_id,c.id ${BASE}${PUBLISHED}) AS "publicLive"`;
 export async function campaignCanPublish(db:PoolClient,root:string,id:string){
  const q=await db.query(`SELECT 1 ${BASE} AND c.root_realm_id=$1 AND c.id=$2 LIMIT 1`,[root,id]);
  return q.rows.length===1;

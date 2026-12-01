@@ -443,8 +443,8 @@ export class CampaignDraftsService{
     throw invalid("Only currently eligible approved campaigns can go live. Check campaign dates, branch, project and media.");
    if(action==="UNPUBLISH"&&!["APPROVED","PAUSED","CLOSED","WITHDRAWN"].includes(current.source_status))
     throw invalid("This campaign cannot be unpublished.");
-   await tx.query(`INSERT INTO cg07_campaign_publication_event(root_realm_id,campaign_id,source_revision,source_digest,operation,actor_ref,request_key,expected_campaign_version,expected_publication_version)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[a.realmId,id,current.current_revision,original.immutable_digest,action,a.accountId,key,current.version,original.publication_version]);
+   await tx.query(`INSERT INTO cg07_campaign_publication_event(root_realm_id,campaign_id,source_revision,source_digest,operation,actor_ref,request_key,expected_campaign_version,expected_publication_version,sequence)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9::bigint+1)`,[a.realmId,id,current.current_revision,original.immutable_digest,action,a.accountId,key,current.version,original.publication_version]);
    return result(false);
   });
  }

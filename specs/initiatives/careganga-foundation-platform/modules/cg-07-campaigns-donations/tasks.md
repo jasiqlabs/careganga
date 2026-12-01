@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- Direct publication migration moved to active forward-only upgrade 10015 (frozen historical archive unchanged). Runtime upgrade grant limited to SELECT/INSERT; immutable event insert guard checks current campaign/revision, independent approval and publication sequence. Main has diverged and independently uses upgrade number 10010; reconcile that existing branch conflict before merge/deployment. Source-only verification; database and application build not executed.
+
 - 1 Dec direct campaign publication: separate append-only publication choice bound to the original approved revision; scoped campaigns.manage + campaigns.view endpoint with request replay and optimistic publication version. Shared public listing/media/donation eligibility still checks CG03 and CG19; CMS teaser rendering uses only live campaigns. Migration carries forward verified existing effective CMS placements; pause hides and resume restores previously enabled visibility if eligible. Manual Publish Live/Unpublish on campaign cards, no second CMS review. Source checks only; migration/runtime/independent review pending.
 
 - 1 Dec follow-up: seven isolated Node session-state unit cases passed (local copy of domain helper matched committed Git blob 5852984569583c842a13c21295edd6e431f31e4b). Source trace checked active marker retirement, retained per-order and recent receipt cookies, same-order retry, no legacy controls on public checkout, browser-back recovery and separate protected history. Existing CG07 test command includes the two new focused suites. Full application compile, live Razorpay, DB and rendered UI regression NOT_RUN.

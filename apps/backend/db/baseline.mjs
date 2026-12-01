@@ -285,6 +285,8 @@ const UPGRADE_RUNTIME_TABLES=new Map([
 async function grantUpgradeTablesRuntime(c,role,pending){
  const q=ident(role);
  for(const u of pending){
+  if(u.filename==="10015_cg07_direct_campaign_publication.sql")
+   await c.query("GRANT SELECT,INSERT ON TABLE public.cg07_campaign_publication_event TO "+q);
   const tables=UPGRADE_RUNTIME_TABLES.get(u.filename);
   if(!tables)continue;
   for(const t of tables)await c.query("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public."+ident(t)+" TO "+q);
