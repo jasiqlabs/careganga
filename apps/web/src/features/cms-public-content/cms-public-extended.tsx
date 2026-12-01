@@ -500,16 +500,6 @@ export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;a
    })}
   </div>}
 
-  {(text(f.officeHours)||map)&&<section className="cg-site-contact-details-public">
-   <h2>Visit or connect</h2>
-   {text(f.officeHours)&&<p>Foundation hours: {text(f.officeHours)}</p>}
-   {embeddedMap&&<iframe className="cg-site-contact-map-embed" title="Foundation location on Google Maps"
-    src={embeddedMap} loading="lazy"
-    referrerPolicy="no-referrer-when-downgrade"/>}
-   {map&&<a href={map} rel="noopener noreferrer" target="_blank">
-    View verified Foundation location on Google Maps</a>}
-  </section>}
-
   {faq.length>0&&<section className="cg-contact-v2-faq-section">
    <h2>Frequently Asked Questions</h2>
    <div className="cg-contact-v2-faq-list">
