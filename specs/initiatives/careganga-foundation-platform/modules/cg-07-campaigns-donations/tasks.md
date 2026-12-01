@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec focused source follow-up: preserved Add Donation access for record-only roles, withheld misleading refund-record count from the donation-count tab, aligned dates/goal and budget summary to client campaign sections without changing draft fields. Current tests/build/client rendered parity remain NOT_RUN; main alignment pending.
+
 - 1 Dec Donation reference refinement: dashboard KPI palette, header search, tabs and actual scoped counts, CSV/add toolbar, time column, protected quick actions and page-local recent/largest verified record panels; grouped existing finance workflows without changing authorization or settlement. Add Donation responsive form and supported payment-mode pills reuse existing methods; removed unsupported 80G suggestion. Page-local analytics are explicitly labelled; no new donor PII, simulation, legal claims or finance contracts. Source trace only; executable/visual and independent review pending. Original CG07 donation QA definitions retained.
 
 - 1 Dec campaign reference refinement: placed filters and campaign records beside the existing overview/funding/activity rail, removed duplicate title, styled filter controls, and converted the six-step editor to reference-style stacked sections with scroll navigation and existing draft/save/submit and upload controls. Existing status/branch and monetary semantics unchanged; no API/schema changes. Source trace only; compile, visual comparison and independent review pending. Existing CG07 campaign list and draft QA definitions unchanged.

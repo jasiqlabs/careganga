@@ -342,7 +342,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
    </nav>
    <div className={styles.wizardGrid}>
     <form onSubmit={e=>void save(e)} className={styles.wizardMain} aria-label="Six-step campaign draft wizard">
-     <div className={styles.wizardFeedback}>
+     <div className={styles.wizardFeedback} aria-live="polite">
      {failure&&<p role="alert">{failure}</p>}{notice&&<p role="status">{notice}</p>}
      {pending.current&&<p role="alert">Original save outcome unknown. Retry the same request; do not change campaign fields until confirmed.</p>}
      {submitPending.current&&<p role="alert">Review submission outcome may be uncertain; retry with its original request key before changing the draft.</p>}
@@ -385,7 +385,13 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
        disabled={busy||!editable||!!pending.current||!!submitPending.current} onChange={e=>update("project","plannedBeneficiaries",e.target.value===""?null:Number(e.target.value))}/></label>
      <p>Project and event are optional for general campaigns.</p>
     </div><div className={styles.formFooter}><button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>goStep(0)}>← Previous</button><button type="button" data-next="true" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>goStep(2)}>Next →</button></div></section>
-    <section id="campaign-stage-3" className={styles.formPanel} aria-label="Campaign Details"><header className={styles.sectionHeading}><span>3</span><div><h3>Campaign Details</h3><p>Set campaign duration, goals and the team</p></div></header><div className={styles.formGrid}>{select("Campaign leader",draft.team.coordinatorRef,choices?.coordinators??[],
+    <section id="campaign-stage-3" className={styles.formPanel} aria-label="Campaign Details"><header className={styles.sectionHeading}><span>3</span><div><h3>Campaign Details</h3><p>Set campaign duration, goals and the team</p></div></header><div className={styles.formGrid}><div className={styles.campaignDateGrid}>
+     <label style={field}>Campaign start date<input type="date" style={entry} value={draft.budget.startAt} disabled={busy||!editable||!!pending.current||!!submitPending.current}
+      onChange={e=>update("budget","startAt",e.target.value)}/></label>
+     <label style={field}>Campaign end date<input type="date" style={entry} value={draft.budget.endAt} disabled={busy||!editable||!!pending.current||!!submitPending.current}
+      onChange={e=>update("budget","endAt",e.target.value)}/></label>
+     {input("Fundraising goal (INR, planned)",draft.budget.goal,v=>update("budget","goal",v))}
+</div><h3>Team &amp; Assignment</h3>{select("Campaign leader",draft.team.coordinatorRef,choices?.coordinators??[],
       v=>update("team","coordinatorRef",v),"Use current signed-in Foundation operator")}
      {select("Current approved volunteer (optional)",draft.team.volunteerRef,choices?.volunteers??[],
        v=>{setDraft(d=>({...d,team:{...d.team,volunteerRef:v,volunteerRefs:d.team.volunteerRefs.filter(x=>x!==v)}}));},"No volunteer assigned")}
@@ -394,12 +400,10 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
      {multi("Add Volunteers",draft.team.volunteerRefs,(choices?.volunteers??[]).filter(x=>x.value!==draft.team.volunteerRef),v=>update("team","volunteerRefs",v))}
      <p>Only eligible people in the selected branch can be assigned.</p></div><div className={styles.formFooter}><button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>goStep(1)}>← Previous</button><button type="button" data-next="true" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>goStep(3)}>Next →</button></div></section>
     <section id="campaign-stage-4" className={styles.formPanel} aria-label="Budget & Targets"><header className={styles.sectionHeading}><span>4</span><div><h3>Budget & Targets</h3><p>Review the financial goal and beneficiary target</p></div></header><div className={styles.formGrid}>
-     {input("Fundraising goal (INR, planned)",draft.budget.goal,v=>update("budget","goal",v))}
+
+     <div className={styles.budgetSummary}><div><small>Goal / Target</small><strong>{draft.budget.goal?"₹"+draft.budget.goal:"—"}</strong></div><div><small>Target Beneficiaries</small><strong>{draft.project.plannedBeneficiaries??"—"}</strong></div><div><small>Duration</small><strong>{draft.budget.startAt&&draft.budget.endAt&&draft.budget.startAt<=draft.budget.endAt?Math.round((Date.parse(draft.budget.endAt)-Date.parse(draft.budget.startAt))/86400000)+1+" days":"—"}</strong></div></div>
      {input("Expected cost (INR, planned)",draft.budget.expectedCost,v=>update("budget","expectedCost",v))}
-     <label style={field}>Campaign start date<input type="date" style={entry} value={draft.budget.startAt} disabled={busy||!editable||!!pending.current||!!submitPending.current}
-      onChange={e=>update("budget","startAt",e.target.value)}/></label>
-     <label style={field}>Campaign end date<input type="date" style={entry} value={draft.budget.endAt} disabled={busy||!editable||!!pending.current||!!submitPending.current}
-      onChange={e=>update("budget","endAt",e.target.value)}/></label>
+
      <p>Goal and expected cost are estimates—not finance budget approval, donations received or available funds.</p>
     </div><div className={styles.formFooter}><button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>goStep(2)}>← Previous</button><button type="button" data-next="true" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>goStep(4)}>Next →</button></div></section>
     <section id="campaign-stage-5" className={styles.formPanel} aria-label="Documents & Media"><header className={styles.sectionHeading}><span>5</span><div><h3>Documents & Media</h3><p>Upload a hero banner and supporting documents</p></div></header><div className={styles.formGrid}>
