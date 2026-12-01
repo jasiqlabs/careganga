@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft} from "lucide-react";
 type Case={caseRef:string;reference:string;title:string;status:string;revision:number};
 type Content={description:string;services:string[];facilities:string[];
  hoursNote:string;publicEmail:string;faqs:{question:string;answer:string}[];
@@ -114,8 +116,11 @@ export function CenterContentReviewInbox({canPublish}:{canPublish:boolean}){
  return <section className="role-workspace">
   <header className="topbar"><div><h1>Center content reviews</h1>
    <p>Independent CG-03 verification of each immutable center presentation.
-    Only Foundation approvers can decide; the submitter cannot approve.</p>
-  </div></header>
+    Only Foundation approvers can decide; the submitter cannot approve.</p></div>
+   <div className="cg-htopbar-actions">
+    <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+   </div>
+  </header>
   {!!error&&<p className="notice error" role="alert">{error}</p>}
   {!!notice&&<p className="notice" role="status">{notice}</p>}
   <div className="toolbar">

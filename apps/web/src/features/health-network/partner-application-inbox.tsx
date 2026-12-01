@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import Link from "next/link";
+import {ArrowLeft} from "lucide-react";
 import {HealthSelect} from "./health-select";
 type Application={
  applicationRef:string;reference:string;type:string;name:string;
@@ -101,7 +102,11 @@ export function PartnerApplicationInbox({canManage}:{canManage:boolean}){
  return <div className="role-workspace" style={{display:"grid",gap:18}}>
   <header className="topbar"><div><h1>Partner applications</h1>
    <p>Review pending healthcare partner requests before creating or linking
-    an original CG14 provider/doctor record. No automatic verification.</p></div></header>
+    an original CG14 provider/doctor record. No automatic verification.</p></div>
+   <div className="cg-htopbar-actions">
+    <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+   </div>
+  </header>
   {message&&<p role="status" className="notice">{message}</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
   {!loading&&<div className="cg-hstats-grid" aria-label="Loaded partner applications summary">

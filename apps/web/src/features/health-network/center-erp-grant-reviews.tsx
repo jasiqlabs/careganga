@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft} from "lucide-react";
 type Review={caseRef:string;reference:string;title:string;status:string;revision:number};
 type Detail=Review&{capability?:string;centerName?:string;
  validFrom?:string;validUntil?:string|null;independentReviewerRequired:true};
@@ -122,6 +124,7 @@ export function CenterErpGrantReviews({canReview,canPublish}:{
    <h1 id="erp-grants-heading" style={{margin:0,color:"#fff",fontSize:"1rem"}}>Optional healthcare capability approvals</h1>
    <div className="cg-hcard-actions">
     <button type="button" className="cg-hpill-btn" disabled={busy} onClick={()=>void load()}>Refresh original queue</button>
+    <Link className="cg-hpill-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers" style={{padding:".35rem .55rem"}}><ArrowLeft size={16} aria-hidden="true"/></Link>
    </div>
   </div>
   <div className="cg-hcard-body">

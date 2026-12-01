@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft} from "lucide-react";
 import {HealthSelect} from "./health-select";
 type Case={caseRef:string;reference:string;title:string;kind:string;status:string;revision:number};
 type Detail={caseRef:string;reference:string;status:string;revision:number;
@@ -152,8 +154,12 @@ function reviewBadgeClass(status:string){
 }
  return <div className="role-workspace">
   <header className="topbar"><div><h1>Healthcare verification queue</h1>
-   <p>Each registration requires an independent authorized reviewer and verified private evidence.</p>
-  </div><button type="button" disabled={loading||busy||uncertain||pageLoading||detailLoading} onClick={()=>setRefreshVersion(v=>v+1)}>Refresh queue</button></header>
+   <p>Each registration requires an independent authorized reviewer and verified private evidence.</p></div>
+   <div className="cg-htopbar-actions">
+    <button type="button" disabled={loading||busy||uncertain||pageLoading||detailLoading} onClick={()=>setRefreshVersion(v=>v+1)}>Refresh queue</button>
+    <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+   </div>
+  </header>
   {!loading&&<div className="cg-hstats-grid" aria-label="Loaded verification queue summary">
     <div className="cg-hstat-card cg-hstat-card--green">
       <div className="cg-hstat-icon cg-hstat-icon--green">Q</div>

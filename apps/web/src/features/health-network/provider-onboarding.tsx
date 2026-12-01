@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import Link from "next/link";
+import {Building2,CheckCircle2,ClipboardCheck,Clock,Eye,MapPin,Plus,Search} from "lucide-react";
 import {blankCenter,CenterEditor,type CenterDraft} from "./center-editor";
 import {HealthEvidenceUploader} from "./health-evidence-uploader";
 import {CenterRepresentatives} from "./center-representatives";
@@ -426,12 +427,12 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
     <header className="topbar"><div><h1>Healthcare providers</h1>
       <p>Register organizations and centers, review private evidence and publish only independently verified services.</p></div>
       <div className="toolbar cg-module-header-actions">
-      {canVerify&&<Link href="/admin/health-network/reviews">Review submitted registrations</Link>}
-      {canManage&&<button className="primary" type="button" disabled={busy||uncertain||detailLoading||mode==="create"} onClick={()=>{
+      {canVerify&&<Link className="cg-hbtn-outline" href="/admin/health-network/reviews"><ClipboardCheck size={16} aria-hidden="true"/> Review submitted registrations</Link>}
+      {canManage&&<button className="cg-hbtn-green" type="button" disabled={busy||uncertain||detailLoading||mode==="create"} onClick={()=>{
         detailRequest.current++;activeProvider.current="";setMode("create");setSelected(null);setCenterEditor(null);
         setProvider(emptyProvider());setCenters([blankCenter()]);
         setError("");setNotice("");setUncertain(false);key.current="";
-      }}>Add provider</button>}
+      }}><Plus size={16} aria-hidden="true"/> Add provider</button>}
       </div>
     </header>
     {loading&&<p role="status" className="cg-module-loading">Loading current providers…</p>}
@@ -466,29 +467,29 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
     </form>}
     {mode==="list"&&<>
       {!loading&&<div className="cg-hstats-grid" aria-label="Loaded provider summary">
-        <div className="cg-hstat-card">
-          <div className="cg-hstat-icon cg-hstat-icon--green">P</div>
+        <div className="cg-hstat-card cg-hstat-card--green">
+          <div className="cg-hstat-icon cg-hstat-icon--green"><Building2 size={20} aria-hidden="true"/></div>
           <div className="cg-hstat-meta">
             <span className="cg-hstat-label">Loaded Providers</span>
             <strong className="cg-hstat-value">{list.length}</strong>
           </div>
         </div>
-        <div className="cg-hstat-card">
-          <div className="cg-hstat-icon cg-hstat-icon--blue">C</div>
+        <div className="cg-hstat-card cg-hstat-card--blue">
+          <div className="cg-hstat-icon cg-hstat-icon--blue"><MapPin size={20} aria-hidden="true"/></div>
           <div className="cg-hstat-meta">
             <span className="cg-hstat-label">Total Centers</span>
             <strong className="cg-hstat-value">{list.reduce((sum,x)=>sum+x.centerCount,0)}</strong>
           </div>
         </div>
-        <div className="cg-hstat-card">
-          <div className="cg-hstat-icon cg-hstat-icon--green">✓</div>
+        <div className="cg-hstat-card cg-hstat-card--green">
+          <div className="cg-hstat-icon cg-hstat-icon--green"><CheckCircle2 size={20} aria-hidden="true"/></div>
           <div className="cg-hstat-meta">
             <span className="cg-hstat-label">Verified Providers</span>
             <strong className="cg-hstat-value">{list.filter(x=>x.status==="VERIFIED").length}</strong>
           </div>
         </div>
-        <div className="cg-hstat-card">
-          <div className="cg-hstat-icon cg-hstat-icon--amber">⏳</div>
+        <div className="cg-hstat-card cg-hstat-card--amber">
+          <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={20} aria-hidden="true"/></div>
           <div className="cg-hstat-meta">
             <span className="cg-hstat-label">Pending / In Review</span>
             <strong className="cg-hstat-value">{list.filter(x=>["PENDING","SUBMITTED","RETURNED"].includes(x.status)).length}</strong>
@@ -499,7 +500,7 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
         e.preventDefault();if(!busy&&!uncertain&&!detailLoading)setAppliedListSearch(listSearch.trim());
       }}>
         <div className="cg-hcard-header">
-          <h2>Find healthcare providers</h2>
+          <h2><Search size={17} aria-hidden="true"/> Find healthcare providers</h2>
         </div>
         <div className="cg-hcard-body">
           <div className="form-grid">
@@ -537,21 +538,21 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
         <p className="cg-module-empty" role="status">No providers match the current filters. Reset filters or register a provider.</p>}
       <div className="cg-hcard">
         <div className="cg-hcard-header">
-          <h2>Provider Directory ({list.length})</h2>
+          <h2><Building2 size={17} aria-hidden="true"/> Provider Directory ({list.length})</h2>
           <div className="cg-hcard-actions">
-            {canVerify&&<Link className="cg-hpill-btn" href="/admin/health-network/reviews">Review Queue</Link>}
+            {canVerify&&<Link className="cg-hpill-btn" href="/admin/health-network/reviews"><ClipboardCheck size={14} aria-hidden="true"/> Review Queue</Link>}
             {canManage&&<button type="button" className="cg-hpill-btn" disabled={busy||uncertain||detailLoading} onClick={()=>{
               detailRequest.current++;activeProvider.current="";setMode("create");setSelected(null);setCenterEditor(null);
               setProvider(emptyProvider());setCenters([blankCenter()]);
               setError("");setNotice("");setUncertain(false);key.current="";
-            }}>+ Add provider</button>}
+            }}><Plus size={14} aria-hidden="true"/> Add provider</button>}
           </div>
         </div>
         <div className="table-wrap"><table><thead><tr><th>Organization</th><th>Type</th>
           <th>Centers</th><th>Status</th><th>Action</th></tr></thead><tbody>
           {list.map(x=><tr key={x.providerRef}><td><strong>{x.name}</strong></td><td>{x.type.replaceAll("_"," ")}</td>
             <td>{x.centerCount}</td><td><span className={statusBadgeClass(x.status)}>{x.status.replaceAll("_"," ")}</span></td><td>
-              <button type="button" disabled={busy||uncertain||detailLoading||loading} onClick={()=>void open(x.providerRef)}>View draft</button>
+              <button type="button" className="cg-hicon-btn" disabled={busy||uncertain||detailLoading||loading} onClick={()=>void open(x.providerRef)}><Eye size={14} aria-hidden="true"/> View draft</button>
             </td></tr>)}
         </tbody></table></div>
       </div>
