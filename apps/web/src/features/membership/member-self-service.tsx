@@ -28,7 +28,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  const chosenRef=useRef(chosen);
  useEffect(()=>{chosenRef.current=chosen;},[chosen]);
  useEffect(()=>setProofType(chosen?.identityProofType??""),[chosen?.ref,chosen?.identityProofType]);
- useEffect(()=>{const q=new URLSearchParams(window.location.search);setRequestedPlan(q.get("plan")??"");if(q.get("track")==="1")setResume(true);},[]);
+ useEffect(()=>{const q=new URLSearchParams(window.location.search);setRequestedPlan(q.get("plan")??"");if(q.get("track")==="1")setResume(true);if(q.get("paymentReturn")==="1"){for(const k of Array.from(q.keys()))if(k.startsWith("razorpay_"))q.delete(k);window.history.replaceState(window.history.state,"",window.location.pathname+"?"+q.toString());}},[]);
  const selectedPlan=plans.find(p=>p.planCode===requestedPlan);
  const [stepChoice,setStepChoice]=useState<{ref:string;step:1|2|3}|null>(null),[proofReady,setProofReady]=useState(false),[reviewAccepted,setReviewAccepted]=useState(false),[whatsappOptIn,setWhatsappOptIn]=useState(false);
  const editable=!!chosen&&["DRAFT","RETURNED"].includes(chosen.status);
@@ -48,7 +48,8 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
   if(n!==sequence.current)return;
   if(preferredRef&&!list.items.some(x=>x.ref===preferredRef))throw Error("Saved application is not available in this private session. Retry the original request.");
   setSigned(true);setHasAccess(true);setGuestSession(phone.guest===true);setError("");setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
-  const nextChosen=list.items.find(x=>x.ref===preferredRef)??list.items.find(x=>x.ref===chosenRef.current?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null;
+  const returnedRef=new URLSearchParams(window.location.search).get("applicationRef");
+  const nextChosen=list.items.find(x=>x.ref===preferredRef)??list.items.find(x=>x.ref===returnedRef)??list.items.find(x=>x.ref===chosenRef.current?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null;
   setChosen(nextChosen);
   chosenRef.current=nextChosen;
  },[]);
@@ -255,7 +256,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  {guestSession&&<p className={styles.paymentNote}>Keep your application number. Your private browser session is available for seven days.</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
  {["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&<MemberPdfDownload className={styles.receiptDownload} href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"} label="Download membership payment slip"/>}
- {chosen.status==="SUBMITTED"&&(!fee||fee.paymentStatus==="PENDING")&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={fee?.paymentStatus==="PENDING"&&autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}} onCaptured={()=>setFeeEpoch(x=>x+1)}/>}
+ {chosen.status==="SUBMITTED"&&(!fee||fee.paymentStatus==="PENDING")&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}} onCaptured={()=>setFeeEpoch(x=>x+1)}/>}
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
  <div className="cg04-buttons"><button type="button" onClick={()=>{setFeeEpoch(x=>x+1);void act(refresh);}}>Refresh application status</button><a href="/membership">Back to membership plans</a></div>
  </section>}
