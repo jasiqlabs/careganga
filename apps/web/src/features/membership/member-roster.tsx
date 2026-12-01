@@ -35,11 +35,12 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  const resetPaging=()=>{setHistory([]);setCursor("");setPendingOffset(0);setMemberDone(false);setPendingDone(false);};
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
-  const params=new URLSearchParams({...filter,status:includesMembers?filter.status:"ALL",cursor:includesMembers&&!memberDone?cursor:""});
+  const {plan,expiry,...existingFilter}=filter;
+  const params=new URLSearchParams({...existingFilter,...(program?{plan,expiry}:{}),status:includesMembers?filter.status:"ALL",cursor:includesMembers&&!memberDone?cursor:""});
   void request<CG04RosterPage>("/api/membership/members?"+params).then(p=>{if(n===seq.current&&document.visibilityState==="visible")setPage(p);}).catch(e=>{if(n===seq.current){setError(e.message);if(e.status===401)window.location.assign("/admin/login");}}).finally(()=>{if(n===seq.current)setLoading(false);});
   return()=>{seq.current++;};
- },[filter,cursor,epoch,includesMembers,memberDone]);
- useEffect(()=>{const changed=()=>{if(document.visibilityState!=="visible"){seq.current++;setPage(null);setPendingPage(null);setSelectedRef(null);setReviewRef(null);setLoading(true);}else setEpoch(x=>x+1);};document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed);},[]);
+ },[filter,cursor,epoch,includesMembers,memberDone,program]);
+ useEffect(()=>{const changed=()=>{if(document.visibilityState!=="visible"){seq.current++;setPage(null);setPendingPage(null);setSelectedRef(null);setReviewRef(null);setReviewTab("OVERVIEW");setLoading(true);}else setEpoch(x=>x+1);};document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed);},[]);
  useEffect(()=>{onOverview?.(page?.overview??null);},[page,onOverview]);
  useEffect(()=>()=>onOverview?.(null),[onOverview]);
  const chosen=page?.items.find(m=>m.ref===selectedRef)??null;
@@ -60,7 +61,8 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  async function exportCsv(){
   if(busy||!includesMembers)return;setBusy(true);setError("");setNotice("");
   try{
-   const data=await request<CG04RosterExport>("/api/membership/members/export?"+new URLSearchParams(filter));
+   const {plan,expiry,...existingFilter}=filter;
+   const data=await request<CG04RosterExport>("/api/membership/members/export?"+new URLSearchParams({...existingFilter,...(program?{plan,expiry}:{})}));
    if(typeof data.csv!=="string"||!Number.isSafeInteger(data.rows))throw Error("Roster export unavailable.");
    const blob=new Blob([data.csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob);
    const a=document.createElement("a");a.href=url;a.download="CareGanga-approved-member-roster.csv";a.click();
@@ -87,8 +89,9 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
   const names=Array.from(new Set([...planNames,...combinedPlans.map(p=>p.name)])).filter(Boolean);
   const incomplete=canReview&&(pendingCount===null||pendingError);
   const planCount=(name:string)=>!page||incomplete?null:combinedPlans.find(p=>p.name===name)?.count??(page.overview.byPlanTruncated?null:0);
-  const changeFilter=(next:Filter)=>{setDraft(next);setFilter(next);resetPaging();setError("");};
-  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const changeFilter=(next:Filter)=>{next={...next,q:next.q.trim()};setDraft(next);setFilter(next);resetPaging();setError("");};
+  const parts=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const today=["year","month","day"].map(type=>parts.find(p=>p.type===type)?.value??"").join("-");
   const since=(value:string)=>{const date=new Date(today+"T00:00:00Z");if(value==="30")date.setUTCDate(date.getUTCDate()-29);else if(value==="90")date.setUTCDate(date.getUTCDate()-89);return value?date.toISOString().slice(0,10):"";};
   const sinceValue=draft.joinedFrom===since("30")?"30":draft.joinedFrom===since("90")?"90":"";
   const statusText=(status:string)=>status==="PENDING_OWNER"?"Pending activation":status==="SUBMITTED"?"Pending":human(status);
