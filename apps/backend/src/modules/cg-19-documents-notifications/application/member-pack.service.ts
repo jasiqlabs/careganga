@@ -1,3 +1,4 @@
+import {readVerifiedBrandAsset} from "./verified-brand-asset";
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,Logger,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {PDFDocument} from "pdf-lib";
@@ -299,9 +300,7 @@ export class MemberPackService{
  }
  private async readAsset(row:BrandAsset){
   if(row.status!=="VALIDATED"||!row.object_version)throw changed();
-  const bytes=await this.objects.readVerifiedPrivateObject({objectKey:row.object_key,objectVersion:row.object_version,maxBytes:2097152});
-  if(bytes.length!==Number(row.size_bytes)||hash(bytes)!==row.expected_sha256)throw new ServiceUnavailableException("Approved Foundation branding bytes changed.");
-  return {bytes,mime:row.mime};
+  return readVerifiedBrandAsset(this.objects,row);
  }
  async reconcile(token:string,ref:string){
   const a=await this.issuer(token);return this.reconcileAs(a,uuid(ref),tx=>this.authorizedIssuer(tx,a));
