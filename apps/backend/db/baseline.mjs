@@ -262,7 +262,7 @@ async function grantFreshRuntime(c,role){
  for(const x of tables.rows){
   const name="public."+ident(x.relname);
   if(x.relkind==="S"){await c.query("GRANT USAGE,SELECT ON SEQUENCE "+name+" TO "+q);continue;}
-  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":"SELECT,INSERT,UPDATE,DELETE";
+  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg07_campaign_publication_event"?"SELECT,INSERT":"SELECT,INSERT,UPDATE,DELETE";
   await c.query("GRANT "+access+" ON TABLE "+name+" TO "+q);
  }
  // The install marker is insert-once with an immutable database trigger.

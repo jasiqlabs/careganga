@@ -114,8 +114,9 @@ SELECT DISTINCT c.root_realm_id,c.id,1,c.current_revision,rev.immutable_digest,'
 
 -- Runtime can append only a current, version-bound publication decision.
 CREATE FUNCTION cg07_publication_insert_guard() RETURNS trigger LANGUAGE plpgsql AS $cg07$
-DECLARE current_campaign campaign%ROWTYPE;
-DECLARE last_sequence bigint;
+DECLARE
+ current_campaign campaign%ROWTYPE;
+ last_sequence bigint;
 BEGIN
  IF NEW.operation='MIGRATED' THEN RAISE EXCEPTION 'Migration publication cannot be recreated'; END IF;
  SELECT * INTO current_campaign FROM campaign

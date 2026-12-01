@@ -264,7 +264,7 @@ test("US001-QA02/04/06/13/18: original CG19 private scanned upload and real Web/
  assert.doesNotMatch(owner,/INSERT INTO donation|UPDATE campaign SET source_status='PUBLISHED'/);
 });
 
-test("US001-QA01/05/07/10/12/16/17/20: CG18 effective original publication is separate from CG03 operational approval",()=>{
+test("US001-QA01/05/07/10/12/16/17/20: Direct publication preserves CG03 approval and migrates effective CMS placements",()=>{
  const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
  const migration=root("apps/backend/db/upgrades/10015_cg07_direct_campaign_publication.sql");
  const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
