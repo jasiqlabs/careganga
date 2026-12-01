@@ -679,19 +679,6 @@ export function Cg19PublicContactForm({
         </aside>
       </section>
 
-      {faqs.length > 0 && (
-        <section className="cg-contact-v2-faq-section">
-          <h2>Support FAQs</h2>
-          <div className="cg-contact-v2-faq-list">
-            {faqs.map((f) => (
-              <details key={f.faqRef} className="cg-contact-v2-faq-item">
-                <summary>{f.question}</summary>
-                <p>{f.answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

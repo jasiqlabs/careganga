@@ -21,7 +21,8 @@ import {
   Quote,
   Megaphone,
   MessageCircle,
-  Users
+  Users,
+  Image as ImageIcon
 } from "lucide-react";
 import type {PublicCmsPage,PublicCmsSection} from "./cms-public-page";
 import type {PublicCmsNavigation} from "./cms-public-source";
@@ -359,10 +360,20 @@ export function CmsGallery({section,assets,mediaScope="PHOTO",embedded=false}:{
  const intro=mediaScope==="VIDEO"?fields.videosDescription:
   mediaScope==="PUBLICATION"?fields.publicationsDescription:fields.description;
  const Heading=embedded?"h2":"h1";
+ const titleText=text(heading)||text(fields.heading);
+ const isPhotoChronicle=mediaScope==="PHOTO"&&!embedded;
  return <section className="cg-site-content cg-site-gallery">
   <header className="cg-site-resource-hero">
-   <p className="cg-site-eyebrow">Media &amp; Resources</p>
-   <Heading>{text(heading)||text(fields.heading)}</Heading>
+   {isPhotoChronicle?(
+    <p className="cg-site-eyebrow cg-site-gallery-badge"><ImageIcon size={14} aria-hidden="true"/> CareGanga Foundation Visual Chronicles</p>
+   ):(
+    <p className="cg-site-eyebrow">Media &amp; Resources</p>
+   )}
+   <Heading>
+    {isPhotoChronicle&&titleText==="Moments of Hope & Action"?(
+     <>Moments of <span className="cg-site-gallery-accent">Hope &amp; Action</span></>
+    ):titleText}
+   </Heading>
    {text(intro)&&<p>{text(intro)}</p>}
   </header>
   <Suspense fallback={<p role="status">Loading approved media filters…</p>}>
@@ -488,16 +499,6 @@ export function CmsContactInfo({section,assets,form}:{section:PublicCmsSection;a
     return asset?<div key={index} className="cg-contact-v2-photo-cell"><img src={asset.src} alt={asset.altText} loading="lazy"/></div>:null;
    })}
   </div>}
-
-  {(text(f.officeHours)||map)&&<section className="cg-site-contact-details-public">
-   <h2>Visit or connect</h2>
-   {text(f.officeHours)&&<p>Foundation hours: {text(f.officeHours)}</p>}
-   {embeddedMap&&<iframe className="cg-site-contact-map-embed" title="Foundation location on Google Maps"
-    src={embeddedMap} loading="lazy"
-    referrerPolicy="no-referrer-when-downgrade"/>}
-   {map&&<a href={map} rel="noopener noreferrer" target="_blank">
-    View verified Foundation location on Google Maps</a>}
-  </section>}
 
   {faq.length>0&&<section className="cg-contact-v2-faq-section">
    <h2>Frequently Asked Questions</h2>

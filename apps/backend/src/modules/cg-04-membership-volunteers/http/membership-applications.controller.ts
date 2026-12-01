@@ -17,7 +17,7 @@ export class MembershipApplicationsController{
  @Post("registration") @Header("Cache-Control","private, no-store") registerDraft(@Headers("authorization")token:string,@Body()body:unknown){return this.applications.registerDraft(token,body);}
  @Post() @Header("Cache-Control","private, no-store") create(@Headers("authorization")token:string,@Body()body:unknown){return this.applications.save(token,body);}
  @Patch(":ref") @Header("Cache-Control","private, no-store") edit(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.applications.save(token,body,ref);}
- @Post(":ref/checkout") @Header("Cache-Control","private, no-store") checkout(@Headers("authorization")token:string,@Param("ref")ref:string){return this.applications.checkout(token,ref,true);}
+ @Post(":ref/checkout") @Header("Cache-Control","private, no-store") checkout(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.applications.checkout(token,ref,true,body&&typeof body==="object"&&"checkoutKind" in body&&body.checkoutKind==="ORDER"?"ORDER":"LINK");}
  @Get(":ref/checkout") @Header("Cache-Control","private, no-store") checkoutStatus(@Headers("authorization")token:string,@Param("ref")ref:string){return this.applications.checkout(token,ref,false);}
  @Post(":ref/submit") @Header("Cache-Control","private, no-store") submit(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.reviews.submit(token,ref,body);}
  @Post(":ref/cancel") @Header("Cache-Control","private, no-store") cancel(@Headers("authorization")token:string,@Param("ref")ref:string,@Body()body:unknown){return this.applications.cancel(token,ref,body);}

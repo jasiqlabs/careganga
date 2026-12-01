@@ -7,12 +7,15 @@ import {
   Eye,
   Globe,
   GraduationCap,
+  Handshake,
   Heart,
   HeartPulse,
+  Home,
   Leaf,
   ShieldCheck,
   Sprout,
   Target,
+  UserCheck,
   Users,
 } from "lucide-react";
 import type { PublicCmsPage, PublicCmsSection } from "./cms-public-page";
@@ -299,64 +302,61 @@ export function CmsAboutView({
   return (
     <div className="cg-about-root">
       {/* Hero Section */}
-      <section className="cg-about-hero" aria-label="About CareGanga Foundation">
-        <div className="cg-about-hero-bg-grid">
-          <div className="cg-about-hero-left">
-            <p className="cg-about-eyebrow">
-              <span aria-hidden="true">—</span> {text(hero?.fields.eyebrow) || "ABOUT US"}{" "}
-              <span aria-hidden="true">—</span>
-            </p>
-            <h1>
-              {heroLead}{" "}
-              {heroAccent && (
-                <span className="cg-about-hero-script">
-                  {heroAccent}
-                  <Leaf size={20} className="cg-about-hero-leaf" aria-hidden="true" />
-                </span>
+      {heroAsset ? (
+        <section className="cg-about-hero cg-about-hero-banner-only" aria-label="About CareGanga Foundation">
+          <img src={heroAsset.src} alt={heroAsset.altText} className="cg-about-hero-banner-img" />
+        </section>
+      ) : (
+        <section className="cg-about-hero" aria-label="About CareGanga Foundation">
+          <div className="cg-about-hero-bg-grid">
+            <div className="cg-about-hero-left">
+              <p className="cg-about-eyebrow">
+                <span aria-hidden="true">—</span> {text(hero?.fields.eyebrow) || "ABOUT US"}{" "}
+                <span aria-hidden="true">—</span>
+              </p>
+              <h1>
+                {heroLead}{" "}
+                {heroAccent && (
+                  <span className="cg-about-hero-script">
+                    {heroAccent}
+                    <Leaf size={20} className="cg-about-hero-leaf" aria-hidden="true" />
+                  </span>
+                )}
+              </h1>
+              {heroSubtitle && <p className="cg-about-hero-desc">{heroSubtitle}</p>}
+
+              {quickCards.length > 0 && (
+                <div className="cg-about-quick-grid">
+                  {quickCards.map((card) => (
+                    <Link key={card.title} href={card.href} className="cg-about-quick-card">
+                      <span className={"cg-about-quick-icon " + card.cls} aria-hidden="true">
+                        <card.Icon size={18} />
+                      </span>
+                      <strong>{card.title}</strong>
+                    </Link>
+                  ))}
+                </div>
               )}
-            </h1>
-            {heroSubtitle && <p className="cg-about-hero-desc">{heroSubtitle}</p>}
-
-            {quickCards.length > 0 && (
-              <div className="cg-about-quick-grid">
-                {quickCards.map((card) => (
-                  <Link key={card.title} href={card.href} className="cg-about-quick-card">
-                    <span className={"cg-about-quick-icon " + card.cls} aria-hidden="true">
-                      <card.Icon size={18} />
-                    </span>
-                    <strong>{card.title}</strong>
-                  </Link>
-                ))}
-              </div>
-            )}
+            </div>
           </div>
-        </div>
 
-        {heroAsset && (
-          <div className="cg-about-hero-right">
-            <img src={heroAsset.src} alt={heroAsset.altText} className="cg-about-hero-img" />
-            <div className="cg-about-hero-fade" aria-hidden="true" />
-            {text(hero?.fields.description) && (
-              <span className="cg-about-hero-motto">{text(hero?.fields.description)}</span>
-            )}
-          </div>
-        )}
-        <svg
-          className="cg-about-hero-wave"
-          viewBox="0 0 1440 72"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M0,36 C360,72 720,8 1080,44 C1260,60 1380,42 1440,28 L1440,72 L0,72 Z"
-            fill="#15803D"
-          />
-          <path
-            d="M0,54 C420,24 840,68 1440,38 L1440,72 L0,72 Z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      </section>
+          <svg
+            className="cg-about-hero-wave"
+            viewBox="0 0 1440 72"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,36 C360,72 720,8 1080,44 C1260,60 1380,42 1440,28 L1440,72 L0,72 Z"
+              fill="#15803D"
+            />
+            <path
+              d="M0,54 C420,24 840,68 1440,38 L1440,72 L0,72 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </section>
+      )}
 
       {/* Who We Are */}
       {primaryRich && (
@@ -504,43 +504,118 @@ export function CmsMissionVisionView({
   const sections = [...page.sections].sort((a, b) => a.order - b.order);
   const assets = page.assets ?? [];
   const bannerAsset =
-    assets.find((a) => a.role === "ABOUT") || assets.find((a) => a.role === "HERO");
+    assets.find((a) => a.role === "ABOUT" && a.order === 20) ||
+    assets.find((a) => a.role === "ABOUT" && a.order !== 71) ||
+    assets.find((a) => a.role === "HERO");
   const missionSec = findSection(sections, /^our mission$/i);
   const visionSec = findSection(sections, /^our vision$/i);
+  const valuesSec = findSection(sections, /guiding principles/i) || findSection(sections, /^our values$/i);
+  const commitmentSec = findSection(sections, /commitment/i);
   const cta = sections.find((s) => s.kind === "CTA");
   const subtitle =
     list(missionSec?.fields.highlights)[0] ||
     "Guiding our actions today for a better tomorrow.";
+  const principles = valuesSec
+    ? parseValues(text(valuesSec.fields.body), list(valuesSec.fields.highlights))
+    : [];
+  const principleIcon = (title: string) => {
+    const low = title.toLowerCase();
+    if (low.includes("integrity")) return { Icon: ShieldCheck, cls: "is-mint" };
+    if (low.includes("inclus")) return { Icon: Users, cls: "is-blue" };
+    if (low.includes("sustain")) return { Icon: Leaf, cls: "is-mint" };
+    if (low.includes("account")) return { Icon: UserCheck, cls: "is-blue" };
+    return { Icon: Heart, cls: "is-mint" };
+  };
 
   return (
     <div className="cg-about-root">
       <section className="cg-mv-hero">
+        {bannerAsset && (
+          <div className="cg-mv-hero-media">
+            <img src={bannerAsset.src} alt={bannerAsset.altText} />
+            <div className="cg-mv-hero-fade" aria-hidden="true" />
+          </div>
+        )}
         <div className="cg-mv-hero-grid">
           <div className="cg-mv-hero-copy">
             <nav className="cg-mv-breadcrumb" aria-label="Breadcrumb">
-              <Link href="/">Home</Link>
+              <Link href="/" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                <Home size={13} aria-hidden="true" />
+                <span>Home</span>
+              </Link>
               <span aria-hidden="true">›</span>
-              <Link href="/about">About Us</Link>
-              <span aria-hidden="true">›</span>
-              <span aria-current="page">Mission &amp; Vision</span>
+              <span aria-current="page" className="cg-mv-breadcrumb-active">Mission &amp; Vision</span>
             </nav>
             <h1>
               Mission &amp; <span>Vision</span>
             </h1>
             <span className="cg-mv-hero-bar" aria-hidden="true" />
             <p>{subtitle}</p>
-          </div>
-          {bannerAsset && (
-            <div className="cg-mv-hero-media">
-              <img src={bannerAsset.src} alt={bannerAsset.altText} />
+            <div className="cg-mv-hero-leaf-row" aria-hidden="true">
+              <span className="cg-mv-hero-leaf-line" />
+              <Leaf size={14} />
+              <span className="cg-mv-hero-leaf-line" />
             </div>
-          )}
+          </div>
         </div>
+        <svg
+          className="cg-mv-hero-wave"
+          viewBox="0 0 1440 64"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M0,26 C360,64 780,6 1440,34 L1440,64 L0,64 Z" fill="#15803d" />
+          <path d="M0,44 C420,18 900,60 1440,36 L1440,64 L0,64 Z" fill="#ffffff" />
+        </svg>
       </section>
 
       <section className="cg-about-section">
         <MissionVisionCards mission={missionSec} vision={visionSec} />
       </section>
+
+      {principles.length > 0 && (
+        <section className="cg-about-section cg-mv-principles" aria-label="Our Guiding Principles">
+          <h2 className="cg-mv-principles-heading">
+            <span className="cg-mv-line" aria-hidden="true" />
+            <span>
+              Our <span className="cg-mv-accent-underline">Guiding</span>{" "}
+              <span className="cg-mv-accent">Principles</span>
+            </span>
+            <span className="cg-mv-line" aria-hidden="true" />
+          </h2>
+          <div className="cg-mv-principles-row">
+            {principles.map((p) => {
+              const { Icon, cls } = principleIcon(p.title);
+              return (
+                <div key={p.title} className="cg-mv-principle-item">
+                  <span className={`cg-mv-principle-icon ${cls}`} aria-hidden="true">
+                    <Icon size={20} />
+                  </span>
+                  <strong>{p.title}</strong>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {commitmentSec && text(commitmentSec.fields.body) && (
+        <section className="cg-about-section" aria-label={text(commitmentSec.fields.heading) || "Our Commitment"}>
+          <div className="cg-mv-commitment">
+            <div className="cg-mv-commitment-badge" aria-hidden="true">
+              <Handshake size={26} />
+            </div>
+            <div className="cg-mv-commitment-copy">
+              <h2>
+                Our <span>Commitment</span>
+              </h2>
+              <span className="cg-mv-commitment-bar" aria-hidden="true" />
+              <p>{text(commitmentSec.fields.body)}</p>
+            </div>
+            <Handshake className="cg-mv-commitment-watermark" size={110} aria-hidden="true" />
+          </div>
+        </section>
+      )}
 
       <AboutCtaBanner cta={cta} navigation={navigation} />
     </div>
@@ -562,9 +637,9 @@ export function CmsFounderMessageView({
   const valuesSec = findSection(sections, /^our values$/i);
   const cta = sections.find((s) => s.kind === "CTA");
 
-  const founderAsset =
-    (founderSec ? assets.find((a) => a.role === "ABOUT" && a.order === founderSec.order) : undefined) ||
-    assets.find((a) => a.role === "ABOUT");
+  const founderAsset = founderSec
+    ? assets.find((a) => a.role === "ABOUT" && a.order === founderSec.order)
+    : undefined;
 
   const founderHighlights = founderSec ? list(founderSec.fields.highlights) : [];
   const authorLine = founderHighlights[0] || "";
@@ -626,7 +701,7 @@ export function CmsFounderMessageView({
                   {authorLine}
                   <ShieldCheck size={15} className="cg-founder-v2-verified" aria-hidden="true" />
                 </strong>
-                <span>{page.title}</span>
+                <span>CareGanga Foundation</span>
               </div>
             )}
           </div>

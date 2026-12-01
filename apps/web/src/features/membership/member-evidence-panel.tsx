@@ -65,15 +65,17 @@ export function MemberEvidencePanel({applicationRef,version,editable,onChange,on
     throw new Error("Choose a supported image or PDF up to 5 MB.");
    const checksum=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,"0")).join("");
    const intent=await api<CG04MembershipEvidenceStatus>("/intents",{applicationRef,applicationVersion:version,requestKey:crypto.randomUUID(),classification,mime:file.type,sizeBytes:file.size,sha256:checksum});
+   if(intent.cleanVerified){await refresh();onChange();setNote("Document already verified securely.");return;}
    if(intent.status!=="UPLOAD_READY"||!intent.uploadUrl||!intent.uploadHeaders)throw new Error("Secure storage is not ready. Refresh the original upload status before retrying.");
    const stored=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.uploadHeaders,body:file,signal:AbortSignal.timeout(20000)});
-   if(!stored.ok)throw new Error("The document transfer could not be confirmed. Refresh its status.");
+   if(!stored.ok&&![409,412].includes(stored.status))throw new Error("The document transfer could not be confirmed. Select the same file to retry, or discard the unfinished upload.");
    const verified=await api<CG04MembershipEvidenceStatus>("/intents/"+intent.uploadRef+"/confirm",{});
    if(!verified.cleanVerified)throw new Error("The document has not passed its security verification yet.");
    await refresh();onChange();setNote("Document verified securely.");
   }catch(e){setError(e instanceof Error?e.message:"The protected file result is uncertain.");await refresh().catch(()=>{});}finally{setBusy(false);}
  };
 
+ const discard=async(uploadRef:string)=>{if(busy||!editable)return;setBusy(true);setError("");try{await api("/intents/"+uploadRef+"/discard",{});await refresh();setNote("Unfinished upload cleared. Choose a file again.");}catch(e){setError(e instanceof Error?e.message:"Could not clear the unfinished upload.");await refresh().catch(()=>{});}finally{setBusy(false);}};
  const revoke=async(fileRef:string,fileVersion:number)=>{
   if(busy||!editable)return;
   setBusy(true);setSource(null);setError("");
@@ -140,6 +142,7 @@ export function MemberEvidencePanel({applicationRef,version,editable,onChange,on
    </div>
    {error&&<p role="alert" className="cg04-error">{error}</p>}
    {note&&<p role="status" className="cg04-muted">{note}</p>}
+   {editable&&list?.pending.map(p=><div key={p.uploadRef} className="cg04-panel"><p>Unfinished {p.classification==="MEMBER_PORTRAIT"?"profile photo":p.classification==="MEMBER_IDENTITY_BACK"?"identity back":"identity front"} upload. Select the same file to retry or clear it to upload a replacement.</p><button type="button" disabled={busy} onClick={()=>void discard(p.uploadRef)}>Discard unfinished upload</button></div>)}
    {editable&&(
     <>
      <div className={styles.photoRow}>

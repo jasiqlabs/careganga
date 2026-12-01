@@ -20,7 +20,7 @@ type Pending={path:string;body:Record<string,unknown>};
 export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPlan?:string|null}){
  const [token,setToken]=useState<string|null>(null),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04Application[]>([]),[selected,setSelected]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[showHistory,setShowHistory]=useState(false),[feeResult,setFee]=useState<{ref:string;version:number;value:CG04MembershipFee}|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[otp,setOtp]=useState("");
- const [feeEpoch,setFeeEpoch]=useState(0),[proofReady,setProofReady]=useState(false);
+ const [feeEpoch,setFeeEpoch]=useState(0),[proofReady,setProofReady]=useState(false),[whatsappOptIn,setWhatsappOptIn]=useState(false);
  useEffect(()=>{setProofReady(false);},[selected?.ref,selected?.version,token,verified]);
  const fee=selected&&feeResult?.ref===selected.ref&&feeResult.version===selected.version?feeResult.value:null;
  const pending=useRef<Pending|null>(null),sequence=useRef(0),foreground=useRef(true);
@@ -84,7 +84,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
   }finally{try{file?.delete();}catch{}}
  });
  const action=(kind:"submit"|"cancel"|"activate")=>{if(!token||!selected||pending.current||busy||kind==="submit"&&!proofReady)return;
-  command({path:"/api/v1/membership/applications/"+selected.ref+"/"+kind,body:{requestKey:Crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:selected.version})}});};
+  command({path:"/api/v1/membership/applications/"+selected.ref+"/"+kind,body:{requestKey:Crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:selected.version}),...(kind==="submit"?{whatsappOptIn}:{})}});};
  const logout=()=>void act(async()=>{if(token)try{await memberInvoke("/api/identity/logout","POST",{},token);}catch{}clear();setMessage("Membership session removed from this device; remote logout may be unconfirmed.");});
  const onSignedIn=async(key:string)=>{await SecureStore.setItemAsync(KEY,key);await refresh(key);};
  return <SafeAreaView style={s.screen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
@@ -139,7 +139,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  {selected&&<View style={s.card}><Text style={s.heading}>{selected.applicationNumber}</Text><Text>Status: {selected.status} · {selected.plan}</Text><Text>Accepted fee: {rupees(selected.feeMinor)}</Text>
  {!!selected.reviewReference&&<Text>Review {selected.reviewReference} · {selected.reviewStatus}</Text>}{!!selected.reviewRemarks&&<Text>Reviewer notes: {selected.reviewRemarks}</Text>}
  <Text>Payment: {fee?.paymentStatus==="GATEWAY_CAPTURED"||fee?.paymentStatus==="VERIFIED"?"Paid":fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}. {fee?.paymentStatus==="GATEWAY_CAPTURED"?"Razorpay payment confirmed. Bank reconciliation is pending. Do not pay again.":""}</Text>{["SUBMITTED","APPROVED"].includes(selected.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&button("Open membership payment slip PDF",()=>openOfficialPdf(selected.ref,"PAYMENT_SLIP"))}
- {["DRAFT","RETURNED"].includes(selected.status)&&<><NativeMemberProof key={selected.ref+":"+selected.version} token={token} applicationRef={selected.ref} version={selected.version} editable onReady={setProofReady} onChange={()=>void refresh(token).catch(()=>setMessage("Refresh application status before submitting."))}/>{button("Submit for review",()=>action("submit"),!proofReady)}{button("Cancel draft",()=>action("cancel"))}</>}
+ {["DRAFT","RETURNED"].includes(selected.status)&&<><NativeMemberProof key={selected.ref+":"+selected.version} token={token} applicationRef={selected.ref} version={selected.version} editable onReady={setProofReady} onChange={()=>void refresh(token).catch(()=>setMessage("Refresh application status before submitting."))}/><Text>Application updates will be sent to your supplied email address.</Text>{button(whatsappOptIn?"WhatsApp updates: enabled":"WhatsApp updates: optional — enable",()=>setWhatsappOptIn(v=>!v))}{button("Submit for review",()=>action("submit"),!proofReady)}{button("Cancel draft",()=>action("cancel"))}</>}
  {selected.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<NativeMemberCheckout key={selected.ref+":"+selected.version} token={token} applicationRef={selected.ref} onRefresh={()=>void refresh(token).catch(()=>setMessage("Refresh membership status to confirm finance verification."))}/>}
  {selected.status==="SUBMITTED"&&selected.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&button("Complete approved membership",()=>action("activate"))}
  </View>}

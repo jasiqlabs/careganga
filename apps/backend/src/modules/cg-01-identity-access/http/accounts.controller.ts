@@ -24,7 +24,7 @@ export class AccountsController {
   @Post("accounts")
   create(@Headers("authorization") bearer:string,
     @Body() body:{displayName:string;mobile:string;email?:string|null;
-      password:string;roleRef:string;requestKey:string},
+      password:string;roleRef:string;requestKey:string;currentPassword?:string},
     @Req() req:CareGangaRequest){
     return this.accounts.create(bearer,body,req.cgRequestId??randomUUID());
   }

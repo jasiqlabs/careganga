@@ -1063,10 +1063,14 @@ export class CmsEditorialService{
     (cursor&&!/^[a-z0-9][a-z0-9-]{0,69}$/.test(cursor)))
    throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"category"});
   const rows=await this.db.query<{slug:string;title:string;category:string;
-   excerpt:string;as_of_date:string}>(
+   excerpt:string;as_of_date:string;cover_ref:string|null;author_label:string|null}>(
    "SELECT p.slug,v.title,body.structured_fields->>'category' AS category, "+
    "body.structured_fields->>'excerpt' AS excerpt, "+
-   "body.structured_fields->>'asOfDate' AS as_of_date "+
+   "body.structured_fields->>'asOfDate' AS as_of_date, "+
+   "(SELECT a.cg19_file_ref::text FROM cms_asset_placement a "+
+   "WHERE a.page_revision_id=v.id AND a.foundation_root_id=p.foundation_root_id "+
+   "AND a.role='ARTICLE' AND a.sort_order=0 LIMIT 1) AS cover_ref, "+
+   "body.structured_fields->>'authorLabel' AS author_label "+
    "FROM cms_page p JOIN cms_page_effective e ON e.page_id=p.id "+
    "AND e.foundation_root_id=p.foundation_root_id "+
    "JOIN cms_publication pub ON pub.id=e.publication_id "+
@@ -1094,7 +1098,9 @@ export class CmsEditorialService{
    "ORDER BY p.slug LIMIT 21",[category,cursor,eventsOnly]);
   return {schemaVersion:1,posts:rows.rows.slice(0,20).map(x=>({
    slug:x.slug,title:x.title,category:x.category,excerpt:x.excerpt,
-   asOfDate:x.as_of_date,path:"/blog/"+x.slug})),
+   asOfDate:x.as_of_date,path:"/blog/"+x.slug,
+   coverSrc:x.cover_ref?"/api/public/content/media/"+x.cover_ref:null,
+   authorLabel:x.author_label||undefined})),
    nextCursor:rows.rows.length>20?rows.rows[19].slug:null};
  }
  /** Only original CG19 ALL_ACTIVE notices explicitly approved as public in a

@@ -415,22 +415,21 @@ export function CmsBlogManagementEditor({
         });
         setNotice(`"${a.title}" moved to Draft.`);
       }else{
-        let latest=await api<ArticleDetail>("pages/"+encodeURIComponent(a.pageRef));
+        const latest=await api<ArticleDetail>("pages/"+encodeURIComponent(a.pageRef));
         if(latest.status==="DRAFT"){
           await api("pages/"+encodeURIComponent(a.pageRef)+"/submit",{
             method:"POST",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({expectedVersion:latest.version,requestKey:crypto.randomUUID()})
           });
-          latest=await api<ArticleDetail>("pages/"+encodeURIComponent(a.pageRef));
-        }
-        if(latest.status==="SUBMITTED"&&latest.approvalCaseRef){
+          setNotice(`"${a.title}" submitted for review. Approve it from another Super Admin account, then click Publish.`);
+        }else if(latest.status==="SUBMITTED"&&latest.approvalCaseRef){
           await api("pages/"+encodeURIComponent(a.pageRef)+"/publish",{
             method:"POST",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({expectedVersion:latest.version,caseRef:latest.approvalCaseRef,requestKey:crypto.randomUUID()})
           });
           setNotice(`"${a.title}" published live.`);
         }else{
-          setNotice(`"${a.title}" submitted for review.`);
+          setNotice(`"${a.title}" is awaiting independent approval.`);
         }
       }
       await refresh();

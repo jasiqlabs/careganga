@@ -60,7 +60,8 @@ export class VolunteerCardService{
    JOIN volunteer_approval_effect effect ON effect.root_realm_id=v.root_realm_id AND effect.volunteer_id=v.id AND effect.application_id=app.id
    JOIN cg03_case review ON review.realm_id=effect.root_realm_id AND review.id=effect.case_id AND review.case_kind='VOLUNTEER_APPLICATION' AND review.status='OWNER_COMPLETED'
    JOIN account actor ON actor.realm_id=v.root_realm_id AND actor.id=v.account_ref AND actor.status='ACTIVE'
-    AND actor.contact_phone=app.contact_mobile AND actor.normalized_email IS NOT DISTINCT FROM app.contact_email
+    AND actor.contact_phone=app.contact_mobile AND ((NOT actor.volunteer_guest AND lower(actor.normalized_email) IS NOT DISTINCT FROM lower(app.contact_email))
+     OR (actor.volunteer_guest AND actor.normalized_email IS NULL AND EXISTS(SELECT 1 FROM volunteer_guest_session g WHERE g.root_realm_id=actor.realm_id AND g.account_id=actor.id AND lower(g.claimed_email)=lower(app.contact_email))))
    JOIN department d ON d.root_realm_id=v.root_realm_id AND d.id=v.department_ref AND d.active AND d.kind='DEPARTMENT'
    LEFT JOIN branch b ON b.root_realm_id=v.root_realm_id AND b.id=v.branch_ref AND b.status='ACTIVE'
    WHERE v.root_realm_id=$1 AND v.id=$2 AND v.status='ACTIVE'
@@ -206,9 +207,9 @@ export class VolunteerCardService{
   return this.run(async tx=>{await this.authorized(tx,a);return this.present(tx,await this.actual(tx,a.realmId,ref));});
  }
  async mine(token:string){
-  const a=await this.sessions.verifySession(token);
+  const a=await this.sessions.verifyVolunteerSession(token);
   return this.run(async tx=>{
-   await this.identity.verifiedCommunityApplicant(tx,a);
+   await this.identity.volunteerApplicant(tx,a);
    const rows=(await tx.query<Card>(`SELECT card.* FROM cg19_volunteer_card card
     JOIN volunteer v ON v.root_realm_id=card.root_realm_id AND v.id=card.volunteer_id
     WHERE card.root_realm_id=$1 AND v.account_ref=$2 ORDER BY card.created_at DESC,card.id DESC LIMIT 26`,[a.realmId,a.accountId])).rows;
@@ -352,15 +353,42 @@ export class VolunteerCardService{
    return outward(done);
   });
  }
+ async notificationPack(realm:string,caseId:string,email:string|null){
+  const proof=()=>this.run(async tx=>{
+   const row=(await tx.query<Card&{recipient_matches:boolean}>(`SELECT card.*,COALESCE($3 IS NOT NULL AND lower(trim(app.contact_email))=lower(trim($3)) AND lower(trim(snap.source_snapshot->'record'->>'contact_email'))=lower(trim($3)) AND (a.email_verified_at IS NULL OR lower(trim(a.normalized_email))=lower(trim($3))),false) AS recipient_matches
+    FROM volunteer_approval_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+    JOIN volunteer_application app ON app.root_realm_id=c.realm_id AND app.id=c.volunteer_application_id AND app.applicant_account_ref=c.proposer_id AND app.submitted_digest=c.volunteer_review_digest
+    JOIN volunteer_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.volunteer_review_ref AND snap.application_id=app.id AND snap.application_version=c.volunteer_application_version AND snap.source_digest=c.volunteer_review_digest AND snap.submitted_by=c.proposer_id
+    JOIN volunteer v ON v.root_realm_id=e.root_realm_id AND v.id=e.volunteer_id AND v.account_ref=c.proposer_id
+    JOIN account a ON a.realm_id=v.root_realm_id AND a.id=v.account_ref AND a.status='ACTIVE'
+    JOIN cg19_volunteer_card card ON card.root_realm_id=v.root_realm_id AND card.volunteer_id=v.id AND card.state='ISSUED'
+    WHERE e.root_realm_id=$1 AND e.case_id=$2 ORDER BY card.issue_revision DESC LIMIT 1`,[realm,caseId,email])).rows[0];
+   if(!row||!row.object_version||!row.content_sha256)return null;
+   await this.check(tx,row);
+   const companions=(await tx.query<DocumentProof>("SELECT kind,object_key,object_version,content_sha256 FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 ORDER BY kind",[realm,row.id])).rows;
+   if(kinds.some(k=>!companions.some(f=>f.kind===k)))return null;
+   const files=[{kind:"CARD",object_key:row.object_key,object_version:row.object_version,content_sha256:row.content_sha256},...companions];
+   return {row,files};
+  });
+  const first=await proof();if(!first)return null;
+  const attachments:{filename:string;content:Buffer;contentType:string}[]=[];
+  if(email&&!first.row.recipient_matches)throw new ForbiddenException("Document recipient does not match the original application email.");
+  if(email){
+   for(const f of first.files){const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:10485760});if(hash(bytes)!==f.content_sha256)throw conflict();attachments.push({filename:"CareGanga-Volunteer-"+f.kind.toLowerCase()+".pdf",content:bytes,contentType:"application/pdf"});}
+   const after=await proof();if(!after?.row.recipient_matches||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw conflict();
+  }
+  const row=first.row;
+  return {memberNumber:row.source_snapshot.volunteerNumber,issueDate:row.issued_at??row.created_at,startsOn:row.source_snapshot.joinedOn,expiresOn:row.source_snapshot.layoutVersion?volunteerValidity(row.created_at):null,attachments};
+ }
  async download(token:string,ref:string,kind:string="CARD"){
   if(!["CARD",...kinds].includes(kind))throw new NotFoundException("Official volunteer document unavailable.");
-  const actor=await this.sessions.verifySession(token),id=uuid(ref);
+  const actor=await this.sessions.verifyVolunteerSession(token),id=uuid(ref);
   const current=async()=>{
    return this.run(async tx=>{
     const p=await this.actual(tx,actor.realmId,id);
     if(!p.object_version||!p.content_sha256||p.state!=="ISSUED")throw new NotFoundException("Official volunteer card was not issued.");
     const own=(await tx.query("SELECT 1 FROM volunteer WHERE root_realm_id=$1 AND id=$2 AND account_ref=$3",[actor.realmId,p.volunteer_id,actor.accountId])).rowCount;
-    if(own)await this.identity.verifiedCommunityApplicant(tx,actor);else await this.authorized(tx,actor);
+    if(own)await this.identity.volunteerApplicant(tx,actor);else {if(actor.volunteerGuest)throw new NotFoundException("Official volunteer document unavailable.");await this.authorized(tx,actor);}
     await this.check(tx,p);
     if(kind==="CARD")return {object_key:p.object_key,object_version:p.object_version,content_sha256:p.content_sha256};
     const doc=(await tx.query<DocumentProof>("SELECT kind,object_key,object_version,content_sha256 FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 AND kind=$3",[actor.realmId,p.id,kind])).rows[0];

@@ -41,7 +41,7 @@ export class MembershipEvidenceService{
  }
  private async statusInTx(tx:PoolClient,a:Actor,row:Intent){
   const file=(await tx.query<{id:string;revision:number}>("SELECT id,revision FROM cg19_membership_private_file WHERE realm_id=$1 AND intent_id=$2 AND revoked_at IS NULL",[a.realmId,row.id])).rows[0];
-  return {uploadRef:row.id,status:row.status==="INITIATED"&&row.reserved_until.getTime()<=Date.now()?"EXPIRED":row.status,fileRef:row.status==="VALIDATED"?file?.id??null:null,fileVersion:row.status==="VALIDATED"?file?.revision??null:null,cleanVerified:row.status==="VALIDATED"&&!!file};
+  return {uploadRef:row.id,status:["INITIATED","UNKNOWN"].includes(row.status)&&row.reserved_until.getTime()<=Date.now()?"EXPIRED":row.status,fileRef:row.status==="VALIDATED"?file?.id??null:null,fileVersion:row.status==="VALIDATED"?file?.revision??null:null,cleanVerified:row.status==="VALIDATED"&&!!file};
  }
  async initiate(token:string,raw:unknown){
   const x=object(raw,["applicationRef","applicationVersion","requestKey","classification","mime","sizeBytes","sha256"]);
@@ -55,8 +55,8 @@ export class MembershipEvidenceService{
    if(prior){if(prior.request_digest!==digest)throw changed();return prior;}
    const active=(await tx.query("SELECT 1 FROM cg19_membership_private_file WHERE realm_id=$1 AND application_id=$2 AND classification=$3 AND revoked_at IS NULL",[a.realmId,app,classification])).rowCount;
    if(active)throw new ConflictException("Remove the existing document before replacing it.");
-   const pending=(await tx.query("SELECT 1 FROM cg19_membership_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND classification=$4 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() LIMIT 1",[a.realmId,app,version,classification])).rowCount;
-   if(pending)throw new ConflictException("An upload is still pending. Check its status or try again after it expires.");
+   const pending=(await tx.query<Intent>("SELECT * FROM cg19_membership_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND classification=$4 AND requested_by=$5 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() LIMIT 1 FOR UPDATE",[a.realmId,app,version,classification,a.accountId])).rows[0];
+   if(pending){if(pending.request_digest===digest)return pending;throw new ConflictException("A different upload is pending. Select the same file to retry, or discard the unfinished upload before choosing a replacement.");}
    const added=(await tx.query<Intent>("INSERT INTO cg19_membership_file_intent(realm_id,application_id,application_version,requested_by,request_key,request_digest,classification,mime,size_bytes,sha256,object_key,reserved_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+interval '15 minutes') RETURNING *",[a.realmId,app,version,a.accountId,key,digest,classification,mime,size,sha,"careganga/private/cg19/membership/"+a.realmId+"/"+randomUUID()])).rows[0];
    await this.event(tx,a,added,"UPLOAD_INITIATED");return added;
   });
@@ -79,6 +79,14 @@ export class MembershipEvidenceService{
    if(!ok.rowCount)throw changed();return {uploadRef:row.id,status:"UPLOAD_READY",uploadUrl:reservation.url,uploadHeaders:reservation.headers,expiresAt:reservation.expiresAt,cleanVerified:false};
   });
  }
+ async discard(token:string,ref:string){return this.run(token,async(tx,a)=>{
+  const row=await this.intent(tx,a,ref,true);
+  if(row.status==="VALIDATED")throw new ConflictException("This document has already been verified. Remove the verified document to replace it.");
+  if(["INITIATED","UNKNOWN"].includes(row.status)){
+   await tx.query("UPDATE cg19_membership_file_intent SET status='REJECTED',updated_at=now() WHERE realm_id=$1 AND id=$2 AND status IN('INITIATED','UNKNOWN')",[a.realmId,row.id]);await this.event(tx,a,row,"UPLOAD_REJECTED");
+  }
+  return {uploadRef:row.id,status:"REJECTED",cleanVerified:false};
+ });}
  async status(token:string,ref:string){return this.run(token,async(tx,a)=>this.statusInTx(tx,a,await this.intent(tx,a,ref)));}
  async confirm(token:string,ref:string){
   const row=await this.run(token,(tx,a)=>this.intent(tx,a,ref,true));

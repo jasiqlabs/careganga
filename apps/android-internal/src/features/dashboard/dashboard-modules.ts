@@ -78,6 +78,8 @@ export interface ModuleActionHandlers {
   openHeroBannersPage?: () => void;
   openMediaLibraryPage?: () => void;
   openBlogManagementPage?: () => void;
+  openTeamMembersPage?: () => void;
+  openUpcomingProjectsPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -199,7 +201,7 @@ export function getAuthorizedModules(
   }
 
   // 5. Registration & Approval
-  if (roleActions.includes("approvals.view") || roleActions.includes("approvals.propose")) {
+  if (roleActions.includes("approvals.view") || roleActions.includes("approvals.propose") || (roleActions.includes("approvals.review")&&roleActions.includes("documents.files.view")&&(roleActions.includes("membership.applications.review")||roleActions.includes("volunteers.applications.review")))) {
     list.push({
       key: "approvals",
       title: "Registration & Approval",
@@ -676,6 +678,32 @@ export function getAuthorizedModules(
         iconBg: "#EFF6FF",
         iconColor: "#0F2942",
         onOpen: handlers.openBlogManagementPage
+      });
+    }
+    if (handlers.openTeamMembersPage) {
+      list.push({
+        key: "foundationTeamMembers",
+        title: "Team Members",
+        shortLabel: "Team",
+        description: "Manage core team, staff members and volunteers shown on /about/team.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#2563EB",
+        onOpen: handlers.openTeamMembersPage
+      });
+    }
+    if (handlers.openUpcomingProjectsPage) {
+      list.push({
+        key: "foundationUpcomingProjects",
+        title: "Upcoming Projects",
+        shortLabel: "Projects",
+        description: "Manage upcoming projects shown on /upcoming-projects.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#ECFDF5",
+        iconColor: "#16A34A",
+        onOpen: handlers.openUpcomingProjectsPage
       });
     }
   }

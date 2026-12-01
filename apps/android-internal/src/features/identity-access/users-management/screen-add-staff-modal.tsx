@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect,useState } from "react";
 import {
   View,
   Text,
@@ -34,6 +34,7 @@ export interface ScreenAddStaffModalProps {
     email?: string;
     password: string;
     roleRef: string;
+    currentPassword?:string;
   }) => void;
 }
 
@@ -56,6 +57,9 @@ export function ScreenAddStaffModal({
   const [roleRef, setRoleRef] = useState("");
   const [roleQuery, setRoleQuery] = useState("");
   const [formError, setFormError] = useState("");
+  const [currentPassword,setCurrentPassword]=useState("");
+  const protectedRole=roles.some(r=>r.value===roleRef&&r.protected);
+  useEffect(()=>{setCurrentPassword("");},[isOpen,roleRef]);
 
   if (!isOpen) return null;
 
@@ -73,18 +77,20 @@ export function ScreenAddStaffModal({
       setFormError("Password must be at least 8 characters long.");
       return;
     }
-    if (!roleRef) {
+    if (!roles.some(r=>r.value===roleRef)) {
       setFormError("Please select an eligible role.");
       return;
     }
 
+    if(protectedRole&&currentPassword.length<8){setFormError("Enter your current Super Admin password.");return;}
     onSubmit({
       fullName: name.trim(),
       phone: phone.trim(),
       email: email.trim().toLowerCase() || undefined,
       password,
-      roleRef
+      roleRef,...(protectedRole?{currentPassword}:{})
     });
+    setCurrentPassword("");
   };
 
   const handleRoleQueryChange = (q: string) => {
@@ -96,7 +102,7 @@ export function ScreenAddStaffModal({
     Boolean(name.trim()) &&
     phone.length === 10 &&
     password.length >= 8 &&
-    Boolean(roleRef) &&
+    roles.some(r=>r.value===roleRef) && !rolesLoading && (!protectedRole||currentPassword.length>=8) &&
     !busy &&
     !uncertain;
 
@@ -219,6 +225,7 @@ export function ScreenAddStaffModal({
               </Text>
             </View>
 
+            {protectedRole&&<View style={styles.fieldGroup}><Text style={styles.fieldLabel}>Your current Super Admin password</Text><Text style={styles.fieldHint}>Confirm the protected action before creating another Super Admin.</Text><TextInput accessibilityLabel="Current Super Admin password" secureTextEntry autoCapitalize="none" value={currentPassword} onChangeText={setCurrentPassword} maxLength={1024} style={styles.textInput}/></View>}
             {/* Find Eligible Roles */}
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>

@@ -11,9 +11,9 @@ import {NativeVolunteerStaffIntake} from "./native-volunteer-staff-intake";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 type Decision="APPROVE"|"RETURN"|"REJECT";
 type Pending={ref:string;body:{requestKey:string;expectedRevision:number;action:Decision;remarks:string};digest:string};
-const statuses=["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"];
+const statuses=["ALL","SUBMITTED","IN_REVIEW","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"];
 const windows=["ALL","FULL_TIME","PART_TIME","WEEKENDS","FLEXIBLE"];
-const label=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+const label=(v:string)=>v==="SUBMITTED"?"Pending Review":v==="IN_REVIEW"?"Under Review":v==="OWNER_COMPLETED"?"Approved":v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 async function request<T>(token:string,path:string,body?:Record<string,unknown>):Promise<T>{
  const r=await identityRequest(path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
  const v:unknown=await r.json().catch(()=>null);
@@ -21,8 +21,8 @@ async function request<T>(token:string,path:string,body?:Record<string,unknown>)
   r.status===401?"Sign in again.":r.status===403?"Your current volunteer permission is unavailable.":"Cannot verify this current volunteer record."),{status:r.status});
  return v as T;
 }
-export function NativeVolunteerStaff({token,canReview,canRoster,canExport,canConfigure,canIssueCards,canReimburse,canImport,onExpired}:{
- token:string;canReview:boolean;canRoster:boolean;canExport:boolean;canConfigure:boolean;canIssueCards:boolean;canReimburse:boolean;canImport:boolean;onExpired:()=>void
+export function NativeVolunteerStaff({token,canReview,canRoster,canExport,canConfigure,canIssueCards,canReimburse,canImport,onExpired,initialCaseRef}:{
+ token:string;canReview:boolean;canRoster:boolean;canExport:boolean;canConfigure:boolean;canIssueCards:boolean;canReimburse:boolean;canImport:boolean;onExpired:()=>void;initialCaseRef?:string
 }){
  const [tab,setTab]=useState<"REVIEW"|"ROSTER">(canReview?"REVIEW":"ROSTER");
  const [policy,setPolicy]=useState<CG04VolunteerReviewPolicy|null>(null),[reviews,setReviews]=useState<CG04VolunteerReviewPage|null>(null);
@@ -79,6 +79,8 @@ export function NativeVolunteerStaff({token,canReview,canRoster,canExport,canCon
   const d=await request<CG04VolunteerReviewCase>(token,"/api/v1/volunteers/reviews/"+ref);
   if(n===details.current&&active.current)setDetail(d);
  });
+ const initialOpened=useRef(false);
+ useEffect(()=>{if(initialCaseRef&&canReview&&reviews&&!busy&&!initialOpened.current){initialOpened.current=true;void open(initialCaseRef);}},[initialCaseRef,canReview,reviews,busy]);
  const configure=()=>void run(async()=>{
   if(!canConfigure||!configPassword)throw Error("Enter current password to configure original Foundation volunteer review.");
   const at=seq.current;
