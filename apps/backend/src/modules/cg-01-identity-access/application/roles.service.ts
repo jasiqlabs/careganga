@@ -194,7 +194,7 @@ export class RolesService {
       AND ($2='' OR r.normalized_name LIKE $2)
       ORDER BY r.is_protected DESC,r.normalized_name,r.id LIMIT 30`,
       [actor.realmId,search?("%"+search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&")+"%"):"",includeRoot]);
-    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation",areaLevel:r.area_level,protected:r.is_protected}))};
+    return {options:rows.rows.map(r=>({value:r.id,label:r.name,context:"Foundation",areaLevel:r.area_level,...(r.is_protected?{protected:true}:{})}))};
   }
 
   /** CG10 may freeze only an original active, non-protected role proposal;
