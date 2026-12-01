@@ -300,7 +300,7 @@ test("Staff-assisted volunteer form accepts the reference identity type without 
 test("Staff-assisted volunteer submission retains staff scope and independent review",()=>{
  const session=readRoot("apps/backend/src/modules/cg-01-identity-access/application/session.service.ts");
  const approval=readRoot("apps/backend/src/modules/cg-03-registration-approvals/application/volunteer-approval.service.ts");
- const migration=readRoot("apps/backend/db/upgrades/10003_cg04_volunteer_staff_registration.sql");
+ const migration=readRoot("apps/backend/db/upgrades/10006_cg04_volunteer_staff_registration.sql");
  assert.match(session,/volunteerIntakeStaff/);assert.match(session,/intake.created_by=\$2/);
  assert.match(approval,/assertIndependentIntake/);assert.match(approval,/!a.volunteerStaff/);
  assert.match(migration,/cg04_volunteer_staff_decision_guard/);assert.match(migration,/cg04_volunteer_staff_document_guard/);
@@ -310,7 +310,7 @@ test("Staff-assisted volunteer submission retains staff scope and independent re
 test("Volunteer pack shares the member renderer while preserving private issuance and three document types",()=>{
  const renderer=readRoot("apps/backend/src/modules/cg-19-documents-notifications/application/volunteer-card-renderer.ts");
  const svc=readRoot("apps/backend/src/modules/cg-19-documents-notifications/application/volunteer-card.service.ts");
- const migration=readRoot("apps/backend/db/upgrades/10004_cg19_volunteer_pack.sql");
+ const migration=readRoot("apps/backend/db/upgrades/10007_cg19_volunteer_pack.sql");
  assert.match(renderer,/audience:"VOLUNTEER"/);assert.match(renderer,/feeMinor:"0"/);
  assert.match(svc,/autoIssueActivated/);assert.match(svc,/await this.check\(tx,p\)/);assert.match(svc,/hash\(bytes\)!==before.content_sha256/);
  assert.match(migration,/cg19_volunteer_pack_document_immutable/);assert.match(migration,/REFERENCES cg19_volunteer_card/);
