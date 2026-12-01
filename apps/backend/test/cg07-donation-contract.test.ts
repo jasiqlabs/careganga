@@ -803,6 +803,6 @@ test("CG07 public donation form stays clean and retires only resolved active ses
  const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
  assert.doesNotMatch(form,/Continue your recent donation|Open secure Razorpay payment page|My donation history|Private donation access reference/);
  assert.match(form,/resume-active/);assert.match(form,/r\.state==="NONE"\|\|r\.state==="RESOLVED"/);
- assert.match(result,/request\("resume-clear"\)/);assert.match(bff,/state==="RESOLVED"\?clearActive/);
+ assert.match(result,/request\("resume-clear"\)/);assert.match(bff,/state==="RESOLVED"\?archiveActive/);
  assert.match(history,/View my proven donation history/);assert.match(history,/resume-recovery/);
 });

@@ -28,7 +28,7 @@ async function api<T>(route:string,value:object):Promise<T>{
 }
 
 function DonationRecords({proof}:{proof:string}){
- const [status,setStatus]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[received,setReceived]=useState(false);
+ const [status,setStatus]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[received,setReceived]=useState(false),[paymentVerified,setPaymentVerified]=useState(false);
  const [receiptStatus,setReceiptStatus]=useState("NOT_ISSUED"),[netMinor,setNetMinor]=useState("0"),[refundMinor,setRefundMinor]=useState("0"),
   [refundPending,setRefundPending]=useState(false),[refundStatus,setRefundStatus]=useState("NO_REFUND");
  const [additionalProofs,setAdditionalProofs]=useState(""),[history,setHistory]=useState<HistoricalDonation[]>([]),
@@ -38,17 +38,17 @@ function DonationRecords({proof}:{proof:string}){
  const refresh=async()=>{
   if(!proof||busy)return;
   setBusy(true);setError("");
-  try{const x=await api<{status:string;received:boolean;receiptStatus:string;
+  try{const x=await api<{status:string;received:boolean;paymentVerified?:boolean;receiptStatus:string;
     netReceivedMinor:string;refundedMinor:string;refundPending:boolean;refundStatus:string;amountMinor:string;currency:string}>("/status",{statusToken:proof});
    if(typeof x.status!=="string"||typeof x.received!=="boolean"||typeof x.receiptStatus!=="string"||!validMinor(x.netReceivedMinor)||!validMinor(x.refundedMinor)||typeof x.refundPending!=="boolean"||typeof x.refundStatus!=="string"||x.currency!=="INR"||!validMinor(x.amountMinor)||
     ![...sourceStatuses,...postedStatuses].includes(x.status)||x.received!==postedStatuses.includes(x.status)||
     (x.received?BigInt(x.netReceivedMinor)+BigInt(x.refundedMinor)!==BigInt(x.amountMinor):BigInt(x.netReceivedMinor)!==0n||BigInt(x.refundedMinor)!==0n))throw Error("Donation status cannot be confirmed.");
    
    if(!x.received||x.receiptStatus!=="ISSUED"){setReceiptMessage("");setCorrections([]);setCorrectionProof("");}
-   setStatus(x.status);setReceived(x.received);setReceiptStatus(x.received?x.receiptStatus:"NOT_ISSUED");
+   setStatus(x.status);setReceived(x.received);setPaymentVerified(x.paymentVerified===true);setReceiptStatus(x.received?x.receiptStatus:"NOT_ISSUED");
    setNetMinor(x.netReceivedMinor);setRefundMinor(x.refundedMinor);
    setRefundPending(x.refundPending);setRefundStatus(x.refundStatus);
-  }catch(e){setStatus("STATUS_UNAVAILABLE");setReceived(false);setReceiptStatus("NOT_ISSUED");setReceiptMessage("");setCorrections([]);setCorrectionProof("");setHistory([]);setHistoryTokens([]);setError(e instanceof Error?e.message:"Donation status currently unavailable.");}
+  }catch(e){setStatus("STATUS_UNAVAILABLE");setReceived(false);setPaymentVerified(false);setReceiptStatus("NOT_ISSUED");setReceiptMessage("");setCorrections([]);setCorrectionProof("");setHistory([]);setHistoryTokens([]);setError(e instanceof Error?e.message:"Donation status currently unavailable.");}
   finally{setBusy(false);}
  };
  const loadHistory=async()=>{
@@ -138,7 +138,7 @@ function DonationRecords({proof}:{proof:string}){
 
  return <section className="cg-donate-card">
  {error&&<p role="alert">{error}</p>}
- {status&&<p role="status">Donation status: {status.replaceAll("_"," ").toLowerCase()}</p>}
+ {status&&<p role="status">Donation status: {paymentVerified||received?"Paid":status.replaceAll("_"," ").toLowerCase()}</p>}
    {received&&<p>Verified net received: ₹{formatMinor(netMinor)}.
     {refundMinor!=="0"?" Confirmed refund(s) have been applied.":""}
     {refundPending?" Refund requested — payout not yet verified.":""}

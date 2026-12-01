@@ -17,10 +17,20 @@ export async function POST(req:NextRequest,ctx:Context){
  const resumeCheckout=parts.length===1&&parts[0]==="resume-checkout";
  const verifyCheckout=parts.length===1&&parts[0]==="verify-checkout";
  const activeCookie=req.cookies.get(cookieName)?.value??"";
+ const recentCookieName=cookieName+"_recent";
+ const recentCookie=req.cookies.get(recentCookieName)?.value??"";
  const referencePattern=/^(?:plink|order)_[A-Za-z0-9]{8,}$/;
  const cookieOptions={httpOnly:true,sameSite:"lax" as const,secure:req.nextUrl.protocol==="https:",path:"/api/public/donations"};
  const clearActive=(response:NextResponse)=>{response.cookies.set(cookieName,"",{...cookieOptions,maxAge:0});return response;};
- let [resumeLink="",resumeToken="",resumeKey=""]=activeCookie.split(".");
+ // Retire the blocking pointer but retain the original private capability
+ // for recent-history recovery and per-order PDF access.
+ const archiveActive=(response:NextResponse,reference:string)=>{
+  const options={...cookieOptions,maxAge:86400};
+  response.cookies.set(recentCookieName,activeCookie,options);
+  if(!req.cookies.get(cookieName+"_"+reference))response.cookies.set(cookieName+"_"+reference,activeCookie,options);
+  return clearActive(response);
+ };
+ let [resumeLink="",resumeToken="",resumeKey=""]=(activeCookie||(!resumeActive&&!resumeCheckout&&!verifyCheckout?recentCookie:"")).split(".");
  const receipt=resumeAcknowledgment||resumeReceipt||parts.length===2&&parts[0]==="receipt"&&(parts[1]==="download"||parts[1]==="correction-download"); // receipt/download
  const correctionList=parts.length===2&&parts[0]==="receipt"&&parts[1]==="corrections";
  const receiptMessage=parts[0]==="receipt"&&(
@@ -62,7 +72,7 @@ export async function POST(req:NextRequest,ctx:Context){
     body=JSON.stringify({statusToken:resumeToken,orderId:parsed.orderId,paymentId:parsed.paymentId,signature:parsed.signature});
    }else body=JSON.stringify({statusToken:resumeToken});
   }
-  if(parts.length===1&&parts[0]==="payment-link"&&parsed?.standardCheckout===true&&resumeToken&&parsed.statusToken!==resumeToken)
+  if(parts.length===1&&parts[0]==="payment-link"&&parsed?.standardCheckout===true&&activeCookie&&resumeToken&&parsed.statusToken!==resumeToken)
    return reply({message:"Check your original donation before starting another payment."},409);
  }
  catch{return reply({message:"Check donation amount and contact details."},400);}
@@ -88,12 +98,12 @@ export async function POST(req:NextRequest,ctx:Context){
     if(state==="UNKNOWN")return reply({message:"Previous payment status is temporarily unavailable."},503);
     // Only the active pointer is retired. The original order-bound cookie stays
     // available for verified receipt/download and browser history recovery.
-    return state==="RESOLVED"?clearActive(reply({state})):reply({state,reference:resumeLink});
+    return state==="RESOLVED"?archiveActive(reply({state}),resumeLink):reply({state,reference:resumeLink});
    }
    if(resumeClear){
     if(donationSessionState(value)!=="RESOLVED")
      return reply({message:"The original payment is not resolved. Check status before starting another donation."},409);
-    const cleared=reply({cleared:true});return activeCookie.startsWith(resumeLink+".")?clearActive(cleared):cleared;
+    const cleared=reply({cleared:true});return activeCookie.startsWith(resumeLink+".")?archiveActive(cleared,resumeLink):cleared;
    }
    if(resumeRecovery){
     if(donationSessionState(value)==="UNKNOWN")return reply({message:"Original donation status unavailable."},503);
@@ -109,6 +119,7 @@ export async function POST(req:NextRequest,ctx:Context){
      const cookie=v.linkId+"."+original.statusToken+"."+original.requestKey;
      const options={httpOnly:true,sameSite:"lax" as const,secure:req.nextUrl.protocol==="https:",path:"/api/public/donations",maxAge:86400};
      result.cookies.set(cookieName,cookie,options);
+     result.cookies.set(recentCookieName,cookie,options);
      result.cookies.set(cookieName+"_"+v.linkId,cookie,options);
     }
    }
