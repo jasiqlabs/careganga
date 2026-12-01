@@ -87,8 +87,13 @@ export class ApplicationNotificationService{
   const status=q.event==="SUBMITTED"?"Pending review":q.event==="REJECTED"?"Rejected":q.event==="APPROVED"&&s.case_status==="PENDING_OWNER"?"Pending activation":q.event==="PAYMENT_CONFIRMED"?(s.case_status==="OWNER_COMPLETED"?"Approved":s.case_status==="REJECTED"?"Rejected":s.case_status==="PENDING_OWNER"?"Pending activation":"Pending review"):"Approved";
   const attachments=pack?.attachments??[];
   if(q.event==="PAYMENT_CONFIRMED"&&q.channel==="EMAIL"&&s.email){try{const pdf=await this.members.notificationPaymentSlip(q.realm_id,q.case_id,s.email);if(pdf)attachments.push({filename:"CareGanga-Membership-Payment-Slip.pdf",content:pdf,contentType:"application/pdf"});}catch{await this.defer(q,"Verified payment slip not ready");return;}}
-  // Avoid exceeding provider MIME limits; private portal remains the fallback.
-  const safeAttachments=attachments.reduce((n,f)=>n+f.content.length,0)<=15*1024*1024?attachments:[];
+  // Do not finalize a document email unless the full required PDF set is present.
+  if(q.channel==="EMAIL"&&(q.event==="DOCUMENTS_READY"||q.event==="PAYMENT_CONFIRMED")){
+   const expected=q.event==="DOCUMENTS_READY"?3:1;
+   if(attachments.length!==expected||new Set(attachments.map(f=>f.filename)).size!==expected||attachments.some(f=>f.contentType!=="application/pdf"||!f.content.length)){await this.defer(q,"Required PDF attachments unavailable");return;}
+   if(attachments.reduce((n,f)=>n+f.content.length,0)>15*1024*1024){await this.defer(q,"Required PDFs exceed safe email attachment size");return;}
+  }
+  const safeAttachments=attachments;
   const n:ApplicationNotice={kind:s.kind,event:q.event,name:s.name,applicationNumber:s.application_number,plan:s.plan,submittedAt:s.submitted_at,trackingUrl:url,status,
    ...(pack?{memberNumber:pack.memberNumber,issueDate:applicationDate(pack.issueDate),expiryDate:pack.expiresOn?applicationDate(pack.expiresOn):"No expiry",validity:pack.expiresOn?applicationDate(pack.startsOn)+" to "+applicationDate(pack.expiresOn):"Lifetime",approvalDate:s.approval_date?applicationDate(s.approval_date):undefined}:{}),
    ...(q.event==="PAYMENT_CONFIRMED"?{amount:cents(s.amount_minor!),paymentReference:s.payment_reference!,paymentDate:s.payment_date?applicationDate(s.payment_date):undefined}:{}),
