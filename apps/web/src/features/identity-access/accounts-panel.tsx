@@ -116,6 +116,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [currentPassword,setCurrentPassword]=useState("");
   const [roleRef, setRoleRef] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [searchRole, setSearchRole] = useState("");
@@ -219,11 +220,11 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const activeDirectory=roleAssignment||createOnly?"accounts":ownerDirectories.some(x=>x.key===directory)?directory:(ownerDirectories[0]?.key??"accounts");
   const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
-  async function roleSearch(value: string) {
+  async function roleSearch(value: string,create=false) {
     const request = ++roleRead.current;
     setRolesLoading(true);
     try {
-      const params = new URLSearchParams({ search: value });
+      const params = new URLSearchParams({ search: value,...(create?{purpose:"create-account"}:{}) });
       const result = await read<{ options: RoleOption[] }>("roles/options?" + params.toString());
       if (request !== roleRead.current) return;
       if (!Array.isArray(result.options)) throw new Error("Invalid role response");
@@ -252,12 +253,12 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
     setFullName("");
     setEmail("");
     setPhone("");
-    setNewPassword("");
+    setNewPassword("");setCurrentPassword("");
     setRoleRef("");
     setSearchRole("");
     setNotice(null);
     requestKey.current = crypto.randomUUID();
-    void roleSearch("");
+    void roleSearch("",true);
   }
 
   useEffect(() => {
@@ -357,10 +358,11 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         mobile: phone.trim(),
         password: newPassword,
         roleRef,
+        ...(roles.find(r=>r.value===roleRef)?.protected?{currentPassword}:{}),
         requestKey: requestKey.current
       });
       setEditor(null);
-      setNewPassword("");
+      setNewPassword("");setCurrentPassword("");
       setDirectory("accounts");
       setNotice({ kind: "success", text: "Staff account created. Complete the role’s area assignment before sign-in if required." });
       requestKey.current = "";
@@ -380,6 +382,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         });
       }
     } finally {
+      setCurrentPassword("");
       createLock.current = false;
       setBusy(false);
     }
@@ -645,12 +648,12 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
       {/* Section 3: Add New Staff Account Drawer */}
       <AddStaffDrawer
         isOpen={editor === "create"}
-        onClose={() => setEditor(null)}
+        onClose={() => {setEditor(null);setCurrentPassword("");setNewPassword("");}}
         roles={roles}
         rolesLoading={rolesLoading}
         searchRole={searchRole}
         onSearchRoleChange={setSearchRole}
-        onSearchRoleSubmit={() => void roleSearch(searchRole)}
+        onSearchRoleSubmit={() => void roleSearch(searchRole,true)}
         fullName={fullName}
         onFullNameChange={setFullName}
         email={email}
@@ -659,8 +662,9 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         onPhoneChange={setPhone}
         newPassword={newPassword}
         onNewPasswordChange={setNewPassword}
+        currentPassword={currentPassword} onCurrentPasswordChange={setCurrentPassword}
         roleRef={roleRef}
-        onRoleRefChange={setRoleRef}
+        onRoleRefChange={v=>{setRoleRef(v);setCurrentPassword("");}}
         busy={busy}
         uncertain={uncertain}
         notice={notice}
