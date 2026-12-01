@@ -397,7 +397,7 @@ test("US003-QA08/14: true posted refund gets separate immutable CG19 correction 
  assert.match(native,/downloadCorrection/);
  assert.match(native,/file\.delete\(\)/);
  assert.match(proxy,/correction-download/);
- assert.match(staff,/\["issue","correction","download"\]/);
+ assert.match(staff,/\["issue","correction","download","acknowledgment","ensure"\]/);
 });
 
 test("US003-QA05: original verified gross/net, correction numbers and scoped report match donor channels",()=>{
@@ -862,4 +862,45 @@ test("Donation detail is independently addressable and uses the original scoped 
  assert.match(ui,/\/api\/donation-receipts\//);
  assert.match(ui,/application\/pdf/);assert.match(ui,/URL.revokeObjectURL/);
  assert.match(ui,/PROVIDER_ACCEPTED:"Accepted by provider \(delivery unconfirmed\)"/);
+});
+
+test("Shared receipt generation keeps acknowledgments distinct and recovers the original issue request",()=>{
+ const sourceCode=source("application/donation-receipt-source.facade.ts");
+ const service=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
+ const ui=root("apps/web/src/features/campaigns/donation-detail-workspace.tsx");
+ const listing=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
+ assert.match(sourceCode,/capturedForStaff/);
+ assert.match(sourceCode,/requireFinanceRootScope\(tx,actor,"finance.journals.post"\)/);
+ assert.match(sourceCode,/requireFinanceActiveBranch\(tx,actor,d.branch_ref,"finance.journals.post"\)/);
+ assert.match(service,/return this.renderAcknowledgment\(x\)/);
+ assert.match(service,/bytes=await this.renderAcknowledgment\(x\)/);
+ assert.match(service,/existing\?\.issue_key\?\?donation/);
+ assert.match(service,/return this.issue\(token,donation,key\)/);
+ assert.match(ui,/data.receiptStatus!=="ISSUED"&&data.paymentVerified/);
+ assert.match(ui,/data\?\.status!=="RECEIVED_POSTED"/);
+ assert.match(ui,/Generate Official Receipt/);
+ assert.match(listing,/acknowledgment\?"\/acknowledgment":"\/download"/);
+});
+test("Foundation document settings extend the authoritative profile and reuse verified brand assets",()=>{
+ const cg19="apps/backend/src/modules/cg-19-documents-notifications/application/";
+ const service=root(cg19+"donation-receipt-document.service.ts");
+ const brand=root(cg19+"member-brand.service.ts");
+ const shared=root(cg19+"verified-brand-asset.ts");
+ const renderer=root(cg19+"donation-receipt-renderer.ts");
+ const profile=root("apps/backend/src/modules/cg-02-foundation-structure/application/foundation-structure.service.ts");
+ const migration=root("apps/backend/db/upgrades/10016_foundation_document_legal_details.sql");
+ const panel=root("apps/web/src/features/foundation-structure/document-branding-panel.tsx");
+ assert.match(migration,/ALTER TABLE foundation_profile ADD COLUMN document_legal_details/);
+ assert.match(profile,/jsonb_strip_nulls\(document_legal_details \|\| \$9::jsonb\)/);
+ assert.match(profile,/foundation.profile.manage/);
+ assert.match(service,/document_legal_details FROM foundation_profile/);
+ assert.match(shared,/asset.expected_sha256/);
+ for(const name of ["member-pack.service.ts","volunteer-card.service.ts","donation-receipt-document.service.ts"])assert.match(root(cg19+name),/readVerifiedBrandAsset\(/);
+ assert.match(renderer,/documentFont\(\)/);
+ assert.match(renderer,/legal.organizationPan/);
+ assert.match(renderer,/Not an 80G or tax deduction certificate/);
+ assert.match(brand,/availableAssets/);
+ assert.match(brand,/requireFreshFoundationRootProof/);
+ assert.match(panel,/grant.uploadHeaders/);
+ assert.match(panel,/verified.status!=="VALIDATED"/);
 });
