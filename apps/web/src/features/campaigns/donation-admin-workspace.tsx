@@ -44,6 +44,12 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod;financeOnly?:boolean}){
  const [data,setData]=useState<Report|null>(null),[queue,setQueue]=useState<QueueItem[]>([]);
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
+ const [detailNumber,setDetailNumber]=useState("");
+ const [receiptPreview,setReceiptPreview]=useState("");
+ useEffect(()=>()=>{if(receiptPreview)URL.revokeObjectURL(receiptPreview);},[receiptPreview]);
+ const closeDetail=()=>{setDetailNumber("");setReceiptPreview("");setDonor(null);};
+ const detailItem=data?.items.find(x=>x.donationNumber===detailNumber);
+ useEffect(()=>{if(detailNumber&&!detailItem){setDetailNumber("");setReceiptPreview("");setDonor(null);}},[detailNumber,detailItem]);
 
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
  const [branchRef,setBranchRef]=useState("ALL");
@@ -144,14 +150,14 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   }catch(e){setError(e instanceof Error?e.message:"Private proof was not verified.");}
   finally{setBusy(false);}
  };
- const downloadReceipt=async(donationRef:string)=>{
+ const downloadReceipt=async(donationRef:string,preview=false)=>{
   if(busy||!canRecord||!canViewProof)return;
   setBusy(true);setError("");
   try{
    const r=await fetch("/api/donation-receipts/"+donationRef+"/download",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(19000)});
    if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("The verified donation receipt is unavailable.");
    const b=await r.blob();if(b.size<100||b.size>10485760)throw Error("Receipt could not be verified.");
-   const url=URL.createObjectURL(b),a=document.createElement("a");a.href=url;a.download="CareGanga-Donation-Receipt.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+   const url=URL.createObjectURL(b);if(preview){if(mounted.current)setReceiptPreview(url);else URL.revokeObjectURL(url);}else{const a=document.createElement("a");a.href=url;a.download="CareGanga-Donation-Receipt.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
   }catch(e){setError(e instanceof Error?e.message:"Receipt download failed.");}finally{setBusy(false);}
  };
  const downloadDonorProof=async(proofRef:string,mime:string)=>{
@@ -230,6 +236,16 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   <label style={label}>{title}<select value={value} onChange={e=>{pending.current=null;onChange(e.target.value);}}
     style={input} required><option value="">Choose {title.toLowerCase()}</option>
    {xs.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;
+ if(!financeOnly&&canView&&detailItem)return <section className={styles.workspace} aria-label="Donation receipt and history">
+  <header className={styles.titleRow}><div><h1>Donation Receipt &amp; History</h1><p>View the recorded donation and verified receipt.</p></div><button type="button" className={styles.closeDetail} disabled={busy} onClick={closeDetail}>✕ Close</button></header>
+  {error&&<p role="alert" className={styles.note}>{error}</p>}
+  <div className={styles.receiptDetailLayout}><div className={styles.donationReport}>
+   <section className={styles.sideCard}><span className={styles.statusPill} data-state={detailItem.status}>{detailItem.status.replaceAll("_"," ").toLowerCase()}</span><h3>{detailItem.donationNumber}</h3><p>Donated on: {new Date(detailItem.createdAt).toLocaleString("en-IN")}</p></section>
+   <div className={styles.detailPair}><section className={styles.sideCard}><h3>Donor Information</h3>{donor?.donationNumber===detailItem.donationNumber?<><strong>{donor.name}</strong><p>Mobile: {donor.mobileMasked||"—"}</p><p>Email: {donor.emailMasked||"—"}</p><p>PAN: {donor.panMasked||"—"}</p><p>Location: {donor.location||"—"}</p></>:<p>{canExport?"Protected donor details not loaded.":"Your role cannot view private donor details."}</p>}{canExport&&<button type="button" className={styles.inlineLink} disabled={busy} onClick={()=>void viewDonor(detailItem.donationNumber)}>View protected donor details</button>}</section>
+   <section className={styles.sideCard}><h3>Donation Details</h3><dl className={styles.detailFields}><dt>Campaign</dt><dd>{detailItem.campaignTitle??"General donation"}</dd><dt>Project</dt><dd>{detailItem.projectTitle??"—"}</dd><dt>Amount</dt><dd>{rupees(detailItem.amountMinor)}</dd><dt>Payment method</dt><dd>{detailItem.method??"Not selected"}</dd><dt>Receipt status</dt><dd>{detailItem.receiptStatus.replaceAll("_"," ").toLowerCase()}</dd><dt>Verified refunds</dt><dd>{rupees(detailItem.refundMinor)}</dd></dl></section></div>
+   <section className={styles.campaignRecords}><h3>Donation History</h3><table className={styles.recordTable}><thead><tr><th scope="col">Date &amp; Time</th><th scope="col">Activity</th></tr></thead><tbody><tr><td>{new Date(detailItem.createdAt).toLocaleString("en-IN")}</td><td>Donation request recorded</td></tr></tbody></table><p className={styles.reportNote}>Current receipt and refund status is shown above. Additional activity history is not available in this report.</p>{detailItem.latestCorrectionNumber&&<p>Latest issued correction: {detailItem.latestCorrectionNumber}</p>}</section>
+  </div><aside className={styles.sideRail}><section className={styles.sideCard}><h3>Receipt Preview</h3>{detailItem.receiptStatus!=="ISSUED"?<p>A verified receipt is not available for this donation.</p>:!canRecord||!canViewProof?<p>Your role cannot open this private receipt.</p>:<>{receiptPreview?<iframe title="Verified donation receipt" className={styles.receiptFrame} src={receiptPreview}/>:<p>Open the actual issued PDF to preview the receipt.</p>}<div className={styles.donationTools}><button type="button" disabled={busy} onClick={()=>void downloadReceipt(detailItem.donationRef,true)}>Preview Receipt</button><button type="button" disabled={busy} onClick={()=>void downloadReceipt(detailItem.donationRef)}>Download Receipt</button>{receiptPreview&&<a className={styles.financeLink} href={receiptPreview} target="_blank" rel="noopener noreferrer">Open full PDF</a>}</div></>}</section>{canRecord&&<a className={styles.financeLink} href="/admin/donations/verification">Manage payment, refund or receipt</a>}</aside></div>
+ </section>;
  return <section className={styles.workspace}>
   {financeOnly?<header className={styles.titleRow}><div><h1>Donation payment verification, refunds and receipts</h1><p>Manage recorded payments, refunds and verified documents.</p></div><a className={styles.donationPrimary} href="/admin/donations">← All Donations</a></header>:<header className={styles.titleRow}><div><h1><span className={styles.donationHeart} aria-hidden="true">♥</span> Donations</h1>
    <p>Dashboard › Donations &amp; Finance › Donations</p></div>
@@ -286,7 +302,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <thead><tr>{["Donation No.","Branch","Campaign","Amount (₹)","Gateway / Method","Date & Time","Status","Receipt / Actions"].map(t=>
       <th key={t} scope="col" style={{textAlign:"left",padding:10,borderBottom:"1px solid var(--cg-border)"}}>{t}</th>)}</tr></thead>
      <tbody>{data?.items.map(x=><tr key={x.donationNumber}>
-      <td style={{padding:10}}>{x.donationNumber}
+      <td style={{padding:10}}><button type="button" className={styles.recordLink} disabled={busy} onClick={()=>{setReceiptPreview("");setDetailNumber(x.donationNumber);if(canExport)void viewDonor(x.donationNumber);else setDonor(null);}}>{x.donationNumber}</button>
        {canExport&&<button type="button" disabled={busy}
         onClick={()=>void viewDonor(x.donationNumber)}>View donor</button>}</td>
        <td style={{padding:10}}>{x.branchName??"Foundation-wide"}</td>
