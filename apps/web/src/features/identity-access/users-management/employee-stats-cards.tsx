@@ -53,12 +53,12 @@ export function EmployeeStatsCards({ summary, loading = false,employment=false,e
     },
     {
       id: "probation",
-      label: "On Probation",
-      value: employment?directoryMetric(employmentSummary?.statuses.PROBATION):null,
+      label: employment?"On Probation":"Assigned Roles",
+      value: employment?directoryMetric(employmentSummary?.statuses.PROBATION):directoryMetric(summary?.assigned),
       icon: ClipboardListIcon,
       bg: "#FFFBEB",
       iconColor: "#D97706",
-      trend: employment?"Permitted employees":"Employment data required",
+      trend: employment?"Permitted employees":"Active role assignments",
       trendColor: "#64748B"
     },
     {

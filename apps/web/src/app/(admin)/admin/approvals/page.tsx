@@ -1,7 +1,7 @@
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
-import {ProposalWorkspace} from "../../../../features/registration-approvals/proposal-workspace";
+import {RegistrationInbox} from "../../../../features/registration-approvals/registration-inbox";
 import {AccessDeniedView} from "../../../../shared/access-denied-view";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 export const dynamic="force-dynamic";
@@ -13,18 +13,16 @@ export default async function ApprovalsPage(){
   if(!backend)return <UnavailablePage title="Approvals unavailable" description="Foundation access cannot be verified." />;
   try{
     const headers={Authorization:"Bearer "+token};
-    const [me,effective,list]=await Promise.all([
+    const [me,effective]=await Promise.all([
       fetch(new URL("/api/identity/me",backend),{headers,cache:"no-store",
         signal:AbortSignal.timeout(7000)}),
       fetch(new URL("/api/access/effective",backend),{headers,cache:"no-store",
-        signal:AbortSignal.timeout(7000)}),
-      fetch(new URL("/api/registration-approvals/cases?limit=1",backend),{
-        headers,cache:"no-store",signal:AbortSignal.timeout(7000)})
+        signal:AbortSignal.timeout(7000)})
     ]);
-    if([me,effective,list].some(x=>x.status===401))redirect("/admin/login");
-    if([me,effective,list].some(x=>x.status===403))
+    if([me,effective].some(x=>x.status===401))redirect("/admin/login");
+    if([me,effective].some(x=>x.status===403))
       return <AccessDeniedView reason="Protected approval records require permission." />;
-    if(!me.ok||!effective.ok||!list.ok)throw Error("Cannot verify access");
+    if(!me.ok||!effective.ok)throw Error("Cannot verify access");
     const actor:unknown=await me.json(),rights:unknown=await effective.json();
     if(!actor||typeof actor!=="object"||!("displayName" in actor)||
       typeof actor.displayName!=="string"||!("roleName" in actor)||
@@ -33,7 +31,10 @@ export default async function ApprovalsPage(){
       throw Error("No verified permission evidence");
     const keys=(rights.actions as unknown[]).filter((x):x is {key:string}=>
       !!x&&typeof x==="object"&&"key" in x&&typeof x.key==="string").map(x=>x.key);
-    if(!keys.includes("approvals.view")&&!keys.includes("approvals.propose"))
+    const canAccess=keys.includes("approvals.view")||keys.includes("approvals.propose");
+    const canMember=["approvals.review","membership.applications.review","documents.files.view"].every(k=>keys.includes(k));
+    const canVolunteer=["approvals.review","volunteers.applications.review","documents.files.view"].every(k=>keys.includes(k));
+    if(!canAccess&&!canMember&&!canVolunteer)
       return <AccessDeniedView reason="Protected approval records require permission." />;
     return <div className="shell">
       <FoundationAdminNav initialActions={Array.from(keys)} canViewFinance={keys.includes("finance.accounts.view")} canViewVouchers={keys.includes("finance.vouchers.view")} active="approvals" displayName={actor.displayName}
@@ -49,7 +50,7 @@ export default async function ApprovalsPage(){
           keys.includes("communications.notices.manage")||
           keys.includes("communications.delivery.view")}
         canViewSupport={keys.includes("support.cases.view")||keys.includes("support.faq.manage")}/>
-      <main className="workspace"><ProposalWorkspace
+      <main className="workspace"><RegistrationInbox canAccess={canAccess} canMember={canMember} canVolunteer={canVolunteer}
         mayConfigure={keys.includes("approvals.process.manage")}
         mayPropose={keys.includes("approvals.propose")}
         mayReview={keys.includes("approvals.review")}/></main>

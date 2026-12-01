@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
@@ -5,7 +6,8 @@ import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {MemberReviewPanel} from "../../../../../features/membership/member-review-panel";
 export const dynamic="force-dynamic";
 export const metadata={title:"Membership Applications | CareGanga Foundation",robots:{index:false,follow:false}};
-export default async function MembershipReviewsPage(){
+export default async function MembershipReviewsPage({searchParams}:{searchParams:Promise<{case?:string|string[]}>}){
+ const params=await searchParams;const initialCaseRef=typeof params.case==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(params.case)?params.case:undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -23,7 +25,7 @@ export default async function MembershipReviewsPage(){
   return <div className="shell"><FoundationAdminNav active="membership" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
-    <main className="workspace"><MemberReviewPanel canIssueDocs={actions.includes("membership.documents.issue")} canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
+    <main className="workspace">{initialCaseRef&&<Link href="/admin/approvals">← Registration &amp; Approval</Link>}<MemberReviewPanel initialCaseRef={initialCaseRef} canIssueDocs={actions.includes("membership.documents.issue")} canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
  }catch(e){if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;
   return <UnavailablePage title="Membership reviews unavailable" description="We cannot confirm your current protected reviewer permissions." linkLabel="Return to dashboard"/>;}
 }

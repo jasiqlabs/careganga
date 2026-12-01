@@ -36,8 +36,8 @@ export class RolesController {
       type:(type??"all") as "all"|"system"|"custom",createdBy,createdDate,includeCreators});
   }
   @Get("roles/options")
-  async options(@Headers("authorization") bearer:string,@Query("search") search?:string){
-    return this.roles.options(bearer,search);
+  async options(@Headers("authorization") bearer:string,@Query("search") search?:string,@Query("purpose") purpose?:string){
+    return this.roles.options(bearer,search,purpose);
   }
   @Post("roles")
   async create(@Headers("authorization") bearer:string,@Body() body:RoleBody,@Req() req:CareGangaRequest){

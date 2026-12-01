@@ -30,8 +30,8 @@ async function api<T>(path:string,body?:Record<string,unknown>):Promise<T>{
  if(!res.ok||value===null)throw Object.assign(new Error(value&&typeof value==="object"&&typeof (value as {message?:unknown}).message==="string"?(value as {message:string}).message:"Could not verify the current volunteer record."),{status:res.status});
  return value as T;
 }
-export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfigure,canIssueCards,canReimburse,canImport}:{
- canReview:boolean;canRoster:boolean;canExport:boolean;canConfigure:boolean;canIssueCards:boolean;canReimburse:boolean;canImport:boolean
+export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfigure,canIssueCards,canReimburse,canImport,initialCaseRef}:{
+ canReview:boolean;canRoster:boolean;canExport:boolean;canConfigure:boolean;canIssueCards:boolean;canReimburse:boolean;canImport:boolean;initialCaseRef?:string
 }){
  const [tab,setTab]=useState<"REVIEW"|"ROSTER">(canReview?"REVIEW":"ROSTER");
  const [policy,setPolicy]=useState<CG04VolunteerReviewPolicy|null>(null),[reviews,setReviews]=useState<CG04VolunteerReviewPage|null>(null);
@@ -77,6 +77,8 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
   try{const v=await api<CG04VolunteerReviewCase>(reviewBase+"/"+ref);if(document.visibilityState==="visible"&&n===detailSeq.current){setDetail(v);if(initialAction&&v.canDecide&&v.status==="SUBMITTED"){setAction(initialAction);setRemarks("");pending.current=null;setDecisionOpen(true);}}}
   catch(e){if(n===detailSeq.current)setError(e instanceof Error?e.message:"Volunteer review evidence unavailable.");}
  };
+ const initialOpened=useRef(false);
+ useEffect(()=>{if(initialCaseRef&&canReview&&tab==="REVIEW"&&!loading&&reviews&&!initialOpened.current){initialOpened.current=true;void choose(initialCaseRef);}},[initialCaseRef,canReview,tab,loading,reviews]);
  const run=async(work:()=>Promise<void>)=>{
   if(busy)return;setBusy(true);setError("");setNotice("");
   try{await work();}catch(e){setError(e instanceof Error?e.message:"The outcome is not confirmed. Refresh current status before retrying.");}
