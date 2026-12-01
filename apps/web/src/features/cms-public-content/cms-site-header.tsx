@@ -98,9 +98,10 @@ export function CmsSiteHeader({
  const displayPhone=contact?.phone?.trim()||"";
  const whatsapp=contact?.whatsappNumber?.trim()||"";
  const whatsappNumber=/^\+?[1-9][0-9]{9,14}$/.test(whatsapp)?whatsapp.replace(/\D/g,""):"";
- const donationReady=donatePath==="/donate"&&isPublished("/donate");
- const donationHref=donationReady?donatePath:"/contact";
- const donationLabel=donationReady?"♥ DONATE NOW":"Donation enquiries";
+ // CG-07 owns the donation route; CMS publication must not hide its entry point.
+ // The destination independently validates merchant readiness before accepting a request.
+ const donationHref=donatePath==="/donate"?donatePath:"/donate";
+ const donationLabel="♥ DONATE NOW";
 
  // Single dynamic navigation array derived from CMS navigation state (All 12 items)
  const navNodes:NavNode[]=([
@@ -278,7 +279,7 @@ export function CmsSiteHeader({
      {/* Right Action Pills + Mobile Hamburger */}
      <div className="cg-nav-actions">
       {loginVisible&&<Link className="cg-site-login-btn" href={loginPath} aria-current={pathname===loginPath?"page":undefined}>LOGIN</Link>}
-      <Link className="cg-site-donate-btn" href={donationHref} aria-label={donationReady?"Donate Now":"Donation enquiries"}>{donationLabel}</Link>
+      <Link className="cg-site-donate-btn" href={donationHref} aria-label="Donate Now">{donationLabel}</Link>
       <button ref={toggle} className="cg-site-menu-toggle" type="button"
        aria-label={expanded?"Close website navigation":"Open website navigation"}
        aria-expanded={expanded} aria-controls="cg-mobile-drawer"
