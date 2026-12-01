@@ -888,7 +888,7 @@ test("Foundation document settings extend the authoritative profile and reuse ve
  const shared=root(cg19+"verified-brand-asset.ts");
  const renderer=root(cg19+"donation-receipt-renderer.ts");
  const profile=root("apps/backend/src/modules/cg-02-foundation-structure/application/foundation-structure.service.ts");
- const migration=root("apps/backend/db/upgrades/10016_foundation_document_legal_details.sql");
+ const migration=root("apps/backend/db/upgrades/10016_cg02_foundation_document_legal_details.sql");
  const panel=root("apps/web/src/features/foundation-structure/document-branding-panel.tsx");
  assert.match(migration,/ALTER TABLE foundation_profile ADD COLUMN document_legal_details/);
  assert.match(profile,/jsonb_strip_nulls\(document_legal_details \|\| \$9::jsonb\)/);
