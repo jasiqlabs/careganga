@@ -117,7 +117,7 @@ export function CmsMediaLibraryEditor({canManage,canPublish}:{canManage:boolean;
   const isDraft=!detail||detail.status==="DRAFT";
   const isSubmitted=detail?.status==="SUBMITTED";
   const isLive=detail?.publicationStatus==="EFFECTIVE";
-  const editable=canManage&&isDraft&&!busy;
+  const editable=canManage&&Boolean(detail)&&!busy;
 
   const baseFields=detail?.sections[0]?.fields??{};
   const allItems=useMemo(()=>items(baseFields.items),[baseFields.items]);
@@ -315,7 +315,7 @@ export function CmsMediaLibraryEditor({canManage,canPublish}:{canManage:boolean;
             <RefreshCw size={14}/> Refresh
           </button>
         )}
-        {editable&&detail&&(
+        {editable&&isDraft&&detail&&(
           <button type="button" className={styles.secBtn} disabled={busy} onClick={()=>void runAction("submit")}>
             <Send size={14}/> Submit
           </button>
@@ -442,8 +442,10 @@ export function CmsMediaLibraryEditor({canManage,canPublish}:{canManage:boolean;
                       className={styles.switchBtn}
                       onClick={()=>{
                         if(!detail)return;
-                        setBusy(true);
-                        void saveDraft(allItems.map((it,i)=>i===fullIndex?{...it,visible:!isVisible}:it),detail.assets,"Visibility updated.").finally(()=>setBusy(false));
+                        setBusy(true);setError("");setNotice("");
+                        void saveDraft(allItems.map((it,i)=>i===fullIndex?{...it,visible:!isVisible}:it),detail.assets,"Visibility updated.")
+                          .catch(e=>setError(e instanceof Error?e.message:"Could not update visibility."))
+                          .finally(()=>setBusy(false));
                       }}>
                       <span className={`${styles.switchTrack} ${isVisible?styles.switchTrackOn:""}`}>
                         <span className={`${styles.switchThumb} ${isVisible?styles.switchThumbOn:""}`}/>
@@ -469,11 +471,13 @@ export function CmsMediaLibraryEditor({canManage,canPublish}:{canManage:boolean;
                       <button type="button" className={styles.iconBtn} style={{color:"#DC2626"}} aria-label="Delete item"
                         onClick={()=>{
                           if(!detail)return;
-                          setBusy(true);
+                          setBusy(true);setError("");setNotice("");
                           const nextItems=allItems.filter((_,i)=>i!==fullIndex);
                           const nextAssets=detail.assets.filter(a=>a.role!=="GALLERY"||a.order!==fullIndex)
                             .map(a=>a.role==="GALLERY"&&a.order>fullIndex?{...a,order:a.order-1}:a);
-                          void saveDraft(nextItems,nextAssets,"Media item deleted.").finally(()=>setBusy(false));
+                          void saveDraft(nextItems,nextAssets,"Media item deleted.")
+                            .catch(e=>setError(e instanceof Error?e.message:"Could not delete media item."))
+                            .finally(()=>setBusy(false));
                         }}>
                         <Trash2 size={13}/>
                       </button>
