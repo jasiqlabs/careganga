@@ -31,6 +31,8 @@ export class DonationReceiptDocumentController{
  status(@Headers("authorization")token:string,@Param("donationRef")id:string){
   return this.source.status(token,id);
  }
+ @Post(":donationRef/ensure") @Header("Cache-Control","private, no-store")
+ ensure(@Headers("authorization")token:string,@Param("donationRef")id:string){return this.source.ensureForStaff(token,id);}
  @Post(":donationRef/issue") @Header("Cache-Control","private, no-store")
  issue(@Headers("authorization")token:string,@Param("donationRef")id:string,@Body()body:unknown){
   if(!body||typeof body!=="object"||Array.isArray(body)||!("requestKey" in body))
