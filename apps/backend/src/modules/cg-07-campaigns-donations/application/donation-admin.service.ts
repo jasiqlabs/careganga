@@ -103,6 +103,17 @@ const refundAmount=(d:string)=>`coalesce((SELECT sum(rr.amount_minor) FROM donat
  WHERE rr.root_realm_id=${d}.root_realm_id AND rr.donation_id=${d}.id AND rr.status='FINANCE_REVERSED' AND ${refundProof(d,"rr","rj")}),0)`;
 const invalidRefund=(d:string)=>`EXISTS(SELECT 1 FROM donation_refund_request rr LEFT JOIN journal rj ON rj.root_realm_id=rr.root_realm_id AND rj.id=rr.reversal_journal_ref
  WHERE rr.root_realm_id=${d}.root_realm_id AND rr.donation_id=${d}.id AND rr.status='FINANCE_REVERSED' AND ${refundProof(d,"rr","rj")} IS DISTINCT FROM true)`;
+/** Campaign fundraising is capture-based, not a journal balance. Count each donation once;
+ * exact verified online capture or posted offline evidence qualifies, net of verified refunds.
+ * The original CG09 accounting report remains independently reconciled. */
+export const campaignFundingSql=(campaign:string)=>`SELECT
+ coalesce(sum(greatest(d.amount_minor-${refundAmount("d")},0)),0)::text AS "raisedMinor",
+ count(*) FILTER(WHERE d.amount_minor>${refundAmount("d")})::int AS "donationCount"
+ FROM donation d WHERE d.root_realm_id=${campaign}.root_realm_id
+ AND d.campaign_id=${campaign}.id AND d.branch_ref IS NOT DISTINCT FROM ${campaign}.branch_ref
+ AND d.currency='INR' AND ((d.source_status='RECEIVED_POSTED' AND ${postedProof("d")})
+ OR (d.source_status IN('VERIFIED_EXTERNAL','RECONCILIATION_PENDING') AND ${captureProof("d")}))
+ AND NOT ${invalidRefund("d")} AND ${refundAmount("d")}<=d.amount_minor`;
 /** Original CG09 verification; caller must enforce current campaign and finance access. */
 export async function verifiedApprovedCampaignFunding(tx:PoolClient,root:string,all:boolean,branches:string[]):Promise<string|null>{
  const r=await tx.query<{net:string;invalid:number}>(`
@@ -395,8 +406,10 @@ export class DonationAdminService{
   if(typeof number!=="string"||!/^CG-DON-[0-9]{8}$/.test(number))
    throw new BadRequestException("Select a valid original donation number.");
   const scope=await this.branches.financeReportScope(bearer,"finance.reports.view");
-  const row=(await this.db.query<{donation_number:string;donor_private_ciphertext:string}>(
-    "SELECT d.donation_number,d.donor_private_ciphertext FROM donation d "+
+  const row=(await this.db.query<{donation_number:string;donor_private_ciphertext:string;payment_id:string|null;provider:string|null;verified_at:Date|null;receipt_number:string|null}>(
+    "SELECT d.donation_number,d.donor_private_ciphertext,pay.payment_id,pay.provider,pay.verified_at,"+
+    "(SELECT r.receipt_number FROM cg19_donation_receipt_document r JOIN donation_finance_effect e ON e.root_realm_id=r.root_realm_id AND e.donation_id=r.donation_id JOIN journal j ON j.root_realm_id=e.root_realm_id AND j.id=e.journal_id WHERE r.root_realm_id=d.root_realm_id AND r.donation_id=d.id AND r.status='ISSUED' AND d.source_status='RECEIVED_POSTED' AND e.status='POSTED' AND j.status='POSTED' AND j.source_ref=d.id AND r.source_digest=e.immutable_digest AND j.immutable_payload_digest=e.immutable_digest LIMIT 1) AS receipt_number FROM donation d "+
+    "LEFT JOIN LATERAL (SELECT p.provider_payment_id AS payment_id,p.provider,p.signed_verified_at AS verified_at FROM donation_payment_event p JOIN donation_payment_attempt a ON a.root_realm_id=p.root_realm_id AND a.id=p.attempt_id AND a.donation_id=d.id WHERE p.root_realm_id=d.root_realm_id AND p.donation_id=d.id AND p.provider='razorpay' AND a.provider=p.provider AND a.method='ONLINE' AND a.merchant_reference=p.merchant_reference AND p.outcome='SUCCESS' AND p.amount_minor=d.amount_minor AND p.currency=d.currency AND p.signed_verified_at IS NOT NULL AND p.provider_payment_id IS NOT NULL AND a.status IN('VERIFIED_EXTERNAL','RECEIVED_POSTED') ORDER BY p.signed_verified_at DESC LIMIT 1) pay ON true "+
     "WHERE d.root_realm_id=$1 AND d.donation_number=$2 "+
     "AND ($3::boolean OR d.branch_ref=ANY($4::uuid[])) LIMIT 1",
     [actor.realmId,number,scope.all,scope.branchRefs])).rows[0];
@@ -413,7 +426,7 @@ export class DonationAdminService{
     scope.branchRefs.some(ref=>!latest.branchRefs.includes(ref)))
    throw new ForbiddenException("Your donation access changed. Refresh this record.");
   return {donationNumber:row.donation_number,name:donor.name||"Anonymous",
-   mobileMasked:mobile,emailMasked:email,panMasked:pan,location:donor.geography||"Not provided",anonymousPublic:donor.anonymousPublic===true};
+   mobileMasked:mobile,emailMasked:email,panMasked:pan,location:donor.geography||"Not provided",anonymousPublic:donor.anonymousPublic===true,paymentId:row.payment_id,provider:row.provider,verifiedAt:row.verified_at?.toISOString()??null,receiptNumber:row.receipt_number};
  }
 
 }

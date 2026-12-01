@@ -5,6 +5,7 @@ import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {DonationReceiptSourceFacade} from "../../cg-07-campaigns-donations/application/donation-receipt-source.facade";
+import {renderDonationReceipt,type ReceiptBrand} from "./donation-receipt-renderer";
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const ref=(v:unknown)=>{if(typeof v!=="string"||!ID.test(v))
@@ -13,43 +14,32 @@ type Receipt={id:string;donation_id:string;receipt_number:string;source_digest:s
  issue_key:string;status:string;object_key:string;object_version:string|null;
  content_sha256:string|null;content_length:number|null;created_at:Date;issued_at:Date|null};
 type Original=Awaited<ReturnType<DonationReceiptSourceFacade["original"]>>;
-async function render(receipt:Receipt,source:Original){
- const document=await PDFDocument.create();
- document.setTitle("CareGanga Foundation Donation Acknowledgment");
- document.setSubject("CG07-DONATION:"+source.sourceDigest);
- document.setCreator("CareGanga CG19 verified document issuer");
- document.setCreationDate(receipt.created_at);
- const page=document.addPage([595,842]),font=await document.embedFont(StandardFonts.Helvetica);
- const bold=await document.embedFont(StandardFonts.HelveticaBold);
- const label=(value:string,y:number,size=12,strong=false)=>
-  page.drawText(value,{x:52,y,size,font:strong?bold:font,color:rgb(.12,.21,.33)});
- page.drawRectangle({x:30,y:36,width:535,height:770,borderColor:rgb(.75,.15,.23),borderWidth:1.2});
- page.drawRectangle({x:45,y:702,width:505,height:88,color:rgb(.96,.97,.99)});
- page.drawRectangle({x:45,y:592,width:505,height:36,color:rgb(.96,.97,.99),borderColor:rgb(.9,.7,.73),borderWidth:.6});
- label("CAREGANGA FOUNDATION",762,19,true);
- label("Donation acknowledgment",720,17,true);
- label("Receipt: "+receipt.receipt_number,672,12);
- label("Donation: "+source.donationNumber,650);
- label("Received on: "+source.postingDate,628);
- const raw=BigInt(source.amountMinor),amount=(raw/100n).toString()+"."+(raw%100n).toString().padStart(2,"0");
- label("Verified amount: INR "+amount,606,13,true);
- const name=/^[ -~]{1,120}$/.test(source.donorName)?source.donorName:"Details securely retained by Foundation";
- const donorLine="Donor: "+name;
- label(donorLine,574,Math.min(12,490/font.widthOfTextAtSize(donorLine,1)));
- label("Donation kind: "+source.donationKind,548);
- label("The amount above is based on a confirmed Foundation finance posting.",522,10);
- label("This document is NOT a tax deduction or 80G certificate.",498,11,true);
- label("Tax eligibility, if applicable, requires separately verified legal evidence.",478,10);
- label("Corrections and refunds remain in the original Foundation finance history.",458,10);
- label("Generated securely; valid only while current source and document proofs match.",98,9);
- return Buffer.from(await document.save());
-}
 @Injectable()
 export class DonationReceiptDocumentService{
  constructor(@Inject(DATABASE)private readonly db:Pool,
   private readonly sessions:SessionService,
   private readonly source:DonationReceiptSourceFacade,
   private readonly storage:PrivateObjectStorage){}
+ private async receiptBrand(root:string,official:boolean):Promise<ReceiptBrand>{
+  const p=(await this.db.query<{legal_name:string|null;postal_address:string|null;official_contact:string|null;legal_registration_ref:string|null;registration_authority:string|null}>(
+   "SELECT legal_name,postal_address,official_contact,legal_registration_ref,registration_authority FROM foundation_profile WHERE root_realm_id=$1",[root])).rows[0];
+  const config=(await this.db.query<{display_name:string;signatory_name:string;logo_asset_id:string;signature_asset_id:string;seal_asset_id:string}>(
+   "SELECT display_name,signatory_name,logo_asset_id,signature_asset_id,seal_asset_id FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED' ORDER BY version DESC LIMIT 1",[root])).rows[0];
+  const brand:ReceiptBrand={name:config?.display_name||p?.legal_name||"CareGanga Foundation",address:p?.postal_address||"",contact:p?.official_contact||"www.careganga.com",registration:p?.legal_registration_ref||"",authority:p?.registration_authority||"",signatory:config?.signatory_name||""};
+  if(!config)return brand;
+  const read=async(id:string,kind:string)=>{
+   const a=(await this.db.query<{mime:string;size_bytes:string;expected_sha256:string;object_key:string;object_version:string}>(
+    "SELECT mime,size_bytes::text,expected_sha256,object_key,object_version FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND id=$2 AND kind=$3 AND status='VALIDATED'",[root,id,kind])).rows[0];
+   if(!a||!a.object_version||!["image/png","image/jpeg"].includes(a.mime)||Number(a.size_bytes)>2097152)return undefined;
+   try{const bytes=await this.storage.readVerifiedPrivateObject({objectKey:a.object_key,objectVersion:a.object_version,maxBytes:2097152});
+    if(bytes.length!==Number(a.size_bytes)||createHash("sha256").update(bytes).digest("hex")!==a.expected_sha256)return undefined;
+    return {bytes,mime:a.mime};
+   }catch{return undefined;}
+  };
+  brand.logo=await read(config.logo_asset_id,"LOGO");
+  if(official){brand.signature=await read(config.signature_asset_id,"SIGNATURE");brand.seal=await read(config.seal_asset_id,"SEAL");}
+  return brand;
+ }
  private async inTx<T>(work:(tx:PoolClient)=>Promise<T>):Promise<T>{
   const tx=await this.db.connect();
   try{await tx.query("BEGIN");const result=await work(tx);await tx.query("COMMIT");return result;}
@@ -109,7 +99,7 @@ export class DonationReceiptDocumentService{
    }catch{/* Original private object not recoverable; never label it issued. */}
   }
   try{
-   const bytes=await render(receipt,source),sha=createHash("sha256").update(bytes).digest("hex");
+   const bytes=await renderDonationReceipt({receiptNumber:receipt.receipt_number,donationNumber:source.donationNumber,sourceDigest:source.sourceDigest,createdAt:receipt.created_at,paymentDate:source.postingDate,amountMinor:source.amountMinor,donor:source.donor,purpose:source.campaignTitle||"General Fund & Community Support",method:source.paymentMethod==="ONLINE"?"Razorpay (Online Payment)":source.paymentMethod||"Verified Foundation payment",transaction:source.paymentId||source.voucher||source.donationNumber,temporary:false,brand:await this.receiptBrand(a.realmId,true)}),sha=createHash("sha256").update(bytes).digest("hex");
    const object=await this.storage.writeVerifiedPrivateDocument({objectKey:receipt.object_key,bytes,sha256:sha});
    if(!object.objectVersion||object.sha256!==sha)throw Error();
    await this.actor(token,true);
@@ -353,20 +343,7 @@ export class DonationReceiptDocumentService{
   const proof=(raw as Record<string,unknown>).statusToken;
   if(typeof proof!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(proof))throw new NotFoundException("Original verified payment unavailable.");
   const x=await this.inTx(tx=>this.source.capturedWithProof(tx,createHash("sha256").update(proof).digest("hex")));
-  const doc=await PDFDocument.create();doc.setTitle("CareGanga Foundation - Razorpay Payment Acknowledgment");doc.setSubject("CG07-CAPTURE:"+x.source_digest);doc.setCreationDate(x.verified_at);
-  const page=doc.addPage([595,842]),font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
-  const line=(v:string,y:number,size=12,strong=false)=>page.drawText(v,{x:55,y,size,font:strong?bold:font,color:rgb(.08,.24,.19)});
-  page.drawRectangle({x:34,y:38,width:527,height:766,borderColor:rgb(.09,.32,.24),borderWidth:1.2});
-  line("CAREGANGA FOUNDATION",748,20,true);line("Verified Razorpay payment acknowledgment",707,16,true);
-  line("PAYMENT CAPTURE CONFIRMED",666,12,true);
-  const n=BigInt(x.amount_minor);line("INR "+(n/100n).toString()+"."+(n%100n).toString().padStart(2,"0"),620,25,true);
-  line("Donation reference: "+x.donation_number,562);line("Razorpay payment: "+x.payment_id,534);
-  line("Verified at: "+x.verified_at.toISOString(),506);
-  line("This confirms the original captured payment, not its current net balance.",454,10);
-  line("Accounting reconciliation and the official donation receipt are separate.",432,10);
-  line("Not a tax deduction or 80G certificate.",408,11,true);
-  line("Thank you for supporting CareGanga Foundation.",345,13,true);
-  return Buffer.from(await doc.save());
+  return renderDonationReceipt({receiptNumber:"ACK-"+x.donation_number,donationNumber:x.donation_number,sourceDigest:x.source_digest,createdAt:x.verified_at,paymentDate:x.verified_at.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"long",year:"numeric"}),amountMinor:x.amount_minor,donor:x.donor,purpose:x.campaign_title||"General Fund & Community Support",method:"Razorpay (Online Payment)",transaction:x.payment_id,temporary:true,brand:await this.receiptBrand(x.root_realm_id,false)});
  }
  async downloadWithProof(raw:unknown){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||

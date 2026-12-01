@@ -8,7 +8,7 @@ import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/b
 import {CampaignLinkSourceFacade} from "../../cg-05-projects-field-operations/application/campaign-link-source.facade";
 import {requireCurrentVolunteer} from "../../cg-04-membership-volunteers/application/current-volunteer-source";
 import {countPublishedCampaignSources,campaignPublicationProjection,campaignCanPublish} from "./campaign-public-source";
-import {verifiedApprovedCampaignFunding} from "./donation-admin.service";
+import {campaignFundingSql} from "./donation-admin.service";
 import {campaignAdditionalTeamOptions,requireCampaignAdditionalTeam} from "./campaign-team-source";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {campaignRef,parseCampaignDraft,type CampaignDraft} from "../domain/campaign-draft-input";
@@ -451,8 +451,13 @@ export class CampaignDraftsService{
  async detail(token:string,ref:string){
   return this.run(token,"campaigns.view",async(tx,a)=>{
    const c=await this.current(tx,a,ref);
-   return (await tx.query(`SELECT ${projection}${joins} WHERE c.root_realm_id=$1 AND c.id=$2`,
+   const row=(await tx.query(`SELECT ${projection}${joins} WHERE c.root_realm_id=$1 AND c.id=$2`,
     [a.realmId,c.id])).rows[0];
+   let funding:{raisedMinor:string;donationCount:number}|null=null;
+   try{await this.identity.assertCurrent(tx,a,"finance.reports.view");
+    funding=(await tx.query<{raisedMinor:string;donationCount:number}>(`SELECT funding.* FROM campaign c CROSS JOIN LATERAL (${campaignFundingSql("c")}) funding WHERE c.root_realm_id=$1 AND c.id=$2`,[a.realmId,c.id])).rows[0]??null;
+   }catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   return {...row,raisedMinor:funding?.raisedMinor??null,donationCount:funding?.donationCount??null};
   },true);
  }
  /** Aggregate-only projection with the same campaign-list owner scope. */
@@ -536,10 +541,14 @@ export class CampaignDraftsService{
     [a.realmId,scope.all,scope.branches.map(b=>b.value)])).rows;
    const publicCount=await countPublishedCampaignSources(tx,a.realmId,scope.all,scope.branches.map(b=>b.value));
    let raisedMinor:string|null=null;
+   const funding=new Map<string,{raisedMinor:string;donationCount:number}>();
    try{await this.identity.assertCurrent(tx,a,"finance.reports.view");
-     raisedMinor=await verifiedApprovedCampaignFunding(tx,a.realmId,scope.all,scope.branches.map(b=>b.value));
+    const pageFunding=await tx.query<{ref:string;raisedMinor:string;donationCount:number}>(`SELECT c.id AS ref,funding.* FROM campaign c CROSS JOIN LATERAL (${campaignFundingSql("c")}) funding WHERE c.root_realm_id=$1 AND c.id=ANY($2::uuid[]) AND ($3::boolean OR c.branch_ref=ANY($4::uuid[]))`,[a.realmId,rows.slice(0,25).map(row=>row.ref),scope.all,scope.branches.map(b=>b.value)]);
+    const total=await tx.query<{raisedMinor:string}>(`SELECT coalesce(sum(funding."raisedMinor"::numeric),0)::text AS "raisedMinor" FROM campaign c CROSS JOIN LATERAL (${campaignFundingSql("c")}) funding WHERE c.root_realm_id=$1 AND c.source_status='APPROVED' AND ($2::boolean OR c.branch_ref=ANY($3::uuid[]))`,[a.realmId,scope.all,scope.branches.map(b=>b.value)]);
+    for(const item of pageFunding.rows)funding.set(item.ref,item);
+    raisedMinor=total.rows[0]?.raisedMinor??null;
    }catch(e){if(!(e instanceof ForbiddenException))throw e;}
-   return {items:rows.slice(0,25),offset,hasMore:rows.length>25,summary:{...summary,publicCount,raisedMinor},recentActivities,
+   return {items:rows.slice(0,25).map(row=>({...row,raisedMinor:funding.get(row.ref)?.raisedMinor??null,donationCount:funding.get(row.ref)?.donationCount??null})),offset,hasMore:rows.length>25,summary:{...summary,publicCount,raisedMinor},recentActivities,
     message:"Operational approved and separately effective public counts are distinct; planned fundraising goal is not money received."};
   },true);
  }

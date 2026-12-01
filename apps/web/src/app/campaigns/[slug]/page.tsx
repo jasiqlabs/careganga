@@ -35,7 +35,7 @@ export default async function CampaignDetail({params}:P){
     <aside className="cg-public-campaign-support" aria-label="Campaign support">
      <h2>Support this campaign</h2>
      {goal&&<div className="cg-public-campaign-amount"><span>Planned fundraising goal</span><strong>{goal}</strong></div>}
-     {received&&<div className="cg-public-campaign-amount"><span>Verified net contributions</span><strong>{received}</strong></div>}
+     {received&&<div className="cg-public-campaign-amount"><span>Raised from verified donations</span><strong>{received}</strong>{c.donationCount!=null&&<small>{c.donationCount} contribution{c.donationCount===1?"":"s"}</small>}</div>}
      <p className="cg-public-campaign-note">A planned goal is not confirmed money received. Pending payments are not included in verified net contributions.</p>
      {donationsEnabled?<Link className="cg-public-campaign-primary" href={"/donate?campaign="+encodeURIComponent(c.slug)}>Support this campaign</Link>:<p role="status">Online donations are unavailable. Contact the Foundation.</p>}
      <Link className="cg-public-campaign-secondary" href="/contact">Contact CareGanga Foundation</Link>
