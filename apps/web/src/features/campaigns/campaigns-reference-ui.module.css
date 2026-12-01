@@ -75,3 +75,34 @@
 
 .teamPicker{display:grid;gap:7px;max-height:235px;overflow:auto;min-width:0;border:1px solid var(--cg-border,#e2e8f0);border-radius:9px;padding:10px}.teamPicker legend{font-weight:650;font-size:12px}.teamPicker label{display:flex;align-items:center;gap:8px;font-size:12px}.teamPicker label input{width:auto;min-height:auto;flex-shrink:0}.teamPicker p{margin:0}
 .inlineLink{border:0;background:transparent;padding:0;color:#2563eb;font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
+
+/* Client reference refinement — two-column overview and six stacked sections. */
+.workspace{gap:18px}
+.statCard{min-height:82px;padding:14px 12px;border-radius:12px}
+.campaignRecords{background:#fff;border:1px solid var(--cg-border,#e5e9ef);border-radius:12px;padding:16px;min-width:0}
+.filterPanel{padding:16px;border-radius:14px}
+.filterHeader{margin-bottom:12px}
+.filterHeader button,.filterActions button,.formFooter button,.wizardQuick button,.wizardIntro>button{border:1px solid #e5e7eb;background:#fff;border-radius:7px;padding:8px 12px;color:#334155;font:inherit;font-size:12px;cursor:pointer;min-height:32px}
+.filterActions{display:flex;justify-content:flex-end;gap:7px;grid-column:span 2;align-self:end;flex-wrap:wrap}
+.filterActions .launch{background:#009968;border-color:#009968;color:#fff}
+.filterGrid{gap:11px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.filterGrid>p{grid-column:1/-1;margin:0}
+.filterGrid input,.filterGrid select{box-sizing:border-box}
+.wizardMain{display:grid;gap:14px}
+.wizardFeedback:empty{display:none}
+.wizardFeedback p{padding:10px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;margin:0 0 6px}
+.formPanel{scroll-margin-top:88px;padding:18px 16px;border-radius:14px}
+.sectionHeading{display:flex;gap:10px;align-items:flex-start;margin-bottom:16px}
+.sectionHeading>span{width:28px;height:28px;border-radius:50%;background:#5036ef;color:#fff;font-weight:750;font-size:13px;display:grid;place-items:center;flex:0 0 28px}
+.sectionHeading p{margin:3px 0 0}
+.formFooter{margin-top:14px}
+.formFooter button[data-next=true]{color:#fff;background:#5036ef;border-color:#5036ef}
+.workspace button:disabled{opacity:.55;cursor:not-allowed}
+.miniStep{width:100%;border:0;background:transparent;text-align:left;cursor:pointer}
+.miniActive{background:#f0edff}
+.wizardAside .wizardQuick button:nth-child(2){background:#edf9f3;color:#09804d}
+.wizardAside .wizardQuick button:nth-child(3){background:#f0edff;color:#5036ef}
+@media(min-width:1400px){.workspace{margin-inline:clamp(0px,1.5vw,26px)}.overviewColumns{grid-template-columns:minmax(0,3.1fr) minmax(230px,1fr)}}
+@media(max-width:1260px){.filterGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wizardGrid{grid-template-columns:minmax(0,2fr) minmax(210px,1fr)}.wizardAside:last-child{grid-column:2;grid-row:2}.wizardMain{grid-row:span 2}}
+@media(max-width:900px){.wizardGrid,.overviewColumns{grid-template-columns:1fr}.wizardMain,.wizardAside:last-child{grid-row:auto;grid-column:auto}.filterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.filterGrid{grid-template-columns:1fr}.filterActions{grid-column:1/-1}.formPanel{padding:12px}}
