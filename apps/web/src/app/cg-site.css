@@ -1083,6 +1083,8 @@
 .cg-site-gallery{width:min(calc(100% - 2rem),1280px);max-width:none;background:#faf9f6;padding:0 0 2rem}
 .cg-site-gallery .cg-site-resource-hero{background:linear-gradient(120deg,#fff9e8,#faf9f6 60%,#e6f4ed);border-radius:1.1rem 1.1rem 0 0;padding-bottom:1rem}
 .cg-site-gallery .cg-site-resource-hero h1{font-size:clamp(2rem,4vw,3.5rem);color:#112039}
+.cg-site-gallery .cg-site-gallery-badge{display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .9rem;border-radius:999px;background:#dff5e7;color:#0b5d38;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 auto .5rem}
+.cg-site-gallery .cg-site-gallery-accent{color:#0b5d38}
 .cg-site-gallery .cg-site-gallery-filters{justify-content:center;border:0;border-radius:0;background:transparent;margin:0;padding:1rem;gap:.75rem}
 .cg-site-gallery .cg-site-gallery-filters label{flex:0 1 28rem;min-width:0;max-width:100%;text-align:left}
 .cg-site-gallery .cg-site-gallery-filters label:has(select){flex-basis:10rem}

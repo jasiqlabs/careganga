@@ -21,7 +21,8 @@ import {
   Quote,
   Megaphone,
   MessageCircle,
-  Users
+  Users,
+  Image as ImageIcon
 } from "lucide-react";
 import type {PublicCmsPage,PublicCmsSection} from "./cms-public-page";
 import type {PublicCmsNavigation} from "./cms-public-source";
@@ -359,10 +360,20 @@ export function CmsGallery({section,assets,mediaScope="PHOTO",embedded=false}:{
  const intro=mediaScope==="VIDEO"?fields.videosDescription:
   mediaScope==="PUBLICATION"?fields.publicationsDescription:fields.description;
  const Heading=embedded?"h2":"h1";
+ const titleText=text(heading)||text(fields.heading);
+ const isPhotoChronicle=mediaScope==="PHOTO"&&!embedded;
  return <section className="cg-site-content cg-site-gallery">
   <header className="cg-site-resource-hero">
-   <p className="cg-site-eyebrow">Media &amp; Resources</p>
-   <Heading>{text(heading)||text(fields.heading)}</Heading>
+   {isPhotoChronicle?(
+    <p className="cg-site-eyebrow cg-site-gallery-badge"><ImageIcon size={14} aria-hidden="true"/> CareGanga Foundation Visual Chronicles</p>
+   ):(
+    <p className="cg-site-eyebrow">Media &amp; Resources</p>
+   )}
+   <Heading>
+    {isPhotoChronicle&&titleText==="Moments of Hope & Action"?(
+     <>Moments of <span className="cg-site-gallery-accent">Hope &amp; Action</span></>
+    ):titleText}
+   </Heading>
    {text(intro)&&<p>{text(intro)}</p>}
   </header>
   <Suspense fallback={<p role="status">Loading approved media filters…</p>}>
