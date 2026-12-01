@@ -34,7 +34,7 @@ async function api<T>(route:string,value:object):Promise<T>{
  return response as T;
 }
 /** Never treat link creation as receipt; private status proof stays in POST body. */
-export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug?:string|null;policies?:{label:string;href:string}[]}){
+export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailable=true}:{campaignSlug?:string|null;policies?:{label:string;href:string}[];paymentAvailable?:boolean}){
  const [amount,setAmount]=useState("1000"),[name,setName]=useState(""),[anonymousPublic,setAnonymousPublic]=useState(false),[mobile,setMobile]=useState(""),
   [email,setEmail]=useState(""),[pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
@@ -54,7 +54,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug
  const receiptMessageKeys=useRef<{EMAIL:string|null;WHATSAPP:string|null}>({EMAIL:null,WHATSAPP:null});
  const [receiptMessage,setReceiptMessage]=useState("");
  const create=async(event:FormEvent)=>{
-  event.preventDefault();if(busy||!consent||proof)return;
+  event.preventDefault();if(busy||!consent||proof||!paymentAvailable)return;
   const expectedMinor=amountInMinor(amount);if(expectedMinor===null){setError("Enter a donation of at least ₹1, with no more than two decimal places.");return;}
   if(!intentKey.current)intentKey.current=crypto.randomUUID();
   setBusy(true);setError("");
@@ -194,10 +194,10 @@ export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug
     onChange={e=>{if(!intentKey.current)setAmount(e.target.value);}}/></label>
    </section><section className="cg-donate-card"><h2><span>2</span> Donor Information</h2><div className="cg-donate-fields"><label style={label}>Full name (optional)<input placeholder="e.g. Anita Roy" style={input} readOnly={!!intentKey.current} value={name} maxLength={120}
     onChange={e=>{if(!intentKey.current)setName(e.target.value);}}/></label>
-   <label style={label}>Mobile number (optional)<input placeholder="e.g. 9876500001" type="tel" style={input} readOnly={!!intentKey.current} value={mobile} maxLength={20}
-    onChange={e=>{if(!intentKey.current)setMobile(e.target.value);}}/></label>
    <label style={label}>Email address (optional)<input placeholder="e.g. anita.donor@example.com" style={input} readOnly={!!intentKey.current} type="email" value={email} maxLength={254}
     onChange={e=>{if(!intentKey.current)setEmail(e.target.value);}}/></label>
+   <label style={label}>Mobile number (optional)<input placeholder="e.g. 9876500001" type="tel" style={input} readOnly={!!intentKey.current} value={mobile} maxLength={20}
+    onChange={e=>{if(!intentKey.current)setMobile(e.target.value);}}/></label>
    <label style={label}>Support message (optional)
     <textarea placeholder="Supporting CareGanga Foundation!" style={{...input,minHeight:48}} readOnly={!!intentKey.current} value={remarks} maxLength={300}
      onChange={e=>{if(!intentKey.current)setRemarks(e.target.value);}}/></label>
@@ -225,8 +225,8 @@ export function PublicDonationForm({campaignSlug=null,policies=[]}:{campaignSlug
     <input type="checkbox" checked={consent} disabled={!!intentKey.current} required
      onChange={e=>setConsent(e.target.checked)}/>
     I confirm that I am voluntarily making this donation and agree to the Foundation's processing of supplied payment-contact information.{policies.length>0&&" I have read and agree to the published policies linked below."}</label>{policies.length>0&&<nav className="cg-donate-policies" aria-label="Published donation policies">{policies.map(p=><a key={p.href} href={p.href} target="_blank" rel="noopener noreferrer">{p.label}</a>)}</nav>}</section>
-   <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof}>
-    {busy?"Checking donation…":"Continue to secure payment"}</button></section>
+   <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof||!paymentAvailable}>
+    {busy?"Checking donation…":"♥ Pay Securely"}</button>{!paymentAvailable&&<p className="cg-donate-unavailable" role="status">Online payment is temporarily unavailable. No payment will be taken. <a href="/contact">Contact the Foundation</a> or <button type="button" className="cg-donate-retry" onClick={()=>window.location.reload()}>try again</button>.</p>}</section>
   </form>
   {error&&<p role="alert" style={{color:"#9e3030"}}>{error}</p>}
   {proof&&<div style={{display:"grid",gap:12}}>

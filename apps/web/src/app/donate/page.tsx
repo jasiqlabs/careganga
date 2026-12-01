@@ -20,8 +20,7 @@ export default async function DonatePage({searchParams}:{searchParams:Promise<{c
   {eligible&&<div className="cg-donate-fund"><span aria-hidden="true">♥</span><div><small>{hasCampaign?"Campaign contribution":"Direct NGO contribution"}</small><strong>{hasCampaign&&published?published.cards[0].title:"CareGanga Foundation General Fund"}</strong></div></div>}
   <div className="cg-public-donate-grid"><div className="cg-public-donate-panel">
   {!eligible?<p role="alert">This campaign is no longer available for new contributions. No donation request has been created.</p>:
-   available?<PublicDonationForm campaignSlug={campaign} policies={policies}/>:
-   <p role="status">Online donations are currently unavailable until the Foundation verifies its payment merchant.</p>}
-  </div><aside className="cg-public-campaign-support" aria-label="Donation information"><h2>Before you donate</h2><p>Payment links and pending requests are not receipts. The Foundation confirms money received after verified finance posting.</p><p>Need help with a donation?</p><Link className="cg-public-campaign-secondary" href="/contact">Contact the Foundation</Link><Link className="cg-public-campaign-secondary" href="/campaigns">Explore campaigns</Link></aside></div>
+   <PublicDonationForm campaignSlug={campaign} policies={policies} paymentAvailable={available}/>}
+  </div></div>
  </main></HealthcarePublicChrome>;
 }
