@@ -12,7 +12,7 @@ import type {PublicCampaign} from "../campaigns/campaign-public-source";
 import {CmsImpactGroup,CmsImpactPage,CmsCompliance,CmsGallery,CmsArticle,CmsHealthcare,CmsContactInfo} from "./cms-public-extended";
 import {CheckCircle2,ShieldCheck} from "lucide-react";
 import {CmsAboutView} from "./cms-about-page";
-import {CmsPolicyPage} from "./cms-policy-page";
+import {CmsPolicyPage,isFooterPolicy} from "./cms-policy-page";
 
 export type PublicCmsSection={kind:string;order:number;fields:Record<string,unknown>};
 export type PublicCmsPage={schemaVersion:number;effectiveGeneration:string;
@@ -283,8 +283,9 @@ export function CmsPublicPage({page,navigation,siteFooter,children,mediaScope,si
   <div className={sidebar?"cg-site-ngo-layout":undefined}>
    {sidebar&&<aside className="cg-site-ngo-sidebar">{sidebar}</aside>}
    <div className={"cg-site-sections cg-site-page-"+page.kind.toLowerCase()}>
-   {page.kind==="POLICY"?<CmsPolicyPage key={page.slug+":"+page.effectiveGeneration} page={page}/>:page.kind==="ABOUT"?<CmsAboutView page={page} navigation={navigation}/>:<>
+   {page.kind==="POLICY"&&isFooterPolicy(page.slug)?<CmsPolicyPage key={page.slug+":"+page.effectiveGeneration} page={page}/>:page.kind==="ABOUT"?<CmsAboutView page={page} navigation={navigation}/>:<>
    {!effectiveHeroSlides.length&&!["POLICY","IMPACT","COMPLIANCE","GALLERY","CONTACT","ARTICLE"].includes(page.kind)&&<header className="cg-site-content cg-site-page-heading"><p className="cg-site-eyebrow">CareGanga Foundation</p><h1>{page.title}</h1></header>}
+   {page.kind==="POLICY"&&<header className="cg-site-content cg-site-policy-title"><Link href="/" className="cg-site-editorial-back">Return to homepage</Link><p className="cg-site-eyebrow">Policies &amp; Legal</p><h1>{page.title}</h1></header>}
    {effectiveHeroSlides.length>0&&<CmsHeroCarousel slides={effectiveHeroSlides} navigation={navigation}/>}
    {page.kind==="IMPACT"?<CmsImpactPage sections={sections} assets={assets} navigation={navigation}/>:sections.filter(x=>x.kind!=="HERO"&&x.kind!=="SITE_FOOTER"&&!(x.kind==="RICH_TEXT"&&x.fields.placement))
     .map((section,i)=>{

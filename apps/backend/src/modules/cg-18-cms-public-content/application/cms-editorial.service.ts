@@ -16,6 +16,7 @@ import {approvedBeneficiaryImpact,beneficiaryImpactFields,beneficiaryImpactSourc
 import {complianceEligible} from "./cms-compliance-eligibility";
 import {eligibleCampaignSources,campaignTeaserRefs,validateCampaignTeaser,publicCampaignSources,onlineDonationReady} from "../../cg-07-campaigns-donations/application/campaign-public-source";
 import {HrPublicBioEditorialSource,type HrEditorialPerson} from "../../cg-10-human-resources/application/hr-public-bio-editorial-source";
+import {referencePolicyDraft} from "./cms-policy-reference-draft";
 import {initialEditorialRelease} from "./cms-initial-editorial-release";
 import {releaseIllustration,releaseIllustrations,releaseIllustrationBytes,verifyReleaseIllustrations,type ReleaseIllustration} from "./cms-release-illustrations";
 import {CsrPartnerPublicSource,type CsrEditorialSelection} from "../../cg-08-csr-funding/application/csr-partner-public-source";
@@ -401,6 +402,15 @@ export class CmsEditorialService{
   const eligible=await this.csrPartners.currentCards(tx,root,chosen);
   if(eligible.length!==chosen.length)
    throw new ConflictException({code:"CMS_PARTNER_SOURCE_UNAVAILABLE"});
+ }
+ async policyReference(bearer:string,slug:string){
+  const actor=await this.sessions.requireAction(bearer,"cms.content.manage");
+  return this.withTx(async tx=>{
+   await this.identity.assertCurrent(tx,actor,"cms.content.manage");
+   const draft=referencePolicyDraft(slug);
+   if(!draft)throw new NotFoundException({code:"CMS_NOT_FOUND"});
+   return {draft};
+  });
  }
  async teamSources(bearer:string){
   const actor=await this.sessions.requireAction(bearer,"cms.content.manage");

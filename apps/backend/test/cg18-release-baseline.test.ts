@@ -66,3 +66,14 @@ test("new Home release follows the original volunteer then accountability sectio
  assert.equal(sections[promo].order,30,"preserve existing bundled PROMO role/order");
  assert.equal(sections.find(s=>s.kind==="RICH_TEXT"&&s.fields.variant==="SPLIT")?.order,20,"preserve ABOUT media placement");
 });
+
+test("video reference drafts have the reference section counts and remain incomplete for approval",()=>{
+ const policies=initialEditorialRelease.filter(page=>page.kind==="POLICY");
+ assert.equal(policies.length,7);
+ assert.deepEqual(policies.map(p=>p.sections.length),[29,29,16,22,23,26,23]);
+ for(const policy of policies){
+  assert.ok(policy.sections[0].fields.body);
+  assert.ok(policy.sections.some(s=>!s.fields.body),"unseen policy wording must never be invented");
+  assert.equal(new Set(policy.sections.map(s=>s.order)).size,policy.sections.length);
+ }
+});

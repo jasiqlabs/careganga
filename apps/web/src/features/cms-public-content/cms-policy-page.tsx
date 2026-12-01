@@ -7,6 +7,7 @@ import styles from "./cms-policy-page.module.css";
 const text=(v:unknown)=>typeof v==="string"?v:"";
 const icons=[FileText,Info,ShieldCheck,LockKeyhole,Users,Globe,Scale,CheckCircle2];
 const accents=["amber","pink","green","blue","purple","orange"] as const;
+export const isFooterPolicy=(slug:string)=>["terms-and-conditions","privacy-policy","cookie-policy","disclaimer","refund-and-cancellation","grievance-redressal","copyright-and-intellectual-property"].includes(slug);
 const titleTone=(slug:string)=>slug==="cookie-policy"?"blue":slug==="copyright-and-intellectual-property"?"purple":slug==="disclaimer"?"amber":"green";
 export function CmsPolicyPage({page}:{page:PublicCmsPage}){
  const sections=page.sections.filter(s=>s.kind==="RICH_TEXT").sort((a,b)=>a.order-b.order);

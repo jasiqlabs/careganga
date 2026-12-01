@@ -6,7 +6,7 @@
 .heroRow{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-top:24px}
 .badge{display:inline-flex;align-items:center;gap:7px;color:var(--hero-accent);font-size:11px;letter-spacing:1.3px;font-weight:700;text-transform:uppercase;padding:6px 12px;border-radius:24px;background:#ffffff0b;border:1px solid #ffffff12;margin:0 0 12px}
 .hero h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(34px,4.8vw,58px);line-height:1.02;letter-spacing:-.035em;margin:0;font-weight:700;color:#fff}
-.hero h1 span,.hero h1 strong{display:block}.hero h1 strong{color:var(--hero-accent);font-weight:700}
+.hero h1 span,.hero h1 strong{display:block}.hero h1 strong{color:var(--hero-accent);font-weight:700;background:linear-gradient(105deg,var(--hero-accent),#a0f6d0);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}.root[data-tone=purple] .hero h1 strong{background-image:linear-gradient(105deg,#bd78f4,#ffc5de)}.root[data-tone=amber] .hero h1 strong{background-image:linear-gradient(105deg,#ffc019,#ffe67c)}
 .metadata{display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0}.metadata div{padding:10px 14px;background:#ffffff06;border:1px solid #ffffff0c;border-radius:8px}.metadata small,.metadata b{display:block}.metadata small{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#95a5b7}.metadata b{font-size:12px;color:var(--hero-accent)}
 .layout{display:grid;grid-template-columns:minmax(220px,30fr) minmax(0,70fr);gap:32px;padding:36px 24px 52px;align-items:start;box-sizing:border-box}
 .sidebar{min-width:0;position:sticky;top:100px}.contents{padding:14px 12px;background:#f7f9fc;border:1px solid #edf0f4;border-radius:14px;max-height:65vh;overflow:auto}
