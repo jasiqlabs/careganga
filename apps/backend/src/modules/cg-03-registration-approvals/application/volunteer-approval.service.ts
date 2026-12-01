@@ -93,7 +93,7 @@ export class VolunteerApprovalService{
 
  async inbox(token:string,raw:unknown){
   const a=await this.reviewer(token),x=object(raw,["status","offset","q","departmentRef","availability","stateRef","appliedFrom","appliedTo"]);
-  const status=pick(x.status??"ALL",["ALL","ACTIVE","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"review status");
+  const status=pick(x.status??"ALL",["ALL","ACTIVE","PENDING","SUBMITTED","IN_REVIEW","APPROVED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"review status");
   // Express GET @Query yields strings, unlike POST JSON numeric revisions.
   const offset=x.offset===undefined||x.offset===""?0:
    typeof x.offset==="string"&&/^(0|[1-9][0-9]{0,3})$/.test(x.offset)?Number(x.offset):NaN;
@@ -153,7 +153,8 @@ export class VolunteerApprovalService{
    const current=counts??{total:"0",active:"0",pending:"0",rejected:"0",today:"0",newThisMonth:"0",approvedReviews:"0"};
    const states=(await tx.query<{value:string;label:string}>("SELECT id AS value,display_name AS label FROM geography_area WHERE root_realm_id=$1 AND level='STATE' AND status='ACTIVE' ORDER BY display_name,id",[a.realmId])).rows;
    const stateCounts=(await tx.query<{state:string;count:number}>(`SELECT g.display_name AS state,count(*)::int AS count FROM volunteer_application v JOIN geography_area g ON g.root_realm_id=v.root_realm_id AND g.id=v.state_ref WHERE v.root_realm_id=$1 AND v.submitted_at IS NOT NULL GROUP BY g.id,g.display_name ORDER BY count DESC,g.display_name`,[a.realmId])).rows;
-   return {items:result.rows.slice(0,25),hasMore:result.rows.length>25,offset,stateOptions:states,stateCounts,overview:{
+   const registrationSummary=(await tx.query<{total:number;pending:number;underReview:number;approved:number;rejected:number;returned:number;today:number;decisionCount:number;decisionHours:number}>(`SELECT count(*)::int AS total, count(*) FILTER(WHERE c.status='SUBMITTED')::int AS pending, count(*) FILTER(WHERE c.status='IN_REVIEW')::int AS "underReview", count(*) FILTER(WHERE c.status IN('PENDING_OWNER','OWNER_COMPLETED','FINAL_APPROVED'))::int AS approved, count(*) FILTER(WHERE c.status='REJECTED')::int AS rejected, count(*) FILTER(WHERE c.status='RETURNED')::int AS returned, count(*) FILTER(WHERE (c.submitted_at AT TIME ZONE 'Asia/Kolkata')::date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::int AS today, count(decision.decided_at)::int AS "decisionCount", COALESCE(sum(extract(epoch FROM (decision.decided_at-c.submitted_at))/3600),0)::float8 AS "decisionHours" FROM cg03_case c LEFT JOIN LATERAL (SELECT min(e.occurred_at) AS decided_at FROM cg03_case_event e WHERE e.realm_id=c.realm_id AND e.case_id=c.id AND e.action='FINAL_APPROVED' AND e.occurred_at>=c.submitted_at) decision ON true WHERE c.realm_id=$1 AND c.case_kind='VOLUNTEER_APPLICATION' AND NOT EXISTS(SELECT 1 FROM cg03_case later WHERE later.realm_id=c.realm_id AND later.case_kind=c.case_kind AND later.volunteer_application_id=c.volunteer_application_id AND later.volunteer_application_version>c.volunteer_application_version)`,[a.realmId])).rows[0];
+   return {registrationSummary,items:result.rows.slice(0,25),hasMore:result.rows.length>25,offset,stateOptions:states,stateCounts,overview:{
     total:Number(current.total),active:Number(current.active),pending:Number(current.pending),
     rejected:Number(current.rejected),today:Number(current.today),newThisMonth:Number(current.newThisMonth),
     approvalRate:Number(current.approvedReviews)+Number(current.rejected)>0?Math.round(100*Number(current.approvedReviews)/(Number(current.approvedReviews)+Number(current.rejected))):null
