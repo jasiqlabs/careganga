@@ -256,13 +256,14 @@ export class MemberPackService{
    }else await this.identity.membershipApplicant(tx,a);
   });
  }
- /** Notification only: do not attach a private slip to an unverified email. */
+ /** Notification only: send the slip to the frozen application email. */
  async notificationPaymentSlip(realm:string,caseId:string,email:string){
   const verify=async(tx:PoolClient)=>{
    const r=await tx.query(`SELECT 1 FROM cg03_case c JOIN account a ON a.realm_id=c.realm_id AND a.id=c.proposer_id
-    JOIN membership_application m ON m.root_realm_id=c.realm_id AND m.id=c.membership_application_id AND m.applicant_account_ref=a.id
-    WHERE c.realm_id=$1 AND c.id=$2 AND c.case_kind='MEMBER_APPLICATION' AND a.status='ACTIVE' AND a.email_verified_at IS NOT NULL AND lower(a.normalized_email)=lower($3) AND lower(m.contact_email)=lower($3)`,[realm,caseId,email]);
-   if(!r.rowCount)throw new ForbiddenException("Verified applicant email required.");
+    JOIN membership_application m ON m.root_realm_id=c.realm_id AND m.id=c.membership_application_id AND m.applicant_account_ref=a.id AND m.submitted_digest=c.membership_review_digest
+    JOIN membership_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.membership_review_ref AND snap.application_id=m.id AND snap.application_version=c.membership_application_version AND snap.source_digest=c.membership_review_digest AND snap.submitted_by=c.proposer_id
+    WHERE c.realm_id=$1 AND c.id=$2 AND c.case_kind='MEMBER_APPLICATION' AND a.status='ACTIVE' AND lower(trim(m.contact_email))=lower(trim($3)) AND lower(trim(snap.source_snapshot->'record'->>'contact_email'))=lower(trim($3)) AND (a.email_verified_at IS NULL OR lower(trim(a.normalized_email))=lower(trim($3)))`,[realm,caseId,email]);
+   if(!r.rowCount)throw new ForbiddenException("Original application email required.");
   };
   try{return await this.renderPaymentSlip(realm,caseId,caseId,"review",verify);}catch(e){if(e instanceof ForbiddenException)return null;throw e;}
  }
@@ -425,11 +426,13 @@ export class MemberPackService{
   });
  }
  /** Internal delivery projection; never exposed as an unauthenticated endpoint.
-  * Attach only to the original applicant's currently verified email. */
+  * Attach only to the original submitted application email, with current recipient and ownership checks. */
  async notificationPack(realm:string,caseId:string,email:string|null){
   const proof=()=>this.transaction(async tx=>{
-   const row=(await tx.query<Pack&{email_verified:boolean}>(`SELECT p.*,COALESCE(a.email_verified_at IS NOT NULL AND lower(a.normalized_email)=lower($3),false) AS email_verified
+   const row=(await tx.query<Pack&{recipient_matches:boolean}>(`SELECT p.*,COALESCE($3 IS NOT NULL AND lower(trim(app.contact_email))=lower(trim($3)) AND lower(trim(snap.source_snapshot->'record'->>'contact_email'))=lower(trim($3)) AND (a.email_verified_at IS NULL OR lower(trim(a.normalized_email))=lower(trim($3))),false) AS recipient_matches
     FROM membership_application_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+    JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id AND app.applicant_account_ref=c.proposer_id AND app.submitted_digest=c.membership_review_digest
+    JOIN membership_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.membership_review_ref AND snap.application_id=app.id AND snap.application_version=c.membership_application_version AND snap.source_digest=c.membership_review_digest AND snap.submitted_by=c.proposer_id
     JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id AND m.account_ref=c.proposer_id
     JOIN account a ON a.realm_id=m.root_realm_id AND a.id=m.account_ref AND a.status='ACTIVE'
     JOIN cg19_member_pack p ON p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id AND p.state='ISSUED'
@@ -442,9 +445,10 @@ export class MemberPackService{
   });
   const first=await proof();if(!first)return null;
   const attachments:{filename:string;content:Buffer;contentType:string}[]=[];
-  if(first.row.email_verified&&email){
+  if(email&&!first.row.recipient_matches)throw new ForbiddenException("Document recipient does not match the original application email.");
+  if(email){
    for(const f of first.files){const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version!,maxBytes:10485760});if(hash(bytes)!==f.content_sha256)throw changed();attachments.push({filename:"CareGanga-Membership-"+f.kind.toLowerCase()+".pdf",content:bytes,contentType:"application/pdf"});}
-   const after=await proof();if(!after?.row.email_verified||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw changed();
+   const after=await proof();if(!after?.row.recipient_matches||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw changed();
   }
   const row=first.row;
   return {memberNumber:row.source_snapshot.memberNumber,issueDate:row.issued_at??row.created_at,startsOn:row.source_snapshot.startsOn,expiresOn:row.source_snapshot.expiresOn,attachments};
