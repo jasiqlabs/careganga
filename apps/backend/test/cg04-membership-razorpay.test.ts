@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {MembershipFeesService} from "../src/modules/cg-09-finance-accounting/application/membership-fees.service";
-import {parseMembershipWebhook,reconcileMembershipWebhook,readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
+import {membershipPaymentReturn,parseMembershipWebhook,reconcileMembershipWebhook,readMembershipProvider,assertMembershipOnlineTransition} from "../src/modules/cg-09-finance-accounting/infrastructure/membership-razorpay";
 import type {Pool,PoolClient} from "pg";
 const id="11111111-1111-4111-8111-111111111111",merchant={id:"rzp_test_example123",secret:"not-a-real-secret-example",ref:"membership-test"};
 const attempt:Parameters<typeof readMembershipProvider>[0]={id,root_realm_id:id,application_id:id,application_version:2,source_digest:"a".repeat(64),amount_minor:"99900",merchant_ref:merchant.ref,merchant_key_id:merchant.id,status:"RESERVED",provider_link_id:null,checkout_url:null,provider_payment_id:null,expires_at:new Date(Date.now()+30*60000)};
@@ -83,4 +83,15 @@ test("membership hosted link rejects captured payments belonging to another Razo
  assert.equal((await readMembershipProvider(pinned,merchant)).status,"CAPTURED");
  m.mock.mockImplementation(async()=>new Response("rate limited",{status:429}));
  assert.equal((await readMembershipProvider(pinned,merchant)).status,"UNKNOWN");
+});
+
+test("hosted membership return selects application without trusting callback payment parameters",()=>{
+ assert.deepEqual(membershipPaymentReturn(id,"http://localhost:3000/membership/apply"),{});
+ assert.deepEqual(membershipPaymentReturn(id,"https://example.org/other"),{});
+ const result=membershipPaymentReturn(id,"https://example.org/membership/apply");
+ assert.equal(result.callback_method,"get");
+ const url=new URL(result.callback_url!);
+ assert.equal(url.searchParams.get("applicationRef"),id);
+ assert.equal(url.searchParams.get("paymentReturn"),"1");
+ assert.equal(url.searchParams.has("razorpay_payment_id"),false);
 });
