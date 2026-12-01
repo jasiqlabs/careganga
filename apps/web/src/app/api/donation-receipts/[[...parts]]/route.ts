@@ -10,7 +10,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
  const parts=(await ctx.params).parts??[];
  if(parts.length!==2||!UUID.test(parts[0])||
    !(parts[1]==="status"&&method==="GET"||
-    ["issue","correction","download","acknowledgment"].includes(parts[1])&&method==="POST"))
+    ["issue","correction","download","acknowledgment","ensure"].includes(parts[1])&&method==="POST"))
   return reply({message:"Original document action unavailable."},404);
  if(method==="POST"&&!isAllowedOrigin(req))
   return reply({message:"Use the authorized Foundation documents panel."},403);
