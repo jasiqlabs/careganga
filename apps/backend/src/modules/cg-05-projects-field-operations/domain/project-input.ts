@@ -13,12 +13,21 @@ export function budget(v:unknown){if(v===null||v===undefined||v==="")return null
 export const statuses=["DRAFT","PLANNED","ACTIVE","ON_HOLD","COMPLETED","CANCELLED"] as const;
 export type ProjectStatus=typeof statuses[number];
 export const priorities=["LOW","NORMAL","HIGH","URGENT"] as const;
-const baseKeys=["requestKey","code","title","category","summary","description","priority","ownerRef","stateRef","districtRef","location","fundingSource","plannedStart","plannedEnd","plannedBudget"];
+const baseKeys=["requestKey","code","title","category","summary","description","priority","ownerRef","stateRef","districtRef","location","fundingSource","plannedStart","plannedEnd","plannedBudget","blockRef","objectives","expectedOutcomes","latitude","longitude"];
+function projectCoordinate(v:unknown,max:number){if(v===null||v===undefined||v==="")return null;if(typeof v!=="string"||!/^[-+]?\d{1,3}(?:\.\d{1,7})?$/.test(v))throw invalid();const n=Number(v);if(!Number.isFinite(n)||Math.abs(n)>max)throw invalid();return n;}
+function profile(x:Record<string,unknown>,district:string|null){
+ const out:{block?:string|null;objectives?:string;expectedOutcomes?:string;latitude?:number|null;longitude?:number|null}={};
+ if("blockRef" in x){out.block=optionalRef(x.blockRef);if(out.block&&!district)throw invalid();}
+ if("objectives" in x)out.objectives=clean(x.objectives,0,4000);
+ if("expectedOutcomes" in x)out.expectedOutcomes=clean(x.expectedOutcomes,0,4000);
+ if("latitude" in x||"longitude" in x){if(!("latitude" in x)||!("longitude" in x))throw invalid();out.latitude=projectCoordinate(x.latitude,90);out.longitude=projectCoordinate(x.longitude,180);if((out.latitude===null)!==(out.longitude===null))throw invalid();}
+ return out;
+}
 function values(x:Record<string,unknown>,allowAutoCode=false){
  const code=allowAutoCode&&(x.code===undefined||x.code===null||x.code==="")?null:clean(x.code,1,40).toUpperCase();if(code!==null&&!/^[A-Z0-9][A-Z0-9._-]{0,39}$/.test(code))throw invalid();
  const state=optionalRef(x.stateRef),district=optionalRef(x.districtRef),start=date(x.plannedStart),end=date(x.plannedEnd);
  if(district&&!state||start&&end&&start>end)throw invalid();
- return {key:ref(x.requestKey),code,title:clean(x.title,2,160),category:clean(x.category,1,80),summary:clean(x.summary??"",0,500),description:clean(x.description??"",0,4000),priority:choice(x.priority,priorities),owner:ref(x.ownerRef),state,district,location:clean(x.location??"",0,250),funding:clean(x.fundingSource??"",0,160),start,end,budget:budget(x.plannedBudget)};
+ return {key:ref(x.requestKey),code,title:clean(x.title,2,160),category:clean(x.category,1,80),summary:clean(x.summary??"",0,500),description:clean(x.description??"",0,4000),priority:choice(x.priority,priorities),owner:ref(x.ownerRef),state,district,location:clean(x.location??"",0,250),funding:clean(x.fundingSource??"",0,160),start,end,budget:budget(x.plannedBudget),...profile(x,district)};
 }
 export function parseCreate(raw:unknown){const x=fields(raw,[...baseKeys,"branchRef","status"]);return {...values(x,true),branch:optionalRef(x.branchRef),status:choice(x.status,["DRAFT","PLANNED","ACTIVE"] as const)};}
 export function parseEdit(raw:unknown){const x=fields(raw,[...baseKeys,"expectedVersion"]);return {...values(x),expected:version(x.expectedVersion)};}

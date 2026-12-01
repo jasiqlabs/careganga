@@ -159,3 +159,6 @@ test("US005-QA14: operations export escapes formula injection and control charac
  assert.equal(csvCell('Text with "quotes"'),'"Text with ""quotes"""');
  assert.equal(csvCell("Line\nBreak\tTab"),'"Line Break Tab"');
 });
+
+// PRJ-04/05/06: legacy commands keep their original digest shape; new profile fields are opt-in.
+test("project profile supports optional geography, objectives and coordinate pairs",()=>{const legacy=parseCreate(input);assert.equal("block" in legacy,false);assert.equal("latitude" in legacy,false);const v=parseCreate({...input,stateRef:id,districtRef:owner,blockRef:id,objectives:"Provide care",expectedOutcomes:"Reach patients",latitude:"0",longitude:"73.85"});assert.equal(v.block,id);assert.equal(v.objectives,"Provide care");assert.equal(v.latitude,0);assert.equal(v.longitude,73.85);assert.equal(parseCreate({...input,latitude:"",longitude:""}).latitude,null);for(const extra of [{blockRef:id},{latitude:"90.1",longitude:"0"},{latitude:"0"},{latitude:"",longitude:"0"},{latitude:"NaN",longitude:"0"},{objectives:"x".repeat(4001)}])assert.throws(()=>parseCreate({...input,...extra}));});

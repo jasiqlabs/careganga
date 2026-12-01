@@ -13,8 +13,8 @@ type ProjectRow={id:string;root_realm_id:string;branch_ref:string|null;owner_acc
 type Scope={all:boolean;branches:{value:string;label:string;managerRef:string}[]};
 const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const csvCell=(v:unknown)=>{let s=String(v??"").replace(/[\u0000-\u001f\u007f]/g," ");if(/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-const projection='p.id AS ref,p.code_norm AS code,p.title,p.category,p.summary,p.description,p.status,p.priority,p.owner_account_ref AS "ownerRef",a.display_name AS owner,p.branch_ref AS "branchRef",b.name AS branch,p.state_ref AS "stateRef",s.display_name AS state,p.district_ref AS "districtRef",d.display_name AS district,p.location_label AS location,p.funding_source AS "fundingSource",p.planned_start::text AS "plannedStart",p.planned_end::text AS "plannedEnd",p.planned_budget_minor::text AS "plannedBudgetMinor",p.version,p.updated_at AS "updatedAt",p.completed_at AS "completedAt"';
-const joins=" FROM project p JOIN account a ON a.id=p.owner_account_ref AND a.realm_id=p.root_realm_id LEFT JOIN branch b ON b.id=p.branch_ref AND b.root_realm_id=p.root_realm_id LEFT JOIN geography_area s ON s.id=p.state_ref AND s.root_realm_id=p.root_realm_id LEFT JOIN geography_area d ON d.id=p.district_ref AND d.root_realm_id=p.root_realm_id";
+const projection='p.id AS ref,p.code_norm AS code,p.title,p.category,p.summary,p.description,p.status,p.priority,p.owner_account_ref AS "ownerRef",a.display_name AS owner,p.branch_ref AS "branchRef",b.name AS branch,p.state_ref AS "stateRef",s.display_name AS state,p.district_ref AS "districtRef",d.display_name AS district,p.location_label AS location,p.funding_source AS "fundingSource",p.planned_start::text AS "plannedStart",p.planned_end::text AS "plannedEnd",p.planned_budget_minor::text AS "plannedBudgetMinor",p.version,p.updated_at AS "updatedAt",p.completed_at AS "completedAt",p.block_ref AS "blockRef",g.display_name AS block,p.objectives,p.expected_outcomes AS "expectedOutcomes",p.latitude,p.longitude';
+const joins=" FROM project p JOIN account a ON a.id=p.owner_account_ref AND a.realm_id=p.root_realm_id LEFT JOIN branch b ON b.id=p.branch_ref AND b.root_realm_id=p.root_realm_id LEFT JOIN geography_area s ON s.id=p.state_ref AND s.root_realm_id=p.root_realm_id LEFT JOIN geography_area d ON d.id=p.district_ref AND d.root_realm_id=p.root_realm_id LEFT JOIN geography_area g ON g.id=p.block_ref AND g.root_realm_id=p.root_realm_id";
 @Injectable()
 export class ProjectsService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade){}
@@ -61,7 +61,7 @@ export class ProjectsService{
  }
  async geography(token:string,stateInput:unknown){const state=optionalRef(stateInput);return this.run(token,"projects.view",async(tx,a)=>this.branches.projectGeographyOptions(tx,a,state),true);}
  async options(token:string,query:Record<string,unknown>){
-  const branch=optionalRef(query.branchRef),state=optionalRef(query.stateRef),q=clean(query.q??"",0,80),selected=query.branchRef!==undefined;
+  const branch=optionalRef(query.branchRef),state=optionalRef(query.stateRef),district=optionalRef(query.districtRef),q=clean(query.q??"",0,80),selected=query.branchRef!==undefined;
   return this.run(token,"projects.manage",async(tx,a)=>{
    await this.identity.assertCurrent(tx,a,"projects.view");
    const s=await this.branches.projectBranchScope(tx,a);
@@ -69,7 +69,7 @@ export class ProjectsService{
    let owners:{value:string;label:string}[]=[{value:self.accountRef,label:self.displayName}];
    if(selected&&branch){const b=await this.branches.projectBranch(tx,a,branch);if(b.managerRef&&b.managerRef!==a.accountId){try{const v=await this.identity.eligibleOfficeholder(tx,a,b.managerRef);owners.push({value:v.accountRef,label:v.displayName});}catch(e){if(!(e instanceof ForbiddenException))throw e;}}}
    else if(s.all&&!branch){const list=await this.identity.eligibleOfficeholderOptions(tx,a,q);owners.push(...list.filter(v=>v.value!==a.accountId));}
-   return {canManageFoundation:s.all,branches:s.branches.map(({value,label})=>({value,label})),owners,states:await this.branches.projectGeographyOptions(tx,a,null),districts:state?await this.branches.projectGeographyOptions(tx,a,state):[]};
+   return {canManageFoundation:s.all,branches:s.branches.map(({value,label})=>({value,label})),owners,states:await this.branches.projectGeographyOptions(tx,a,null),districts:state?await this.branches.projectGeographyOptions(tx,a,state):[],blocks:district?await this.branches.beneficiaryBlockOptions(tx,a,state,district):[]};
   },true);
  }
  private async replay(tx:PoolClient,a:VerifiedFoundationActor,key:string,hash:string,action:string,target?:string){
@@ -90,10 +90,10 @@ export class ProjectsService{
    await this.identity.assertCurrent(tx,a,"projects.view");
    const old=await this.replay(tx,a,v.key,hash,"CREATE");if(old)return old;
    await this.owner(tx,a,v.branch,v.owner);
-   await this.branches.projectGeography(tx,a,v.state,v.district);
+   await this.branches.beneficiaryBlock(tx,a,v.state,v.district,v.block??null);
    let code=v.code;
    if(!code){for(let attempt=0;attempt<100;attempt++){const candidate=(await tx.query<{code:string}>(`SELECT 'PRJ-'||to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY')||'-'||lpad(n::text,greatest(6,length(n::text)),'0') AS code FROM (SELECT nextval('cg05_project_code_sequence') AS n) s`)).rows[0].code;if(!(await tx.query("SELECT 1 FROM project WHERE root_realm_id=$1 AND code_norm=$2",[a.realmId,candidate])).rowCount){code=candidate;break;}}if(!code)throw new ConflictException({code:"CG05_CODE_UNAVAILABLE",message:"Could not assign a project reference. Please retry."});}
-   const r=(await tx.query<ProjectRow>("INSERT INTO project(root_realm_id,code_norm,title,category,summary,description,status,priority,owner_account_ref,scope_kind,branch_ref,state_ref,district_ref,location_label,funding_source,planned_start,planned_end,planned_budget_minor,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *",[a.realmId,code,v.title,v.category,v.summary,v.description,v.status,v.priority,v.owner,v.branch?"BRANCH":"FOUNDATION",v.branch,v.state,v.district,v.location,v.funding,v.start,v.end,v.budget,a.accountId])).rows[0];
+   const r=(await tx.query<ProjectRow>("INSERT INTO project(root_realm_id,code_norm,title,category,summary,description,status,priority,owner_account_ref,scope_kind,branch_ref,state_ref,district_ref,location_label,funding_source,planned_start,planned_end,planned_budget_minor,created_by,block_ref,objectives,expected_outcomes,latitude,longitude) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *",[a.realmId,code,v.title,v.category,v.summary,v.description,v.status,v.priority,v.owner,v.branch?"BRANCH":"FOUNDATION",v.branch,v.state,v.district,v.location,v.funding,v.start,v.end,v.budget,a.accountId,v.block??null,v.objectives??"",v.expectedOutcomes??"",v.latitude??null,v.longitude??null])).rows[0];
    await tx.query("INSERT INTO project_branch_history(root_realm_id,project_id,branch_ref,valid_from,change_key,changed_by) VALUES($1,$2,$3,clock_timestamp(),$4,$5)",[a.realmId,r.id,v.branch,v.key,a.accountId]);
    return this.audit(tx,a,r,v.key,hash,"CREATE",null);
   });
@@ -104,8 +104,8 @@ export class ProjectsService{
    await this.identity.assertCurrent(tx,a,"projects.view");
    const old=await this.replay(tx,a,v.key,hash,"EDIT",target);if(old)return old;
    const r=await this.row(tx,a,target,true);if(r.version!==v.expected||["COMPLETED","CANCELLED"].includes(r.status))throw stale();
-   await this.owner(tx,a,r.branch_ref,v.owner);await this.branches.projectGeography(tx,a,v.state,v.district);
-   const next=(await tx.query<ProjectRow>("UPDATE project SET code_norm=$3,title=$4,category=$5,summary=$6,description=$7,priority=$8,owner_account_ref=$9,state_ref=$10,district_ref=$11,location_label=$12,funding_source=$13,planned_start=$14,planned_end=$15,planned_budget_minor=$16,version=version+1,updated_at=clock_timestamp() WHERE root_realm_id=$1 AND id=$2 AND version=$17 RETURNING *",[a.realmId,target,v.code,v.title,v.category,v.summary,v.description,v.priority,v.owner,v.state,v.district,v.location,v.funding,v.start,v.end,v.budget,v.expected])).rows[0];
+   await this.owner(tx,a,r.branch_ref,v.owner);await this.branches.beneficiaryBlock(tx,a,v.state,v.district,v.block??null);
+   const next=(await tx.query<ProjectRow>("UPDATE project SET code_norm=$3,title=$4,category=$5,summary=$6,description=$7,priority=$8,owner_account_ref=$9,state_ref=$10,district_ref=$11,location_label=$12,funding_source=$13,planned_start=$14,planned_end=$15,planned_budget_minor=$16,block_ref=CASE WHEN $18::boolean THEN $19::uuid WHEN state_ref IS DISTINCT FROM $10::uuid OR district_ref IS DISTINCT FROM $11::uuid THEN NULL ELSE block_ref END,objectives=COALESCE($20::text,objectives),expected_outcomes=COALESCE($21::text,expected_outcomes),latitude=CASE WHEN $22::boolean THEN $23::double precision ELSE latitude END,longitude=CASE WHEN $22::boolean THEN $24::double precision ELSE longitude END,version=version+1,updated_at=clock_timestamp() WHERE root_realm_id=$1 AND id=$2 AND version=$17 RETURNING *",[a.realmId,target,v.code,v.title,v.category,v.summary,v.description,v.priority,v.owner,v.state,v.district,v.location,v.funding,v.start,v.end,v.budget,v.expected,v.block!==undefined,v.block??null,v.objectives??null,v.expectedOutcomes??null,v.latitude!==undefined,v.latitude??null,v.longitude??null])).rows[0];
    if(!next)throw stale();return this.audit(tx,a,next,v.key,hash,"EDIT",r.status);
   });
  }
