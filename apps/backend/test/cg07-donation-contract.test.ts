@@ -106,7 +106,7 @@ test("US003-QA01/04/07/09/10/19: CG19 can only issue a private non-80G PDF after
  assert.match(sql,/j\.status='POSTED'/);
  assert.match(sql,/UNIQUE\(root_realm_id,donation_id\)/);
  assert.match(receipt,/writeVerifiedPrivateDocument/);
- assert.match(receipt,/NOT a tax deduction or 80G certificate/);
+ assert.match(root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-renderer.ts"),/Not an 80G or tax deduction certificate/);
  assert.match(receipt,/PDFDocument\.load/);
 });
 test("US003-QA02/11/18: donor private original PDF only by expiring proof POST",()=>{
@@ -135,7 +135,7 @@ test("US003-QA05/15/16/17/20: only source-backed confirmed net goes to CMS/Web/n
  const web=root("apps/web/src/features/campaigns/campaign-public-source.ts");
  const android=root("apps/android-public/src/features/cms/native-public-campaigns.tsx");
  assert.match(sourceSql,/raisedMinor/);
- assert.match(sourceSql,/FINANCE_REVERSED/);
+ assert.match(sourceSql,/campaignFundingSql/);assert.match(source("application/donation-admin.service.ts"),/FINANCE_REVERSED/);
  assert.match(web,/raisedMinor/);assert.match(android,/raisedMinor/);
  assert.match(root("apps/backend/src/modules/cg-07-campaigns-donations/application/donation-intents.service.ts"),/refundedMinor/);
 });
@@ -625,7 +625,7 @@ test("US003-QA04: donor Web and Android expose refund uncertainty without fake n
  assert.match(donor,/r\.status='FINANCE_REVERSED' AND j\.status='POSTED'/);
  assert.match(web,/refundStatus==="REFUND_RECONCILIATION_PENDING"/);
  assert.match(android,/refundStatus==="REFUND_RECONCILIATION_PENDING"/);
- assert.match(cg19,/This document is NOT a tax deduction or 80G certificate/);
+ assert.match(root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-renderer.ts"),/Not an 80G or tax deduction certificate/);
  assert.match(cg19,/separate neutral correction/);
 });
 
@@ -792,8 +792,10 @@ test("CG07 instant payment acknowledgment is separate from the posted donation r
  assert.match(capture,/d\.status_token_digest=\$1 AND d\.status_token_expires_at>now\(\)/);
  assert.match(capture,/p\.outcome='SUCCESS'/);
  assert.match(doc,/capturedWithProof/);
- assert.match(doc,/CG07-CAPTURE:/);
- assert.match(doc,/Accounting reconciliation and the official donation receipt are separate/);
+ const renderer=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-renderer.ts");
+ assert.match(renderer,/CG07-CAPTURE:/);
+ assert.match(renderer,/Accounting reconciliation and official receipt issuance are pending/);
+ assert.match(doc,/temporary:true/);assert.match(doc,/temporary:false/);
 });
 
 test("CG07 public donation form stays clean and retires only resolved active sessions",()=>{
@@ -805,4 +807,36 @@ test("CG07 public donation form stays clean and retires only resolved active ses
  assert.match(form,/resume-active/);assert.match(form,/r\.state==="NONE"\|\|r\.state==="RESOLVED"/);
  assert.match(result,/request\("resume-clear"\)/);assert.match(bff,/state==="RESOLVED"\?archiveActive/);
  assert.match(history,/View my proven donation history/);assert.match(history,/resume-recovery/);
+});
+
+test("Campaign raised totals use unique donation rows, confirmed payment or posted proof, and actual campaign scope",()=>{
+ const admin=source("application/donation-admin.service.ts");
+ const aggregate=admin.slice(admin.indexOf("export const campaignFundingSql"),admin.indexOf("export async function verifiedApprovedCampaignFunding"));
+ assert.match(aggregate,/FROM donation d WHERE/);
+ assert.match(aggregate,/d\.campaign_id=\$\{campaign\}\.id/);
+ assert.match(aggregate,/d\.branch_ref IS NOT DISTINCT FROM/);
+ assert.match(aggregate,/captureProof\("d"\)/);
+ assert.match(aggregate,/postedProof\("d"\)/);
+ assert.match(aggregate,/refundAmount\("d"\)/);
+ assert.match(aggregate,/invalidRefund\("d"\)/);
+ assert.match(aggregate,/count\(\*\) FILTER/);
+ assert.match(source("application/campaign-public-source.ts"),/campaignFundingSql\("c"\)/);
+ assert.match(source("application/campaign-drafts.service.ts"),/campaignFundingSql\("c"\)/);
+ assert.match(admin,/p\.signed_verified_at IS NOT NULL/);
+ assert.match(admin,/p\.amount_minor=\$\{d\}\.amount_minor/);
+});
+test("Donation details and backend PDF preserve role and capture boundaries",()=>{
+ const admin=source("application/donation-admin.service.ts");
+ const detail=admin.slice(admin.indexOf("async donorDetail"));
+ assert.match(detail,/finance\.reports\.view/);
+ assert.match(detail,/documents\.files\.view/);
+ assert.match(detail,/d\.root_realm_id=\$1 AND d\.donation_number=\$2/);
+ assert.match(detail,/p\.provider_payment_id AS payment_id/);
+ const ui=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
+ assert.match(ui,/View Details/);assert.match(ui,/Transaction Details/);
+ const renderer=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-renderer.ts");
+ assert.match(renderer,/doc\.addPage\(\[W,H\]\)/);assert.match(renderer,/W=842,H=595/);
+ assert.match(renderer,/amountInWords\(i\.amountMinor\)/);
+ assert.match(renderer,/foundationWebsiteQr\(\)/);
+ assert.match(renderer,/i\.temporary\?undefined:i\.brand\.signature/);
 });
