@@ -1,6 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700&family=Roboto+Slab:wght@400;500;600;700;800;900&display=swap');
 
 :root {
+  --cg-font-primary: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --cg-font-brand: 'Montserrat', sans-serif;
   /* Original CareGanga U05/U08 sampled reference values (see audit Â§13). */
   --cg-sidebar: #0A1F44;
   --cg-sidebar-text: #EFF4FF;
@@ -40,8 +42,11 @@ body {
   margin: 0;
   background: var(--cg-canvas);
   color: var(--cg-text);
-  font-family: system-ui, sans-serif;
+  font-family: var(--cg-font-primary);
+  font-weight: 400;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 a {
@@ -14613,15 +14618,13 @@ button:disabled {
   font-size: .88rem;
 }
 
-.cg-health-kpi-grid,
-.cg-health-workspace .cg15-h07-kpis {
+.cg-health-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .85rem;
 }
 
-.cg-health-kpi-card,
-.cg-health-workspace .cg15-h07-kpi {
+.cg-health-kpi-card {
   min-width: 0;
   min-height: 6.5rem;
   border: 1px solid #E2E8F0;
@@ -14629,19 +14632,17 @@ button:disabled {
   padding: 1.05rem 1.15rem;
   background: #FFFFFF;
   box-shadow: 0 2px 12px rgba(15, 23, 42, .04);
-  border-top: 3px solid #1E53DC;
+  border-top: 3px solid #0F6E38;
 }
 
-.cg-health-kpi-card p,
-.cg-health-workspace .cg15-h07-kpi p {
+.cg-health-kpi-card p {
   margin: 0 0 .5rem;
   font-size: .79rem;
   color: #64748B;
   font-weight: 650;
 }
 
-.cg-health-kpi-card strong,
-.cg-health-workspace .cg15-h07-kpi strong {
+.cg-health-kpi-card strong {
   display: block;
   font-size: clamp(1.35rem, 1rem + 1vw, 1.85rem);
   line-height: 1.2;
@@ -14704,41 +14705,14 @@ button:disabled {
   gap: 1rem;
 }
 
-.cg-health-workspace .cg15-h07-roster-list button[aria-pressed="true"] {
-  color: #0A142F;
-  background: #EFF5FF;
-  border-color: #1E53DC;
-  box-shadow: inset 3px 0 0 #1E53DC;
-}
-
-.cg-health-workspace .cg15-h07-tabs [role="tab"] {
-  border-radius: .6rem .6rem 0 0;
-}
-
-.cg-health-workspace .cg15-h07-tabs [role="tab"][aria-selected="true"] {
-  background: #1E53DC;
-  border-color: #1E53DC;
-  color: #FFFFFF;
-}
-
-.cg-health-workspace .cg15-h07-save-bar {
-  z-index: 5;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-top: 2px solid #1E53DC;
-  border-radius: .8rem;
-}
-
 @media (min-width: 74rem) {
-  .cg-health-kpi-grid,
-  .cg-health-workspace .cg15-h07-kpis {
+  .cg-health-kpi-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 55rem) {
-  .cg-health-kpi-grid,
-  .cg-health-workspace .cg15-h07-kpis {
+  .cg-health-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -14841,9 +14815,17 @@ button:disabled {
   margin: 0;
 }
 
+.cg-health-admin-workspace,
+.cg-site.cg-health-public-chrome,
+.cg-site.cg-health-public-chrome :is(h1, h2, h3, h4, h5, h6, button, input, select, textarea) {
+  font-family: var(--cg-font-primary);
+}
+
 .cg-health-public-chrome .cg-public-section h1 {
   margin: .25rem 0 .85rem;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--cg-font-primary);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: #112F2A;
   font-size: clamp(1.7rem, 2.5vw, 2.8rem);
   line-height: 1.17;
@@ -15956,14 +15938,14 @@ button:disabled {
 /* Healthcare application: one clear introduction and unobstructed form. */
 .cg-health-public-chrome .cg-health-partner-page>.cg-public-header{display:grid;justify-content:stretch;gap:.65rem;padding:clamp(1rem,3vw,2rem);background:#f0f7f2;border:1px solid #d0e4d5;border-radius:1rem;align-items:start}
 .cg-health-partner-page>.cg-public-header .cg-eyebrow{font-size:.76rem;font-weight:750;text-transform:uppercase;letter-spacing:.07em;color:#194a3a;margin:.5rem 0 0}
-.cg-health-partner-page>.cg-public-header h1{font:700 clamp(1.8rem,3.2vw,3rem)/1.15 Georgia,"Times New Roman",serif;color:#112f2a;margin:0;overflow-wrap:anywhere}
+.cg-health-partner-page>.cg-public-header h1{font:700 clamp(1.8rem,3.2vw,3rem)/1.15 var(--cg-font-primary);letter-spacing:-0.02em;color:#112f2a;margin:0;overflow-wrap:anywhere}
 .cg-health-partner-page>.cg-public-header .cg-lead{max-width:76ch;font-size:1rem;line-height:1.65;color:#42586a;margin:0}
 .cg-health-partner-page>.cg-public-section{max-width:960px;width:100%;margin-inline:auto}
 .cg-health-partner-page~.cg-site-floating{position:static;justify-content:center;padding:1rem;background:#0b1118}
 .cg-health-public-chrome .cg-health-partner-page .cg-partner-form button,.cg-health-public-chrome .cg-health-partner-page .cg-partner-received button{min-height:48px}
 
 .cg-private-lab-reports{display:grid;gap:.75rem;min-width:0;overflow-wrap:anywhere;background:#fff;border:1px solid #d0e4d5;border-radius:.9rem;padding:clamp(1rem,2vw,1.5rem)}
-.cg-private-lab-reports h2{margin:0;color:#194a3a;font:700 1.4rem/1.3 Georgia,serif}
+.cg-private-lab-reports h2{margin:0;color:#194a3a;font:700 1.4rem/1.3 var(--cg-font-primary)}
 .cg-private-lab-reports p{margin:0;color:#4d6072;line-height:1.6}
 .cg-private-lab-reports article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.75rem;padding:1rem;background:#f4f8f3;border:1px solid #d8e7dc;border-radius:.7rem}
 .cg-private-lab-reports article strong{color:#194a3a}
@@ -18661,7 +18643,7 @@ button:disabled {
 .shell > .sidebar .sidebar-menu-children {border-left:1px solid #253552;margin:6px 0 4px 1rem;padding-left:.75rem;display:grid;gap:4px;min-width:0;}
 @media(prefers-reduced-motion:reduce){.shell > .sidebar,.shell > .sidebar .sidebar-link{transition:none!important;}}
 .sidebar .sidebar-brand-name strong { letter-spacing: 0.05em; font-size: 0.94rem; }
-.sidebar .sidebar-brand-name span { color: #D1DDF5; font-size: 0.72rem; letter-spacing: 0.12em; }
+.sidebar .sidebar-brand-name span { font-family: var(--cg-font-brand); font-weight: 600; color: #D1DDF5; font-size: 0.68rem; letter-spacing: 0.2em; text-transform: uppercase; }
 .sidebar:not(.is-collapsed) .sidebar-link-text { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 .sidebar .sidebar-link-nested { padding-block: 0.4rem !important; }
 .sidebar .sidebar-footer { background: var(--cg-ref-sidebar-header,#071432); }
@@ -19014,6 +18996,25 @@ button:disabled {
   font-weight: 700;
   color: #0B3D24;
   background: rgba(255,255,255,.95);
+}
+.cg-hselect--sm .cg-hselect-trigger {
+  min-height: 2.05rem;
+  border-radius: .5rem;
+  padding: .28rem .6rem;
+  font-size: .8rem;
+  font-weight: 500;
+  border-color: #D1D5DB;
+  background: #FFFFFF;
+}
+.cg-hselect--sm .cg-hselect-menu {
+  padding: .25rem;
+  border-radius: .6rem;
+  max-height: 13.5rem;
+}
+.cg-hselect--sm .cg-hselect-option {
+  padding: .35rem .55rem;
+  font-size: .79rem;
+  border-radius: .4rem;
 }
 .cg-hselect-trigger:focus-visible {
   outline: 2px solid #0F6E38;

@@ -1,7 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
-import {ArrowLeft,Calendar,RefreshCw,Stethoscope} from "lucide-react";
+import {ArrowLeft,Building2,Calendar,CalendarCheck2,CalendarDays,CalendarOff,CalendarRange,CheckCircle2,Clock,Copy,Filter,Info,Plus,RefreshCw,RotateCcw,Save,Search,SlidersHorizontal,Stethoscope,Sun,Trash2,Users} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 type Channel="foundation"|"center";
 type ScheduleTab="WEEKLY"|"CALENDAR"|"SLOTS"|"LEAVE"|"HOLIDAY"|"RULES";
 type Row={associationRef:string;doctorRef:string;centerRef:string;doctorName:string;
@@ -481,42 +482,113 @@ export function DoctorScheduleWorkspace({channel,centerRef,canManage=true}:{
    setKind("LEAVE");exceptionKey.current="";
   }
  }
+ const kpiMeta=[
+  {icon:Users,tone:"emerald"},
+  {icon:CalendarCheck2,tone:"blue"},
+  {icon:Clock,tone:"purple"},
+  {icon:CalendarDays,tone:"indigo"},
+  {icon:Building2,tone:"amber"},
+  {icon:CalendarOff,tone:"red"}
+ ] as const;
+ const tabIcons:Record<ScheduleTab,typeof CalendarDays>={
+  WEEKLY:CalendarDays,
+  CALENDAR:CalendarRange,
+  SLOTS:Clock,
+  LEAVE:CalendarOff,
+  HOLIDAY:Sun,
+  RULES:SlidersHorizontal
+ };
+ const durationOptions=[5,10,15,20,30,40,45,60,90,120,180].map(n=>({value:String(n),label:n+" minutes"}));
  return <section className="role-workspace cg-health-workspace" aria-label="Doctor schedules and availability">
   <style>{`
-   .cg15-h07-body{display:grid;grid-template-columns:minmax(270px,32%) minmax(0,1fr);gap:16px;align-items:start}
-   .cg15-h07-roster-list{display:grid;gap:8px}
-   .cg15-h07-roster-list button{text-align:left;white-space:normal;min-height:44px}
-   .cg15-h07-roster-list button[aria-pressed="true"]{border-color:currentColor;font-weight:700}
-   .cg15-h07-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
-   .cg15-h07-kpi{background:linear-gradient(135deg,#F0FDF4 0%,#FFFFFF 100%);border:1px solid #BBF7D0;
-    border-radius:12px;padding:14px;min-height:96px;box-shadow:0 2px 8px rgba(10,59,44,.05)}
-   .cg15-h07-kpi strong{display:block;color:#0B3D24;font-size:1.65rem;font-variant-numeric:tabular-nums}
-   .cg15-h07-kpi p{font-size:.82rem;font-weight:600;margin:0 0 6px;color:#4B5563}
-   .cg15-h07-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:6px;
-    border-bottom:1px solid #E2E8F0;scroll-snap-type:x proximity}
-   .cg15-h07-tabs [role=tab]{flex-shrink:0;min-height:42px;padding:.55rem 1rem;
-    border:1px solid #E2E8F0;border-radius:999px;
-    color:#1F2937;background:#FFFFFF;font-weight:600;font-size:.84rem;scroll-snap-align:start}
-   .cg15-h07-tabs [aria-selected=true]{background:linear-gradient(90deg,#0D5C2E 0%,#0A4623 100%);
-    color:#FFFFFF;border-color:#0D5C2E;font-weight:700}
-   .cg15-h07-save-bar{position:sticky;bottom:0;background:var(--cg-surface);
-    z-index:2;border-top:1px solid var(--cg-border);padding:12px;
-    box-shadow:0 -4px 14px rgba(10,31,68,.045);border-radius:0 0 10px 10px}
-   .cg15-h07-save-bar button.primary,
-   .cg-health-workspace button.primary{background:#0F6E38 !important;border-color:#0F6E38 !important;color:#FFFFFF !important}
-   .cg15-h07-save-bar button.primary:hover:not(:disabled),
+   @keyframes cg15-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+   .cg15-h07-skel{display:block;border-radius:6px;background:linear-gradient(90deg,#E5E7EB 25%,#F3F4F6 50%,#E5E7EB 75%);background-size:200% 100%;animation:cg15-shimmer 1.35s infinite linear}
+   .cg15-h07-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;margin-bottom:10px}
+   .cg15-h07-kpi{min-width:0;overflow:hidden;border-radius:12px !important;padding:12px 14px !important;border:1px solid #E2E8F0 !important;display:flex;align-items:center;gap:12px;box-shadow:0 1px 3px rgba(10,59,44,.04)}
+   .cg15-h07-kpi--emerald{background:linear-gradient(135deg,#F0FDF4 0%,#DCFCE7 100%) !important;border-color:#BBF7D0 !important;color:#16A34A}
+   .cg15-h07-kpi--blue{background:linear-gradient(135deg,#EFF6FF 0%,#DBEAFE 100%) !important;border-color:#BFDBFE !important;color:#2563EB}
+   .cg15-h07-kpi--purple{background:linear-gradient(135deg,#F5F3FF 0%,#EDE9FE 100%) !important;border-color:#DDD6FE !important;color:#7C3AED}
+   .cg15-h07-kpi--indigo{background:linear-gradient(135deg,#EEF2FF 0%,#E0E7FF 100%) !important;border-color:#C7D2FE !important;color:#4F46E5}
+   .cg15-h07-kpi--amber{background:linear-gradient(135deg,#FFFBEB 0%,#FEF3C7 100%) !important;border-color:#FDE68A !important;color:#D97706}
+   .cg15-h07-kpi--red{background:linear-gradient(135deg,#FEF2F2 0%,#FEE2E2 100%) !important;border-color:#FECACA !important;color:#DC2626}
+   .cg15-h07-kpi-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex-shrink:0}
+   .cg15-h07-kpi-body{min-width:0;flex:1}
+   .cg15-h07-kpi p{font-size:.76rem;font-weight:600;margin:0;color:#4B5563;line-height:1.25;white-space:nowrap}
+   .cg15-h07-kpi strong{display:block;color:#111827;font-size:1.38rem;line-height:1.2;font-variant-numeric:tabular-nums;margin-top:2px}
+   .cg15-h07-info-strip{display:flex;align-items:flex-start;gap:8px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:7px 12px;font-size:.76rem;color:#14532D;margin:0;line-height:1.35}
+   .cg15-h07-filter-card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;box-shadow:0 1px 4px rgba(10,59,44,.04);display:grid;gap:10px}
+   .cg15-h07-filter-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end}
+   .cg15-h07-field{display:grid;gap:4px;min-width:0}
+   .cg15-h07-field-label{font-size:.73rem;font-weight:600;color:#374151}
+   .cg15-h07-field input[type="search"],
+   .cg15-h07-field input[type="date"],
+   .cg15-h07-field input[type="datetime-local"],
+   .cg15-h07-field textarea{min-height:2.05rem;padding:.3rem .6rem;font-size:.8rem;border:1px solid #D1D5DB;border-radius:.5rem;background:#FFFFFF;color:#111827;width:100%;min-width:0;box-sizing:border-box}
+   .cg15-h07-search-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:8px;border-top:1px solid #F1F5F9}
+   .cg15-h07-search-input{flex:1 1 220px;min-width:0;min-height:2.05rem;padding:.3rem .7rem;font-size:.82rem;border:1px solid #D1D5DB;border-radius:.5rem;background:#FFFFFF;box-sizing:border-box}
+   .cg15-h07-body{display:grid;grid-template-columns:minmax(250px,285px) minmax(0,1fr);gap:14px;align-items:start}
+   .cg15-h07-panel{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(10,59,44,.05);min-width:0}
+   .cg15-h07-panel-head{background:linear-gradient(90deg,#0D5C2E 0%,#0A4623 100%);color:#FFFFFF;padding:9px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+   .cg15-h07-panel-head h2,.cg15-h07-panel-head h3{margin:0;color:#FFFFFF;font-size:.88rem;font-weight:700;display:flex;align-items:center;gap:7px}
+   .cg15-h07-pill-count{background:rgba(255,255,255,.18);color:#FFFFFF;font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px}
+   .cg15-h07-roster-list{display:grid;gap:7px;padding:10px;max-height:540px;overflow-y:auto}
+   .cg15-h07-roster-btn{text-align:left;white-space:normal;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:9px 11px;display:grid;gap:3px;cursor:pointer;transition:border-color .15s,background .15s;width:100%;min-width:0}
+   .cg15-h07-roster-btn:hover:not(:disabled){border-color:#86EFAC;background:#F0FDF4}
+   .cg15-h07-roster-btn[aria-pressed="true"]{background:#DCFCE7 !important;color:#0B3D24 !important;border-color:#0F6E38 !important;box-shadow:inset 3px 0 0 #0F6E38 !important}
+   .cg15-h07-roster-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.73rem;color:#4B5563}
+   .cg15-h07-badge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:.7rem;font-weight:700;color:#FFFFFF;background:#16A34A;flex-shrink:0}
+   .cg15-h07-badge--warn{background:#D97706}
+   .cg15-h07-badge--muted{background:#6B7280}
+   .cg15-h07-badge--danger{background:#DC2626}
+   .cg15-h07-doc-banner{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px 15px;box-shadow:0 1px 4px rgba(10,59,44,.04);display:grid;gap:10px;min-width:0}
+   .cg15-h07-doc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+   .cg15-h07-doc-id{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 240px}
+   .cg15-h07-doc-avatar{width:40px;height:40px;border-radius:10px;background:#DCFCE7;color:#0F6E38;display:grid;place-items:center;flex-shrink:0;border:1px solid #BBF7D0}
+   .cg15-h07-doc-top h2{margin:0;font-size:1.05rem;font-weight:700;color:#111827;overflow-wrap:anywhere}
+   .cg15-h07-doc-sub{margin:2px 0 0;font-size:.78rem;color:#0F6E38;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+   .cg15-h07-doc-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+   .cg15-h07-chip{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:999px;padding:3px 9px;font-size:.73rem;font-weight:600;color:#374151}
+   .cg15-h07-tabs{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px}
+   .cg15-h07-tabs [role=tab]{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:.38rem .78rem;border:1px solid #E2E8F0 !important;border-radius:9px !important;color:#1F2937 !important;background:#FFFFFF !important;font-weight:600;font-size:.79rem;cursor:pointer;white-space:nowrap}
+   .cg15-h07-tabs [role=tab]:hover:not(:disabled){border-color:#86EFAC !important;background:#F0FDF4 !important}
+   .cg15-h07-tabs [role=tab]:focus-visible{outline:2px solid #0F6E38 !important;outline-offset:2px !important}
+   .cg15-h07-tabs [role=tab][aria-selected=true]{background:linear-gradient(90deg,#15803D 0%,#0B4F28 100%) !important;color:#FFFFFF !important;border-color:#0D5C2E !important;font-weight:700;box-shadow:0 2px 6px rgba(11,79,40,.18)}
+   .cg15-h07-rules-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 14px;background:#F8FAFC;border-bottom:1px solid #E2E8F0}
+   .cg15-h07-week-table{width:100%;border-collapse:collapse;font-size:.81rem}
+   .cg15-h07-week-table th{background:#F8FAFC;color:#374151;font-weight:700;font-size:.74rem;text-transform:uppercase;letter-spacing:.03em;padding:7px 10px;border-bottom:1px solid #E2E8F0;text-align:left}
+   .cg15-h07-week-table td{padding:7px 10px;border-bottom:1px solid #F1F5F9;vertical-align:middle}
+   .cg15-h07-day-cell{display:flex;align-items:center;gap:8px;white-space:nowrap;font-weight:600;color:#111827}
+   .cg15-h07-sessions-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+   .cg15-h07-session-pill{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:3px 7px;max-width:100%}
+   .cg15-h07-session-pill input[type="time"]{border:1px solid #D1D5DB;border-radius:6px;padding:2px 5px;font-size:.77rem;background:#FFFFFF;color:#111827;min-height:28px;font-variant-numeric:tabular-nums}
+   .cg15-h07-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;border:1px solid #FECACA;background:#FEF2F2;color:#DC2626;cursor:pointer;flex-shrink:0}
+   .cg15-h07-icon-btn:hover:not(:disabled){background:#FEE2E2}
+   .cg15-h07-add-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:7px;border:1px solid #BBF7D0;background:#F0FDF4;color:#0F6E38;font-size:.75rem;font-weight:700;cursor:pointer;white-space:nowrap}
+   .cg15-h07-add-btn:hover:not(:disabled){background:#DCFCE7}
+   .cg15-h07-save-bar{position:sticky;bottom:0;background:#FFFFFF;z-index:2;border-top:1px solid #E2E8F0;padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 -4px 12px rgba(10,31,68,.05)}
+   .cg15-h07-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding:12px}
+   .cg15-h07-cal-cell{border:1px solid #E2E8F0;border-radius:9px;padding:7px 8px;background:#FFFFFF;display:grid;gap:4px;align-content:start;min-height:76px;min-width:0}
+   .cg15-h07-cal-cell--active{background:#F0FDF4;border-color:#BBF7D0}
+   .cg15-h07-cal-cell--off{background:#F8FAFC}
+   .cg15-h07-cal-date{font-size:.73rem;font-weight:700;color:#111827}
+   .cg15-h07-cal-time{font-size:.7rem;font-weight:600;color:#0F6E38;background:#DCFCE7;border-radius:5px;padding:2px 5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+   .cg15-h07-cal-exc{font-size:.69rem;font-weight:700;color:#991B1B;background:#FEE2E2;border-radius:5px;padding:2px 5px}
+   .cg15-h07-split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:12px;align-items:start}
+   .cg15-h07-details{border:1px solid #E2E8F0;border-radius:10px;background:#FFFFFF;padding:8px 12px}
+   .cg15-h07-details summary{cursor:pointer;font-size:.82rem;font-weight:700;color:#0B3D24;display:flex;align-items:center;gap:6px}
+   .cg-health-workspace button.primary{background:#0F6E38 !important;border-color:#0F6E38 !important;color:#FFFFFF !important;border-radius:8px;padding:6px 14px;font-size:.8rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
    .cg-health-workspace button.primary:hover:not(:disabled){background:#0B532A !important;border-color:#0B532A !important}
-   .cg15-h07-roster-list button{background:var(--cg-surface);
-    border:1px solid var(--cg-border);border-radius:10px;padding:12px}
-   .cg15-h07-roster-list button[aria-pressed=true]{background:#DCFCE7;
-    color:#0B3D24;border-color:#0F6E38}
-   @media(max-width:860px){.cg15-h07-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-   .cg15-h07-body .role-table-wrap{overflow-x:auto;max-width:100%}
-   @media(max-width:860px){.cg15-h07-body{grid-template-columns:minmax(0,1fr)}}
+   .cg-hbtn-sm{min-height:2.05rem;padding:.3rem .75rem;border-radius:.5rem;border:1px solid #D1D5DB;background:#FFFFFF;color:#1F2937;font-size:.79rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer}
+   .cg-hbtn-sm:hover:not(:disabled){background:#F8FAFC;border-color:#9CA3AF}
+   @media(max-width:1240px){.cg15-h07-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+   @media(max-width:960px){.cg15-h07-body,.cg15-h07-split{grid-template-columns:minmax(0,1fr)}.cg15-h07-roster-list{max-height:250px}.cg15-h07-cal-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+   @media(max-width:640px){.cg15-h07-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-rules-bar{grid-template-columns:minmax(0,1fr)}.cg15-h07-cal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-tabs [role=tab]{flex:1 1 calc(50% - 6px);justify-content:center;font-size:.76rem}.cg15-h07-save-bar{flex-direction:column;align-items:stretch}.cg15-h07-save-bar>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}}
+   @media(max-width:440px){.cg15-h07-kpis,.cg15-h07-filter-grid{grid-template-columns:minmax(0,1fr)}.cg15-h07-search-row button{width:100%}.cg15-h07-tabs [role=tab]{flex:1 1 100%}.cg15-h07-save-bar>div{grid-template-columns:1fr}}
+   @media(max-width:360px){.cg15-h07-cal-grid{grid-template-columns:minmax(0,1fr)}}
   `}</style>
   <header className="topbar"><div>
    <p className="cg-health-eyebrow" style={{color:"#0F6E38"}}>Healthcare / Doctor scheduling</p>
-   <h1><Calendar size={24} aria-hidden="true" style={{verticalAlign:"-4px",marginRight:"8px",color:"#0F6E38"}}/>Doctor Schedule &amp; Availability</h1>
+   <h1><Calendar size={22} aria-hidden="true" style={{verticalAlign:"-4px",marginRight:"8px",color:"#0F6E38"}}/>Doctor Schedule &amp; Availability</h1>
    <p>Choose a currently verified doctor and center, then set real working hours.
     These are scheduling rules, not bookable slots or confirmed appointments.</p>
   </div>
@@ -527,435 +599,481 @@ export function DoctorScheduleWorkspace({channel,centerRef,canManage=true}:{
   </header>
   {!!error&&<p className="notice error" role="alert">{error}</p>}
   {!!notice&&<p className="notice" role="status">{notice}</p>}
-  {uncertain&&<p role="alert">The last change could already have been saved.
+  {uncertain&&<p className="notice error" role="alert">The last change could already have been saved.
    Refresh the original schedule before submitting another change.</p>}
-  <div className="toolbar">
-   <button type="button" disabled={working||uncertain||detailLoading||loading||detailLoading} onClick={()=>void refresh()}>
-    Refresh verified schedules</button>
-  </div>
-  <div className="form-section">
-   <h2>Schedule overview</h2>
+
+  <section aria-label="Schedule overview">
    <div className="cg15-h07-kpis" aria-label="Six doctor scheduling indicators">
-    {summary.map(item=><div className="cg15-h07-kpi" key={item.label}
-     aria-label={item.label+": "+item.value}>
-     <p>{item.label}</p><strong>{item.value}</strong>
-    </div>)}
+    {summary.map((item,idx)=>{
+     const meta=kpiMeta[idx]??kpiMeta[0];
+     const Icon=meta.icon;
+     return <div className={`cg15-h07-kpi cg15-h07-kpi--${meta.tone}`} key={item.label}
+      aria-label={item.label+": "+item.value}>
+      <div className="cg15-h07-kpi-icon"><Icon size={18} aria-hidden="true"/></div>
+      <div className="cg15-h07-kpi-body">
+       <p title={item.label}>{item.label}</p>
+       {loading&&!metrics?<span className="cg15-h07-skel" style={{height:"22px",width:"48px",marginTop:"4px"}} aria-label="Loading"/>:<strong>{item.value}</strong>}
+      </div>
+     </div>;
+    })}
    </div>
-   <p>Doctors, active schedules and mapped clinics use all currently approved
-    associations matching the chosen roster filters, not just the first 100
-    displayed. Appointments, today's scheduled working sessions and active
-    leave use the selected geography and center, across all matching
-    appointments. Working sessions are not a guarantee of an open booking slot.</p>
-   </div>
-   <div className="cg15-h07-body" aria-label="Current doctor roster and editable schedule">
-    <div className="form-section">
-     <h2>Doctor and center</h2>
-   {channel==="foundation"&&<div className="form-grid"
-    aria-label="Filter approved schedules by current healthcare location">
-    <label>State
-     <select value={stateRef} onChange={e=>{setStateRef(e.target.value);
-      setDistrictRef("");setBlockRef("");setChosenCenter("");}}
-      disabled={working||uncertain||detailLoading}>
-      <option value="">All states</option>
-      {stateOptions.map(p=><option key={p.ref} value={p.ref}>{p.name}</option>)}
-     </select>
-    </label>
-    <label>District
-     <select value={districtRef} onChange={e=>{
-      setDistrictRef(e.target.value);setBlockRef("");setChosenCenter("");
-     }} disabled={working||uncertain||detailLoading||!stateRef}>
-      <option value="">All districts</option>
-      {districtOptions.map(p=><option key={p.ref} value={p.ref}>{p.name}</option>)}
-     </select>
-    </label>
-    <label>Block
-     <select value={blockRef} onChange={e=>{
-      setBlockRef(e.target.value);setChosenCenter("");
-     }} disabled={working||uncertain||detailLoading||!districtRef}>
-      <option value="">All blocks</option>
-      {blockOptions.map(p=><option key={p.ref} value={p.ref}>{p.name}</option>)}
-     </select>
-    </label>
-    <label>Healthcare center
-     <select value={chosenCenter} onChange={e=>setChosenCenter(e.target.value)}
-      disabled={working||uncertain||detailLoading||!stateRef}>
-      <option value="">All eligible centers</option>
-      {matchingPlaces.map(p=><option key={p.centerRef} value={p.centerRef}>
-       {p.centerName}</option>)}
-     </select>
-    </label>
-    {!placesComplete&&<p role="status">More verified centers exist than can
-     be shown in this filter. Narrow your location to choose a center.</p>}
-   </div>}
-   {channel==="foundation"&&<div className="form-grid"
-    aria-label="Filter current doctor schedule state and real medical specialization">
-    <label>Schedule status
-     <select value={statusFilter} disabled={working||uncertain||detailLoading}
-      onChange={e=>setStatusFilter(e.target.value)}>
-      <option value="">All schedule statuses</option>
-      <option value="ACTIVE">Active schedules</option>
-      <option value="SUSPENDED">Suspended schedules</option>
-      <option value="NOT_SCHEDULED">Not yet scheduled</option>
-     </select>
-    </label>
-    <label>Doctor specialization (current source)
+   <p className="cg15-h07-info-strip"><Info size={14} aria-hidden="true" style={{flexShrink:0}}/>
+    <span>Counts reflect all approved associations matching your active filters. Working sessions are scheduling rules, not open booking guarantees.</span>
+   </p>
+  </section>
+
+  {channel==="foundation"&&<div className="cg15-h07-filter-card" aria-label="Filter approved schedules by current healthcare location">
+   <div className="cg15-h07-filter-grid" aria-label="Filter current doctor schedule state and real medical specialization">
+    <div className="cg15-h07-field">
+     <span className="cg15-h07-field-label">State</span>
+     <HealthSelect size="sm" ariaLabel="State"
+      value={stateRef}
+      disabled={working||uncertain||detailLoading}
+      options={[{value:"",label:"All states"},...stateOptions.map(p=>({value:p.ref,label:p.name}))]}
+      onChange={v=>{setStateRef(v);setDistrictRef("");setBlockRef("");setChosenCenter("");}}/>
+    </div>
+    <div className="cg15-h07-field">
+     <span className="cg15-h07-field-label">District</span>
+     <HealthSelect size="sm" ariaLabel="District"
+      value={districtRef}
+      disabled={working||uncertain||detailLoading||!stateRef}
+      options={[{value:"",label:"All districts"},...districtOptions.map(p=>({value:p.ref,label:p.name}))]}
+      onChange={v=>{setDistrictRef(v);setBlockRef("");setChosenCenter("");}}/>
+    </div>
+    <div className="cg15-h07-field">
+     <span className="cg15-h07-field-label">Block</span>
+     <HealthSelect size="sm" ariaLabel="Block"
+      value={blockRef}
+      disabled={working||uncertain||detailLoading||!districtRef}
+      options={[{value:"",label:"All blocks"},...blockOptions.map(p=>({value:p.ref,label:p.name}))]}
+      onChange={v=>{setBlockRef(v);setChosenCenter("");}}/>
+    </div>
+    <div className="cg15-h07-field">
+     <span className="cg15-h07-field-label">Healthcare center</span>
+     <HealthSelect size="sm" ariaLabel="Healthcare center"
+      value={chosenCenter}
+      disabled={working||uncertain||detailLoading||!stateRef}
+      options={[{value:"",label:"All eligible centers"},...matchingPlaces.map(p=>({value:p.centerRef,label:p.centerName}))]}
+      onChange={v=>setChosenCenter(v)}/>
+    </div>
+    <div className="cg15-h07-field">
+     <span className="cg15-h07-field-label">Schedule status</span>
+     <HealthSelect size="sm" ariaLabel="Schedule status"
+      value={statusFilter}
+      disabled={working||uncertain||detailLoading}
+      options={[
+       {value:"",label:"All statuses"},
+       {value:"ACTIVE",label:"Active schedules"},
+       {value:"SUSPENDED",label:"Suspended schedules"},
+       {value:"NOT_SCHEDULED",label:"Not yet scheduled"}
+      ]}
+      onChange={v=>setStatusFilter(v)}/>
+    </div>
+    <div className="cg15-h07-field">
+     <span className="cg15-h07-field-label">Specialization</span>
      <input type="search" value={specialtyFilter}
+      aria-label="Doctor specialization (current source)"
       onChange={e=>setSpecialtyFilter(e.target.value)}
       maxLength={80} disabled={working||uncertain||detailLoading}
-      placeholder="Search verified specialization"/>
-    </label>
-    <button type="button" disabled={working||uncertain||detailLoading||loading||
+      placeholder="e.g. General Medicine"/>
+    </div>
+   </div>
+   {!placesComplete&&<p className="cg15-h07-info-strip" role="status">More verified centers exist than can be shown in this filter. Narrow your location to choose a center.</p>}
+   <form className="cg15-h07-search-row" onSubmit={e=>{e.preventDefault();if(!working&&!uncertain&&!detailLoading&&!loading)setAppliedSearch(search.trim());}}
+    aria-label="Search all approved doctors">
+    <input className="cg15-h07-search-input" type="search" value={search} onChange={e=>setSearch(e.target.value)}
+     aria-label="Search approved doctors, clinics or specialties"
+     maxLength={80} placeholder="Search verified doctor, clinic or specialty..."/>
+    <button type="submit" className="primary" disabled={working||uncertain||detailLoading||loading}><Search size={14} aria-hidden="true"/> Search verified doctors</button>
+    <button type="button" className="cg-hbtn-sm" disabled={working||uncertain||detailLoading||loading||(!search&&!appliedSearch)}
+     onClick={()=>{setSearch("");setAppliedSearch("");}}>Clear search</button>
+    <button type="button" className="cg-hbtn-sm" disabled={working||uncertain||detailLoading||loading||
      !(stateRef||districtRef||blockRef||chosenCenter||statusFilter||
        specialtyFilter||search||appliedSearch)}
      onClick={()=>{setStateRef("");setDistrictRef("");setBlockRef("");
       setChosenCenter("");setStatusFilter("");setSpecialtyFilter("");
-      setSearch("");setAppliedSearch("");}}>
-     Reset all H07 filters</button>
-   </div>}
-   <form onSubmit={e=>{e.preventDefault();if(!working&&!uncertain&&!detailLoading&&!loading)setAppliedSearch(search.trim());}}
-    aria-label="Search all approved doctors">
-    <label>Search approved doctors, clinics or specialties
-     <input type="search" value={search} onChange={e=>setSearch(e.target.value)}
-      maxLength={80} placeholder="Doctor or healthcare center"/>
-    </label>
-    <div className="toolbar">
-     <button type="submit" disabled={working||uncertain||detailLoading||loading}>Search verified doctors</button>
-     <button type="button" disabled={working||uncertain||detailLoading||loading||
-      (!search&&!appliedSearch)}
-      onClick={()=>{setSearch("");setAppliedSearch("");}}>Clear search</button>
-    </div>
+      setSearch("");setAppliedSearch("");}}><RotateCcw size={13} aria-hidden="true"/> Reset all H07 filters</button>
    </form>
-   {appliedSearch&&<p role="status">Showing current server results for
-    “{appliedSearch}”. Searches use the original verified doctor and center records.</p>}
-   {loading&&<p role="status" className="cg-module-loading">Checking current doctor associations…</p>}
-   {!loading&&!error&&result.length===0&&
-    <p className="cg-module-empty" role="status">No matching, currently approved doctor-center associations.</p>}
-   <div className="cg15-h07-roster-list" role="group" aria-label="Select doctor and healthcare center">
-    {!loading&&result.map(r=><button type="button" key={r.associationRef}
-     disabled={working||uncertain||detailLoading||loading} aria-pressed={selected?.associationRef===r.associationRef}
-     onClick={()=>void select(r.associationRef)}>
-      <strong>{r.doctorName}</strong> — {r.centerName} · {clean(r.status)}
-      {!!r.specialties.length&&<small style={{display:"block"}}>
-       {r.specialties.join(" · ")}</small>}
-     </button>)}
+  </div>}
+
+  <div className="cg15-h07-body" aria-label="Current doctor roster and editable schedule">
+   <div className="cg15-h07-panel">
+    <div className="cg15-h07-panel-head">
+     <h2><Stethoscope size={16} aria-hidden="true"/> Doctor and center</h2>
+     <span className="cg15-h07-pill-count">{result.length}</span>
+    </div>
+    {appliedSearch&&<p style={{margin:"8px 10px 0",fontSize:".75rem",color:"#0F6E38"}} role="status">Showing results for “{appliedSearch}”.</p>}
+    {loading&&<div className="cg15-h07-roster-list" role="status" aria-label="Loading doctor associations">
+     {[1,2,3,4].map(n=><div key={n} className="cg15-h07-roster-btn" style={{pointerEvents:"none"}}>
+      <span className="cg15-h07-skel" style={{height:"14px",width:"72%"}}/>
+      <span className="cg15-h07-skel" style={{height:"11px",width:"54%",marginTop:"4px"}}/>
+     </div>)}
+    </div>}
+    {!loading&&!error&&result.length===0&&
+     <p className="cg-module-empty" role="status" style={{padding:"14px",fontSize:".82rem"}}>No matching, currently approved doctor-center associations.</p>}
+    {!loading&&<div className="cg15-h07-roster-list" role="group" aria-label="Select doctor and healthcare center">
+     {result.map(r=><button type="button" className="cg15-h07-roster-btn" key={r.associationRef}
+      disabled={working||uncertain||detailLoading||loading} aria-pressed={selected?.associationRef===r.associationRef}
+      onClick={()=>void select(r.associationRef)}>
+       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"6px"}}>
+        <strong style={{fontSize:".84rem",color:"#0B3D24"}}>{r.doctorName}</strong>
+        <span className={`cg15-h07-badge${r.status==="SUSPENDED"?" cg15-h07-badge--danger":r.status==="NOT_SCHEDULED"?" cg15-h07-badge--warn":""}`}>{clean(r.status)}</span>
+       </div>
+       <div className="cg15-h07-roster-meta">
+        <span>{r.centerName}</span>
+       </div>
+       {!!r.specialties.length&&<small style={{fontSize:".72rem",color:"#0F6E38",fontWeight:600}}>
+        {r.specialties.join(" · ")}</small>}
+      </button>)}
+    </div>}
+   </div>
+
+   <div style={{display:"grid",gap:"12px",minWidth:0}}>
+    {(loading||detailLoading)&&<div style={{display:"grid",gap:"12px"}} role="status" aria-label="Loading schedule workspace">
+     <div className="cg15-h07-doc-banner">
+      <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
+       <span className="cg15-h07-skel" style={{width:"40px",height:"40px",borderRadius:"10px",flexShrink:0}}/>
+       <div style={{flex:1,display:"grid",gap:"6px"}}>
+        <span className="cg15-h07-skel" style={{height:"16px",width:"48%"}}/>
+        <span className="cg15-h07-skel" style={{height:"12px",width:"34%"}}/>
+       </div>
+      </div>
+      <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
+       {[1,2,3,4,5].map(n=><span key={n} className="cg15-h07-skel" style={{height:"32px",width:"115px",borderRadius:"9px"}}/>)}
+      </div>
+     </div>
+     <div className="cg15-h07-panel" style={{padding:"14px",display:"grid",gap:"10px"}}>
+      {[1,2,3,4,5].map(n=><span key={n} className="cg15-h07-skel" style={{height:"34px",width:"100%"}}/>)}
+     </div>
+    </div>}
+    {selected&&!detailLoading&&!loading&&<div style={{display:"grid",gap:"12px"}} key={selected.associationRef}>
+     <div className="cg15-h07-doc-banner">
+      <div className="cg15-h07-doc-top">
+       <div className="cg15-h07-doc-id">
+        <div className="cg15-h07-doc-avatar"><Stethoscope size={20} aria-hidden="true"/></div>
+        <div>
+         <h2>{selected.doctorName} — {selected.centerName}</h2>
+         <p className="cg15-h07-doc-sub">
+          <CheckCircle2 size={14} aria-hidden="true"/>
+          <span>Verified doctor at an approved healthcare center
+           {roster.find(r=>r.associationRef===selected.associationRef)?.specialties
+            ?.length?" · "+roster.find(r=>r.associationRef===selected.associationRef)!
+             .specialties.join(" · "):""}</span>
+         </p>
+        </div>
+       </div>
+       <div className="cg15-h07-doc-chips">
+        <span className="cg15-h07-badge">{clean(selected.status)}</span>
+        <span className="cg15-h07-chip">{selected.timeZone}</span>
+        <span className="cg15-h07-chip">Rev: {selected.version===0?"Not saved":selected.version}</span>
+       </div>
+      </div>
+      <div role="tablist" className="cg15-h07-tabs" aria-label="Doctor schedule sections">
+       {tabs.map(item=>{
+        const TabIcon=tabIcons[item.id];
+        return <button type="button" role="tab" key={item.id}
+         aria-selected={tab===item.id}
+         aria-controls={"cg15-h07-panel-"+item.id}
+         id={"cg15-h07-tab-"+item.id} disabled={working}
+         onKeyDown={e=>{
+          if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+          e.preventDefault();
+          const index=tabs.findIndex(x=>x.id===tab);
+          const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:
+           (index+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;
+          changeTab(tabs[next].id);
+          document.getElementById("cg15-h07-tab-"+tabs[next].id)?.focus();
+         }}
+         onClick={()=>changeTab(item.id)}><TabIcon size={14} aria-hidden="true"/> {item.label}</button>;
+       })}
+      </div>
+     </div>
+
+     {tab==="CALENDAR"&&<section role="tabpanel" className="cg15-h07-panel"
+      id="cg15-h07-panel-CALENDAR" aria-labelledby="cg15-h07-tab-CALENDAR">
+      <div className="cg15-h07-panel-head">
+       <h3><CalendarRange size={16} aria-hidden="true"/> Saved schedule calendar — next 28 days</h3>
+       <button type="button" className="cg-hbtn-sm" onClick={()=>changeTab("WEEKLY")}>Edit weekly sessions</button>
+      </div>
+      <p style={{margin:"10px 14px 0",fontSize:".77rem",color:"#4B5563"}}>Actual saved weekly sessions and currently recorded leave or blocks at {selected.centerName}. Preview only — real reservations and leave are checked at booking.</p>
+      <div className="cg15-h07-cal-grid">
+       {sourceCalendarPreview(selected).map(d=><article className={`cg15-h07-cal-cell ${d.windows.length?"cg15-h07-cal-cell--active":"cg15-h07-cal-cell--off"}`}
+        key={d.date} aria-label={"Saved schedule "+d.date}>
+        <div className="cg15-h07-cal-date">{new Date(d.date+"T12:00:00Z").toLocaleDateString("en-IN",{
+         day:"numeric",month:"short",weekday:"short",timeZone:"UTC"})}</div>
+        {d.windows.length?d.windows.map((w,idx)=><span key={idx} className="cg15-h07-cal-time">{w.startLocal}–{w.endLocal}</span>):
+         <span style={{fontSize:".71rem",color:"#6B7280"}}>Closed</span>}
+        {d.exceptions.map(e=><span key={e.exceptionRef} className="cg15-h07-cal-exc">
+         {clean(e.kind)} ({clean(e.state)})</span>)}
+       </article>)}
+      </div>
+     </section>}
+
+     {tab==="RULES"&&<section role="tabpanel" className="cg15-h07-panel"
+      id="cg15-h07-panel-RULES" aria-labelledby="cg15-h07-tab-RULES">
+      <div className="cg15-h07-panel-head">
+       <h3><SlidersHorizontal size={16} aria-hidden="true"/> Current appointment scheduling rules</h3>
+       <button type="button" className="cg-hbtn-sm" onClick={()=>changeTab("SLOTS")}>Open actual slot settings</button>
+      </div>
+      <div style={{padding:"14px",display:"grid",gap:"10px"}}>
+       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:"10px"}}>
+        <div className="cg15-h07-chip" style={{borderRadius:"10px",padding:"10px 12px"}}>
+         <small style={{display:"block",color:"#6B7280"}}>Consultation Mode</small>
+         <strong style={{color:"#111827"}}>In-person</strong>
+        </div>
+        <div className="cg15-h07-chip" style={{borderRadius:"10px",padding:"10px 12px"}}>
+         <small style={{display:"block",color:"#6B7280"}}>Saved Slot Length</small>
+         <strong style={{color:"#111827"}}>{selected.slotMinutes>0?selected.slotMinutes+" minutes":"Not configured"}</strong>
+        </div>
+        <div className="cg15-h07-chip" style={{borderRadius:"10px",padding:"10px 12px"}}>
+         <small style={{display:"block",color:"#6B7280"}}>Effective Dates</small>
+         <strong style={{color:"#111827"}}>{selected.effectiveFrom??"Not set"} → {selected.effectiveUntil??"Open-ended"}</strong>
+        </div>
+       </div>
+       <p style={{margin:0,fontSize:".8rem",color:"#4B5563"}}>A booking always rechecks verified center and doctor, approved exceptions, global doctor reservations and current accepted fee. Editing the schedule never silently cancels an existing appointment.</p>
+      </div>
+     </section>}
+
+     {tab==="SLOTS"&&<section role="tabpanel" className="cg15-h07-panel"
+      id="cg15-h07-panel-SLOTS" aria-labelledby="cg15-h07-tab-SLOTS">
+      <div className="cg15-h07-panel-head">
+       <h3><Clock size={16} aria-hidden="true"/> Time slot settings</h3>
+      </div>
+      <div style={{padding:"14px",display:"grid",gap:"12px"}}>
+       <p style={{margin:0,fontSize:".8rem",color:"#4B5563"}}>These update the same original weekly schedule and use the original expected revision; there is no invented capacity or second slot master.</p>
+       <div className="cg15-h07-rules-bar" style={{borderRadius:"10px",border:"1px solid #E2E8F0"}}>
+        <div className="cg15-h07-field">
+         <span className="cg15-h07-field-label">Consultation duration</span>
+         <HealthSelect size="sm" ariaLabel="Consultation duration"
+          value={slot} disabled={!canManage||working||uncertain}
+          options={[{value:"",label:"Choose duration"},...durationOptions]}
+          onChange={v=>{setSlot(v);weekKey.current="";}}/>
+        </div>
+        <div className="cg15-h07-field">
+         <span className="cg15-h07-field-label">Effective from</span>
+         <input type="date" aria-label="Effective from" value={from} disabled={!canManage||working||uncertain}
+          onChange={e=>{setFrom(e.target.value);weekKey.current="";}}/>
+        </div>
+        <div className="cg15-h07-field">
+         <span className="cg15-h07-field-label">Effective until (optional)</span>
+         <input type="date" aria-label="Effective until (optional)" value={until} disabled={!canManage||working||uncertain}
+          onChange={e=>{setUntil(e.target.value);weekKey.current="";}}/>
+        </div>
+       </div>
+       {canManage&&<div><button type="button" className="primary"
+        disabled={working||uncertain||!from||!slot||!windows.length||
+         windows.some(w=>!w.startLocal||!w.endLocal)}
+        onClick={()=>void saveWeek()}><Save size={14} aria-hidden="true"/> Save original slot settings</button></div>}
+      </div>
+     </section>}
+
+     {tab==="WEEKLY"&&<section role="tabpanel" className="cg15-h07-panel"
+      id="cg15-h07-panel-WEEKLY" aria-labelledby="cg15-h07-tab-WEEKLY">
+      <div className="cg15-h07-panel-head">
+       <h3><CalendarDays size={16} aria-hidden="true"/> Weekly OPD Schedule</h3>
+       <span className="cg15-h07-pill-count">{windows.length} session(s)</span>
+      </div>
+      <div className="cg15-h07-rules-bar">
+       <div className="cg15-h07-field">
+        <span className="cg15-h07-field-label">Slot duration</span>
+        <HealthSelect size="sm" ariaLabel="Consultation slot duration"
+         value={slot} disabled={!canManage||working||uncertain}
+         options={[{value:"",label:"Choose duration"},...durationOptions]}
+         onChange={v=>{setSlot(v);weekKey.current="";}}/>
+       </div>
+       <div className="cg15-h07-field">
+        <span className="cg15-h07-field-label">Effective from</span>
+        <input type="date" aria-label="Effective from" value={from} disabled={!canManage||working||uncertain}
+         onChange={e=>{setFrom(e.target.value);weekKey.current="";}}/>
+       </div>
+       <div className="cg15-h07-field">
+        <span className="cg15-h07-field-label">Effective until (optional)</span>
+        <input type="date" aria-label="Effective until (optional)" value={until} disabled={!canManage||working||uncertain}
+         onChange={e=>{setUntil(e.target.value);weekKey.current="";}}/>
+       </div>
+      </div>
+      <div className="role-table-wrap">
+       <table className="cg15-h07-week-table">
+        <thead><tr><th>Day</th><th>Working Sessions (Opens – Closes)</th><th style={{width:"95px"}}>Action</th></tr></thead>
+        <tbody>{weekdays.map(day=>{
+         const dayWindows=windows.filter(w=>w.weekday===day.day);
+         return <tr key={day.day}>
+          <th scope="row">
+           <label className="cg15-h07-day-cell">
+            {canManage&&<input type="checkbox" disabled={working||uncertain}
+             checked={dayWindows.length>0}
+             onChange={e=>{
+              setWindows(old=>e.target.checked?
+               old.some(w=>w.weekday===day.day)?old:
+                [...old,{weekday:day.day,startLocal:"",endLocal:""}]:
+                old.filter(w=>w.weekday!==day.day));
+              weekKey.current="";
+             }}/>}
+            <span>{day.label}</span>
+           </label>
+          </th>
+          <td>
+           {dayWindows.length===0?<span style={{fontSize:".76rem",color:"#9CA3AF",fontWeight:600}}>Closed</span>:
+           <div className="cg15-h07-sessions-row">{dayWindows.map((w,i)=>
+            <div className="cg15-h07-session-pill" key={day.day+":"+i}>
+             <input type="time" aria-label={day.label+" opens"} value={w.startLocal}
+              disabled={!canManage||working||uncertain}
+              onChange={e=>changeDay(day.day,"startLocal",i,e.target.value)}/>
+             <span style={{color:"#6B7280",fontWeight:700}}>–</span>
+             <input type="time" aria-label={day.label+" closes"} value={w.endLocal}
+              disabled={!canManage||working||uncertain}
+              onChange={e=>changeDay(day.day,"endLocal",i,e.target.value)}/>
+             {canManage&&<button type="button" className="cg15-h07-icon-btn" title="Remove session" aria-label={"Remove "+day.label+" session"}
+              disabled={working||uncertain} onClick={()=>drop(day.day,i)}><Trash2 size={13} aria-hidden="true"/></button>}
+            </div>)}
+           </div>}
+          </td>
+          <td>{canManage&&<button type="button" className="cg15-h07-add-btn"
+           disabled={working||uncertain||windows.length>=42}
+           onClick={()=>add(day.day)}><Plus size={13} aria-hidden="true"/> Add</button>}</td>
+         </tr>;
+        })}</tbody>
+       </table>
+      </div>
+      {canManage&&<div className="cg15-h07-save-bar" aria-label="Save or discard verified doctor working hours">
+       <span style={{fontSize:".75rem",color:"#4B5563"}}>Sessions must fit inside verified center hours &amp; slot duration.</span>
+       <div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}>
+        <button type="button" className="cg-hbtn-sm" disabled={working}
+         onClick={()=>{if(window.confirm("Discard unsaved schedule changes?"))void select(selected.associationRef);}}>Discard</button>
+        <button type="button" className="primary" onClick={()=>void saveWeek()}
+         disabled={working||uncertain||!from||!slot||windows.length===0||
+          windows.some(w=>!w.startLocal||!w.endLocal)}>
+         <Save size={14} aria-hidden="true"/> {working?"Saving…":"Save verified working hours"}</button>
+       </div>
+      </div>}
+      {canManage&&channel==="foundation"&&selected.version>0&&selected.windows.length>0&&
+       <div style={{padding:"10px 14px",display:"grid",gap:"8px",background:"#F8FAFC",borderTop:"1px solid #E2E8F0"}}>
+        <details className="cg15-h07-details" aria-label="Copy current doctor schedule to another center">
+         <summary><Copy size={14} aria-hidden="true"/> Copy this schedule to another verified center</summary>
+         <div style={{paddingTop:"10px",display:"grid",gap:"8px"}}>
+          <p style={{margin:0,fontSize:".76rem",color:"#4B5563"}}>Creates an editable draft at the target center. Existing appointments stay untouched.</p>
+          <div style={{display:"flex",flexWrap:"wrap",gap:"8px",alignItems:"center"}}>
+           <div style={{flex:"1 1 220px"}}>
+            <HealthSelect size="sm" ariaLabel={"Another approved center for "+selected.doctorName}
+             value={copyTarget} disabled={working||uncertain}
+             options={[{value:"",label:"Choose target center"},...roster.filter(r=>r.doctorRef===selected.doctorRef&&
+              r.associationRef!==selected.associationRef).map(row=>({value:row.associationRef,label:row.centerName}))]}
+             onChange={v=>{setCopyTarget(v);setCopyReview(null);}}/>
+           </div>
+           <button type="button" className="cg-hbtn-sm" disabled={!copyTarget||working||uncertain} onClick={reviewCopy}>Review target center</button>
+          </div>
+          {copyReview&&<div className="notice" style={{margin:0}}>
+           <p style={{margin:"0 0 8px",fontSize:".8rem"}}>Copy {selected.windows.length} weekly session(s) from <strong>{selected.centerName}</strong> to <strong>{copyReview.centerName}</strong>?</p>
+           <div style={{display:"flex",gap:"8px"}}>
+            <button type="button" className="primary" disabled={working||uncertain} onClick={()=>void prepareCopy()}>Prepare copy at selected center</button>
+            <button type="button" className="cg-hbtn-sm" disabled={working} onClick={()=>setCopyReview(null)}>Keep original</button>
+           </div>
+          </div>}
+         </div>
+        </details>
+        <details className="cg15-h07-details" aria-label="Bulk apply doctor working hours to verified centers">
+         <summary><Filter size={14} aria-hidden="true"/> Bulk apply saved schedule to other centers (up to 8)</summary>
+         <div style={{paddingTop:"10px",display:"grid",gap:"8px"}}>
+          <div role="group" aria-label="Select same-doctor target centers">
+           {roster.filter(row=>row.doctorRef===selected.doctorRef&&
+            row.associationRef!==selected.associationRef&&
+            row.centerRef!==selected.centerRef).map(row=>
+            <label key={row.associationRef} style={{display:"inline-flex",alignItems:"center",gap:"6px",marginRight:"14px",fontSize:".8rem"}}>
+             <input type="checkbox" checked={bulkRefs.includes(row.associationRef)}
+              disabled={working||uncertain||(bulkRefs.length>=8&&!bulkRefs.includes(row.associationRef))}
+              onChange={e=>toggleBulk(row.associationRef,e.target.checked)}/>
+             <span>{row.centerName}</span>
+            </label>)}
+          </div>
+          {roster.filter(row=>row.doctorRef===selected.doctorRef&&row.associationRef!==selected.associationRef&&row.centerRef!==selected.centerRef).length===0&&
+           <p style={{margin:0,fontSize:".77rem",color:"#6B7280"}}>No other eligible association in this filtered list.</p>}
+          <div><button type="button" className="cg-hbtn-sm" disabled={!bulkRefs.length||working||uncertain} onClick={()=>void previewBulk()}>Review selected centers</button></div>
+          {!!bulkPreview.length&&<div className="notice" style={{margin:0}}>
+           <h4 style={{margin:"0 0 6px"}}>Current target review</h4>
+           <ul>{bulkPreview.map(item=><li key={item.associationRef}><strong>{item.centerName}:</strong> {item.eligible?"Eligible for independent save.":item.reason}</li>)}</ul>
+           <label style={{display:"flex",gap:"6px",fontSize:".78rem",marginBottom:"8px"}}><input type="checkbox" checked={bulkAcknowledged}
+            disabled={working||uncertain||!bulkPreview.some(item=>item.eligible)||!!bulkOutcomes.length}
+            onChange={e=>setBulkAcknowledged(e.target.checked)}/>
+            <span>I understand each center saves independently.</span></label>
+           <button type="button" className="primary" disabled={working||uncertain||!bulkAcknowledged||!bulkPreview.some(item=>item.eligible)||!!bulkOutcomes.length}
+            onClick={()=>void applyBulk()}>Apply to {bulkPreview.filter(item=>item.eligible).length} reviewed center(s)</button>
+          </div>}
+          {!!bulkOutcomes.length&&<div className="notice" role="status" style={{margin:0}}>
+           <h4 style={{margin:"0 0 6px"}}>Individual center results</h4>
+           <ul>{bulkOutcomes.map(item=><li key={item.associationRef}><strong>{item.centerName}:</strong> {item.status==="SAVED"?"Saved":"Not confirmed"} — {item.detail}</li>)}</ul>
+          </div>}
+         </div>
+        </details>
+       </div>}
+     </section>}
+
+     {(tab==="LEAVE"||tab==="HOLIDAY")&&<section role="tabpanel"
+      id={"cg15-h07-panel-"+tab} aria-labelledby={"cg15-h07-tab-"+tab}>
+      <div className="cg15-h07-split">
+       <div className="cg15-h07-panel">
+        <div className="cg15-h07-panel-head">
+         <h3>{tab==="HOLIDAY"?<Sun size={16} aria-hidden="true"/>:<CalendarOff size={16} aria-hidden="true"/>} {tab==="HOLIDAY"?"Saved Center Holidays":"Saved Leave & Blocked Time"}</h3>
+        </div>
+        <div className="role-table-wrap"><table className="cg15-h07-week-table">
+         <thead><tr><th>Type</th><th>Starts</th><th>Ends</th><th>State</th><th>Action</th></tr></thead>
+         <tbody>{selected.exceptions.filter(e=>tab==="HOLIDAY"?
+          e.kind==="HOLIDAY":e.kind!=="HOLIDAY").map(e=><tr key={e.exceptionRef}>
+          <td><strong>{clean(e.kind)}</strong></td>
+          <td style={{fontSize:".75rem"}}>{new Date(e.startAt).toLocaleString("en-IN")}</td>
+          <td style={{fontSize:".75rem"}}>{new Date(e.endAt).toLocaleString("en-IN")}</td>
+          <td><span className={`cg15-h07-badge${e.state==="ACTIVE"||e.state==="APPROVED"?"":" cg15-h07-badge--muted"}`}>{clean(e.state)}</span></td>
+          <td>{canManage&&e.kind!=="LEAVE"&&e.state==="ACTIVE"&&
+           <button type="button" className="cg-hbtn-sm" disabled={working||uncertain}
+            onClick={()=>void cancel(e)}>Cancel</button>}</td>
+         </tr>)}</tbody>
+        </table></div>
+        {selected.exceptions.filter(e=>tab==="HOLIDAY"?
+         e.kind==="HOLIDAY":e.kind!=="HOLIDAY").length===0&&
+         <p role="status" style={{padding:"14px",margin:0,fontSize:".8rem",color:"#6B7280"}}>No saved {tab==="HOLIDAY"?"center holidays":"leave or blocked time"}.</p>}
+       </div>
+
+       {canManage&&selected.version>0&&<div className="cg15-h07-panel">
+        <div className="cg15-h07-panel-head">
+         <h3><Plus size={16} aria-hidden="true"/> {tab==="HOLIDAY"?"Record Center Holiday":"Record Leave / Block Time"}</h3>
+        </div>
+        <div style={{padding:"12px 14px",display:"grid",gap:"10px"}}>
+         <div className="cg15-h07-field">
+          <span className="cg15-h07-field-label">Request type</span>
+          <HealthSelect size="sm" ariaLabel="Request type"
+           value={kind} disabled={working||uncertain||tab==="HOLIDAY"}
+           options={tab==="HOLIDAY"?[{value:"HOLIDAY",label:"Center holiday"}]:[
+            {value:"LEAVE",label:"Doctor leave — requires review"},
+            {value:"BLOCK",label:"Center-specific blocked time"}
+           ]}
+           onChange={v=>{setKind(v as typeof kind);exceptionKey.current="";}}/>
+         </div>
+         <div className="cg15-h07-field">
+          <span className="cg15-h07-field-label">Starts at ({selected.timeZone})</span>
+          <input type="datetime-local" aria-label={"Starts at ("+selected.timeZone+" center time)"} value={blockFrom} disabled={working||uncertain}
+           onChange={e=>{setBlockFrom(e.target.value);exceptionKey.current="";}}/>
+         </div>
+         <div className="cg15-h07-field">
+          <span className="cg15-h07-field-label">Ends at ({selected.timeZone})</span>
+          <input type="datetime-local" aria-label={"Ends at ("+selected.timeZone+" center time)"} value={blockUntil} disabled={working||uncertain}
+           onChange={e=>{setBlockUntil(e.target.value);exceptionKey.current="";}}/>
+         </div>
+         <div className="cg15-h07-field">
+          <span className="cg15-h07-field-label">Reason (private)</span>
+          <textarea rows={2} aria-label="Reason (private)" value={reason} maxLength={240}
+           disabled={working||uncertain}
+           onChange={e=>{setReason(e.target.value);exceptionKey.current="";}}/>
+         </div>
+         <button type="button" className="primary" disabled={working||uncertain||!blockFrom||
+          !blockUntil||reason.trim().length<3}
+          onClick={()=>void saveException()}>
+          <Save size={14} aria-hidden="true"/> {working?"Saving…":tab==="HOLIDAY"?
+           "Record center holiday":"Record leave or blocked time"}</button>
+        </div>
+       </div>}
+      </div>
+     </section>}
+    </div>}
    </div>
   </div>
-  {detailLoading&&<p role="status">Checking the selected schedule…</p>}
-  {selected&&!detailLoading&&!loading&&<div className="form-section" key={selected.associationRef}>
-   <h2>{selected.doctorName} — {selected.centerName}</h2><p style={{color:"var(--cg-accent)",fontWeight:700}}>
-    Verified doctor at an approved healthcare center
-    {roster.find(r=>r.associationRef===selected.associationRef)?.specialties
-     ?.length?" · "+roster.find(r=>r.associationRef===selected.associationRef)!
-      .specialties.join(" · "):""}</p>
-   <p><strong>{clean(selected.status)}</strong>. Time zone: {selected.timeZone}.
-    Schedule revision: {selected.version===0?"Not saved":selected.version}.
-    Staff edits do not reserve an appointment. Public slot availability is
-    calculated separately from the current verified doctor/center, accepted
-    fees, approved leave and existing confirmed reservations.</p>
-   <div role="tablist" className="cg15-h07-tabs" aria-label="Doctor schedule sections">
-    {tabs.map(item=><button type="button" role="tab" key={item.id}
-     aria-selected={tab===item.id}
-     aria-controls={"cg15-h07-panel-"+item.id}
-     id={"cg15-h07-tab-"+item.id} disabled={working}
-     className={tab===item.id?"primary":""}
-     onKeyDown={e=>{
-      if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
-      e.preventDefault();
-      const index=tabs.findIndex(x=>x.id===tab);
-      const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:
-       (index+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;
-      changeTab(tabs[next].id);
-      document.getElementById("cg15-h07-tab-"+tabs[next].id)?.focus();
-     }}
-     onClick={()=>changeTab(item.id)}>{item.label}</button>)}
-   </div>
-   {tab==="CALENDAR"&&<section role="tabpanel" className="form-section"
-    id="cg15-h07-panel-CALENDAR" aria-labelledby="cg15-h07-tab-CALENDAR">
-    <h3>Saved schedule calendar — next 28 days</h3>
-    <p>Actual saved weekly sessions and currently recorded leave or blocks
-     at {selected.centerName}. This is a schedule preview, NOT bookable
-     availability: real reservations, full center eligibility, leave and
-     current fees are checked when an appointment is selected.</p>
-    <div style={{display:"grid",gridTemplateColumns:
-     "repeat(auto-fit,minmax(175px,1fr))",gap:10}}>
-     {sourceCalendarPreview(selected).map(d=><article className="notice"
-      key={d.date} aria-label={"Saved schedule "+d.date}>
-      <h4>{new Date(d.date+"T12:00:00Z").toLocaleDateString("en-IN",{
-       day:"numeric",month:"short",weekday:"short",timeZone:"UTC"})}</h4>
-      <p>{d.windows.length?d.windows.map(w=>
-       w.startLocal+"–"+w.endLocal).join(", "):"No saved working session"}</p>
-      {d.exceptions.map(e=><p key={e.exceptionRef}>
-       {clean(e.kind)} — {clean(e.state)} (check blocked interval)</p>)}
-     </article>)}
-    </div>
-    <button type="button" onClick={()=>changeTab("WEEKLY")}>
-     Edit saved weekly sessions</button>
-   </section>}
-   {tab==="RULES"&&<section role="tabpanel" className="form-section"
-    id="cg15-h07-panel-RULES" aria-labelledby="cg15-h07-tab-RULES">
-    <h3>Current appointment scheduling rules</h3>
-    <p>Mode: in-person. Saved slot length:
-     {" "}{selected.slotMinutes>0?selected.slotMinutes+" minutes":"Not configured"}.
-     Current effective dates: {selected.effectiveFrom??"Not configured"} to
-     {" "}{selected.effectiveUntil??"Open-ended"}.</p>
-    <p>A booking always rechecks verified center and doctor, approved
-     exceptions, global doctor reservations and current accepted fee.
-     Editing the schedule never silently cancels an existing appointment.
-     Unsupported treatment or payment rules are not editable here.</p>
-    <button type="button" onClick={()=>changeTab("SLOTS")}>
-     Open actual slot settings</button>
-   </section>}
-   {tab==="SLOTS"&&<section role="tabpanel" className="form-section"
-    id="cg15-h07-panel-SLOTS" aria-labelledby="cg15-h07-tab-SLOTS">
-    <h3>Time slot settings</h3>
-    <p>These update the same original weekly schedule and use the original
-     expected revision; there is no invented capacity or second slot master.</p>
-    <div className="form-grid">
-     <label>Consultation duration
-      <select value={slot} disabled={!canManage||working||uncertain}
-       onChange={e=>{setSlot(e.target.value);weekKey.current="";}}>
-       <option value="">Choose duration</option>
-       {[5,10,15,20,30,40,45,60,90,120,180].map(n=>
-        <option value={n} key={n}>{n} minutes</option>)}
-      </select>
-     </label>
-     <label>Effective from
-      <input type="date" value={from} disabled={!canManage||working||uncertain}
-       onChange={e=>{setFrom(e.target.value);weekKey.current="";}}/>
-     </label>
-     <label>Effective until (optional)
-      <input type="date" value={until} disabled={!canManage||working||uncertain}
-       onChange={e=>{setUntil(e.target.value);weekKey.current="";}}/>
-     </label>
-    </div>
-    {canManage&&<button type="button" className="primary"
-     disabled={working||uncertain||!from||!slot||!windows.length||
-      windows.some(w=>!w.startLocal||!w.endLocal)}
-     onClick={()=>void saveWeek()}>Save original slot settings</button>}
-   </section>}
-   {tab==="WEEKLY"&&<section role="tabpanel" className="form-section"
-    id="cg15-h07-panel-WEEKLY" aria-labelledby="cg15-h07-tab-WEEKLY">
-   <h3>Weekly working hours</h3>
-   <p>Add morning and afternoon sessions separately, as on the original
-    CareGanga Doctor Schedule screen. Each session must fit inside verified
-    center consultation hours and be divisible by the slot duration.</p>
-   <div className="form-grid">
-    <label>Consultation slot duration
-     <select value={slot} disabled={!canManage||working||uncertain}
-      onChange={e=>{setSlot(e.target.value);weekKey.current="";}}>
-      <option value="">Choose verified slot duration</option>
-      {[5,10,15,20,30,40,45,60,90,120,180].map(v=>
-       <option key={v} value={v}>{v} minutes</option>)}
-     </select>
-    </label>
-    <label>Effective from
-     <input type="date" value={from} disabled={!canManage||working||uncertain}
-      onChange={e=>{setFrom(e.target.value);weekKey.current="";}}/>
-    </label>
-    <label>Effective until (optional)
-     <input type="date" value={until} disabled={!canManage||working||uncertain}
-      onChange={e=>{setUntil(e.target.value);weekKey.current="";}}/>
-    </label>
-   </div>
-   <div className="role-table-wrap">
-    <table className="role-table">
-     <thead><tr><th>Day</th><th>Current working sessions</th>
-      <th>Action</th></tr></thead>
-     <tbody>{weekdays.map(day=><tr key={day.day}>
-      <th scope="row">
-       <span>{day.label}</span>
-       {canManage&&<label style={{display:"block",fontWeight:400}}>
-        <input type="checkbox" disabled={working||uncertain}
-         checked={windows.some(w=>w.weekday===day.day)}
-         onChange={e=>{
-          setWindows(old=>e.target.checked?
-           old.some(w=>w.weekday===day.day)?old:
-            [...old,{weekday:day.day,startLocal:"",endLocal:""}]:
-            old.filter(w=>w.weekday!==day.day));
-          weekKey.current="";
-         }}/> Available
-       </label>}
-      </th>
-      <td><div className="form-grid">{windows.filter(w=>w.weekday===day.day)
-       .map((w,i)=><div className="toolbar" key={day.day+":"+i}>
-        <label>Opens
-         <input type="time" value={w.startLocal}
-          disabled={!canManage||working||uncertain}
-          onChange={e=>changeDay(day.day,"startLocal",i,e.target.value)}/>
-        </label>
-        <label>Closes
-         <input type="time" value={w.endLocal}
-          disabled={!canManage||working||uncertain}
-          onChange={e=>changeDay(day.day,"endLocal",i,e.target.value)}/>
-        </label>
-        {canManage&&<button type="button" disabled={working||uncertain}
-         onClick={()=>drop(day.day,i)}>Remove session</button>}
-       </div>)}</div></td>
-      <td>{canManage&&<button type="button"
-        disabled={working||uncertain||windows.length>=42}
-        onClick={()=>add(day.day)}>Add session</button>}</td>
-     </tr>)}</tbody>
-    </table>
-   </div>
-   {canManage&&channel==="foundation"&&selected.version>0&&
-    selected.windows.length>0&&<div className="form-section"
-     aria-label="Copy current doctor schedule to another center">
-     <h3>Copy this doctor's working hours to another verified center</h3>
-     <p>The copy is only a draft. Each target must be reviewed and saved separately.
-      Overlapping in-person times at two approved centers are alternative
-      choices only: booking the doctor at one center blocks that time at
-      all others. Different-mode conflicts, incompatible hours or changed
-      revisions are rejected. Existing appointments stay untouched.</p>
-     <label>Another approved center for {selected.doctorName}
-      <select value={copyTarget} disabled={working||uncertain}
-       onChange={e=>{setCopyTarget(e.target.value);setCopyReview(null);}}>
-       <option value="">Choose target center</option>
-       {roster.filter(r=>r.doctorRef===selected.doctorRef&&
-        r.associationRef!==selected.associationRef).map(row=>
-        <option key={row.associationRef} value={row.associationRef}>
-         {row.centerName}</option>)}
-      </select>
-     </label>
-     <button type="button" disabled={!copyTarget||working||uncertain}
-      onClick={reviewCopy}>Review target center</button>
-     {copyReview&&<div className="notice">
-      <p>Copy {selected.windows.length} saved weekly session(s) from
-       <strong> {selected.centerName}</strong> to
-       <strong> {copyReview.centerName}</strong> as an editable draft?</p>
-      <button type="button" disabled={working||uncertain}
-       onClick={()=>void prepareCopy()}>Prepare copy at selected center</button>
-      <button type="button" disabled={working}
-       onClick={()=>setCopyReview(null)}>Keep original schedule</button>
-     </div>}
-    </div>}
-   {canManage&&channel==="foundation"&&selected.version>0&&
-    selected.windows.length>0&&<section className="form-section"
-     aria-label="Bulk apply doctor working hours to verified centers">
-     <h3>Apply this doctor's saved schedule to other centers</h3>
-     <p>Choose up to 8 verified centers from the current filtered doctor list.
-      This is a series of <strong>independent</strong> center saves—not a
-      single transaction. Every target is rechecked for the same doctor,
-      current center approval, timezone, operating hours, other bookings,
-      doctor-global booked time and expected version. Same-time in-person
-      center schedules are exclusive location alternatives, never two
-      concurrent doctor consultations. A rejected center is not changed.</p>
-     <div role="group" aria-label="Select same-doctor target centers">
-      {roster.filter(row=>row.doctorRef===selected.doctorRef&&
-       row.associationRef!==selected.associationRef&&
-       row.centerRef!==selected.centerRef).map(row=>
-       <label key={row.associationRef} style={{display:"block",padding:"5px 0"}}>
-        <input type="checkbox" checked={bulkRefs.includes(row.associationRef)}
-         disabled={working||uncertain||
-          (bulkRefs.length>=8&&!bulkRefs.includes(row.associationRef))}
-         onChange={e=>toggleBulk(row.associationRef,e.target.checked)}/>
-        {" "}{row.centerName}
-       </label>)}
-     </div>
-     {roster.filter(row=>row.doctorRef===selected.doctorRef&&
-      row.associationRef!==selected.associationRef&&
-      row.centerRef!==selected.centerRef).length===0&&
-      <p>No other eligible association is in this filtered list.
-       Adjust the location/search filters to find that doctor's other centers.</p>}
-     <button type="button" disabled={!bulkRefs.length||working||uncertain}
-      onClick={()=>void previewBulk()}>Review selected centers</button>
-     {!!bulkPreview.length&&<div className="notice">
-      <h4>Current target review</h4>
-      <ul>{bulkPreview.map(item=><li key={item.associationRef}>
-       <strong>{item.centerName}:</strong> {item.eligible?
-        "Eligible for independent target Save; final conflicts are checked again.":
-        item.reason}
-      </li>)}</ul>
-      <label><input type="checkbox" checked={bulkAcknowledged}
-       disabled={working||uncertain||!bulkPreview.some(item=>item.eligible)||
-        !!bulkOutcomes.length}
-       onChange={e=>setBulkAcknowledged(e.target.checked)}/>
-       I understand each center may save or be rejected separately.
-       I will verify each saved result and any uncertain response.
-      </label>
-      <button type="button" disabled={working||uncertain||
-       !bulkAcknowledged||!bulkPreview.some(item=>item.eligible)||
-       !!bulkOutcomes.length}
-       onClick={()=>void applyBulk()}>
-       Apply to {bulkPreview.filter(item=>item.eligible).length} reviewed center(s)
-      </button>
-     </div>}
-     {!!bulkOutcomes.length&&<div className="notice" role="status">
-      <h4>Individual center results</h4>
-      <ul>{bulkOutcomes.map(item=><li key={item.associationRef}>
-       <strong>{item.centerName}:</strong> {item.status==="SAVED"?
-        "Saved":"Not confirmed"} — {item.detail}
-      </li>)}</ul>
-      <p>Any unlisted target was not attempted. Refresh and inspect each
-       target's current schedule before another change.</p>
-     </div>}
-    </section>}
-   {canManage&&<div className="toolbar cg15-h07-save-bar"
-    aria-label="Save or discard verified doctor working hours">
-    <button type="button" className="primary" onClick={()=>void saveWeek()}
-     disabled={working||uncertain||!from||!slot||windows.length===0||
-      windows.some(w=>!w.startLocal||!w.endLocal)}>
-     {working?"Saving…":"Save verified working hours"}</button>
-    <button type="button" disabled={working}
-     onClick={()=>{if(window.confirm("Discard unsaved schedule changes?"))void select(selected.associationRef);}}>Discard unsaved changes</button>
-   </div>}
-   </section>}
-   {(tab==="LEAVE"||tab==="HOLIDAY")&&<section role="tabpanel"
-    className="form-section" id={"cg15-h07-panel-"+tab}
-    aria-labelledby={"cg15-h07-tab-"+tab}>
-   <h3>{tab==="HOLIDAY"?"Center holidays":"Doctor leave and blocked time"}</h3>
-   <p>Leave is an independent approval request, not an automatic booking
-    cancellation. A center-specific block never modifies another center's
-    confirmed patient record.</p>
-   <div className="role-table-wrap"><table className="role-table">
-    <thead><tr><th>Type</th><th>Starts</th><th>Ends</th><th>State</th>
-     <th>Action</th></tr></thead>
-    <tbody>{selected.exceptions.filter(e=>tab==="HOLIDAY"?
-     e.kind==="HOLIDAY":e.kind!=="HOLIDAY").map(e=><tr key={e.exceptionRef}>
-     <td>{clean(e.kind)}</td>
-     <td>{new Date(e.startAt).toLocaleString("en-IN")}</td>
-     <td>{new Date(e.endAt).toLocaleString("en-IN")}</td>
-     <td>{clean(e.state)}</td>
-     <td>{canManage&&e.kind!=="LEAVE"&&e.state==="ACTIVE"&&
-      <button type="button" disabled={working||uncertain}
-       onClick={()=>void cancel(e)}>Cancel block</button>}</td>
-    </tr>)}</tbody>
-   </table></div>
-   {selected.exceptions.filter(e=>tab==="HOLIDAY"?
-    e.kind==="HOLIDAY":e.kind!=="HOLIDAY").length===0&&
-    <p role="status">No saved {tab==="HOLIDAY"?"center holidays":"leave or blocked time"}.</p>}
-   {canManage&&selected.version>0&&<>
-    <div className="form-grid">
-     <label>Request type
-      <select value={kind} disabled={working||uncertain||tab==="HOLIDAY"}
-       onChange={e=>{setKind(e.target.value as typeof kind);exceptionKey.current="";}}>
-       {tab==="HOLIDAY"?<option value="HOLIDAY">Center holiday</option>:<>
-        <option value="LEAVE">Doctor leave — requires independent review</option>
-        <option value="BLOCK">Center-specific blocked time</option>
-       </>}
-      </select>
-     </label>
-     <label>Starts at ({selected.timeZone} center time)
-      <input type="datetime-local" value={blockFrom} disabled={working||uncertain}
-       onChange={e=>{setBlockFrom(e.target.value);exceptionKey.current="";}}/>
-     </label>
-     <label>Ends at ({selected.timeZone} center time)
-      <input type="datetime-local" value={blockUntil} disabled={working||uncertain}
-       onChange={e=>{setBlockUntil(e.target.value);exceptionKey.current="";}}/>
-     </label>
-     <label>Reason (private)
-      <textarea rows={2} value={reason} maxLength={240}
-       disabled={working||uncertain}
-       onChange={e=>{setReason(e.target.value);exceptionKey.current="";}}/>
-     </label>
-    </div>
-    <button type="button" disabled={working||uncertain||!blockFrom||
-     !blockUntil||reason.trim().length<3}
-     onClick={()=>void saveException()}>
-     {working?"Saving…":tab==="HOLIDAY"?
-      "Record center holiday":"Record leave or blocked time"}</button>
-   </>}
-   </section>}
-  </div>}
-   </div>
  </section>;
 }

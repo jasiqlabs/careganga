@@ -9,7 +9,8 @@ export function HealthSelect({
   onChange,
   disabled=false,
   ariaLabel,
-  compact=false
+  compact=false,
+  size="md"
 }:{
   value:string;
   options:readonly HealthSelectOption[];
@@ -17,6 +18,7 @@ export function HealthSelect({
   disabled?:boolean;
   ariaLabel?:string;
   compact?:boolean;
+  size?:"sm"|"md";
 }){
   const [open,setOpen]=useState(false);
   const rootRef=useRef<HTMLDivElement|null>(null);
@@ -40,7 +42,7 @@ export function HealthSelect({
   },[open]);
 
   return (
-    <div ref={rootRef} className={`cg-hselect${compact?" cg-hselect--compact":""}`}>
+    <div ref={rootRef} className={`cg-hselect${compact?" cg-hselect--compact":""}${size==="sm"?" cg-hselect--sm":""}`}>
       <button
         type="button"
         className="cg-hselect-trigger"
