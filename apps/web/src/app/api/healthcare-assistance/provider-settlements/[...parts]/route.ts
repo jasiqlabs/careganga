@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {cookies} from "next/headers";
 export const dynamic="force-dynamic";
@@ -26,7 +27,7 @@ function permitted(p:string[],method:"GET"|"POST"){
 }
 async function proxy(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!permitted(parts,method))return fail(404,"Original settlement action unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Use the authorized Foundation settlement page.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in to your Foundation account.");

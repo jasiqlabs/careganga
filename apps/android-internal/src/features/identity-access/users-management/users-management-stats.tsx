@@ -23,7 +23,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
   const cards = [
     {
       id: "total",
-      label: "Total Employees",
+      label: "Total Accounts",
       value: summary?.total ?? null,
       icon: (color: string) => <IconUsers size={20} color={color} />,
       bg: "#EFF6FF",
@@ -32,16 +32,16 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
     },
     {
       id: "active",
-      label: "Active",
+      label: "Active Accounts",
       value: summary?.active ?? null,
       icon: (color: string) => <IconUserCheck size={20} color={color} />,
       bg: "#ECFDF5",
       iconColor: "#059669",
-      badgeText: "Operational"
+      badgeText: "Active"
     },
     {
       id: "suspended",
-      label: "On Hold",
+      label: "Suspended Accounts",
       value: summary?.suspended ?? null,
       icon: (color: string) => <IconHourglass size={20} color={color} />,
       bg: "#F5F3FF",
@@ -50,7 +50,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
     },
     {
       id: "inactive",
-      label: "Inactive",
+      label: "Deactivated Accounts",
       value: summary?.deactivated ?? null,
       icon: (color: string) => <IconUserX size={20} color={color} />,
       bg: "#FFF1F2",
@@ -76,7 +76,7 @@ export function UsersSummaryStats({ summary }: UsersSummaryStatsProps) {
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.container}
-      accessibilityLabel="Employee Summary Statistics"
+      accessibilityLabel="Staff Account Summary Statistics"
     >
       {cards.map(card => (
         <View key={card.id} style={styles.card}>

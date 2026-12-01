@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,7 +12,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"|"PATCH"){
   ||p.length===2&&id.test(p[0])&&((p[1]==="cancel"||p[1]==="submit"||p[1]==="public-release")&&method==="POST"||(p[1]==="review-history"||p[1]==="public-release")&&method==="GET")
   ||p.length===3&&id.test(p[0])&&p[1]==="public-release"&&p[2]==="withdraw"&&method==="POST";
  if(!valid)return reply({message:"CSR action unavailable."},404);
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return reply({message:"CSR changes must originate from the staff panel."},403);
  const session=(await cookies()).get("cg_staff_session")?.value;
  if(!session)return reply({message:"Sign in again."},401);

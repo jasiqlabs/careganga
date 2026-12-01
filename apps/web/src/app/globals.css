@@ -7233,7 +7233,7 @@ button:disabled {
   background: #F8FAFC !important;
   border: 1px solid #E2E8F0 !important;
   border-radius: 9999px !important;
-  padding: 0.48rem 4.25rem 0.48rem 2.4rem !important;
+  padding: 0.48rem 1rem 0.48rem 2.4rem !important;
   font-size: 0.82rem !important;
   color: #1E293B !important;
   outline: none !important;
@@ -18659,7 +18659,7 @@ button:disabled {
 .shell > .sidebar .sidebar-link:focus-visible,.shell > .sidebar .sidebar-collapse-btn:focus-visible,.shell > .sidebar .sidebar-close-btn:focus-visible {outline:2px solid #fff;outline-offset:-2px;}
 .shell > .sidebar .sidebar-menu-disclosure {font-family:inherit;}
 .shell > .sidebar .sidebar-menu-chevron {margin-left:auto;flex-shrink:0;opacity:.7;}
-.shell > .sidebar .sidebar-menu-children {border-left:1px solid #253552;margin-left:1rem;padding-left:.75rem;display:grid;gap:2px;min-width:0;}
+.shell > .sidebar .sidebar-menu-children {border-left:1px solid #253552;margin:6px 0 4px 1rem;padding-left:.75rem;display:grid;gap:4px;min-width:0;}
 @media(prefers-reduced-motion:reduce){.shell > .sidebar,.shell > .sidebar .sidebar-link{transition:none!important;}}
 .sidebar .sidebar-brand-name strong { letter-spacing: 0.05em; font-size: 0.94rem; }
 .sidebar .sidebar-brand-name span { color: #D1DDF5; font-size: 0.72rem; letter-spacing: 0.12em; }

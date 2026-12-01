@@ -168,6 +168,125 @@ export function CmsProjectExplorer({
   const supportHref = donateHref || "/contact";
   const supportLabel = isDonatePublished ? "Support" : "Enquire";
 
+  if (slug === "upcoming-projects") {
+    return (
+      <div style={{ background: "#FAF7EE", minHeight: "100vh", paddingBottom: 64 }}>
+        <section style={{ position: "relative", width: "100%", height: "clamp(240px,34vw,390px)", overflow: "hidden", background: "#0F2942" }}>
+          <img
+            src="/images/upcoming-projects-hero.jpg"
+            alt="CareGanga Upcoming Projects"
+            style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center", display: "block" }}
+          />
+          <svg
+            viewBox="0 0 1440 84"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            style={{ position: "absolute", left: 0, right: 0, bottom: -1, width: "100%", height: "clamp(38px,6vw,74px)", display: "block" }}
+          >
+            <path d="M0,30 Q720,92 1440,30 L1440,84 L0,84 Z" fill="#FAF7EE" />
+          </svg>
+        </section>
+
+        <section style={{ padding: "18px 20px 36px", textAlign: "center" }}>
+          <div style={{ maxWidth: 820, margin: "0 auto" }}>
+            <h1 style={{ fontSize: "clamp(30px,4.5vw,46px)", fontWeight: 800, color: "#0F2942", margin: 0, fontFamily: 'Georgia,"Times New Roman",serif' }}>
+              {pageTitle || "Upcoming Projects"}
+            </h1>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, margin: "12px auto 14px" }}>
+              <span style={{ width: 56, height: 1, background: "#D4A843" }} />
+              <Sprout size={18} color="#16A34A" />
+              <span style={{ width: 56, height: 1, background: "#D4A843" }} />
+            </div>
+            <p style={{ fontSize: 15, color: "#475569", margin: 0, lineHeight: 1.6 }}>
+              {pageIntro || "Planned humanitarian, environmental and community welfare initiatives by CareGanga Foundation for the coming months."}
+            </p>
+          </div>
+        </section>
+
+        <section style={{ maxWidth: 1120, margin: "0 auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: 20 }}>
+          {projects.length === 0 ? (
+            <div style={{ background: "#fff", borderRadius: 16, padding: 48, textAlign: "center", border: "1px solid #E2E8F0" }}>
+              <p style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#0F2942" }}>No upcoming projects published yet.</p>
+            </div>
+          ) : (
+            projects.map((p) => (
+              <article
+                key={p.slug}
+                style={{
+                  background: "#fff",
+                  borderRadius: 20,
+                  border: "1px solid #E2E8F0",
+                  boxShadow: "0 8px 28px rgba(15,23,42,0.06)",
+                  padding: 20,
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                  gap: 24,
+                  alignItems: "center",
+                }}
+              >
+                <div style={{ borderRadius: 14, overflow: "hidden", background: "#F1F5F9", aspectRatio: "16 / 10", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  {p.coverSrc ? (
+                    <img src={p.coverSrc} alt={p.title} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  ) : (
+                    <FolderKanban size={36} color="#94A3B8" />
+                  )}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, padding: "4px 10px", borderRadius: 999, background: "#ECFDF5", color: "#15803D", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <CalendarClock size={12} /> {p.status}
+                      </span>
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "#FDF2F8", color: "#9D174D", textTransform: "uppercase" }}>
+                        {p.category}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 12.5, color: "#64748B", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <MapPin size={13} /> {p.area}
+                    </span>
+                  </div>
+
+                  <h2 style={{ margin: 0, fontSize: "clamp(20px, 2.2vw, 25px)", fontWeight: 800, color: "#B91C1C", lineHeight: 1.25 }}>{p.title}</h2>
+                  <p style={{ margin: 0, fontSize: 14, color: "#475569", lineHeight: 1.65 }}>{p.summary}</p>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", paddingTop: 12, borderTop: "1px solid #F1F5F9" }}>
+                    <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <Calendar size={16} color="#16A34A" />
+                        <div>
+                          <div style={{ fontSize: 11, color: "#64748B" }}>Launch date</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#0F172A" }}>{p.launch || "To be announced"}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      href={supportHref}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 7,
+                        padding: "10px 22px",
+                        borderRadius: 999,
+                        background: "linear-gradient(135deg, #F97316 0%, #EA580C 100%)",
+                        color: "#fff",
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                        textDecoration: "none",
+                        boxShadow: "0 4px 14px rgba(234,88,12,0.28)",
+                      }}
+                    >
+                      <Heart size={14} /> Support Project
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            ))
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="cg-work-v2-root">
       {/* A. Deep Slate Hero Section */}
@@ -175,7 +294,7 @@ export function CmsProjectExplorer({
         <div className="cg-work-v2-hero-inner">
           <span className="cg-work-v2-pill">
             <Sprout size={14} aria-hidden="true" />
-            {slug === "upcoming-projects" ? "UPCOMING FIELD INITIATIVES" : "CMS GROUND INITIATIVES"}
+            {"CMS GROUND INITIATIVES"}
           </span>
           <h1>
             {titleLead} {titleAccent && <span>{titleAccent}</span>}
@@ -278,11 +397,11 @@ export function CmsProjectExplorer({
             );
           })}
           <Link
-            href={slug === "upcoming-projects" ? "/our-work" : "/upcoming-projects"}
+            href={"/upcoming-projects"}
             className="cg-work-v2-cat-pill is-cross"
           >
             <CalendarClock size={15} aria-hidden="true" />
-            <span>{slug === "upcoming-projects" ? "All Approved Projects" : "Upcoming Projects"}</span>
+            <span>{"Upcoming Projects"}</span>
           </Link>
         </div>
       </section>

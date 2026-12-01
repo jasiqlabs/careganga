@@ -204,7 +204,7 @@ export class AccountsService {
   }
   /** Greenfield: an authorized Admin directly creates an ACTIVE account with one eligible role. */
   async create(bearer:string,input:{displayName:string;mobile:string;email?:string|null;
-    password:string;roleRef:string;requestKey:string},correlationRef:string):Promise<CommandResult>{
+    password:string;roleRef:string;requestKey:string;currentPassword?:string},correlationRef:string):Promise<CommandResult>{
     if(!input||typeof input!=="object")throw new BadRequestException("Check staff details");
     const displayName=typeof input.displayName==="string"?
       input.displayName.trim().replace(/\s+/g," "):"";
@@ -218,7 +218,9 @@ export class AccountsService {
     const roleRef=checkRef(input.roleRef);
     checkRef(input.requestKey);
     // Scope and role assignment are *both* checked before commit; do not let Admin UI dictate authority.
-    await this.actor(bearer,"roles.assign");
+    const assignmentActor=await this.actor(bearer,"roles.assign");
+    const selected=await this.db.query<{is_protected:boolean}>(`SELECT is_protected FROM role WHERE id=$1 AND realm_id=$2 AND active`,[roleRef,assignmentActor.realmId]);
+    if(selected.rows[0]?.is_protected)await this.sessions.limitFoundationRootProof(assignmentActor);
     const key=Buffer.from(process.env.IDENTITY_ENCRYPTION_KEY??"","base64");
     if(key.length!==32)throw new Error("Protected identity key unavailable");
     const passwordProof=createHmac("sha256",key).update(input.password,"utf8").digest("hex");
@@ -226,7 +228,11 @@ export class AccountsService {
     return this.perform(bearer,"accounts.create","CREATE",input.requestKey,
       {displayName,mobile,email,roleRef,passwordProof},correlationRef,async(client,actor)=>{
         await this.authorize(client,actor,"roles.assign");
-        await this.eligibleRole(client,roleRef,actor.realmId);
+        const selected=await client.query<{is_protected:boolean;normalized_name:string}>(`SELECT is_protected,normalized_name FROM role WHERE id=$1 AND realm_id=$2 AND active FOR SHARE`,[roleRef,actor.realmId]);
+        if(selected.rows[0]?.is_protected){
+          if(selected.rows[0].normalized_name!=="super admin")throw new ForbiddenException("Choose an eligible Foundation role");
+          await this.sessions.requireFreshFoundationRootProof(client,actor,input.currentPassword??"");
+        }else await this.eligibleRole(client,roleRef,actor.realmId);
         const created=await client.query<{id:string;revision:number}>(String.raw`
           INSERT INTO account(realm_id,display_name,normalized_mobile,normalized_email,
              contact_phone,status)

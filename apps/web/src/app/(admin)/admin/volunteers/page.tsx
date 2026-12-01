@@ -5,7 +5,8 @@ import {UnavailablePage} from "../../../../shared/unavailable-page";
 import {VolunteerStaffWorkspace} from "../../../../features/volunteers/volunteer-staff-workspace";
 export const dynamic="force-dynamic";
 export const metadata={title:"Volunteer Applications & Directory | CareGanga Foundation",robots:{index:false,follow:false}};
-export default async function VolunteersPage(){
+export default async function VolunteersPage({searchParams}:{searchParams:Promise<{case?:string|string[]}>}){
+ const params=await searchParams;const initialCaseRef=typeof params.case==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(params.case)?params.case:undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -27,7 +28,7 @@ export default async function VolunteersPage(){
    <FoundationAdminNav active="volunteers" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")}
     canViewBranches={actions.includes("foundation.branches.view")} canViewFoundation={actions.includes("foundation.profile.view")}/>
-   <main className="workspace"><VolunteerStaffWorkspace canReview={canReview} canRoster={canRoster}
+   <main className="workspace"><VolunteerStaffWorkspace initialCaseRef={canReview?initialCaseRef:undefined} canReview={canReview} canRoster={canRoster}
     canExport={canRoster&&actions.includes("volunteers.export")}
     canConfigure={canReview&&actions.includes("approvals.process.manage")}
     canIssueCards={canRoster&&actions.includes("volunteers.documents.issue")}

@@ -2,7 +2,7 @@
 import {createHash,randomBytes} from "node:crypto";
 import dns from "node:dns";
 try{dns.setDefaultResultOrder?.("ipv4first");}catch{}
-import {readFileSync,readdirSync,mkdirSync,writeFileSync,existsSync,renameSync} from "node:fs";
+import {readFileSync,readdirSync,mkdirSync,writeFileSync,existsSync,renameSync,realpathSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -262,7 +262,7 @@ async function grantFreshRuntime(c,role){
  for(const x of tables.rows){
   const name="public."+ident(x.relname);
   if(x.relkind==="S"){await c.query("GRANT USAGE,SELECT ON SEQUENCE "+name+" TO "+q);continue;}
-  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":"SELECT,INSERT,UPDATE,DELETE";
+  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":"SELECT,INSERT,UPDATE,DELETE";
   await c.query("GRANT "+access+" ON TABLE "+name+" TO "+q);
  }
  // The install marker is insert-once with an immutable database trigger.
@@ -272,6 +272,22 @@ async function grantCmsUpgradeRuntime(c,role){
  const q=ident(role);
  await c.query("GRANT SELECT,INSERT ON TABLE public.cms_release_install TO "+q);
  await c.query("GRANT SELECT,INSERT,DELETE ON TABLE public.cms_release_asset TO "+q);
+}
+const UPGRADE_RUNTIME_TABLES=new Map([
+ ["10002_cg09_membership_razorpay_checkout.sql",["membership_online_attempt","membership_online_event"]],
+ ["10003_cg04_guest_membership_session.sql",["membership_guest_session"]],
+ ["10004_cg04_volunteer_guest_intake.sql",["volunteer_guest_session"]],
+ ["10005_cg04_volunteer_document_review_notes.sql",["volunteer_document_review","volunteer_internal_note"]],
+ ["10006_cg04_volunteer_staff_registration.sql",["volunteer_staff_registration"]],
+ ["10007_cg19_volunteer_pack.sql",["cg19_volunteer_pack_document"]]
+]);
+async function grantUpgradeTablesRuntime(c,role,pending){
+ const q=ident(role);
+ for(const u of pending){
+  const tables=UPGRADE_RUNTIME_TABLES.get(u.filename);
+  if(!tables)continue;
+  for(const t of tables)await c.query("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public."+ident(t)+" TO "+q);
+ }
 }
 // The only normal startup DDL path. The build contract, database major, exact
 // historical checksums, blank check and release lock are mandatory. No reset,
@@ -311,15 +327,20 @@ async function prepareDeployment(){
     const pending=release.upgrades.slice(rows.length-release.manifest.migrations.length);
     await transaction(owner,async()=>{
      await applyUpgrades(owner,pending);
-     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
-      await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
-     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10001_cg02_department_business_codes.sql"))
-      await owner.query("GRANT USAGE ON SEQUENCE public.cg02_department_code_seq TO "+ident(roles.runtimeRole));
-     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10004_cg19_department_compliance.sql"))
-      await owner.query("GRANT SELECT,INSERT ON TABLE public.cg19_department_evidence_event TO "+ident(roles.runtimeRole));
-     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10005_cg02_department_drafts_approval.sql")){
-      await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg02_department_draft TO "+ident(roles.runtimeRole));
-      await owner.query("GRANT SELECT,INSERT ON TABLE public.cg02_department_draft_revision TO "+ident(roles.runtimeRole));
+     if(roles.ownerRole!==roles.runtimeRole){
+      if(pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
+       await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
+      await grantUpgradeTablesRuntime(owner,roles.runtimeRole,pending);
+      if(pending.some(x=>x.filename==="10010_cg19_application_notifications.sql"))
+       await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
+      if(pending.some(x=>x.filename==="10012_cg02_department_business_codes.sql"))
+       await owner.query("GRANT USAGE ON SEQUENCE public.cg02_department_code_seq TO "+ident(roles.runtimeRole));
+      if(pending.some(x=>x.filename==="10015_cg19_department_compliance.sql"))
+       await owner.query("GRANT SELECT,INSERT ON TABLE public.cg19_department_evidence_event TO "+ident(roles.runtimeRole));
+      if(pending.some(x=>x.filename==="10016_cg02_department_drafts_approval.sql")){
+       await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg02_department_draft TO "+ident(roles.runtimeRole));
+       await owner.query("GRANT SELECT,INSERT ON TABLE public.cg02_department_draft_revision TO "+ident(roles.runtimeRole));
+      }
      }
      requireLedger(await ledger(owner),release.current);
     });
@@ -360,7 +381,7 @@ async function upgrade(){
  }));
 }
 export {cleanDump,requireLedger,requirePrefix,disposable,direct,order,assertAtomicUpgrade,validateUpgrades,readRelease,loadBundle,deploymentPlan,assertSameDatabase,prepareDeployment};
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
+if(process.argv[1]&&realpathSync(resolve(process.argv[1]))===realpathSync(fileURLToPath(import.meta.url)))try{
  switch(process.argv[2]){
   case "contract": {const {current}=readRelease({verifyArchive:true});mkdirSync(dirname(contractFile),{recursive:true});writeFileSync(contractFile,JSON.stringify(current)+"\n");break;}
   case "generate": await generate();break;

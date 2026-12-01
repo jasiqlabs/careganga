@@ -6,9 +6,9 @@ const web=(path:string)=>readFileSync(new URL("../../web/src/"+path,import.meta.
 const native=(path:string)=>readFileSync(new URL("../../android-internal/src/"+path,import.meta.url),"utf8");
 const approval=backend("src/modules/cg-03-registration-approvals/application/department-approval.service.ts");
 const evidence=backend("src/modules/cg-19-documents-notifications/application/department-evidence.service.ts");
-const draft=backend("db/upgrades/10005_cg02_department_drafts_approval.sql");
-const stages=backend("db/upgrades/10006_cg03_department_three_stage_route.sql");
-const docs=backend("db/upgrades/10007_cg19_department_draft_documents.sql");
+const draft=backend("db/upgrades/10016_cg02_department_drafts_approval.sql");
+const stages=backend("db/upgrades/10017_cg03_department_three_stage_route.sql");
+const docs=backend("db/upgrades/10018_cg19_department_draft_documents.sql");
 const panel=web("features/foundation-structure/foundation-structure-panel.tsx");
 const screen=native("features/foundation-structure/foundation-structure-screen.tsx");
 const proxy=web("app/api/foundation/[...parts]/route.ts");

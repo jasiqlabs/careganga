@@ -81,7 +81,7 @@ export function AdvancedSearchPanel({
                 type="text"
                 value={filters.keyword}
                 onChange={e => updateField("keyword", e.target.value)}
-                placeholder="Search by name, ID, email, mob..."
+                placeholder="Search by name, email, mobile..."
                 autoComplete="off"
                 disabled={loading}
               />
@@ -256,7 +256,7 @@ export function AdvancedSearchPanel({
         </div>
 
         {rolesTruncated&&<p className="cg-um-owner-filter-note">First 200 assigned roles shown.</p>}
-        <p id="um-owner-filter-note" className="cg-um-owner-filter-note">Keyword, role and account status search are available. Employee and location filters require the authorized employment directory. {canViewEmployeeDirectory&&<a href="/admin/hr?view=directory">Open Employee Directory</a>}</p>
+        <p id="um-owner-filter-note" className="cg-um-owner-filter-note">Search by name, email, mobile, role or account status. Employment and location filters use the authorized Employee Directory. {canViewEmployeeDirectory&&<a href="/admin/hr?view=directory">Open Employee Directory to use these filters</a>}</p>
         {/* Action Row */}
         <div className="cg-um-search-actions">
           <div className="cg-um-search-actions-left">

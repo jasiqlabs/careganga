@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -176,7 +177,7 @@ function allowed(parts:string[],method:string){
 }
 async function proxy(request:NextRequest,parts:string[],method:string){
   if(!allowed(parts,method))return reply(404,"This healthcare action is unavailable.");
-  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)
+  if(method!=="GET"&&!isAllowedOrigin(request))
     return reply(403,"Submit this healthcare change from CareGanga.");
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)return reply(401,"Sign in to access healthcare registration.");

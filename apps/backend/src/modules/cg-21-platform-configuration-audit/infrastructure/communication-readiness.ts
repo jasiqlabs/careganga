@@ -69,15 +69,16 @@ export async function checkCommunicationReadiness(
       return {result:"CHECK_ACCEPTED",reason:"SERVICE_CONFIRMED"};
     }catch{return {result:"CHECK_FAILED",reason:"UNAVAILABLE"};}
   }
-  if(provider==="razorpay"&&purpose==="donations"){
+  if(provider==="razorpay"&&(purpose==="donations"||purpose==="membership")){
     // CG21 checks actual merchant credentials, not a local checkbox.
     // The secret store pointer must match the deployment's protected key pair.
-    const ref=process.env.CG07_RAZORPAY_SECRET_REF?.trim()??"";
-    const id=process.env.CG07_RAZORPAY_KEY_ID?.trim()??"";
-    const key=process.env.CG07_RAZORPAY_KEY_SECRET?.trim()??"";
+    const membership=purpose==="membership";
+    const ref=(membership?process.env.CG04_RAZORPAY_SECRET_REF:process.env.CG07_RAZORPAY_SECRET_REF)?.trim()??"";
+    const id=(membership?process.env.CG04_RAZORPAY_KEY_ID:process.env.CG07_RAZORPAY_KEY_ID)?.trim()??"";
+    const key=(membership?process.env.CG04_RAZORPAY_KEY_SECRET:process.env.CG07_RAZORPAY_KEY_SECRET)?.trim()??"";
     const webhook=process.env.CG07_RAZORPAY_WEBHOOK_SECRET?.trim()??"";
     if(!ref||reference!==ref||!/^rzp_(live|test)_[A-Za-z0-9]{8,}$/.test(id)||
-      key.length<16||webhook.length<16||
+      key.length<16||(!membership&&webhook.length<16)||
       (process.env.NODE_ENV==="production"&&!id.startsWith("rzp_live_")))
       return {result:"ADAPTER_UNAVAILABLE",reason:"NO_MATCHING_SECRET"};
     try{

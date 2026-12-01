@@ -122,6 +122,41 @@ export class SessionService implements IdentityAuthorization {
       throw new UnauthorizedException();
     return sha256(value.slice(7));
   }
+  async verifyMembershipSession(bearer:string):Promise<VerifiedFoundationActor>{
+    if(typeof bearer!=="string"||!bearer.startsWith("Bearer mg_"))return this.verifySession(bearer);
+    if(!/^Bearer mg_[a-f0-9]{64}$/.test(bearer))throw new UnauthorizedException();
+    const row=(await this.db.query<{id:string;account_id:string;root_realm_id:string;display_name:string}>(`
+      SELECT g.id,g.account_id,g.root_realm_id,a.display_name FROM membership_guest_session g
+      JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id AND a.status='ACTIVE' AND a.membership_guest
+      JOIN access_realm r ON r.id=g.root_realm_id AND r.realm_key='FOUNDATION_ROOT'
+      WHERE g.token_digest=$1 AND g.revoked_at IS NULL AND g.expires_at>now()`,[sha256(bearer.slice(7))])).rows[0];
+    if(!row)throw new UnauthorizedException();
+    // Epoch is explicitly NOT a password proof. Guest actors never enter normal
+    // verifySession, requireAction or password-protected account operations.
+    return {accountId:row.account_id,realmId:row.root_realm_id,displayName:row.display_name,roleName:"Membership guest",activeSessionId:row.id,passwordAuthenticatedAt:new Date(0),membershipGuest:true};
+  }
+  /** Only the volunteer intake/evidence/submission owners may accept this scoped token. */
+  async volunteerIntakeStaff(bearer:string):Promise<VerifiedFoundationActor>{
+    const a=await this.requireAction(bearer,"volunteers.view");
+    for(const capability of ["volunteers.applications.review","approvals.review","documents.files.view"])await this.requireAction(bearer,capability);
+    return a;
+  }
+  async verifyVolunteerSession(bearer:string):Promise<VerifiedFoundationActor>{
+    const assisted=typeof bearer==="string"?/^Bearer vs_(vg_[a-f0-9]{64})\.(\S+)$/.exec(bearer):null;
+    const staff=assisted?await this.volunteerIntakeStaff("Bearer "+assisted[2]):undefined;
+    if(!assisted&&(typeof bearer!=="string"||!bearer.startsWith("Bearer vg_")))return this.verifySession(bearer);
+    if(!assisted&&!/^Bearer vg_[a-f0-9]{64}$/.test(bearer))throw new UnauthorizedException();
+    const row=(await this.db.query<{id:string;account_id:string;root_realm_id:string;display_name:string}>(`
+      SELECT g.id,g.account_id,g.root_realm_id,a.display_name FROM volunteer_guest_session g
+      JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id AND a.status='ACTIVE' AND a.volunteer_guest
+      JOIN access_realm r ON r.id=g.root_realm_id AND r.realm_key='FOUNDATION_ROOT'
+      LEFT JOIN volunteer_staff_registration intake ON intake.root_realm_id=g.root_realm_id AND intake.applicant_account_id=g.account_id
+      WHERE g.token_digest=$1 AND g.revoked_at IS NULL AND g.expires_at>now()
+       AND (($2::uuid IS NULL AND intake.created_by IS NULL) OR (intake.created_by=$2 AND intake.root_realm_id=$3))`,
+       [sha256(assisted?assisted[1]:bearer.slice(7)),staff?.accountId??null,staff?.realmId??null])).rows[0];
+    if(!row)throw new UnauthorizedException();
+    return {accountId:row.account_id,realmId:row.root_realm_id,displayName:row.display_name,roleName:"Volunteer applicant",activeSessionId:row.id,passwordAuthenticatedAt:new Date(0),volunteerGuest:true,...(staff?{volunteerStaff:staff}:{})};
+  }
   async verifySession(bearer: string): Promise<VerifiedFoundationActor> {
     const tokenDigest=this.digestFromBearer(bearer);
     const result=await this.db.query<{

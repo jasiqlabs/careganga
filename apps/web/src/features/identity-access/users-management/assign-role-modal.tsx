@@ -38,9 +38,8 @@ export function AssignRoleModal({
 }: AssignRoleModalProps) {
   if (!isOpen || !account) return null;
 
-  // Standard 11 roles from approved wireframe
+  // Standard eligible roles (protected Super Admin is excluded from ordinary assignment)
   const standardRoleNames = [
-    "Super Admin",
     "Sub Admin",
     "State Coordinator",
     "District Coordinator",

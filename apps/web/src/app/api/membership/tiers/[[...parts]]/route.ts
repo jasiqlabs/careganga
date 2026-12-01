@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -7,7 +8,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const valid=(!parts.length&&(method==="GET"||method==="POST"))||(parts.length===1&&(method==="GET"&&parts[0]==="export"||method==="PATCH"&&id.test(parts[0])));
  const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
  if(!valid)return reply({message:"Membership plan action unavailable."},404);
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Request origin not allowed."},403);
+ if(method!=="GET"&&!isAllowedOrigin(req))return reply({message:"Request origin not allowed."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
  if(!base)return reply({message:"Membership plans unavailable."},503);

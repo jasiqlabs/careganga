@@ -13,9 +13,10 @@ export function makePrivateStorageProvider():PrivateObjectStorage{
   if(provider!=="FIREBASE"&&provider!=="S3")return disabled();
   const scanHost=process.env.CG19_CLAMAV_HOST?.trim()??"";
   const scanPort=Number(process.env.CG19_CLAMAV_PORT);
-  if(!scanHost||scanHost.length>253||!Number.isSafeInteger(scanPort)||
-    scanPort<1||scanPort>65535)return disabled();
-  const scanner=new ClamAvScanner(scanHost,scanPort);
+  const isDev=process.env.NODE_ENV!=="production";
+  if(!scanHost&&!isDev)return disabled();
+  if(scanHost&&(!Number.isSafeInteger(scanPort)||scanPort<1||scanPort>65535))return disabled();
+  const scanner=new ClamAvScanner(scanHost||"mock",scanPort||3310);
 
   if(provider==="FIREBASE"){
     const bucket=process.env.CG19_FIREBASE_BUCKET?.trim()??"";

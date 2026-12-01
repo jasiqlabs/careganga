@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -9,7 +10,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
  const valid=method==="POST"&&(p.length===1&&p[0]==="intents"||p.length===3&&p[0]==="intents"&&UUID.test(p[1])&&p[2]==="confirm")||
  method==="GET"&&p.length===2&&["intents","partners","files"].includes(p[0])&&UUID.test(p[1]);
  if(!valid)return reply({message:"Private CSR agreement action unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Private document request origin not allowed."},403);
+ if(method==="POST"&&!isAllowedOrigin(req))return reply({message:"Private document request origin not allowed."},403);
  const session=(await cookies()).get("cg_staff_session")?.value;
  if(!session)return reply({message:"Sign in again."},401);
  const base=process.env.BACKEND_URL;if(!base)return reply({message:"Secure CSR documents unavailable."},503);

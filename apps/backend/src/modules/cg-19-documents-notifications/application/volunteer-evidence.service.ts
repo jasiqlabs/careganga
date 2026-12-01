@@ -18,8 +18,8 @@ const hash=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("h
 export class VolunteerEvidenceService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly objects:PrivateObjectStorage,private readonly protectedOwner:ProtectedAccessOwnerService){}
  private async run<T>(token:string,work:(tx:PoolClient,a:Actor)=>Promise<T>){
-  const a=await this.sessions.verifySession(token),tx=await this.db.connect();
-  try{await tx.query("BEGIN");await this.identity.verifiedCommunityApplicant(tx,a);const r=await work(tx,a);await tx.query("COMMIT");return r;}
+  const a=await this.sessions.verifyVolunteerSession(token),tx=await this.db.connect();
+  try{await tx.query("BEGIN");await this.identity.volunteerApplicant(tx,a);const r=await work(tx,a);await tx.query("COMMIT");return r;}
   catch(e){try{await tx.query("ROLLBACK");}catch{}if(e&&typeof e==="object"&&"code" in e&&["23505","23503","23514","40001","40P01","55P03","P0001"].includes(String(e.code)))throw changed();throw e;}finally{tx.release();}
  }
  private async own(tx:PoolClient,a:Actor,app:string,version:number|null,write=false){
@@ -41,11 +41,11 @@ export class VolunteerEvidenceService{
  }
  private async statusInTx(tx:PoolClient,a:Actor,row:Intent){
   const file=(await tx.query<{id:string;revision:number}>("SELECT id,revision FROM cg19_volunteer_private_file WHERE realm_id=$1 AND intent_id=$2 AND revoked_at IS NULL",[a.realmId,row.id])).rows[0];
-  return {uploadRef:row.id,status:row.status==="INITIATED"&&row.reserved_until.getTime()<=Date.now()?"EXPIRED":row.status,fileRef:row.status==="VALIDATED"?file?.id??null:null,fileVersion:row.status==="VALIDATED"?file?.revision??null:null,cleanVerified:row.status==="VALIDATED"&&!!file};
+  return {uploadRef:row.id,status:["INITIATED","UNKNOWN"].includes(row.status)&&row.reserved_until.getTime()<=Date.now()?"EXPIRED":row.status,fileRef:row.status==="VALIDATED"?file?.id??null:null,fileVersion:row.status==="VALIDATED"?file?.revision??null:null,cleanVerified:row.status==="VALIDATED"&&!!file};
  }
  async initiate(token:string,raw:unknown){
   const x=object(raw,["applicationRef","applicationVersion","requestKey","classification","mime","sizeBytes","sha256"]);
-  const app=uuid(x.applicationRef),version=int(x.applicationVersion,1,2147483647,"application revision"),key=uuid(x.requestKey),classification=pick(x.classification,["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT"] as const,"document type"),mime=pick(x.mime,["application/pdf","image/jpeg","image/png","image/webp"] as const,"file format"),size=int(x.sizeBytes,1,10485760,"file size");
+  const app=uuid(x.applicationRef),version=int(x.applicationVersion,1,2147483647,"application revision"),key=uuid(x.requestKey),classification=pick(x.classification,["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT","VOLUNTEER_IDENTITY_BACK","VOLUNTEER_PAN_FRONT","VOLUNTEER_PAN_BACK"] as const,"document type"),mime=pick(x.mime,["application/pdf","image/jpeg","image/png","image/webp"] as const,"file format"),size=int(x.sizeBytes,1,10485760,"file size");
   if(classification==="VOLUNTEER_PORTRAIT"&&mime==="application/pdf"||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw new BadRequestException("Choose a supported document or photo.");
   const sha=x.sha256,digest=hash([app,version,classification,mime,size,sha]);
   const row=await this.run(token,async(tx,a)=>{
@@ -55,8 +55,8 @@ export class VolunteerEvidenceService{
    if(prior){if(prior.request_digest!==digest)throw changed();return prior;}
    const active=(await tx.query("SELECT 1 FROM cg19_volunteer_private_file WHERE realm_id=$1 AND application_id=$2 AND classification=$3 AND revoked_at IS NULL",[a.realmId,app,classification])).rowCount;
    if(active)throw new ConflictException("Remove the existing document before replacing it.");
-   const pending=(await tx.query("SELECT 1 FROM cg19_volunteer_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND classification=$4 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() LIMIT 1",[a.realmId,app,version,classification])).rowCount;
-   if(pending)throw new ConflictException("An upload is still pending. Check its status or try again after it expires.");
+   const pending=(await tx.query<Intent>("SELECT * FROM cg19_volunteer_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND classification=$4 AND requested_by=$5 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() LIMIT 1 FOR UPDATE",[a.realmId,app,version,classification,a.accountId])).rows[0];
+   if(pending){if(pending.request_digest===digest)return pending;throw new ConflictException("A different upload is pending. Select the same file to retry, or discard the unfinished upload before choosing a replacement.");}
    const added=(await tx.query<Intent>("INSERT INTO cg19_volunteer_file_intent(realm_id,application_id,application_version,requested_by,request_key,request_digest,classification,mime,size_bytes,sha256,object_key,reserved_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+interval '15 minutes') RETURNING *",[a.realmId,app,version,a.accountId,key,digest,classification,mime,size,sha,"careganga/private/cg19/volunteer/"+a.realmId+"/"+randomUUID()])).rows[0];
    await this.event(tx,a,added,"UPLOAD_INITIATED");return added;
   });
@@ -74,6 +74,14 @@ export class VolunteerEvidenceService{
    if(!ok.rowCount)throw changed();return {uploadRef:row.id,status:"UPLOAD_READY",uploadUrl:reservation.url,uploadHeaders:reservation.headers,expiresAt:reservation.expiresAt,cleanVerified:false};
   });
  }
+ async discard(token:string,ref:string){return this.run(token,async(tx,a)=>{
+  const row=await this.intent(tx,a,ref,true);
+  if(row.status==="VALIDATED")throw new ConflictException("This document has already been verified. Remove the verified document to replace it.");
+  if(["INITIATED","UNKNOWN"].includes(row.status)){
+   await tx.query("UPDATE cg19_volunteer_file_intent SET status='REJECTED',updated_at=now() WHERE realm_id=$1 AND id=$2 AND status IN('INITIATED','UNKNOWN')",[a.realmId,row.id]);await this.event(tx,a,row,"UPLOAD_REJECTED");
+  }
+  return {uploadRef:row.id,status:"REJECTED",cleanVerified:false};
+ });}
  async status(token:string,ref:string){return this.run(token,async(tx,a)=>this.statusInTx(tx,a,await this.intent(tx,a,ref)));}
  async confirm(token:string,ref:string){
   const row=await this.run(token,(tx,a)=>this.intent(tx,a,ref,true));
@@ -96,7 +104,7 @@ export class VolunteerEvidenceService{
   const app=uuid(appRef);return this.run(token,async(tx,a)=>{
    const current=await this.own(tx,a,app,null);
    const files=(await tx.query("SELECT id AS \"fileRef\",classification,mime,size_bytes::int AS \"sizeBytes\",revision AS \"fileVersion\",application_version AS \"applicationVersion\",created_at AS \"createdAt\" FROM cg19_volunteer_private_file WHERE realm_id=$1 AND application_id=$2 AND revoked_at IS NULL ORDER BY classification",[a.realmId,app])).rows;
-   const pending=(await tx.query("SELECT id AS \"uploadRef\",classification,status,reserved_until AS \"expiresAt\" FROM cg19_volunteer_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() ORDER BY created_at LIMIT 2",[a.realmId,app,current.version])).rows;
+   const pending=(await tx.query("SELECT id AS \"uploadRef\",classification,status,reserved_until AS \"expiresAt\" FROM cg19_volunteer_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() ORDER BY created_at LIMIT 5",[a.realmId,app,current.version])).rows;
    return {files,pending};
   });
  }

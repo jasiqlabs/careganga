@@ -1,10 +1,11 @@
+import { isAllowedOrigin } from "../../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
 const BAD=(status:number,message:string)=>NextResponse.json({message},{
  status,headers:{"Cache-Control":"private, no-store"}});
 async function forward(req:NextRequest,method:"GET"|"POST"){
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return BAD(403,"Submit the protected patient review from CareGanga.");
  const bearer=(await cookies()).get("cg_staff_session")?.value;
  if(!bearer)return BAD(401,"Sign in to the authorized Foundation account.");

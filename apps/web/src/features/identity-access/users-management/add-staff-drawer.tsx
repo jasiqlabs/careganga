@@ -29,6 +29,8 @@ interface AddStaffDrawerProps {
   onPhoneChange: (val: string) => void;
   newPassword: string;
   onNewPasswordChange: (val: string) => void;
+  currentPassword:string;
+  onCurrentPasswordChange:(val:string)=>void;
   roleRef: string;
   onRoleRefChange: (val: string) => void;
   busy: boolean;
@@ -53,6 +55,7 @@ export function AddStaffDrawer({
   onPhoneChange,
   newPassword,
   onNewPasswordChange,
+  currentPassword,onCurrentPasswordChange,
   roleRef,
   onRoleRefChange,
   busy,
@@ -65,6 +68,7 @@ export function AddStaffDrawer({
   useEffect(() => { if (!isOpen) setShowPassword(false); }, [isOpen]);
   if (!isOpen) return null;
   const selectedArea = requiredAreaLabel(roles.find(r => r.value === roleRef));
+  const protectedRole=roles.some(r=>r.value===roleRef&&r.protected);
 
   return (
     <div className="cg-um-drawer-backdrop" role="presentation" onClick={e => {
@@ -90,7 +94,7 @@ export function AddStaffDrawer({
                 <span className="cg-um-staff-badge">STAFF</span>
               </div>
               <p className="cg-um-drawer-subtitle">
-                Provision standard field staff account
+                Create a Foundation staff account
               </p>
             </div>
           </div>
@@ -109,7 +113,7 @@ export function AddStaffDrawer({
         {/* Informational Banner */}
         <div className="cg-um-drawer-banner green">
           <ShieldCheckIcon size={18} className="cg-um-banner-icon" />
-          <span>Enter field staff profile identity and initial account login credentials.</span>
+          <span>Enter staff identity and initial account login credentials.</span>
         </div>
 
         {/* Drawer Form Body */}
@@ -264,6 +268,7 @@ export function AddStaffDrawer({
               </div>
             </div>
 
+            {protectedRole&&<div className="cg-um-field"><p className="cg-um-field-hint">Super Admin has full Foundation access. Confirm this protected action with your own current password.</p><label htmlFor="um-current-password">YOUR CURRENT PASSWORD <span className="req">*</span></label><input id="um-current-password" type="password" required minLength={8} maxLength={1024} autoComplete="current-password" value={currentPassword} onChange={e=>onCurrentPasswordChange(e.target.value)} disabled={busy}/></div>}
             {/* Error / Notice Display */}
             {notice && (
               <div className={`cg-um-notice-box ${notice.kind}`} role={notice.kind === "success" ? "status" : "alert"}>
@@ -291,7 +296,7 @@ export function AddStaffDrawer({
             <button
               type="submit"
               className="cg-um-btn cg-um-btn-green"
-              disabled={busy || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef) || fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8}
+              disabled={busy || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef) || fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8 || (protectedRole&&currentPassword.length<8)}
             >
               <UserPlusIcon size={16} />
               <span>{busy ? "Saving…" : "Create Staff Account"}</span>
