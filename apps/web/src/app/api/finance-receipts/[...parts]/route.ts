@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,7 +12,7 @@ async function handler(request:NextRequest,ctx:Ctx){
  if(!status&&!issue&&!download)return NextResponse.json({message:"Private document action unavailable."},{status:404});
  if(issue&&request.method!=="POST"||!issue&&request.method!=="GET")
   return NextResponse.json({message:"Private receipt action unavailable."},{status:405});
- if(issue&&request.headers.get("origin")!==request.nextUrl.origin)
+ if(issue&&!isAllowedOrigin(request))
   return NextResponse.json({message:"Open the original CareGanga Finance receipt form."},{status:403});
  const session=(await cookies()).get("cg_staff_session")?.value;
  if(!session)return NextResponse.json({message:"Session expired. Sign in again."},{status:401});

@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -7,7 +8,7 @@ const reply=(v:unknown,status=200)=>NextResponse.json(v,{status,headers:{"Cache-
 export async function POST(req:NextRequest,ctx:Ctx){
  const parts=(await ctx.params).parts??[];
  if(!(parts.length===0||parts.length===1&&parts[0]==="intents"||parts.length===3&&parts[0]==="intents"&&uuid.test(parts[1])&&parts[2]==="confirm"||parts.length===2&&uuid.test(parts[0])&&parts[1]==="submit"))return reply({message:"Volunteer registration action unavailable."},404);
- if(req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Submit this form from the Foundation admin panel."},403);
+ if(!isAllowedOrigin(req))return reply({message:"Submit this form from the Foundation admin panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
  if(!base)return reply({message:"Volunteer registration service unavailable."},503);

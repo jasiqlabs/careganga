@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,7 +12,7 @@ export async function POST(request:NextRequest,ctx:Context){
  if(parts.length!==3||parts[0]!=="redemptions"||
   !UUID.test(parts[1])||parts[2]!=="prepare-issue")
   return response({message:"That stock issue action is unavailable."},404);
- if(request.nextUrl.search||request.headers.get("origin")!==request.nextUrl.origin)
+ if(request.nextUrl.search||!isAllowedOrigin(request))
   return response({message:"Use the authenticated Foundation stock issue action."},403);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return response({message:"Sign in as authorized Foundation stock staff."},401);

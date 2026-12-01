@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,7 +12,7 @@ async function request(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  const preview=route==="intake/preview",intake=route==="intake";
  if(!(method==="GET"?(reimbursement||roster||exporting||intakeList):(preview||intake)))
   return reply({message:"Volunteer action unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return reply({message:"Submit intake through the Foundation staff panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return reply({message:"Sign in again."},401);

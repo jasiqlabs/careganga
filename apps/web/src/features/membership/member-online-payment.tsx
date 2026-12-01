@@ -3,12 +3,6 @@ import {useEffect,useRef,useState} from "react";
 import type {CG04MembershipCheckout} from "@careganga/api-contracts";
 import styles from "./membership-reference.module.css";
 
-declare global {
- interface Window {
-  Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
- }
-}
-
 function safeCheckout(value:unknown):value is string{
  if(typeof value!=="string")return false;
  try{
@@ -17,98 +11,83 @@ function safeCheckout(value:unknown):value is string{
  }catch{return false;}
 }
 
-function checkoutSDK(): Promise<void> {
- return new Promise<void>((resolve,reject)=>{
-  if(typeof window!=="undefined"&&window.Razorpay){resolve();return;}
-  const previous=document.querySelector<HTMLScriptElement>('script[data-cg04-checkout="razorpay"]');
-  if(previous){
-   previous.addEventListener("load",()=>resolve(),{once:true});
-   previous.addEventListener("error",()=>reject(Error("Checkout unavailable.")),{once:true});
-   return;
-  }
-  const script=document.createElement("script");
-  script.dataset.cg04Checkout="razorpay";
-  script.src="https://checkout.razorpay.com/v1/checkout.js";
-  script.async=true;
-  script.referrerPolicy="no-referrer";
-  script.onload=()=>window.Razorpay?resolve():reject(Error("Checkout unavailable."));
-  script.onerror=()=>reject(Error("Verified checkout cannot be loaded."));
+type RazorpayModal={open:()=>void;on:(event:string,fn:()=>void)=>void};
+type RazorpayOptions={key:string;order_id:string;amount:number;currency:"INR";name:string;description:string;theme:{color:string};handler:()=>void;modal:{ondismiss:()=>void}};
+type RazorpayConstructor=new(options:RazorpayOptions)=>RazorpayModal;
+let checkoutScript:Promise<RazorpayConstructor>|undefined;
+function loadCheckout(){
+ const w=window as Window&{Razorpay?:RazorpayConstructor};
+ if(w.Razorpay)return Promise.resolve(w.Razorpay);
+ if(!checkoutScript)checkoutScript=new Promise<RazorpayConstructor>((resolve,reject)=>{
+  const script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.async=true;
+  const fail=()=>{window.clearTimeout(timeout);script.remove();reject(Error("Unable to load Razorpay Checkout. Please try again."));};
+  const timeout=window.setTimeout(fail,15000);
+  script.onload=()=>{window.clearTimeout(timeout);if(w.Razorpay)resolve(w.Razorpay);else fail();};script.onerror=fail;
   document.head.appendChild(script);
- });
+ }).catch(e=>{checkoutScript=undefined;throw e;});
+ return checkoutScript;
 }
-
+function canOpenOrder(v:CG04MembershipCheckout){
+ return v.checkoutKind==="ORDER"&&v.status==="LINK_READY"&&/^order_[A-Za-z0-9]+$/.test(v.orderId??"")&&/^rzp_(test|live)_[A-Za-z0-9]+$/.test(v.keyId??"")&&/^\d+$/.test(v.amountMinor??"")&&Number.isSafeInteger(Number(v.amountMinor))&&Number(v.amountMinor)>0;
+}
 export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAutoStart,onCaptured}:{applicationRef?:string;caseRef?:string;autoStart?:boolean;onAutoStart?:()=>void;onCaptured?:()=>void}){
  const [state,setState]=useState<CG04MembershipCheckout|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[password,setPassword]=useState("");
- const seq=useRef(0),running=useRef(false);
+ const seq=useRef(0),running=useRef(false),active=useRef(false),lastCheck=useRef(0),timer=useRef<number|undefined>(undefined),nextDelay=useRef(8000),modalOpen=useRef(false),opening=useRef(false);
+ const callbacks=useRef({onAutoStart,onCaptured});callbacks.current={onAutoStart,onCaptured};
  const url=caseRef?"/api/membership/reviews/"+caseRef+"/online-payment":"/api/community/applications/"+applicationRef+"/checkout";
-
- async function launchRazorpay(checkout: CG04MembershipCheckout){
+ const stop=()=>{if(timer.current!==undefined)window.clearTimeout(timer.current);timer.current=undefined;};
+ const schedule=(delay:number)=>{stop();if(!active.current||caseRef||modalOpen.current||opening.current||document.visibilityState!=="visible")return;timer.current=window.setTimeout(()=>{void check(false,false,false,true);},delay);};
+ async function openCheckout(v:CG04MembershipCheckout){
+  if(v.status!=="LINK_READY"||modalOpen.current||opening.current)return;
+  if(v.checkoutKind!=="ORDER"){if(safeCheckout(v.checkoutUrl))window.open(v.checkoutUrl,"_blank","noopener,noreferrer");return;}
+  if(!canOpenOrder(v)){setError("Original payment order is not available. Refresh payment status.");return;}
+  opening.current=true;stop();
   try{
-   setBusy(true);
-   await checkoutSDK();
-   if(!window.Razorpay)throw Error("Razorpay checkout is unavailable.");
-   const opts: Record<string,unknown>={
-    key:checkout.keyId||"rzp_test_T3AVzr7XsdAfl9",
-    name:"CareGanga Foundation",
-    description:"CareGanga Foundation Membership Fee",
-    theme:{color:"#00565b"},
-    handler:()=>{void check();},
-    modal:{ondismiss:()=>{void check();}}
-   };
-   if(checkout.orderId){
-    opts.order_id=checkout.orderId;
-   }
-   if(checkout.amountMinor){
-    opts.amount=Number(checkout.amountMinor);
-    opts.currency="INR";
-   }
-   const rzp=new window.Razorpay(opts);
-   rzp.open();
-  }catch{
-   if(checkout.checkoutUrl&&safeCheckout(checkout.checkoutUrl)){
-    window.open(checkout.checkoutUrl,"_blank","noopener,noreferrer");
-   }
-  }finally{
-   setBusy(false);
-  }
+   const Razorpay=await loadCheckout();if(!active.current||document.visibilityState!=="visible")return;
+   const done=()=>{modalOpen.current=false;nextDelay.current=8000;if(active.current){if(!running.current)void check(false,false,false);else schedule(3000);}};
+   const checkout=new Razorpay({key:v.keyId!,order_id:v.orderId!,amount:Number(v.amountMinor),currency:"INR",name:"CareGanga Foundation",description:"Membership fee",theme:{color:"#00565b"},handler:done,modal:{ondismiss:done}});
+   checkout.on("payment.failed",()=>{if(active.current)setError("Payment was not confirmed. Check your payment status before retrying.");});
+   modalOpen.current=true;checkout.open();
+  }catch(e){modalOpen.current=false;if(active.current)setError(e instanceof Error?e.message:"Unable to open checkout.");}
+  finally{opening.current=false;}
  }
-
- async function check(create=false,cancel=false,open=false){
-  if(running.current)return;running.current=true;const n=++seq.current;setBusy(true);setError("");
+ async function check(create=false,cancel=false,open=false,background=false){
+  if(!active.current||running.current||modalOpen.current||opening.current||document.visibilityState!=="visible")return;
+  if(background&&Date.now()-lastCheck.current<5000){schedule(5000);return;}
+  stop();running.current=true;lastCheck.current=Date.now();const n=++seq.current;
+  if(!background)setBusy(true);setError("");
+  let retry=false;
   try{
    const method=caseRef||create?"POST":"GET";
-   const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(32000),...(method==="POST"?{headers:{"Content-Type":"application/json"},body:JSON.stringify(caseRef?{cancelUnpaid:cancel,...(cancel?{currentPassword:password}:{})}:{})}:{})});
-   const v=await r.json();
-   if(!r.ok||!v||typeof v.status!=="string")throw Error(v?.message??"Payment status unavailable.");
-   if(n!==seq.current||document.visibilityState!=="visible")return;
+   const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(32000),...(method==="POST"?{headers:{"Content-Type":"application/json"},body:JSON.stringify(caseRef?{cancelUnpaid:cancel,...(cancel?{currentPassword:password}:{})}:{checkoutKind:"ORDER"})}:{})});
+   const v=await r.json() as CG04MembershipCheckout&{message?:string};
+   if(!r.ok||!v||typeof v.status!=="string")throw Error(r.status===429?"Payment verification is temporarily busy. We will check again. Do not pay twice.":v?.message??"Payment status unavailable. Do not pay twice.");
+   if(n!==seq.current||!active.current||document.visibilityState!=="visible")return;
    setState(v);
-   if(v.status==="CAPTURED"){onCaptured?.();}
-   if(open&&!caseRef&&v.status==="LINK_READY"){
-    void launchRazorpay(v);
-   }
-  }
-  catch(e){if(n===seq.current){setState(null);setError(e instanceof Error?e.message:"Payment could not be confirmed. Do not pay twice.");}}
-  finally{running.current=false;setPassword("");if(n===seq.current)setBusy(false);}
+   if(v.status==="CAPTURED"){callbacks.current.onCaptured?.();retry=true;}
+   else if(["LINK_READY","RESERVED","UNKNOWN"].includes(v.status))retry=true;
+   if(open&&!caseRef&&v.status==="LINK_READY")await openCheckout(v);
+   nextDelay.current=v.status==="UNKNOWN"||v.status==="RESERVED"?Math.min(30000,nextDelay.current*2):10000;
+  }catch(e){if(n===seq.current&&active.current&&document.visibilityState==="visible"){setState(old=>old?.status==="CAPTURED"?old:null);setError(e instanceof Error?e.message:"Payment could not be confirmed. Do not pay twice.");retry=true;nextDelay.current=Math.min(30000,nextDelay.current*2);}}
+  finally{running.current=false;if(active.current&&n===seq.current){setPassword("");setBusy(false);if(retry)schedule(nextDelay.current);}else if(active.current&&!caseRef&&document.visibilityState==="visible")schedule(5000);}
  }
-
- useEffect(()=>{const clear=()=>{if(document.visibilityState!=="visible"){seq.current++;setState(null);setBusy(false);setPassword("");}else if(!caseRef){void check();}};document.addEventListener("visibilitychange",clear);return()=>{seq.current++;document.removeEventListener("visibilitychange",clear);};},[]);
- useEffect(()=>{if(caseRef)return;const timer=window.setTimeout(()=>{if(autoStart)onAutoStart?.();void check(autoStart,false,autoStart);},0);return()=>window.clearTimeout(timer);},[url,autoStart]);
  useEffect(()=>{
-  if(caseRef||state?.status==="CAPTURED")return;
-  if(state?.status==="LINK_READY"){
-   const poll=window.setInterval(()=>{void check(false,false,false);},3000);
-   return()=>window.clearInterval(poll);
-  }
- },[caseRef,state?.status]);
-
+  active.current=true;nextDelay.current=8000;lastCheck.current=0;
+  const resume=()=>{if(document.visibilityState!=="visible")return;nextDelay.current=8000;if(!caseRef&&!running.current&&!modalOpen.current&&!opening.current){if(Date.now()-lastCheck.current>=5000)void check(false,false,false,true);else schedule(5000);}};
+  const visibility=()=>{if(document.visibilityState!=="visible"){stop();seq.current++;setState(null);setBusy(false);setPassword("");}else resume();};
+  document.addEventListener("visibilitychange",visibility);window.addEventListener("focus",resume);window.addEventListener("pageshow",resume);
+  if(!caseRef){const initial=autoStart;timer.current=window.setTimeout(()=>{if(initial)callbacks.current.onAutoStart?.();void check(initial,false,initial);},0);}
+  return()=>{active.current=false;seq.current++;stop();document.removeEventListener("visibilitychange",visibility);window.removeEventListener("focus",resume);window.removeEventListener("pageshow",resume);};
+ },[url]);
  if(caseRef){
   return <div className="cg04-panel"><h3>Razorpay payment</h3>
   {error&&<p role="alert">{error}</p>}
-  {state&&<p role="status">{state.status==="CAPTURED"?"Razorpay capture confirmed. Finance verification is still required.":state.status==="LINK_READY"?"Secure checkout is ready.":state.status==="CLOSED"?"Original unpaid checkout is closed.":state.status==="NOT_STARTED"?"No online payment attempt yet.":"Original payment outcome is not confirmed. Do not start another payment."}</p>}
+  {state&&<p role="status">{state.status==="CAPTURED"?"Payment received. Bank reconciliation and membership approval are separate.":state.status==="LINK_READY"?"Secure checkout is ready.":state.status==="CLOSED"?"Original unpaid checkout is closed.":state.status==="NOT_STARTED"?"No online payment attempt yet.":"Original payment outcome is not confirmed. Do not start another payment."}</p>}
+  {state?.checkoutKind==="ORDER"&&["LINK_READY","RESERVED","UNKNOWN"].includes(state.status)&&<p>Standard Razorpay orders cannot be cancelled from this screen. Resolve the original order with Finance before rejecting or changing the application.</p>}
   {state?.paymentReference&&<p>Gateway payment reference: {state.paymentReference}</p>}
   <div className="cg04-buttons">
    <button type="button" disabled={busy} onClick={()=>void check()}>{busy?"Checking…":"Refresh payment status"}</button>
-   {state&&["LINK_READY","RESERVED","UNKNOWN"].includes(state.status)&&<><label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="button" disabled={busy||password.length<8} onClick={()=>{if(window.confirm("Cancel the original unpaid Razorpay checkout? Captured payments cannot be cancelled here."))void check(false,true);}}>Cancel unpaid checkout</button></>}
+   {state&&state.checkoutKind!=="ORDER"&&["LINK_READY","RESERVED","UNKNOWN"].includes(state.status)&&<><label>Current Foundation password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="button" disabled={busy||password.length<8} onClick={()=>{if(window.confirm("Cancel the original unpaid Razorpay checkout? Captured payments cannot be cancelled here."))void check(false,true);}}>Cancel unpaid checkout</button></>}
   </div></div>;
  }
 
@@ -130,7 +109,10 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
 
   <div className={styles.paymentActionRow}>
    {state?.available&&(state.status==="NOT_STARTED"||state.status==="CLOSED")&&<button type="button" disabled={busy} className={styles.proceedPaymentButton} onClick={()=>void check(true,false,true)}>Proceed to Pay with Razorpay →</button>}
-   {state?.status==="LINK_READY"&&<button type="button" disabled={busy} className={styles.proceedPaymentButton} onClick={()=>void launchRazorpay(state)}>Proceed to Pay with Razorpay →</button>}
+   {state&&canOpenOrder(state)&&<button type="button" disabled={busy} className={styles.proceedPaymentButton} onClick={()=>void check(false,false,true)}>Proceed to Pay with Razorpay →</button>}
+   {state?.status==="LINK_READY"&&state.checkoutKind!=="ORDER"&&safeCheckout(state.checkoutUrl)&&<a className={styles.proceedPaymentButton} href={state.checkoutUrl} target="_blank" rel="noopener noreferrer" onClick={()=>schedule(10000)}>Proceed to Pay with Razorpay →</a>}
+   {state?.status==="LINK_READY"&&<p className={styles.paymentNote}>{state.checkoutKind==="ORDER"?"Complete payment in the secure Razorpay checkout. We will verify your payment automatically.":"Complete the original payment in the secure Razorpay tab, then return here."} If you already paid, do not pay again.</p>}
+   {state&&["RESERVED","UNKNOWN"].includes(state.status)&&<p role="status">Checking your original payment. Do not pay again until it is confirmed.</p>}
    <button type="button" disabled={busy} className="cg04-outline" onClick={()=>void check()}>{busy?"Checking…":"Refresh payment status"}</button>
   </div>
 

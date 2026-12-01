@@ -1,9 +1,10 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import { cookies } from "next/headers";
 import { NextRequest,NextResponse } from "next/server";
 export const dynamic="force-dynamic";
 
 async function proxy(request:NextRequest,method:"GET"|"PATCH"){
-  if(method==="PATCH"&&request.headers.get("origin")!==request.nextUrl.origin)
+  if(method==="PATCH"&&!isAllowedOrigin(request))
     return NextResponse.json({message:"Retry this action from CareGanga."},{status:403});
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)return NextResponse.json({message:"Your staff session has expired."},{status:401});

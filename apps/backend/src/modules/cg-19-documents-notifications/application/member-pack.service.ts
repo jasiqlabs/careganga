@@ -248,12 +248,28 @@ export class MemberPackService{
   const id=uuid(ref);
   const a=mode==="review"?await this.sessions.requireAction(token,"approvals.review"):await this.sessions.verifyMembershipSession(token);
   if(mode==="review")await this.sessions.requireAction(token,"membership.applications.review");
-  const load=()=>this.transaction(async tx=>{
+  return this.renderPaymentSlip(a.realmId,id,a.accountId,mode,async tx=>{
    if(mode==="review"){
     await this.protectedOwner.verifyReviewer(tx,a,"approvals.review",true);
     await this.identity.assertCurrent(tx,a,"membership.applications.review");
     await this.identity.assertCurrent(tx,a,"documents.files.view");
    }else await this.identity.membershipApplicant(tx,a);
+  });
+ }
+ /** Notification only: send the slip to the frozen application email. */
+ async notificationPaymentSlip(realm:string,caseId:string,email:string){
+  const verify=async(tx:PoolClient)=>{
+   const r=await tx.query(`SELECT 1 FROM cg03_case c JOIN account a ON a.realm_id=c.realm_id AND a.id=c.proposer_id
+    JOIN membership_application m ON m.root_realm_id=c.realm_id AND m.id=c.membership_application_id AND m.applicant_account_ref=a.id AND m.submitted_digest=c.membership_review_digest
+    JOIN membership_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.membership_review_ref AND snap.application_id=m.id AND snap.application_version=c.membership_application_version AND snap.source_digest=c.membership_review_digest AND snap.submitted_by=c.proposer_id
+    WHERE c.realm_id=$1 AND c.id=$2 AND c.case_kind='MEMBER_APPLICATION' AND a.status='ACTIVE' AND lower(trim(m.contact_email))=lower(trim($3)) AND lower(trim(snap.source_snapshot->'record'->>'contact_email'))=lower(trim($3)) AND (a.email_verified_at IS NULL OR lower(trim(a.normalized_email))=lower(trim($3)))`,[realm,caseId,email]);
+   if(!r.rowCount)throw new ForbiddenException("Original application email required.");
+  };
+  try{return await this.renderPaymentSlip(realm,caseId,caseId,"review",verify);}catch(e){if(e instanceof ForbiddenException)return null;throw e;}
+ }
+ private async renderPaymentSlip(realm:string,id:string,accountId:string,mode:"review"|"self",authorize:(tx:PoolClient)=>Promise<void>){
+  const load=()=>this.transaction(async tx=>{
+   await authorize(tx);
    const row=(await tx.query<MembershipPaymentSlipSource>(`
     SELECT m.application_ref AS "applicationNumber",m.display_name AS name,
      m.address_text AS address,m.contact_mobile AS mobile,m.contact_email AS email,v.name AS plan,
@@ -281,11 +297,11 @@ export class MemberPackService{
     WHERE m.root_realm_id=$1 AND (($4='review' AND c.id=$2) OR ($4='self' AND m.id=$2 AND m.applicant_account_ref=$3))
       AND (m.accepted_fee_minor=0 OR paid.application_id IS NOT NULL OR g.id IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=m.root_realm_id AND f.application_id=m.id)
-    LIMIT 1`,[a.realmId,id,a.accountId,mode])).rows[0];
+    LIMIT 1`,[realm,id,accountId,mode])).rows[0];
    if(!row)throw new NotFoundException("A current verified membership payment slip is unavailable.");
    // Payment acknowledgement is not a signed membership credential.
    const brand=(await tx.query<{version:number;display_name:string;logo:BrandAsset}>(
-    "SELECT c.version,c.display_name,row_to_json(l) AS logo FROM cg19_member_brand_config c JOIN cg19_member_brand_asset l ON l.root_realm_id=c.root_realm_id AND l.id=c.logo_asset_id AND l.kind='LOGO' AND l.status='VALIDATED' WHERE c.root_realm_id=$1 AND c.status='APPROVED'",[a.realmId])).rows[0]??null;
+    "SELECT c.version,c.display_name,row_to_json(l) AS logo FROM cg19_member_brand_config c JOIN cg19_member_brand_asset l ON l.root_realm_id=c.root_realm_id AND l.id=c.logo_asset_id AND l.kind='LOGO' AND l.status='VALIDATED' WHERE c.root_realm_id=$1 AND c.status='APPROVED'",[realm])).rows[0]??null;
    return {row,brand};
   });
   const first=await load();
@@ -408,6 +424,34 @@ export class MemberPackService{
    await tx.query("INSERT INTO cg19_member_pack_event(root_realm_id,pack_id,actor_ref,action) VALUES($1,$2,$3,'REVOKED')",[a.realmId,p.id,a.accountId]);
    return outward(updated);
   });
+ }
+ /** Internal delivery projection; never exposed as an unauthenticated endpoint.
+  * Attach only to the original submitted application email, with current recipient and ownership checks. */
+ async notificationPack(realm:string,caseId:string,email:string|null){
+  const proof=()=>this.transaction(async tx=>{
+   const row=(await tx.query<Pack&{recipient_matches:boolean}>(`SELECT p.*,COALESCE($3 IS NOT NULL AND lower(trim(app.contact_email))=lower(trim($3)) AND lower(trim(snap.source_snapshot->'record'->>'contact_email'))=lower(trim($3)) AND (a.email_verified_at IS NULL OR lower(trim(a.normalized_email))=lower(trim($3))),false) AS recipient_matches
+    FROM membership_application_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+    JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id AND app.applicant_account_ref=c.proposer_id AND app.submitted_digest=c.membership_review_digest
+    JOIN membership_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.membership_review_ref AND snap.application_id=app.id AND snap.application_version=c.membership_application_version AND snap.source_digest=c.membership_review_digest AND snap.submitted_by=c.proposer_id
+    JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id AND m.account_ref=c.proposer_id
+    JOIN account a ON a.realm_id=m.root_realm_id AND a.id=m.account_ref AND a.status='ACTIVE'
+    JOIN cg19_member_pack p ON p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id AND p.state='ISSUED'
+    WHERE e.root_realm_id=$1 AND e.case_id=$2 ORDER BY p.issue_revision DESC LIMIT 1`,[realm,caseId,email])).rows[0];
+   if(!row)return null;
+   await this.checkCurrent(tx,row);
+   const files=(await tx.query<Document>("SELECT kind,object_key,object_version,content_sha256,state FROM cg19_member_pack_document WHERE root_realm_id=$1 AND pack_id=$2 AND state='ISSUED' ORDER BY kind",[realm,row.id])).rows;
+   if(files.length!==3||kinds.some(k=>!files.some(f=>f.kind===k&&f.object_version&&f.content_sha256)))return null;
+   return {row,files};
+  });
+  const first=await proof();if(!first)return null;
+  const attachments:{filename:string;content:Buffer;contentType:string}[]=[];
+  if(email&&!first.row.recipient_matches)throw new ForbiddenException("Document recipient does not match the original application email.");
+  if(email){
+   for(const f of first.files){const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version!,maxBytes:10485760});if(hash(bytes)!==f.content_sha256)throw changed();attachments.push({filename:"CareGanga-Membership-"+f.kind.toLowerCase()+".pdf",content:bytes,contentType:"application/pdf"});}
+   const after=await proof();if(!after?.row.recipient_matches||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw changed();
+  }
+  const row=first.row;
+  return {memberNumber:row.source_snapshot.memberNumber,issueDate:row.issued_at??row.created_at,startsOn:row.source_snapshot.startsOn,expiresOn:row.source_snapshot.expiresOn,attachments};
  }
  async download(token:string,ref:string,rawKind:string){
   const id=uuid(ref);

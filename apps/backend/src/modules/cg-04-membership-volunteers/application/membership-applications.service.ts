@@ -136,11 +136,11 @@ export class MembershipApplicationsService{
    if(!result)return conflict();await this.audit(tx,a,result.id,result.version,d.key,digest,kind);return {record:await this.self(tx,a,result.id),replayed:false};
   });
  }
- async checkout(token:string,ref:string,create:boolean){
+ async checkout(token:string,ref:string,create:boolean,kind:"LINK"|"ORDER"="LINK"){
   const id=uuid(ref);
   const reserved=await this.run(token,async(tx,a)=>{
    const row=await this.self(tx,a,id,true);
-   return {realm:a.realmId,...await prepareMembershipCheckout(tx,a.realmId,a.accountId,{id,version:row.version,status:row.status,fee:row.feeMinor,digest:(await tx.query<{submitted_digest:string|null}>("SELECT submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2",[a.realmId,id])).rows[0]?.submitted_digest??null},create)};
+   return {realm:a.realmId,...await prepareMembershipCheckout(tx,a.realmId,a.accountId,{id,version:row.version,status:row.status,fee:row.feeMinor,digest:(await tx.query<{submitted_digest:string|null}>("SELECT submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2",[a.realmId,id])).rows[0]?.submitted_digest??null},create,kind)};
   });
   if(!reserved.attempt||!reserved.merchant)return reserved.result;
   const result=await readMembershipProvider(reserved.attempt,reserved.merchant,reserved.fresh);

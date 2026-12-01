@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -17,7 +18,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},{
  status,headers:{"Cache-Control":"private, no-store"}});
 async function forward(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!valid(parts,method))return fail(404,"The private patient file action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Submit private patient file changes from CareGanga.");
  const token=(await cookies()).get("cg_patient_session")?.value;
  if(!token)return fail(401,"Sign in to your patient account to manage private files.");

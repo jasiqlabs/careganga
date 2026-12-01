@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -137,7 +138,7 @@ function allowed(parts:string[],method:string):boolean{
 async function handler(request:NextRequest,parts:string[],method:string){
  if(!allowed(parts,method))return NextResponse.json(
   {message:"This finance action is not available."},{status:404});
- if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(request))
   return NextResponse.json({message:"Submit this form from your CareGanga finance page."},{status:403});
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return NextResponse.json({message:"Your session expired. Sign in again."},{status:401});

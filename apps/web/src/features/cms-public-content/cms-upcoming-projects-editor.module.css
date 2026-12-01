@@ -1,0 +1,86 @@
+.root{padding:24px;max-width:1420px;margin:0 auto;display:flex;flex-direction:column;gap:18px;color:#0f172a}
+.breadcrumb{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#64748b;margin:0}
+.breadcrumbStrong{color:#0f172a;font-weight:700}
+.header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.title{font-size:24px;font-weight:800;color:#0f172a;margin:0;letter-spacing:-.02em}
+.subtitle{font-size:13px;color:#64748b;margin:3px 0 0}
+.btnGreen{display:inline-flex;align-items:center;gap:7px;padding:10px 18px;border-radius:8px;border:none;background:#16a34a;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.btnGreen:hover{background:#15803d}
+.btnOutline{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:12px;font-weight:600;cursor:pointer}
+.btnOutline:hover{background:#f8fafc}
+.btnDanger{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:7px;border:1px solid #fecaca;background:#fff;color:#dc2626;font-size:12px;font-weight:600;cursor:pointer}
+.btnDanger:hover{background:#fef2f2}
+.btnPrimary{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.btnPrimary:disabled,.btnGreen:disabled,.btnOutline:disabled{opacity:.6;cursor:not-allowed}
+
+.kpiGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpiCard{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;display:flex;align-items:center;gap:14px;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+.kpiIcon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.kpiBlue{background:#eff6ff;color:#2563eb}
+.kpiGreen{background:#ecfdf5;color:#16a34a}
+.kpiAmber{background:#fffbeb;color:#d97706}
+.kpiPurple{background:#f5f3ff;color:#7c3aed}
+.kpiLabel{font-size:12px;color:#64748b;font-weight:500;margin:0}
+.kpiValue{font-size:22px;font-weight:800;color:#0f172a;margin:2px 0 0;line-height:1.1}
+
+.workspace{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr);gap:18px;align-items:start}
+.cardsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+.cardSelected{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.16)}
+.cardMedia{position:relative;height:155px;background:#0f172a;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.cardMedia img{width:100%;height:100%;object-fit:cover}
+.pillBrand{position:absolute;top:10px;left:10px;background:rgba(255,255,255,.94);color:#0f172a;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+.pillRight{position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:5px}
+.pillNum{background:rgba(15,23,42,.78);color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
+.pillPub{background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px}
+.pillHidden{background:#fef3c7;color:#b45309;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px}
+.pillLoc{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.82);color:#fff;font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+
+.cardBody{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}
+.cardCat{font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.cardTitle{font-size:14px;font-weight:700;color:#0f172a;margin:0;line-height:1.35}
+.cardDate{font-size:12px;color:#64748b;display:flex;align-items:center;gap:5px}
+.cardActions{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid #f1f5f9}
+.cardActions .btnDanger{margin-left:auto}
+
+.panel{background:#fff;border:1px solid #e2e8f0;border-radius:12px;display:flex;flex-direction:column;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto}
+.panelHead{padding:16px 18px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f1f5f9}
+.panelTitle{font-size:16px;font-weight:700;color:#0f172a;margin:0}
+.closeBtn{width:28px;height:28px;border-radius:50%;border:1px solid #e2e8f0;background:#fff;color:#64748b;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tabBar{display:flex;gap:14px;padding:0 18px;border-bottom:1px solid #e2e8f0;overflow-x:auto}
+.tabBtn{padding:10px 2px;border:none;background:transparent;font-size:12.5px;font-weight:600;color:#64748b;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tabBtnActive{color:#2563eb;border-bottom-color:#2563eb}
+.panelBody{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.panelFoot{padding:14px 18px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:10px}
+
+.reqLabel{font-size:12px;font-weight:700;color:#dc2626;margin:0}
+.fieldLabel{display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px}
+.input,.textarea{width:100%;padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#fff;font-family:inherit}
+.textarea{resize:vertical;min-height:84px}
+.imgGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dropBox{border:1.5px dashed #cbd5e1;border-radius:10px;padding:12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;background:#f8fafc}
+.dropThumb{width:100%;height:74px;object-fit:cover;border-radius:6px}
+.styleBar{display:grid;grid-template-columns:1fr 1fr 90px 1fr;gap:8px;align-items:end}
+.fmtRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fmtBtn{width:28px;height:28px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-weight:700;font-size:12px;cursor:pointer;color:#334155}
+.fmtBtnActive{background:#eff6ff;border-color:#2563eb;color:#1d4ed8}
+.locGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.simCard{border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff}
+.simMedia{position:relative;height:175px;background:#0f172a;display:flex;align-items:center;justify-content:center}
+.simMedia img{width:100%;height:100%;object-fit:cover}
+.simBody{padding:14px;display:flex;flex-direction:column;gap:6px}
+
+.alertErr{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600}
+.alertOk{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600}
+
+@media (max-width:1180px){
+  .workspace{grid-template-columns:1fr}
+  .panel{position:static}
+}
+@media (max-width:768px){
+  .root{padding:14px}
+  .kpiGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cardsGrid,.imgGrid,.styleBar,.locGrid,.grid2{grid-template-columns:1fr}
+}

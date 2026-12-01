@@ -175,7 +175,7 @@ export function VolunteerStaffWorkspace({canReview,canRoster,canExport,canConfig
   {error&&<p role="alert" className="cg04-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {tab==="REVIEW"&&canReview&&policy&&!policy.configured&&<div className="cg04-panel">
    <p>Original independent volunteer review is not yet configured. Draft applications are saved, but cannot be submitted for approval.</p>
-   {canConfigure&&<><label>Confirm current Foundation password<input type="password" value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label>
+   {canConfigure&&<><label>Confirm current Foundation password<input type="password" autoComplete="new-password" value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label>
     <button type="button" className="cg04-primary" disabled={busy||!configPassword} onClick={configure}>Configure original protected review</button></>}
   </div>}
   {loading&&<p role="status">Checking volunteer records…</p>}

@@ -11,6 +11,7 @@ import {VolunteerEvidenceService} from "../../cg-19-documents-notifications/appl
 import {recordCommittedReferralAttribution} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {creditVerifiedCG04Qualification} from "../../cg-13-referrals-rewards/application/verified-qualification.source";
 import {int,object,pick,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
+import {ensureApplicationReviewProcessInTx} from "./ensure-application-review-process";
 type Case={id:string;case_number:string;proposer_id:string;volunteer_review_ref:string;volunteer_application_id:string;volunteer_application_version:number;volunteer_review_digest:string;status:string;revision:number;process_id:string;current_step:number;submitted_at:Date};
 type Snapshot={id:string;source_digest:string;source_snapshot:Record<string,unknown>;application_version:number;submitted_by:string;request_key:string};
 const changed=()=>new ConflictException("The application or review changed. Refresh and review the current record.");
@@ -25,7 +26,7 @@ export class VolunteerApprovalService{
  private async reviewer(token:string){const a=await this.sessions.requireAction(token,"approvals.review");await this.sessions.requireAction(token,"volunteers.applications.review");return a;}
  private async authority(tx:PoolClient,a:Actor){await this.owner.verifyReviewer(tx,a,"approvals.review",true);await this.identity.assertCurrent(tx,a,"volunteers.applications.review");await this.identity.assertCurrent(tx,a,"documents.files.view");}
  private async process(tx:PoolClient,root:string){return (await tx.query<{id:string;version:number}>("SELECT p.id,p.version FROM cg03_volunteer_process_current cur JOIN cg03_process p ON p.id=cur.process_id AND p.realm_id=cur.realm_id WHERE cur.realm_id=$1 AND p.process_kind='VOLUNTEER_APPLICATION' FOR SHARE OF p",[root])).rows[0];}
- async policy(token:string){const a=await this.reviewer(token);return this.run(a,async tx=>{await this.authority(tx,a);const p=await this.process(tx,a.realmId);return {configured:!!p,version:p?.version??0};});}
+ async policy(token:string){const a=await this.reviewer(token);return this.run(a,async tx=>{await this.authority(tx,a);const p=await ensureApplicationReviewProcessInTx(tx,a.realmId,"VOLUNTEER_APPLICATION");return {configured:!!p,version:p?.version??0};});}
  async configure(token:string,raw:unknown){
   const x=object(raw,["currentPassword"]);if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password to configure volunteer review.");
   const password=x.currentPassword,a=await this.sessions.requireAction(token,"approvals.process.manage");await this.sessions.limitFoundationRootProof(a);
@@ -39,7 +40,8 @@ export class VolunteerApprovalService{
   });
  }
  async submit(token:string,appRef:string,raw:unknown){
-  const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(["SUBMIT",id,expected]);
+  const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion","whatsappOptIn"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(x.whatsappOptIn===true?["SUBMIT",id,expected,"WHATSAPP_OPT_IN"]:["SUBMIT",id,expected]);
+  if(x.whatsappOptIn!==undefined&&typeof x.whatsappOptIn!=="boolean")throw new BadRequestException("Choose a valid WhatsApp notification preference.");
   const a=await this.sessions.verifyVolunteerSession(token);
   return this.run(a,async tx=>{
    await this.identity.volunteerApplicant(tx,a);
@@ -53,7 +55,7 @@ export class VolunteerApprovalService{
     const duplicate=await tx.query("SELECT 1 FROM volunteer_application v JOIN volunteer_application current ON current.root_realm_id=v.root_realm_id AND current.id=$2 WHERE v.root_realm_id=$1 AND v.id<>current.id AND v.contact_mobile=current.contact_mobile AND lower(v.contact_email)=lower(current.contact_email) AND lower(v.first_name)=lower(current.first_name) AND lower(v.last_name)=lower(current.last_name) AND v.date_of_birth=current.date_of_birth AND v.status IN('SUBMITTED','RETURNED','APPROVED') LIMIT 1",[a.realmId,id]);
     if(duplicate.rowCount)throw new ConflictException("An application may already exist for these details. Contact the Foundation for assistance.");
    }
-   const process=await this.process(tx,a.realmId);if(!process)throw new ConflictException("Foundation volunteer review is not configured. Your draft is saved; please contact the Foundation.");
+   const process=await ensureApplicationReviewProcessInTx(tx,a.realmId,"VOLUNTEER_APPLICATION");if(!process)throw new ConflictException("Foundation volunteer review is not configured. Your draft is saved; please contact the Foundation.");
    await this.owner.requireDistinctFinalReviewer(tx,a.realmId,a.accountId);
    const files=await this.evidence.frozenProof(tx,a.realmId,id,expected),next=expected+1,source={record:row.source,files},digest=hash([id,next,source]);
    if(a.volunteerGuest&&!a.volunteerStaff&& !["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT","VOLUNTEER_IDENTITY_BACK","VOLUNTEER_PAN_FRONT","VOLUNTEER_PAN_BACK"].every(kind=>files.some(f=>f.classification===kind)))throw new ConflictException("Upload all required volunteer documents before submitting.");
@@ -63,6 +65,7 @@ export class VolunteerApprovalService{
    await tx.query("INSERT INTO volunteer_application_command(root_realm_id,request_key,application_id,result_version,actor_ref,action,payload_digest) VALUES($1,$2,$3,$4,$5,'SUBMIT',$6)",[a.realmId,key,id,next,a.accountId,requestDigest]);
    const previous=(await tx.query<{id:string;status:string}>("SELECT id,status FROM cg03_case WHERE realm_id=$1 AND case_kind='VOLUNTEER_APPLICATION' AND volunteer_application_id=$2 ORDER BY volunteer_application_version DESC LIMIT 1",[a.realmId,id])).rows[0];
    if(previous&&previous.status!=="RETURNED")throw changed();
+   await tx.query("SELECT set_config('careganga.application_whatsapp_opt_in',$1,true)",[x.whatsappOptIn===true?"true":"false"]);
    const c=(await tx.query<Case>("INSERT INTO cg03_case(realm_id,case_number,process_id,process_version,proposer_id,target_account_id,target_role_id,account_name_snapshot,role_name_snapshot,expected_access_version,expected_role_revision,proposal_revision,proposal_digest,request_digest,request_key,case_kind,volunteer_review_ref,volunteer_application_id,volunteer_application_version,volunteer_review_digest,previous_case_id) VALUES($1,'CG-AP-'||lpad(nextval('cg03_public_case_sequence')::text,6,'0'),$2,$3,$4,NULL,NULL,$5,'Volunteer application',NULL,NULL,$6,$7,$8,$9,'VOLUNTEER_APPLICATION',$10,$11,$6,$7,$12) RETURNING *",[a.realmId,process.id,process.version,a.accountId,row.display_name,next,digest,requestDigest,key,s.id,id,previous?.id??null])).rows[0];
    await this.event(tx,a.volunteerStaff??a,c.id,"SUBMITTED");
    // CG13 source-only: freeze one verified referrer from the original CG04

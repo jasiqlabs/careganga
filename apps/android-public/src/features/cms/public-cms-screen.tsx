@@ -179,14 +179,24 @@ function NativeTeamDirectory(){
  useEffect(()=>{void refresh();const sub=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});return()=>{request.current++;sub.remove();};},[refresh]);
  const selectedDesignation=people.some(p=>p.designation===designation)?designation:"";
  const filtered=people.filter(p=>(!name.trim()||p.name.toLowerCase().includes(name.trim().toLowerCase()))&&(!selectedDesignation||p.designation===selectedDesignation));
- return <View style={styles.sections}><View style={[styles.hero,styles.directoryHero]}>{!!text(intro?.eyebrow)&&<Text style={[styles.eyebrow,styles.directoryHeroText]}>{text(intro?.eyebrow)}</Text>}<Text accessibilityRole="header" style={[styles.bigHeading,styles.directoryHeroText]}>{text(intro?.heading)||"Team Directory"}</Text>{!!text(intro?.body)&&<Text style={[styles.heroBody,styles.directoryHeroText]}>{text(intro?.body)}</Text>}</View><View style={styles.card}><Text accessibilityRole="header" style={styles.heading}>Team Directory</Text>
-  <Text style={styles.body}>Only independently published, currently consented names and designations are displayed.</Text>
-  <TextInput accessibilityLabel="Search by name" placeholder="Search by name" maxLength={120} value={name} onChangeText={setName} style={styles.search}/>
-  <View style={styles.actions}>{["",...new Set(people.map(p=>p.designation))].map(v=><CmsButton key={v} title={v||"All designations"} secondary={selectedDesignation!==v} selected={selectedDesignation===v} onPress={()=>setDesignation(v)}/>)}</View>
+ const corePeople=people.filter(p=>/president|founder|ceo|director|secretary|treasurer|trustee|advisor|head/i.test(p.designation));
+ const coreList=corePeople.length?corePeople:people.slice(0,3);
+ return <View style={styles.sections}><View style={[styles.hero,styles.directoryHero]}>{!!text(intro?.eyebrow)&&<Text style={[styles.eyebrow,styles.directoryHeroText]}>{text(intro?.eyebrow)}</Text>}<Text accessibilityRole="header" style={[styles.bigHeading,styles.directoryHeroText]}>{text(intro?.heading)||"Leadership Directory"}</Text><Text style={[styles.heroBody,styles.directoryHeroText]}>Find your team by location and designation</Text></View>
+  <View style={styles.card}><Text accessibilityRole="header" style={styles.heading}>Meet Our Core Team</Text>
+  <Text style={styles.muted}>EXPERIENCED. DEDICATED. COMPASSIONATE.</Text>
+  {coreList.length?coreList.map((p,i)=><View key={`core-${i}`} style={styles.person}><Text style={styles.heading}>{p.name.toUpperCase()}</Text><Text style={styles.role}>{p.designation}</Text></View>):<Text style={styles.muted}>No core team profiles published yet.</Text>}
+  </View>
+  <View style={styles.card}><Text accessibilityRole="header" style={styles.heading}>Team Directory</Text>
+  <Text style={styles.body}>Only approved and published profiles are shown.</Text>
+  <TextInput accessibilityLabel="Search by name" placeholder="Search by name or member ID" maxLength={120} value={name} onChangeText={setName} style={styles.search}/>
+  <View style={styles.actions}>{["",...new Set(people.map(p=>p.designation))].map(v=><CmsButton key={v} title={v||"All Designations"} secondary={selectedDesignation!==v} selected={selectedDesignation===v} onPress={()=>setDesignation(v)}/>)}</View>
   <CmsButton title="Reset filters" secondary onPress={()=>{setName("");setDesignation("");}}/><CmsButton title="Refresh current profiles" secondary onPress={()=>void refresh()}/>
   {unavailable&&<Text accessibilityRole="alert">Some approved team information could not be verified.</Text>}
   {loading?<ActivityIndicator/>:filtered.length?filtered.map((p,i)=><View key={i} style={styles.person}><Text style={styles.heading}>{p.name}</Text><Text style={styles.role}>{p.designation}</Text></View>):<View style={styles.person}><Text style={styles.heading}>{unavailable?"No current matching profiles could be confirmed":name.trim()||designation?"No matching profiles":"No public profiles yet"}</Text><Text style={styles.muted}>{unavailable?"Try again later before relying on the directory.":name.trim()||designation?"Try another name or designation.":"Consented team profiles will appear here once published."}</Text></View>}
- </View></View>;
+  </View>
+  <View style={styles.card}><Text accessibilityRole="header" style={styles.heading}>Why We Work Together</Text>
+  <Text style={styles.body}>{text(intro?.body)||"We believe that teamwork, trust, and transparency are the foundation of real change. Together, we create a stronger, better tomorrow."}</Text>
+  </View></View>;
 }
 /** Same current public Gallery projection as the Web financial report route.
  * No private finance or report-owner data is queried. */

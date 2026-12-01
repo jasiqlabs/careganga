@@ -3,6 +3,7 @@ import {
 } from "@nestjs/common";
 import type {Pool,PoolClient,Notification} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
+import {ApplicationNotificationService} from "../application/application-notification.service";
 import {NotificationService} from "../application/notification.service";
 import {DeliveryService} from "../application/delivery.service";
 import {PayrollEventCaptureService} from "../application/payroll-event-capture.service";
@@ -18,7 +19,7 @@ export class CommunicationWorker implements OnModuleInit,OnModuleDestroy{
   constructor(
     @Inject(DATABASE)private readonly db:Pool,
     private readonly source:NotificationService,
-    private readonly delivery:DeliveryService,private readonly payroll:PayrollEventCaptureService){}
+    private readonly delivery:DeliveryService,private readonly payroll:PayrollEventCaptureService,private readonly applications:ApplicationNotificationService){}
   async onModuleInit(){
     this.stopped=false;
     // One LISTEN connection and one bounded due-index sweep per process.
@@ -120,6 +121,7 @@ export class CommunicationWorker implements OnModuleInit,OnModuleDestroy{
     if(this.busy||this.stopped)return;
     this.busy=true;
     try{
+      try{await this.applications.tick();}catch{/* Original application queue remains durable. */}
       // One bounded durable source check per minute recovers a lost LISTEN
       // hint or more than 1000 events after a long outage.
       if(this.rootRef){

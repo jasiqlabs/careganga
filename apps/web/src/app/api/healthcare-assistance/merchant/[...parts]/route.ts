@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {cookies} from "next/headers";
 export const dynamic="force-dynamic";
@@ -26,7 +27,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},{
 });
 async function relay(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!allowed(parts,method))return fail(404,"This center payment action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Use the verified CareGanga payment screen.");
  const session=(await cookies()).get(parts[0]==="staff"?
   "cg_staff_session":"cg_patient_session")?.value;

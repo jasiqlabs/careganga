@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -31,7 +32,7 @@ const error=(status:number,message:string)=>NextResponse.json({message},
   {status,headers:{"Cache-Control":"no-store"}});
 async function proxy(request:NextRequest,parts:string[],method:"GET"|"POST"){
   if(!permitted(parts,method))return error(404,"This action is not available.");
-  if(method==="POST"&&request.headers.get("origin")!==request.nextUrl.origin)
+  if(method==="POST"&&!isAllowedOrigin(request))
     return error(403,"Please submit this request from CareGanga.");
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)return error(401,"Sign in to access Foundation notices.");

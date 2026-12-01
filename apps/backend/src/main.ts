@@ -8,6 +8,7 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import {initializeGeography} from "./modules/cg-02-foundation-structure/infrastructure/initialize-geography";
 import {provisionInitialRoot} from "./modules/cg-01-identity-access/infrastructure/bootstrap-root";
+import {ensureDefaultApplicationReviewProcesses} from "./modules/cg-03-registration-approvals/application/ensure-application-review-process";
 import {CmsEditorialService} from "./modules/cg-18-cms-public-content/application/cms-editorial.service";
 import { readConfig } from "./core/config/config";
 import { SafeErrorsFilter } from "./core/http/safe-errors.filter";
@@ -92,6 +93,8 @@ async function bootstrap(): Promise<void> {
     // Optional reference-data repair must not prevent existing services from starting.
     try {const geography=await initializeGeography(pool);if(geography.states||geography.districts)console.log("Foundation reference geography initialized:",geography);}
     catch {console.error("Foundation geography initialization failed. Check database permissions and geography master configuration; membership location selection may be unavailable.");}
+    try {await ensureDefaultApplicationReviewProcesses(pool);}
+    catch {console.error("Default application review workflow initialization could not be confirmed.");}
     await app.get(CmsEditorialService).initializeReleaseBaseline();
   }
   catch { await app.close(); throw new Error("Initial application setup failed. Verify protected administrator configuration, bundled assets and database permissions."); }

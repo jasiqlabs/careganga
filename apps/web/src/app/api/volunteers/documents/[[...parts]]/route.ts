@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -19,7 +20,7 @@ function route(parts:string[],method:Method):{path:string;binary:boolean}|null{
 async function proxy(req:NextRequest,ctx:Ctx,method:Method){
  const p=route((await ctx.params).parts??[],method);
  if(!p)return reply({message:"Official volunteer card action is unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Submit this request through the Foundation admin panel."},403);
+ if(method==="POST"&&!isAllowedOrigin(req))return reply({message:"Submit this request through the Foundation admin panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
  if(!base)return reply({message:"Official volunteer cards are unavailable."},503);
