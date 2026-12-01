@@ -255,11 +255,11 @@ export function AccountsScreen({
 
   // Search roles from backend
   const searchRoles = useCallback(
-    async (q = "") => {
+    async (q = "",create=false) => {
       const generation = ++optionsGeneration.current;
       setRolesLoading(true);
       try {
-        const query = new URLSearchParams({ search: q });
+        const query = new URLSearchParams({ search: q,...(create?{purpose:"create-account"}:{}) });
         const result = (await call(token, "roles/options?" + query.toString())) as { options: RoleOption[] };
         if (generation !== optionsGeneration.current) return;
         if (!Array.isArray(result.options)) throw new Error("UNAVAILABLE");
@@ -280,6 +280,8 @@ export function AccountsScreen({
     },
     [token, deny]
   );
+
+  useEffect(()=>{if(createOnly)void searchRoles("",true);},[createOnly,searchRoles]);
 
   // Load audit history
   const loadHistory = useCallback(
@@ -528,6 +530,7 @@ export function AccountsScreen({
     email?: string;
     password: string;
     roleRef: string;
+    currentPassword?:string;
   }) => {
     if (busy || unknown) return;
     setBusy(true);
@@ -540,6 +543,7 @@ export function AccountsScreen({
         mobile: data.phone,
         password: data.password,
         roleRef: data.roleRef,
+        ...(data.currentPassword?{currentPassword:data.currentPassword}:{}),
         requestKey
       });
       setIsAddStaffOpen(false);
@@ -698,7 +702,7 @@ export function AccountsScreen({
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
-                    void searchRoles("");
+                    void searchRoles("",true);
                     setIsAddStaffOpen(true);
                   }}
                   style={styles.addStaffHeaderBtn}
@@ -813,7 +817,7 @@ export function AccountsScreen({
               }}
               roles={roles}
               rolesLoading={rolesLoading}
-              onSearchRoles={searchRoles}
+              onSearchRoles={q=>void searchRoles(q,true)}
               busy={busy}
               uncertain={unknown}
               notice={notice}
@@ -904,7 +908,7 @@ export function AccountsScreen({
         onSelectTab={tab => {
           setActiveNavTab(tab as UserTab);
           if (tab === "history" && !history) void loadHistory();
-          if (tab === "create") void searchRoles("");
+          if (tab === "create") void searchRoles("",true);
         }}
         customTabs={bottomTabs}
       />
@@ -995,7 +999,7 @@ export function AccountsScreen({
         onClose={() => setIsAddStaffOpen(false)}
         roles={roles}
         rolesLoading={rolesLoading}
-        onSearchRoles={searchRoles}
+        onSearchRoles={q=>void searchRoles(q,true)}
         busy={busy}
         uncertain={unknown}
         notice={notice}
