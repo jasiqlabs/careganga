@@ -79,6 +79,7 @@ export interface ModuleActionHandlers {
   openMediaLibraryPage?: () => void;
   openBlogManagementPage?: () => void;
   openTeamMembersPage?: () => void;
+  openUpcomingProjectsPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -690,6 +691,19 @@ export function getAuthorizedModules(
         iconBg: "#EFF6FF",
         iconColor: "#2563EB",
         onOpen: handlers.openTeamMembersPage
+      });
+    }
+    if (handlers.openUpcomingProjectsPage) {
+      list.push({
+        key: "foundationUpcomingProjects",
+        title: "Upcoming Projects",
+        shortLabel: "Projects",
+        description: "Manage upcoming projects shown on /upcoming-projects.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#ECFDF5",
+        iconColor: "#16A34A",
+        onOpen: handlers.openUpcomingProjectsPage
       });
     }
   }
