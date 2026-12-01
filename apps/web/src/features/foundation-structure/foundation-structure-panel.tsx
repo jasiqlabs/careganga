@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./foundation-structure.css";
+import {DocumentBrandingPanel} from "./document-branding-panel";
 import {
   Building2,
   MapPin,
@@ -833,6 +834,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
         </section>
       )}
 
+      {tab === "profile" && can("foundation.profile.view") && can("membership.documents.issue") && <DocumentBrandingPanel legalName={form.legalName}/>}
       {/* TAB 2: Geography */}
       {tab === "geography" && can("foundation.geography.view") && (
         <section className="cg-geo-layout role-workspace">
