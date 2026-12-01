@@ -97,6 +97,7 @@ export class MemberPackService{
    "SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",
    [realm])).rows[0];
   if(!b)throw new ConflictException("Approve genuine Foundation logo, signature and seal before issuing documents.");
+  if(!b.signature_asset_id||!b.seal_asset_id||!b.logo_asset_id)throw new ConflictException("Complete the official logo, signature and seal before issuing credentials.");
   const list=(await tx.query<BrandAsset>(
    "SELECT * FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND id=ANY($2::uuid[]) AND status='VALIDATED' FOR SHARE",
    [realm,[b.signature_asset_id,b.seal_asset_id,b.logo_asset_id]])).rows;
@@ -189,7 +190,7 @@ export class MemberPackService{
    FROM membership_application_effect e JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id AND m.status='ACTIVE' AND m.account_ref=e.actor_ref
    JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.starts_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (t.expires_on IS NULL OR t.expires_on>(now() AT TIME ZONE 'Asia/Kolkata')::date)
    JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
-   JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED'
+   JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED' AND b.logo_asset_id IS NOT NULL AND b.signature_asset_id IS NOT NULL AND b.seal_asset_id IS NOT NULL
    LEFT JOIN LATERAL (SELECT p.state,p.issued_by,p.attempt_count,p.claim_expires_at,COALESCE((SELECT max(ev.occurred_at) FROM cg19_member_pack_event ev WHERE ev.root_realm_id=p.root_realm_id AND ev.pack_id=p.id),p.created_at) AS updated_at FROM cg19_member_pack p WHERE p.root_realm_id=e.root_realm_id AND p.member_id=e.member_id AND p.term_id=e.term_id ORDER BY p.issue_revision DESC LIMIT 1) p ON true
    WHERE (p.state IS NULL OR (p.issued_by=e.actor_ref AND p.attempt_count<5 AND (p.state='PENDING' OR (p.state='UNKNOWN' AND p.updated_at<=now()-interval '2 minutes') OR (p.state='VERIFYING' AND p.claim_expires_at<=now()))))
    AND (t.fee_minor=0 OR EXISTS(SELECT 1 FROM finance_membership_verified_collection f WHERE f.root_realm_id=e.root_realm_id AND f.application_id=e.application_id AND f.amount_minor=t.fee_minor))
