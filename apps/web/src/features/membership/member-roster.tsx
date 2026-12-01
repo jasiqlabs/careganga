@@ -2,41 +2,46 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import type {CG04RosterPage,CG04RosterExport,CG04ReviewPage} from "@careganga/api-contracts";
 import styles from "./members-reference.module.css";
+import programStyles from "./membership-program.module.css";
+import {Users,Crown,Clock,Search,RotateCcw,Download,Eye,FileText,ChevronLeft,ChevronRight} from "lucide-react";
 import {MemberReviewPanel} from "./member-review-panel";
 import {MemberDocumentManager} from "./member-document-manager";
 const categories={ALL:"All tiers",ANNUAL:"Annual",LIFETIME:"Lifetime",HONORARY:"Honorary",STUDENT:"Student",OTHER:"Other"};
 const statuses={ALL:"All statuses",PENDING:"Pending",ACTIVE:"Active",EXPIRED:"Expired",SUSPENDED:"Suspended",CANCELLED:"Cancelled"};
 const human=(v:string)=>v.replaceAll("_"," ").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-type Filter={q:string;status:string;category:string;feeClass:string;joinedFrom:string;joinedTo:string;branch:string;state:string};
-const initial=():Filter=>({q:"",status:"ALL",category:"ALL",feeClass:"ALL",joinedFrom:"",joinedTo:"",branch:"",state:""});
+type Filter={plan:string;expiry:string;q:string;status:string;category:string;feeClass:string;joinedFrom:string;joinedTo:string;branch:string;state:string};
+const initial=():Filter=>({plan:"",expiry:"ALL",q:"",status:"ALL",category:"ALL",feeClass:"ALL",joinedFrom:"",joinedTo:"",branch:"",state:""});
 async function request<T>(url:string):Promise<T>{
  const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(12000)});
  const data=await r.json().catch(()=>null);
  if(!r.ok||data===null)throw Object.assign(new Error(typeof data?.message==="string"?data.message:"Membership roster could not be confirmed."),{status:r.status});
  return data as T;
 }
-export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false,onOverview}:{canExport?:boolean;canIssueDocs?:boolean;canReview?:boolean;onOverview?:(value:CG04RosterPage["overview"]|null)=>void}){
+export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false,onOverview,program=false,planNames=[]}:{canExport?:boolean;canIssueDocs?:boolean;canReview?:boolean;program?:boolean;planNames?:string[];onOverview?:(value:CG04RosterPage["overview"]|null)=>void}){
  const [draft,setDraft]=useState<Filter>(initial),[filter,setFilter]=useState<Filter>(initial),[cursor,setCursor]=useState(""),[history,setHistory]=useState<{cursor:string;pendingOffset:number;memberDone:boolean;pendingDone:boolean}[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
- const seq=useRef(0);
+ const seq=useRef(0),detailAnchor=useRef<HTMLDivElement>(null);
  const [showFilters,setShowFilters]=useState(true);
+ const [reviewTab,setReviewTab]=useState<"OVERVIEW"|"GENERATED">("OVERVIEW");
  const [pendingPage,setPendingPage]=useState<CG04ReviewPage|null>(null),[pendingOffset,setPendingOffset]=useState(0),[memberDone,setMemberDone]=useState(false),[pendingDone,setPendingDone]=useState(false),[pendingError,setPendingError]=useState(false),[pendingLoading,setPendingLoading]=useState(false),[reviewRef,setReviewRef]=useState<string|null>(null);
+ useEffect(()=>{if(program&&(reviewRef||selectedRef))detailAnchor.current?.scrollIntoView({block:"start"});},[program,reviewRef,selectedRef]);
  const pendingCount=canReview?pendingPage?.overview.pending??null:0;
- const includesPending=canReview&&["ALL","PENDING"].includes(filter.status);
+ const includesPending=canReview&&["ALL","PENDING"].includes(filter.status)&&filter.expiry==="ALL";
  const includesMembers=filter.status!=="PENDING";
  useEffect(()=>{if(!canReview){setPendingPage(null);return;}let active=true;setPendingLoading(true);setPendingPage(null);setPendingError(false);
-  const params=new URLSearchParams({status:"PENDING",offset:String(includesPending&&!pendingDone?pendingOffset:0),q:filter.q,category:filter.category,feeClass:filter.feeClass,submittedFrom:filter.joinedFrom,submittedTo:filter.joinedTo,branch:filter.branch,state:filter.state});
+  const params=new URLSearchParams({status:"PENDING",offset:String(includesPending&&!pendingDone?pendingOffset:0),q:filter.q,category:filter.category,feeClass:filter.feeClass,submittedFrom:filter.joinedFrom,submittedTo:filter.joinedTo,branch:filter.branch,state:filter.state,...(program?{plan:filter.plan}:{})});
   void request<CG04ReviewPage>("/api/membership/reviews?"+params).then(p=>{if(active&&document.visibilityState==="visible")setPendingPage(p);}).catch(()=>{if(active)setPendingError(true);}).finally(()=>{if(active)setPendingLoading(false);});
   return()=>{active=false;};
- },[canReview,filter,pendingOffset,pendingDone,includesPending,epoch]);
+ },[canReview,filter,pendingOffset,pendingDone,includesPending,epoch,program]);
  const resetPaging=()=>{setHistory([]);setCursor("");setPendingOffset(0);setMemberDone(false);setPendingDone(false);};
  useEffect(()=>{
   const n=++seq.current;setPage(null);setLoading(true);setError("");
-  const params=new URLSearchParams({...filter,status:includesMembers?filter.status:"ALL",cursor:includesMembers&&!memberDone?cursor:""});
+  const {plan,expiry,...existingFilter}=filter;
+  const params=new URLSearchParams({...existingFilter,...(program?{plan,expiry}:{}),status:includesMembers?filter.status:"ALL",cursor:includesMembers&&!memberDone?cursor:""});
   void request<CG04RosterPage>("/api/membership/members?"+params).then(p=>{if(n===seq.current&&document.visibilityState==="visible")setPage(p);}).catch(e=>{if(n===seq.current){setError(e.message);if(e.status===401)window.location.assign("/admin/login");}}).finally(()=>{if(n===seq.current)setLoading(false);});
   return()=>{seq.current++;};
- },[filter,cursor,epoch,includesMembers,memberDone]);
- useEffect(()=>{const changed=()=>{if(document.visibilityState!=="visible"){seq.current++;setPage(null);setPendingPage(null);setSelectedRef(null);setReviewRef(null);setLoading(true);}else setEpoch(x=>x+1);};document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed);},[]);
+ },[filter,cursor,epoch,includesMembers,memberDone,program]);
+ useEffect(()=>{const changed=()=>{if(document.visibilityState!=="visible"){seq.current++;setPage(null);setPendingPage(null);setSelectedRef(null);setReviewRef(null);setReviewTab("OVERVIEW");setLoading(true);}else setEpoch(x=>x+1);};document.addEventListener("visibilitychange",changed);return()=>document.removeEventListener("visibilitychange",changed);},[]);
  useEffect(()=>{onOverview?.(page?.overview??null);},[page,onOverview]);
  useEffect(()=>()=>onOverview?.(null),[onOverview]);
  const chosen=page?.items.find(m=>m.ref===selectedRef)??null;
@@ -44,7 +49,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  const reset=()=>{setDraft(initial());setFilter(initial());resetPaging();};
  const presets=[{key:"ALL",label:"All Members"},{key:"ACTIVE",label:"Active"},...(canReview?[{key:"PENDING",label:"Pending"}]:[]),{key:"EXPIRED",label:"Expired"},{key:"CANCELLED",label:"Cancelled"}];
  const preset=(key:string)=>{const next={...initial(),status:key};setDraft(next);setFilter(next);resetPaging();setError("");};
- const currentPreset=filter.q===""&&filter.category==="ALL"&&filter.feeClass==="ALL"&&filter.branch===""&&filter.state===""&&filter.joinedFrom===""&&filter.joinedTo===""?filter.status:null;
+ const currentPreset=filter.plan===""&&filter.expiry==="ALL"&&filter.q===""&&filter.category==="ALL"&&filter.feeClass==="ALL"&&filter.branch===""&&filter.state===""&&filter.joinedFrom===""&&filter.joinedTo===""?filter.status:null;
  const total=page&&(pendingCount!==null)?page.overview.total+pendingCount:undefined;
  const memberRows=includesMembers&&!memberDone?page?.items??[]:[];
  const applicationRows=includesPending&&!pendingDone?pendingPage?.items??[]:[];
@@ -57,7 +62,8 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  async function exportCsv(){
   if(busy||!includesMembers)return;setBusy(true);setError("");setNotice("");
   try{
-   const data=await request<CG04RosterExport>("/api/membership/members/export?"+new URLSearchParams(filter));
+   const {plan,expiry,...existingFilter}=filter;
+   const data=await request<CG04RosterExport>("/api/membership/members/export?"+new URLSearchParams({...existingFilter,...(program?{plan,expiry}:{})}));
    if(typeof data.csv!=="string"||!Number.isSafeInteger(data.rows))throw Error("Roster export unavailable.");
    const blob=new Blob([data.csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob);
    const a=document.createElement("a");a.href=url;a.download="CareGanga-approved-member-roster.csv";a.click();
@@ -66,8 +72,9 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  }
  const pct=(n:number)=>total?Math.min(100,Math.max(0,n/total*100)):0;
  const stats:ReadonlyArray<readonly [string,number|null|undefined,string]> = [["Total Members",total,"#5140b1"],["Active Members",page?.overview.active,"#12a150"],["Expired Members",page?.overview.expired,"#f4a000"],["Cancelled Members",page?.overview.cancelled,"#d53239"],["New This Month",page&&(!canReview||pendingPage?.pendingNewThisMonth!==undefined)?(page.overview.newThisMonth??0)+(pendingPage?.pendingNewThisMonth??0):undefined,"#df6e9a"],...(canReview?[["Pending",pendingCount,"#f4a000"] as const]:[])];
- if(canReview&&reviewRef)return <MemberReviewPanel key={reviewRef} canIssueDocs={canIssueDocs} initialCaseRef={reviewRef} onBack={()=>{setReviewRef(null);resetPaging();setEpoch(x=>x+1);}}/>;
+ if(canReview&&reviewRef){const panel=<MemberReviewPanel key={reviewRef} canIssueDocs={canIssueDocs} initialCaseRef={reviewRef} initialDetailTab={program?reviewTab:"OVERVIEW"} onBack={()=>{setReviewRef(null);setReviewTab("OVERVIEW");resetPaging();setEpoch(x=>x+1);}}/>;return program?<div ref={detailAnchor}>{panel}</div>:panel;}
  if(chosen)return <section className={`cg04-roster ${styles.roster}`} aria-label="Member Details">
+  {program&&<div ref={detailAnchor}/>}
   <div className={styles.sectionHead}><h2>Member Details</h2><button type="button" onClick={()=>setSelectedRef(null)}>← Back to Members</button></div>
   <div className={styles.card}><h3>{chosen.name}</h3><p>Member ID: {chosen.memberNumber} · {human(chosen.status)}</p><p>{chosen.mobile} · {chosen.email??"No email provided"}</p><p>{chosen.city}, {chosen.district}{chosen.state?", "+chosen.state:""} · {chosen.branch??"Foundation"}</p></div>
   <section className="cg04-card-preview" aria-label="Member card preview">
@@ -80,6 +87,43 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  </section>
   {canIssueDocs&&<MemberDocumentManager key={chosen.ref} mode="member" memberRef={chosen.ref} memberNumber={chosen.memberNumber} initiallyOpen/>}
  </section>;
+ if(program){
+  const names=Array.from(new Set([...planNames,...combinedPlans.map(p=>p.name)])).filter(Boolean);
+  const incomplete=canReview&&(pendingCount===null||pendingError);
+  const planCount=(name:string)=>!page||incomplete||page.overview.byPlanTruncated&&!page.overview.byPlan?.some(p=>p.name===name)?null:combinedPlans.find(p=>p.name===name)?.count??0;
+  const changeFilter=(next:Filter)=>{next={...next,q:next.q.trim()};setDraft(next);setFilter(next);resetPaging();setError("");};
+  const parts=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const today=["year","month","day"].map(type=>parts.find(p=>p.type===type)?.value??"").join("-");
+  const since=(value:string)=>{const date=new Date(today+"T00:00:00Z");if(value==="30")date.setUTCDate(date.getUTCDate()-29);else if(value==="90")date.setUTCDate(date.getUTCDate()-89);return value?date.toISOString().slice(0,10):"";};
+  const sinceValue=draft.joinedFrom===since("30")?"30":draft.joinedFrom===since("90")?"90":"";
+  const statusText=(status:string)=>status==="PENDING_OWNER"?"Pending activation":status==="SUBMITTED"?"Pending":human(status);
+  const showReview=(ref:string,tab:"OVERVIEW"|"GENERATED"="OVERVIEW")=>{setReviewTab(tab);setReviewRef(ref);};
+  const showMember=(m:CG04RosterPage["items"][number],tab:"OVERVIEW"|"GENERATED"="OVERVIEW")=>{if(canReview&&m.status==="ACTIVE"&&m.reviewCaseRef)showReview(m.reviewCaseRef,tab);else setSelectedRef(m.ref);};
+  const avatar=(name:string)=><span className={programStyles.avatar} aria-hidden="true">{name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join("").toUpperCase()}</span>;
+  const displayed=applicationRows.length+memberRows.length;
+  const metrics=[{label:"Total Members",count:total,Icon:Users,color:"#08a9e5"},...names.map((name,i)=>({label:name,count:planCount(name),Icon:i===1?Crown:Users,color:i===1?"#f59e0b":"#2563eb"})),{label:"Expired Members",count:page?.overview.expired,Icon:Clock,color:"#ef285f"}];
+  return <section className={programStyles.directory} aria-label="Patron roster directory">
+   <aside className={programStyles.overview}><h3>Membership Overview</h3><div className={programStyles.overviewGrid}>{metrics.map((m,i)=><div key={i} className={programStyles.metric}><span style={{background:m.color}}><m.Icon size={18} aria-hidden="true"/></span><div><small>{m.label}</small><strong>{m.count??"—"}</strong></div></div>)}</div>{incomplete&&<small role="status">Pending application totals are unavailable.</small>}{page?.overview.byPlanTruncated&&<small>Some tier totals are unavailable.</small>}</aside>
+   <header className={programStyles.directoryHead}><h2>Patron Roster Directory</h2>{canExport&&<button type="button" disabled={busy||loading||!includesMembers} onClick={()=>void exportCsv()} title="Export approved member records only"><Download size={14}/> Export Members</button>}</header>
+   <nav className={programStyles.tabs} aria-label="Patron tier filters"><button type="button" aria-pressed={!filter.plan&&filter.status==="ALL"} onClick={()=>changeFilter(initial())}>All Members ({total??"—"})</button>{names.map(name=><button type="button" key={name} aria-pressed={filter.plan===name&&filter.status==="ALL"} onClick={()=>changeFilter({...initial(),plan:name})}>{name} ({planCount(name)??"—"})</button>)}{["EXPIRED","CANCELLED"].map(key=><button type="button" key={key} aria-pressed={filter.status===key&&!filter.plan} onClick={()=>changeFilter({...initial(),status:key})}>{human(key)} ({(key==="EXPIRED"?page?.overview.expired:page?.overview.cancelled)??"—"})</button>)}</nav>
+   {error&&<p className="cg04-error" role="alert">{error} <button type="button" onClick={()=>setEpoch(x=>x+1)}>Try again</button></p>}{notice&&<p role="status">{notice}</p>}{pendingError&&<p role="alert">Pending applications could not be loaded. <button type="button" onClick={()=>setEpoch(x=>x+1)}>Refresh</button></p>}
+   <div className={programStyles.tableCard}>
+   <form className={programStyles.filters} onSubmit={apply}>
+    <label className={programStyles.search}><span>Search</span><div><Search size={15} aria-hidden="true"/><input aria-label="Search members" value={draft.q} maxLength={100} placeholder="Search by Member ID, Name, Email, Mobile..." onChange={e=>setDraft(x=>({...x,q:e.target.value}))}/></div></label>
+    <label>Status<select value={filter.status} onChange={e=>changeFilter({...draft,status:e.target.value,expiry:e.target.value==="PENDING"?"ALL":draft.expiry})}>{Object.entries(statuses).filter(([k])=>canReview||k!=="PENDING").map(([k,v])=><option key={k} value={k}>{k==="ALL"?"All Status":v}</option>)}</select></label>
+    <label>Member Since<select value={sinceValue} onChange={e=>changeFilter({...draft,joinedFrom:since(e.target.value),joinedTo:""})}><option value="">All Dates</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label>
+    <label>Expiry Date<select value={filter.expiry} disabled={filter.status==="PENDING"} onChange={e=>changeFilter({...draft,expiry:e.target.value})}><option value="ALL">All Dates</option><option value="NEXT_30">Next 30 days</option><option value="PAST">Past expiry</option><option value="DATED">Fixed expiry</option><option value="LIFETIME">Lifetime</option></select></label>
+    <label>Location<select value={filter.state} onChange={e=>changeFilter({...draft,state:e.target.value})}><option value="">All Locations</option>{stateOptions.map(v=><option value={v.value} key={v.value}>{v.label}</option>)}</select></label>
+    <div className={programStyles.filterActions}><button type="submit" aria-label="Apply search"><Search size={14}/> Search</button><button type="button" onClick={reset}><RotateCcw size={14}/> Reset</button></div>
+   </form>
+   {loading||pendingLoading?<p role="status" className={programStyles.message}>Loading membership records…</p>:page?<><div className={programStyles.tableScroll} role="region" aria-label="Patron roster" tabIndex={0}><table><thead><tr>{["#","Member ID","Name","Email","Mobile","Tier","Join Date","Expiry Date","Status","City / District","Actions"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+    {applicationRows.map((c,i)=><tr key={"application:"+c.caseRef}><td>{i+1}</td><td><button className={programStyles.idLink} onClick={()=>showReview(c.caseRef)}>{c.applicationNumber??c.reference}</button></td><td><div className={programStyles.identity}>{avatar(c.name)}<strong>{c.name}</strong></div></td><td>{c.email??"—"}</td><td>{c.mobile??"—"}</td><td>{c.plan}</td><td>{dateLabel(c.submittedAt)}</td><td>After activation</td><td><span className={programStyles.status} data-status="PENDING">{statusText(c.status)}</span></td><td>{c.city??c.district??"—"}</td><td><div className={programStyles.rowActions}><button type="button" title="View application" aria-label={"View application for "+c.name} onClick={()=>showReview(c.caseRef)}><Eye size={14}/></button><button type="button" title="Generated documents" aria-label={"Documents for "+c.name} onClick={()=>showReview(c.caseRef,"GENERATED")}><FileText size={14}/></button></div></td></tr>)}
+    {memberRows.map((m,i)=><tr key={"member:"+m.ref}><td>{applicationRows.length+i+1}</td><td><button className={programStyles.idLink} onClick={()=>showMember(m)}>{m.memberNumber}</button></td><td><div className={programStyles.identity}>{avatar(m.name)}<strong>{m.name}</strong></div></td><td>{m.email??"—"}</td><td>{m.mobile}</td><td>{m.plan}</td><td>{dateLabel(m.joinedOn)}</td><td>{m.expiresOn?dateLabel(m.expiresOn):"Lifetime"}</td><td><span className={programStyles.status} data-status={m.status}>{human(m.status)}</span></td><td>{m.city||m.district}</td><td><div className={programStyles.rowActions}><button type="button" title="View member" aria-label={"View "+m.name} onClick={()=>showMember(m)}><Eye size={14}/></button>{(canIssueDocs||canReview&&m.status==="ACTIVE"&&m.reviewCaseRef)&&<button type="button" title="Generated documents" aria-label={"Documents for "+m.name} onClick={()=>showMember(m,"GENERATED")}><FileText size={14}/></button>}</div></td></tr>)}
+    {!displayed&&<tr><td colSpan={11} className={programStyles.message}>No membership records match your permitted filters.</td></tr>}
+   </tbody></table></div><footer className={programStyles.pagination}><small>Showing {displayed} records on page {history.length+1}</small><div><button type="button" aria-label="Previous page" disabled={!history.length||busy} onClick={previousPage}><ChevronLeft size={15}/></button><span>{history.length+1}</span><button type="button" aria-label="Next page" disabled={!canNext||busy||pendingError} onClick={nextPage}><ChevronRight size={15}/></button></div><button type="button" onClick={()=>setEpoch(x=>x+1)}>Refresh</button></footer></>:<p className={programStyles.message} role="status">Membership records unavailable.</p>}
+   </div>{canExport&&<small className={programStyles.exportNote}>Export includes approved member records within your permitted scope.</small>}
+  </section>;
+ }
  return <section className={`cg04-roster ${styles.roster}`} aria-label="Members">
  <div className={styles.metrics}>{stats.map(([label,value,color])=><div className={styles.metric} key={label}><span className={styles.metricIcon} style={{background:color}} aria-hidden="true">{label==="Pending"?"◷":label==="Cancelled Members"?"×":"◎"}</span><div><small>{label}</small><strong>{value??"—"}</strong></div></div>)}</div>
  {!!error&&<p className="cg04-error" role="alert">{error} <button type="button" onClick={()=>setEpoch(x=>x+1)}>Try again</button></p>}

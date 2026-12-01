@@ -64,10 +64,10 @@ function GeneratedDocuments({detail,canOpenSlip,slipHref,canIssueDocs,onUpdated,
  {active&&canIssueDocs&&detail.member?.memberRef&&tools&&<MemberDocumentManager key={detail.member.memberRef} mode="member" memberRef={detail.member.memberRef} memberNumber={detail.member.memberNumber} initiallyOpen hideCards onUpdated={onUpdated}/>}
  {active&&!canIssueDocs&&<p className="cg04-muted">An authorized document issuer can generate and download the official member credentials.</p>}</>;
 }
-export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initialCaseRef,onBack}:{canConfigure?:boolean;canIssueDocs?:boolean;initialCaseRef?:string;onBack?:()=>void}){
+export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initialCaseRef,initialDetailTab="OVERVIEW",onBack}:{canConfigure?:boolean;canIssueDocs?:boolean;initialCaseRef?:string;initialDetailTab?:DetailTab;onBack?:()=>void}){
  const router=useRouter();
  const [policy,setPolicy]=useState<CG04ReviewPolicy|null>(null),[page,setPage]=useState<CG04ReviewPage|null>(null),[detail,setDetail]=useState<CG04ReviewCase|null>(null);
- const [detailTab,setDetailTab]=useState<DetailTab>("OVERVIEW");
+ const [detailTab,setDetailTab]=useState<DetailTab>(initialDetailTab);
  const [receiptPreview,setReceiptPreview]=useState(false);
  useEffect(()=>setReceiptPreview(false),[detail?.caseRef,detail?.revision,detailTab]);
  const [status,setStatus]=useState<string>("ALL"),[offset,setOffset]=useState(0),[selected,setSelected]=useState<string|null>(initialCaseRef??null),[epoch,setEpoch]=useState(0);
