@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import Link from "next/link";
-import {ArrowLeft} from "lucide-react";
+import {ArrowLeft,CheckCircle2,Clock,FileText,RotateCcw} from "lucide-react";
 import {HealthSelect} from "./health-select";
 type Application={
  applicationRef:string;reference:string;type:string;name:string;
@@ -111,28 +111,28 @@ export function PartnerApplicationInbox({canManage}:{canManage:boolean}){
   {error&&<p role="alert" className="notice error">{error}</p>}
   <div className="cg-hstats-grid" aria-label="Loaded partner applications summary" aria-busy={loading}>
    <div className="cg-hstat-card cg-hstat-card--green">
-    <div className="cg-hstat-icon cg-hstat-icon--green">A</div>
+    <div className="cg-hstat-icon cg-hstat-icon--green"><FileText size={19} aria-hidden="true"/></div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Loaded Applications</span>
      <strong className="cg-hstat-value">{loading?"—":list.length}</strong>
     </div>
    </div>
    <div className="cg-hstat-card cg-hstat-card--amber">
-    <div className="cg-hstat-icon cg-hstat-icon--amber">⏳</div>
+    <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Pending / In Review</span>
      <strong className="cg-hstat-value">{loading?"—":list.filter(a=>["PENDING","IN_REVIEW"].includes(a.status)).length}</strong>
     </div>
    </div>
    <div className="cg-hstat-card cg-hstat-card--blue">
-    <div className="cg-hstat-icon cg-hstat-icon--blue">✓</div>
+    <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={19} aria-hidden="true"/></div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Linked Partners</span>
      <strong className="cg-hstat-value">{loading?"—":list.filter(a=>a.status==="LINKED").length}</strong>
     </div>
    </div>
    <div className="cg-hstat-card cg-hstat-card--purple">
-    <div className="cg-hstat-icon cg-hstat-icon--purple">↩</div>
+    <div className="cg-hstat-icon cg-hstat-icon--purple"><RotateCcw size={19} aria-hidden="true"/></div>
     <div className="cg-hstat-meta">
      <span className="cg-hstat-label">Returned / Declined</span>
      <strong className="cg-hstat-value">{loading?"—":list.filter(a=>["RETURNED","DECLINED"].includes(a.status)).length}</strong>

@@ -531,21 +531,24 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
           </div>
         </div>
       </div>
-      <form className="cg-hcard" onSubmit={e=>{
+      <form className="cg14-reg-card" onSubmit={e=>{
         e.preventDefault();if(!busy&&!uncertain&&!detailLoading)setAppliedListSearch(listSearch.trim());
       }}>
-        <div className="cg-hcard-header">
-          <h2><Search size={17} aria-hidden="true"/> Find healthcare providers</h2>
+        <div className="cg14-reg-head">
+          <h3><Search size={16} aria-hidden="true"/> Find healthcare providers</h3>
+          {!loading&&<span style={{fontSize:".74rem",opacity:.9}}>{list.length} loaded{nextListOffset!==null?" · more available":""}</span>}
         </div>
-        <div className="cg-hcard-body">
-          <div className="form-grid">
-            <label className="field">Organization name or provider code
+        <div className="cg14-reg-body">
+          <div className="cg14-filter-bar">
+            <label className="cg14-field" style={{flex:"2 1 240px"}}>
+              <span>Organization name or provider code</span>
               <input type="search" maxLength={80} value={listSearch}
                 onChange={e=>setListSearch(e.target.value)}
-                placeholder="Search registered organizations"/>
+                placeholder="Search registered organizations…"/>
             </label>
-            <div className="field">Registration status
-              <HealthSelect ariaLabel="Registration status" value={listStatus}
+            <div className="cg14-field" style={{flex:"1 1 190px"}}>
+              <span>Registration status</span>
+              <HealthSelect size="sm" ariaLabel="Registration status" value={listStatus}
                 disabled={busy||uncertain||detailLoading} onChange={setListStatus}
                 options={[
                   {value:"ALL",label:"All statuses"},
@@ -557,37 +560,38 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
                   {value:"SUSPENDED",label:"Suspended"}
                 ]}/>
             </div>
+            <div className="cg14-filter-actions">
+              <button type="submit" className="cg14-btn-green" disabled={busy||uncertain||detailLoading}><Search size={14} aria-hidden="true"/> Apply search</button>
+              <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||detailLoading} onClick={()=>{
+                setListStatus("ALL");setListSearch("");setAppliedListSearch("");
+              }}>Reset</button>
+            </div>
           </div>
-          <div className="toolbar">
-            <button type="submit" className="primary" disabled={busy||uncertain||detailLoading}>Apply search</button>
-            <button type="button" disabled={busy||uncertain||detailLoading} onClick={()=>{
-              setListStatus("ALL");setListSearch("");setAppliedListSearch("");
-            }}>Reset filters</button>
-          </div>
-          {!loading&&<p role="status" className="muted">
-            {list.length} matching providers loaded{nextListOffset!==null?" — more available":""}.
-          </p>}
         </div>
       </form>
       {!loading&&list.length===0&&
         <p className="cg-module-empty" role="status">No providers match the current filters. Reset filters or register a provider.</p>}
-      <div className="cg-hcard">
-        <div className="cg-hcard-header">
-          <h2><Building2 size={17} aria-hidden="true"/> Provider Directory ({list.length})</h2>
+      <div className="cg14-reg-card">
+        <div className="cg14-reg-head">
+          <h3><Building2 size={16} aria-hidden="true"/> Provider Directory ({list.length})</h3>
           <div className="cg-hcard-actions">
             {canVerify&&<Link className="cg-hpill-btn" href="/admin/health-network/reviews"><ClipboardCheck size={14} aria-hidden="true"/> Review Queue</Link>}
-            {canManage&&<button type="button" className="cg-hpill-btn" disabled={busy||uncertain||detailLoading} onClick={()=>{
+            {canManage&&<button type="button" className="cg-hpill-btn cg-hpill-btn--mint" disabled={busy||uncertain||detailLoading} onClick={()=>{
               detailRequest.current++;activeProvider.current="";setMode("create");setSelected(null);setCenterEditor(null);
               setProvider(emptyProvider());setCenters([blankCenter()]);
               setError("");setNotice("");setUncertain(false);key.current="";
             }}><Plus size={14} aria-hidden="true"/> Add provider</button>}
           </div>
         </div>
-        <div className="table-wrap"><table><thead><tr><th>Organization</th><th>Type</th>
-          <th>Centers</th><th>Status</th><th>Action</th></tr></thead><tbody>
-          {list.map(x=><tr key={x.providerRef}><td><strong>{x.name}</strong></td><td>{x.type.replaceAll("_"," ")}</td>
-            <td>{x.centerCount}</td><td><span className={statusBadgeClass(x.status)}>{x.status.replaceAll("_"," ")}</span></td><td>
-              <button type="button" className="cg-hicon-btn" disabled={busy||uncertain||detailLoading||loading} onClick={()=>void open(x.providerRef)}><Eye size={14} aria-hidden="true"/> View draft</button>
+        <div className="table-wrap cg14-dir-table-wrap"><table className="role-table cg14-dir-table"><thead><tr><th>Organization</th><th>Type</th>
+          <th>Centers</th><th>Status</th><th style={{textAlign:"right"}}>Action</th></tr></thead><tbody>
+          {list.map(x=><tr key={x.providerRef}>
+            <td data-label="Organization"><strong>{x.name}</strong></td>
+            <td data-label="Type"><span className="cg14-type-tag">{x.type.replaceAll("_"," ")}</span></td>
+            <td data-label="Centers"><strong style={{fontVariantNumeric:"tabular-nums"}}>{x.centerCount}</strong></td>
+            <td data-label="Status"><span className={statusBadgeClass(x.status)}>{x.status.replaceAll("_"," ")}</span></td>
+            <td data-label="Action" style={{textAlign:"right"}}>
+              <button type="button" className="cg14-view-btn" disabled={busy||uncertain||detailLoading||loading} onClick={()=>void open(x.providerRef)}><Eye size={14} aria-hidden="true"/> View draft</button>
             </td></tr>)}
         </tbody></table></div>
       </div>

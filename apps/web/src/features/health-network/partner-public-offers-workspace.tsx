@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {ClipboardList,RefreshCw} from "lucide-react";
+import {HealthSelect} from "./health-select";
 type Offer={offerCode:string;serviceKind:"PHARMACY"|"NURSING"|"OT";
  name:string;description:string;indicativePriceMinor:string|null;status:string;
  guidance:string};
@@ -108,70 +110,85 @@ export function PartnerPublicOffersWorkspace({mode,centerRef}:Props){
     "Original action result is uncertain. Check the saved service before retrying.");
   }finally{setBusy(false);}
  }
- return <section className="cg-diagnostics-card" aria-label="Partner service information">
-  <h3>{mode==="partner"?"My medicine, nursing and procedure information":
-   "Approve partner medicine, nursing and procedure listings"}</h3>
-  <p>Basic indicative service names and prices only. No inventory, prescribing,
+ return <section className="cg14-reg-card" aria-label="Partner service information">
+  <div className="cg14-reg-head">
+   <h3 style={{margin:0,color:"#fff",fontSize:".9rem",display:"flex",alignItems:"center",gap:"7px"}}><ClipboardList size={16} aria-hidden="true"/> {mode==="partner"?"My medicine, nursing and procedure information":
+    "Approve partner medicine, nursing and procedure listings"}</h3>
+   {center&&<button type="button" className="cg-hpill-btn" disabled={busy}
+    onClick={()=>void refresh()}><RefreshCw size={13} aria-hidden="true"/> Refresh original offers</button>}
+  </div>
+  <div className="cg14-reg-body">
+  <p className="muted" style={{margin:0,fontSize:".8rem"}}>Basic indicative service names and prices only. No inventory, prescribing,
    stock, theatre management, booking, actual invoice or automatic discount.</p>
-  {!centerRef?<label>Verified center
-   <select disabled={busy||uncertain} value={center}
-    onChange={e=>{setCenter(e.target.value);original.current=null;}}>
-    <option value="">Choose a verified center</option>
-    {centers.map(c=><option key={c.centerRef} value={c.centerRef}>
-     {c.centerName??c.name??"Verified center"}</option>)}
-   </select>
-  </label>:null}
+  {!centerRef?<div className="cg14-field" style={{maxWidth:"380px"}}>
+   <span>Verified center</span>
+   <HealthSelect size="sm" ariaLabel="Verified center" disabled={busy||uncertain} value={center}
+    options={[{value:"",label:"Choose a verified center"},...centers.map(c=>({
+     value:c.centerRef,label:c.centerName??c.name??"Verified center"
+    }))]}
+    onChange={v=>{setCenter(v);original.current=null;}}/>
+  </div>:null}
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  {center&&<button type="button" disabled={busy}
-   onClick={()=>void refresh()}>Refresh original offers</button>}
-  {mode==="partner"&&!!center&&!uncertain&&<div className="form-grid">
-   <label>Category
-    <select value={kind} disabled={busy} onChange={e=>{if(!busy&&!uncertain){setKind(e.target.value as typeof kind);
-     original.current=null;setNotice("");setError("");}}}>
-     {kindOptions.map(k=><option key={k} value={k}>{k==="OT"?"Procedure / OT":k}</option>)}
-    </select></label>
-   <label>Medicine or service name
-    <input value={name} maxLength={120} disabled={busy}
+  {mode==="partner"&&!!center&&!uncertain&&<div className="cg14-form-grid-4">
+   <div className="cg14-field">
+    <span>Category</span>
+    <HealthSelect size="sm" ariaLabel="Category" value={kind} disabled={busy}
+     options={kindOptions.map(k=>({value:k,label:k==="OT"?"Procedure / OT":k}))}
+     onChange={v=>{if(!busy&&!uncertain){setKind(v as typeof kind);
+      original.current=null;setNotice("");setError("");}}}/>
+   </div>
+   <label className="cg14-field">
+    <span>Medicine or service name *</span>
+    <input value={name} maxLength={120} disabled={busy} placeholder="Service name"
      onChange={e=>changed(setName,e.target.value)}/></label>
-   <label>Description (optional)
-    <textarea value={description} maxLength={500} disabled={busy}
-     onChange={e=>changed(setDescription,e.target.value)}/></label>
-   <label>Indicative price in ₹ (optional)
-    <input inputMode="decimal" value={price} maxLength={13}
+   <label className="cg14-field">
+    <span>Indicative price in ₹ (optional)</span>
+    <input inputMode="decimal" value={price} maxLength={13} placeholder="e.g. 250"
      disabled={busy} onChange={e=>changed(setPrice,e.target.value)}/></label>
-   <button type="button" disabled={busy||name.trim().length<3}
-    onClick={()=>void commit("PROPOSE")}>Submit information for Foundation approval</button>
+   <label className="cg14-field">
+    <span>Description (optional)</span>
+    <input value={description} maxLength={500} disabled={busy} placeholder="Short note"
+     onChange={e=>changed(setDescription,e.target.value)}/></label>
+   <div style={{gridColumn:"1 / -1"}}>
+    <button type="button" className="cg14-btn-green" disabled={busy||name.trim().length<3}
+     onClick={()=>void commit("PROPOSE")}>Submit information for Foundation approval</button>
+   </div>
   </div>}
-  {mode==="foundation"&&!!center&&!uncertain&&<div className="form-grid">
-   <label>Independent review reason
-    <textarea value={reason} maxLength={500} disabled={busy}
+  {mode==="foundation"&&!!center&&!uncertain&&<div className="cg14-form-grid-4">
+   <label className="cg14-field" style={{gridColumn:"span 2"}}>
+    <span>Independent review reason *</span>
+    <input value={reason} maxLength={500} disabled={busy}
      onChange={e=>changed(setReason,e.target.value)}
      placeholder="Review original medicine or service and indicative price"/></label>
-   <label>Current protected Foundation password
-    <input type="password" autoComplete="current-password" value={password}
+   <label className="cg14-field">
+    <span>Current protected Foundation password *</span>
+    <input type="password" autoComplete="new-password" placeholder="Min 8 characters" value={password}
      disabled={busy} onChange={e=>changed(setPassword,e.target.value)}/></label>
   </div>}
-  {!!center&&records.length===0&&<p>No partner information has been submitted.</p>}
-  {records.map(row=><div className="notice" key={row.offerCode}>
-   <strong>{row.name}</strong> · {row.serviceKind==="OT"?"Procedure":row.serviceKind}
-   <p>{row.description} · {money(row.indicativePriceMinor)}
-    {" · "+row.status.replaceAll("_"," ").toLowerCase()}</p>
+  {!!center&&records.length===0&&<p style={{margin:0,fontSize:".82rem",color:"#6B7280"}}>No partner information has been submitted.</p>}
+  {records.map(row=><div className="cg14-subbox" key={row.offerCode}>
+   <div style={{display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:"8px",alignItems:"center"}}>
+    <strong>{row.name} · {row.serviceKind==="OT"?"Procedure":row.serviceKind}</strong>
+    <span className="cg-hbadge cg-hbadge--pending">{row.status.replaceAll("_"," ")}</span>
+   </div>
+   <p style={{margin:0,fontSize:".8rem",color:"#4B5563"}}>{row.description} · {money(row.indicativePriceMinor)}</p>
    {mode==="foundation"&&<>
     {row.status==="PENDING_REVIEW"&&<div className="toolbar">
-     <button type="button" disabled={busy||uncertain||password.length<8||
+     <button type="button" className="cg14-btn-green" disabled={busy||uncertain||password.length<8||
       reason.trim().length<12} onClick={()=>void commit("APPROVE",row)}>
       Approve and publish</button>
-     <button type="button" disabled={busy||uncertain||password.length<8||
+     <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||password.length<8||
       reason.trim().length<12} onClick={()=>void commit("REJECT",row)}>
       Reject unsupported information</button>
     </div>}
-    {row.status==="APPROVED"&&<button type="button"
+    {row.status==="APPROVED"&&<div><button type="button" className="cg-hbtn-outline"
      disabled={busy||uncertain||password.length<8||reason.trim().length<12}
-     onClick={()=>void commit("WITHDRAW",row)}>Withdraw published information</button>}
+     onClick={()=>void commit("WITHDRAW",row)}>Withdraw published information</button></div>}
    </>}
   </div>)}
-  {uncertain&&<p role="alert">The previous change may have succeeded.
+  {uncertain&&<p className="notice error" role="alert">The previous change may have succeeded.
    Refresh original status before submitting any new request.</p>}
+  </div>
  </section>;
 }

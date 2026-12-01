@@ -21,9 +21,18 @@ export function HealthSelect({
   size?:"sm"|"md";
 }){
   const [open,setOpen]=useState(false);
+  const [openUp,setOpenUp]=useState(false);
   const rootRef=useRef<HTMLDivElement|null>(null);
   const listId=useId();
   const current=options.find(o=>o.value===value)??options[0];
+
+  function toggleOpen(){
+    if(!open&&rootRef.current){
+      const rect=rootRef.current.getBoundingClientRect();
+      setOpenUp(window.innerHeight-rect.bottom<220&&rect.top>220);
+    }
+    setOpen(prev=>!prev);
+  }
 
   useEffect(()=>{
     if(!open)return;
@@ -51,13 +60,13 @@ export function HealthSelect({
         aria-expanded={open}
         aria-controls={listId}
         aria-label={ariaLabel}
-        onClick={()=>setOpen(prev=>!prev)}
+        onClick={toggleOpen}
       >
         <span className="cg-hselect-value">{current?.label??value}</span>
         <span className="cg-hselect-chevron" aria-hidden="true">▾</span>
       </button>
       {open&&!disabled&&(
-        <ul id={listId} role="listbox" className="cg-hselect-menu">
+        <ul id={listId} role="listbox" className={`cg-hselect-menu${openUp?" cg-hselect-menu--up":""}`}>
           {options.map(opt=>{
             const selected=opt.value===value;
             return (

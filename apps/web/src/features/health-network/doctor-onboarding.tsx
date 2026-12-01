@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {CheckCircle2,Clock,Stethoscope} from "lucide-react";
 import {DoctorProofUploader} from "./doctor-proof-uploader";
 import {DoctorCenterManagement} from "./doctor-center-management";
 import {ClinicianAccountLinkReviewer} from "./clinician-account-link";
@@ -274,21 +275,21 @@ export function DoctorOnboarding({canManage,canVerify}:{canManage:boolean;canVer
     </form>}
     <div className="cg-hstats-grid" aria-label="Loaded doctor summary" aria-busy={loading}>
       <div className="cg-hstat-card cg-hstat-card--green">
-        <div className="cg-hstat-icon cg-hstat-icon--green">D</div>
+        <div className="cg-hstat-icon cg-hstat-icon--green"><Stethoscope size={19} aria-hidden="true"/></div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Loaded Doctors</span>
           <strong className="cg-hstat-value">{loading?"—":rows.length}</strong>
         </div>
       </div>
       <div className="cg-hstat-card cg-hstat-card--blue">
-        <div className="cg-hstat-icon cg-hstat-icon--blue">✓</div>
+        <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={19} aria-hidden="true"/></div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Verified Doctors</span>
           <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="VERIFIED").length}</strong>
         </div>
       </div>
       <div className="cg-hstat-card cg-hstat-card--amber">
-        <div className="cg-hstat-icon cg-hstat-icon--amber">⏳</div>
+        <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Pending Review</span>
           <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="PENDING").length}</strong>

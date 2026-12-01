@@ -1,7 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
-import {ArrowLeft} from "lucide-react";
+import {ArrowLeft,CheckCircle2,ClipboardList,Clock,RefreshCw,ShieldCheck} from "lucide-react";
+import {HealthSelect} from "./health-select";
 type Review={caseRef:string;reference:string;title:string;status:string;revision:number};
 type Detail=Review&{capability?:string;centerName?:string;
  validFrom?:string;validUntil?:string|null;independentReviewerRequired:true};
@@ -119,90 +120,124 @@ export function CenterErpGrantReviews({canReview,canPublish}:{
    "This capability change is uncertain. Recheck original state.");}
   finally{setBusy(false);}
  }
- return <section className="cg-hcard" aria-labelledby="erp-grants-heading">
-  <div className="cg-hcard-header">
-   <h1 id="erp-grants-heading" style={{margin:0,color:"#fff",fontSize:"1rem"}}>Optional healthcare capability approvals</h1>
-   <div className="cg-hcard-actions">
-    <button type="button" className="cg-hpill-btn" disabled={busy} onClick={()=>void load()}>Refresh original queue</button>
-    <Link className="cg-hpill-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers" style={{padding:".35rem .55rem"}}><ArrowLeft size={16} aria-hidden="true"/></Link>
+ return <div className="cg-health-workspace" aria-labelledby="erp-grants-heading">
+  <div className="cg-hstats-grid" aria-label="Capability review summary">
+   <div className="cg-hstat-card cg-hstat-card--green">
+    <div className="cg-hstat-icon cg-hstat-icon--green"><ClipboardList size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Review Cases</span>
+     <strong className="cg-hstat-value">{items.length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--amber">
+    <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Awaiting Decision</span>
+     <strong className="cg-hstat-value">{items.filter(c=>["SUBMITTED","IN_REVIEW"].includes(c.status)).length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--purple">
+    <div className="cg-hstat-icon cg-hstat-icon--purple"><ShieldCheck size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Center Grants</span>
+     <strong className="cg-hstat-value">{grants.length}</strong>
+    </div>
    </div>
   </div>
-  <div className="cg-hcard-body">
-  <p>Partner operations are separately installed and disabled by default.
-   This page authorizes a center only; it does not create pharmacy stock,
-   laboratory orders, nursing tasks or operation theatre appointments.</p>
-  {!!error&&<p className="notice error" role="alert">{error}</p>}
-  {!!notice&&<p className="notice" role="status">{notice}</p>}
-  {uncertain&&<p role="alert">A recent change may already be recorded. Refresh
-   the original case before retrying.</p>}
-  {canReview&&<>
-   <h2>Independent CG-03 approval cases</h2>
-   {items.length===0&&<p>No capability reviews are currently available.</p>}
-   <div className="toolbar">{items.map(c=><button type="button" key={c.caseRef}
-    onClick={()=>void select(c.caseRef)} disabled={busy}
-    aria-pressed={current?.caseRef===c.caseRef}>
-     {c.title} · {nice(c.status)} · {c.reference}
-    </button>)}</div>
-   {current&&<section className="permission-group" aria-label="Original review details">
-    <h3>{current.title}</h3>
-    <p>State: {nice(current.status)}. {current.centerName??""}.
-     {current.capability?nice(current.capability):""}.
-    </p>
-    {current.validFrom&&<p>Proposed effective from:
-      {new Date(current.validFrom).toLocaleDateString("en-IN")}.
-      {current.validUntil?" Until "+new Date(current.validUntil).toLocaleDateString("en-IN"):""}
-    </p>}
-    {["SUBMITTED","IN_REVIEW"].includes(current.status)&&<div className="form-grid">
-     <label>Independent decision
-      <select value={action} disabled={busy} onChange={e=>{
-       setAction(e.target.value as typeof action);key.current="";}}>
-       <option value="APPROVE">Approve source request</option>
-       <option value="RETURN">Return for correction</option>
-       <option value="REJECT">Reject request</option>
-      </select></label>
-     <label>Remarks <textarea rows={3} maxLength={500} value={remarks}
-      disabled={busy} onChange={e=>{setRemarks(e.target.value);key.current="";}}/></label>
-     <label>Current Foundation password (review decision)
-      <input type="password" autoComplete="current-password"
-       value={reviewPassword} disabled={busy}
-       onChange={e=>setReviewPassword(e.target.value)}/></label>
-     <button type="button" onClick={()=>void decide()}
-      disabled={busy||uncertain||reviewPassword.length<8}>
-      Record independent decision</button>
-    </div>}
-    {current.status==="PENDING_OWNER"&&canPublish&&
-     <button type="button" disabled={busy||uncertain||publishPassword.length<8}
-      onClick={()=>void publish()}>Apply approved center grant</button>}
-   </section>}
-  </>}
-  {canPublish&&<div className="form-grid">
-   <label>Current Foundation password for protected publication/suspension
-    <input type="password" value={publishPassword} disabled={busy}
-     autoComplete="current-password" onChange={e=>setPublishPassword(e.target.value)}/>
-   </label>
-  </div>}
-  <h2>Actual center permission ledger</h2>
-  {grants.length===0&&<p>No center has requested optional ERP access.</p>}
-  <div className="role-table-wrap"><table className="role-table">
-   <thead><tr><th>Center</th><th>Capability</th><th>Permission</th>
-    <th>Deployment</th><th>Action</th></tr></thead>
-   <tbody>{grants.map(g=><tr key={g.centerRef+g.capability}>
-    <td>{g.centerName} · {g.providerName}</td><td>{nice(g.capability)}</td>
-    <td>{nice(g.status)}</td>
-    <td>{nice(g.global)} · No module enabled</td>
-    <td>{canPublish&&<div className="toolbar">
-     {g.readyToApply&&g.approvedCaseRef&&
-      <button type="button" disabled={busy||uncertain||publishPassword.length<8}
-       onClick={()=>void publishReady(g)}>Apply independently approved grant</button>}
-     {g.status==="APPROVED"&&<button type="button" disabled={busy||uncertain||
-      publishPassword.length<8} onClick={()=>void changeGrant(g,"suspend")}>
-       Suspend</button>}
-     {g.status!=="WITHDRAWN"&&<button type="button" disabled={busy||uncertain||
-      publishPassword.length<8} onClick={()=>void changeGrant(g,"withdraw")}>
-       Withdraw</button>}
-    </div>}</td>
-   </tr>)}</tbody>
-  </table></div>
-  </div>
- </section>;
+  <section className="cg-hcard">
+   <div className="cg-hcard-header">
+    <h1 id="erp-grants-heading" style={{margin:0,color:"#fff",fontSize:"0.95rem",display:"flex",alignItems:"center",gap:"7px"}}><ShieldCheck size={17} aria-hidden="true"/> Optional healthcare capability approvals</h1>
+    <div className="cg-hcard-actions">
+     <button type="button" className="cg-hpill-btn" disabled={busy} onClick={()=>void load()}><RefreshCw size={14} aria-hidden="true"/> Refresh original queue</button>
+     <Link className="cg-hpill-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers" style={{padding:".35rem .55rem"}}><ArrowLeft size={16} aria-hidden="true"/></Link>
+    </div>
+   </div>
+   <div className="cg-hcard-body">
+   <p className="muted" style={{margin:"0 0 12px",fontSize:".82rem"}}>Partner operations are separately installed and disabled by default.
+    This page authorizes a center only; it does not create pharmacy stock,
+    laboratory orders, nursing tasks or operation theatre appointments.</p>
+   {!!error&&<p className="notice error" role="alert">{error}</p>}
+   {!!notice&&<p className="notice" role="status">{notice}</p>}
+   {uncertain&&<p className="notice error" role="alert">A recent change may already be recorded. Refresh
+    the original case before retrying.</p>}
+   {canReview&&<div className="cg14-subbox" style={{marginBottom:"12px"}}>
+    <div className="cg14-subbox-head"><span><ClipboardList size={15} aria-hidden="true"/> Independent CG-03 approval cases</span></div>
+    {items.length===0&&<p style={{margin:0,fontSize:".8rem",color:"#6B7280"}}>No capability reviews are currently available.</p>}
+    {items.length>0&&<div className="toolbar">{items.map(c=><button type="button" className="cg-hbtn-outline" key={c.caseRef}
+     onClick={()=>void select(c.caseRef)} disabled={busy}
+     aria-pressed={current?.caseRef===c.caseRef}>
+      {c.title} · {nice(c.status)} · {c.reference}
+     </button>)}</div>}
+    {current&&<section className="permission-group" style={{marginTop:"8px"}} aria-label="Original review details">
+     <h3 style={{margin:"0 0 4px"}}>{current.title}</h3>
+     <p style={{margin:"0 0 8px",fontSize:".82rem"}}>State: <strong>{nice(current.status)}</strong>{current.centerName?" · "+current.centerName:""}{current.capability?" · "+nice(current.capability):""}</p>
+     {current.validFrom&&<p style={{margin:"0 0 8px",fontSize:".8rem",color:"#4B5563"}}>Proposed effective from: {new Date(current.validFrom).toLocaleDateString("en-IN")}{current.validUntil?" Until "+new Date(current.validUntil).toLocaleDateString("en-IN"):""}</p>}
+     {["SUBMITTED","IN_REVIEW"].includes(current.status)&&<div className="cg14-form-grid-4">
+      <div className="cg14-field">
+       <span>Independent decision</span>
+       <HealthSelect size="sm" ariaLabel="Independent decision"
+        value={action} disabled={busy}
+        options={[
+         {value:"APPROVE",label:"Approve source request"},
+         {value:"RETURN",label:"Return for correction"},
+         {value:"REJECT",label:"Reject request"}
+        ]}
+        onChange={v=>{setAction(v as typeof action);key.current="";}}/>
+      </div>
+      <label className="cg14-field">
+       <span>Current Foundation password *</span>
+       <input type="password" autoComplete="new-password"
+        placeholder="Min 8 characters"
+        value={reviewPassword} disabled={busy}
+        onChange={e=>setReviewPassword(e.target.value)}/>
+      </label>
+      <label className="cg14-field" style={{gridColumn:"span 2"}}>
+       <span>Remarks</span>
+       <input maxLength={500} value={remarks} placeholder="Optional review note"
+        disabled={busy} onChange={e=>{setRemarks(e.target.value);key.current="";}}/>
+      </label>
+      <div>
+       <button type="button" className="cg14-btn-green" onClick={()=>void decide()}
+        disabled={busy||uncertain||reviewPassword.length<8}>
+        <CheckCircle2 size={14} aria-hidden="true"/> Record independent decision</button>
+      </div>
+     </div>}
+     {current.status==="PENDING_OWNER"&&canPublish&&
+      <button type="button" className="cg14-btn-green" disabled={busy||uncertain||publishPassword.length<8}
+       onClick={()=>void publish()}>Apply approved center grant</button>}
+    </section>}
+   </div>}
+   {canPublish&&<div className="cg14-subbox" style={{marginBottom:"12px"}}>
+    <label className="cg14-field" style={{maxWidth:"360px"}}>
+     <span>Current Foundation password for protected publication / suspension</span>
+     <input type="password" value={publishPassword} disabled={busy}
+      placeholder="Enter current Foundation password"
+      autoComplete="new-password" onChange={e=>setPublishPassword(e.target.value)}/>
+    </label>
+   </div>}
+   <h2 style={{margin:"8px 0 6px",fontSize:".96rem"}}>Actual center permission ledger</h2>
+   {grants.length===0&&<p style={{margin:"0 0 8px",fontSize:".82rem",color:"#6B7280"}}>No center has requested optional ERP access.</p>}
+   <div className="role-table-wrap"><table className="role-table">
+    <thead><tr><th>Center</th><th>Capability</th><th>Permission</th>
+     <th>Deployment</th><th>Action</th></tr></thead>
+    <tbody>{grants.map(g=><tr key={g.centerRef+g.capability}>
+     <td><strong>{g.centerName}</strong> · {g.providerName}</td><td>{nice(g.capability)}</td>
+     <td><span className="cg-hbadge cg-hbadge--pending">{nice(g.status)}</span></td>
+     <td>{nice(g.global)} · No module enabled</td>
+     <td>{canPublish&&<div className="toolbar">
+      {g.readyToApply&&g.approvedCaseRef&&
+       <button type="button" className="cg14-btn-green" disabled={busy||uncertain||publishPassword.length<8}
+        onClick={()=>void publishReady(g)}>Apply independently approved grant</button>}
+      {g.status==="APPROVED"&&<button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||
+       publishPassword.length<8} onClick={()=>void changeGrant(g,"suspend")}>
+        Suspend</button>}
+      {g.status!=="WITHDRAWN"&&<button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||
+       publishPassword.length<8} onClick={()=>void changeGrant(g,"withdraw")}>
+        Withdraw</button>}
+     </div>}</td>
+    </tr>)}</tbody>
+   </table></div>
+   </div>
+  </section>
+ </div>;
 }

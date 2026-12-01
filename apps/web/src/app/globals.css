@@ -19080,6 +19080,10 @@ button:disabled {
   display: grid;
   gap: .15rem;
 }
+.cg-hselect-menu--up {
+  top: auto;
+  bottom: calc(100% + .3rem);
+}
 .cg-hselect-option {
   width: 100%;
   display: flex;
@@ -19297,6 +19301,7 @@ button:disabled {
   padding: 9px 14px;
   border-radius: 11px 11px 0 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -19519,6 +19524,17 @@ button:disabled {
   }
 }
 @media (max-width: 600px) {
+  .cg-health-admin-workspace {
+    padding: 12px;
+  }
+  .cg14-reg-head {
+    padding: 9px 12px;
+  }
+  .cg14-reg-head .cg-hpill-btn {
+    white-space: nowrap;
+    font-size: .73rem;
+    padding: .28rem .65rem;
+  }
   .cg14-form-grid-4,
   .cg14-hours-row {
     grid-template-columns: minmax(0, 1fr);
@@ -19529,6 +19545,194 @@ button:disabled {
   }
   .cg14-reg-savebar-actions > button {
     flex: 1 1 100%;
+  }
+}
+
+.cg14-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+.cg14-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cg-health-workspace .cg-hpill-btn {
+  border-radius: 999px !important;
+  padding: .34rem .82rem !important;
+  font-size: .78rem !important;
+  font-weight: 600 !important;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cg-health-workspace .cg-hpill-btn--mint {
+  background: #DCFCE7 !important;
+  color: #0B3D24 !important;
+  border: 1px solid #86EFAC !important;
+  font-weight: 700 !important;
+}
+.cg-health-workspace .cg-hpill-btn--mint:hover:not(:disabled) {
+  background: #BBF7D0 !important;
+}
+.cg14-type-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #F1F5F9;
+  color: #334155;
+  font-size: .74rem;
+  font-weight: 600;
+}
+.cg14-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 8px !important;
+  border: 1px solid #BBF7D0 !important;
+  background: #F0FDF4 !important;
+  color: #0F6E38 !important;
+  font-size: .78rem !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cg14-view-btn:hover:not(:disabled) {
+  background: #DCFCE7 !important;
+  border-color: #86EFAC !important;
+}
+/* Universal Mobile & Tablet Overflow Protection for Healthcare Workspaces */
+.shell > .workspace,
+.cg-health-admin-workspace,
+.cg-health-workspace,
+.cg14-reg-card,
+.cg-hcard {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.cg-health-workspace *,
+.cg14-reg-card * {
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .cg-health-admin-workspace {
+    padding: 12px !important;
+    overflow-x: hidden;
+  }
+  .cg-health-workspace .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .cg-htopbar-actions,
+  .cg-hcard-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .cg-health-admin-workspace {
+    padding: 10px !important;
+  }
+  .cg-hstats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .cg-hstat-card {
+    padding: 10px !important;
+    gap: 8px !important;
+    min-width: 0;
+  }
+  .cg-hstat-label {
+    font-size: .7rem !important;
+    white-space: normal !important;
+  }
+  .cg-hstat-value {
+    font-size: 1.15rem !important;
+  }
+  .cg14-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cg14-filter-bar > .cg14-field {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+  .cg14-filter-actions {
+    width: 100%;
+  }
+  .cg14-filter-actions > button {
+    flex: 1 1 auto;
+  }
+  .cg14-reg-head {
+    padding: 10px 12px;
+  }
+  .cg14-reg-head .cg-hcard-actions {
+    width: 100%;
+  }
+  .cg14-reg-body {
+    padding: 12px;
+  }
+  .cg14-dir-table-wrap {
+    overflow: visible !important;
+  }
+  .cg14-dir-table thead {
+    display: none;
+  }
+  .cg14-dir-table,
+  .cg14-dir-table tbody,
+  .cg14-dir-table tr,
+  .cg14-dir-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .cg14-dir-table tr {
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #FFFFFF;
+  }
+  .cg14-dir-table td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    overflow-wrap: anywhere;
+  }
+  .cg14-dir-table td::before {
+    content: attr(data-label);
+    font-size: .72rem;
+    font-weight: 600;
+    color: #6B7280;
+  }
+  .cg14-dir-table td[data-label="Action"]::before {
+    display: none;
+  }
+  .cg14-view-btn {
+    width: 100%;
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 375px) {
+  .cg-hstats-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 

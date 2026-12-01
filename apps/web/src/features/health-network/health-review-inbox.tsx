@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
-import {ArrowLeft} from "lucide-react";
+import {ArrowLeft,CheckCircle2,ClipboardList,Clock,RefreshCw,Search} from "lucide-react";
 import {HealthSelect} from "./health-select";
 type Case={caseRef:string;reference:string;title:string;kind:string;status:string;revision:number};
 type Detail={caseRef:string;reference:string;status:string;revision:number;
@@ -162,21 +162,21 @@ function reviewBadgeClass(status:string){
   </header>
   <div className="cg-hstats-grid" aria-label="Loaded verification queue summary" aria-busy={loading}>
     <div className="cg-hstat-card cg-hstat-card--green">
-      <div className="cg-hstat-icon cg-hstat-icon--green">Q</div>
+      <div className="cg-hstat-icon cg-hstat-icon--green"><ClipboardList size={19} aria-hidden="true"/></div>
       <div className="cg-hstat-meta">
         <span className="cg-hstat-label">Loaded Cases</span>
         <strong className="cg-hstat-value">{loading?"—":cases.length}</strong>
       </div>
     </div>
-    <div className="cg-hstat-card cg-hstat-card--blue">
-      <div className="cg-hstat-icon cg-hstat-icon--blue">⏳</div>
+    <div className="cg-hstat-card cg-hstat-card--amber">
+      <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
       <div className="cg-hstat-meta">
         <span className="cg-hstat-label">Awaiting Review</span>
         <strong className="cg-hstat-value">{loading?"—":cases.filter(c=>["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(c.status)).length}</strong>
       </div>
     </div>
     <div className="cg-hstat-card cg-hstat-card--purple">
-      <div className="cg-hstat-icon cg-hstat-icon--purple">✓</div>
+      <div className="cg-hstat-icon cg-hstat-icon--purple"><CheckCircle2 size={19} aria-hidden="true"/></div>
       <div className="cg-hstat-meta">
         <span className="cg-hstat-label">Verified &amp; Applied</span>
         <strong className="cg-hstat-value">{loading?"—":cases.filter(c=>c.status==="OWNER_COMPLETED").length}</strong>
