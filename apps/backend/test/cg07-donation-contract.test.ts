@@ -89,7 +89,7 @@ test("US002-QA04/10/17: CG21 actual merchant and current CG18 publication gate",
  assert.match(online,/merchant\(tx,d\.root_realm_id\)/);
 });
 test("US002-QA05/06/18/20: public Web/native use proof POST and no false paid UI",()=>{
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const android=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
  const admin=source("application/donation-admin.service.ts");
@@ -243,7 +243,7 @@ test("US002-QA12: optional donor preferences are encrypted private input, not pr
  const service=source("application/donation-intents.service.ts");
  assert.match(service,/privateDonor\(v\.donor\)/);
  assert.doesNotMatch(service,/recurringIntent.*postBalanced/);
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const native=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  for(const client of [web,native]){
   assert.match(client,/geography,remarks,recurringIntent,paymentReferenceNote/);
@@ -277,7 +277,7 @@ test("US002-QA16: signed payment outage stays queued until original protected CG
 test("US003-QA01/11: donor history contains only individually proven, unexpired source transactions",()=>{
  const backend=source("application/donation-intents.service.ts");
  const controller=source("http/public-donation-intents.controller.ts");
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const native=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
  assert.match(backend,/async ownHistory\(req:object,raw:unknown\)/);
@@ -321,7 +321,7 @@ test("US003-QA02: private receipt/reversal access remains permission, branch, to
 
 test("US003-QA16: separate pending refund from verified net and native foreground refresh",()=>{
  const service=source("application/donation-intents.service.ts");
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const native=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  assert.match(service,/pending_refund_minor/);
  assert.match(service,/refundPendingMinor:pendingRefund\.toString\(\)/);
@@ -365,7 +365,7 @@ test("US003-QA08/14: true posted refund gets separate immutable CG19 correction 
  const service=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
  const controller=root("apps/backend/src/modules/cg-19-documents-notifications/http/donation-receipt-document.controller.ts");
  const admin=root("apps/web/src/features/campaigns/donation-finance-actions.tsx");
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const native=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  const proxy=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
  const staff=root("apps/web/src/app/api/donation-receipts/[[...parts]]/route.ts");
@@ -405,7 +405,7 @@ test("US003-QA05: original verified gross/net, correction numbers and scoped rep
  const cg18=source("application/campaign-public-source.ts");
  const cg19=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
  const ui=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const native=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  assert.match(backend,/monthlyTrend:(?:summary\.requiresReview\?\[\]:)?trends\.rows/);
  assert.match(backend,/j\.posting_date>=date_trunc/);
@@ -429,7 +429,7 @@ test("US003-QA18: genuine CG19 receipt sends no false delivered message on missi
  const controller=root("apps/backend/src/modules/cg-19-documents-notifications/http/donation-receipt-document.controller.ts");
  const provider=root("apps/backend/src/modules/cg-19-documents-notifications/infrastructure/channel-providers.ts");
  const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const native=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  assert.match(sql,/CREATE TABLE cg19_donation_receipt_message/);
  assert.match(sql,/UNIQUE\(root_realm_id,donation_id,channel\)/);
@@ -549,7 +549,7 @@ test("US002-QA11/14: bank/NEFT/cheque remains suspense until real CG09+CG19 revi
  assert.match(page,/suspense liability account/i);
  assert.match(staff,/bank\/options/);
  assert.match(staff,/bank\/prepare/);
- assert.match(donorWeb,/\["REQUESTED","LINK_READY"\]\.includes\(status\)/);
+ assert.match(donorWeb,/\["REQUESTED","LINK_READY"\]\.includes\(out\.status\)/);
  assert.match(donorAndroid,/\["REQUESTED","LINK_READY"\]\.includes\(status\)/);
 });
 
@@ -615,7 +615,7 @@ test("US003-QA13: original one-time merchant refund uses signed Razorpay event a
 });
 test("US003-QA04: donor Web and Android expose refund uncertainty without fake net or 80G",()=>{
  const donor=source("application/donation-intents.service.ts");
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  const android=root("apps/android-public/src/features/cms/native-public-donation.tsx");
  const cg19=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
  assert.match(donor,/provider_refund_state/);
@@ -731,7 +731,7 @@ test("US002-QA05/07/18: reference amount cards and grouped status filters use th
  assert.match(web,/summary\.requestedMinor/);assert.match(web,/summary\.pendingMinor/);
 });
 test("US002-QA03/09: public pay action retains original private proof and request key",()=>{
- const web=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const web=root("apps/web/src/features/campaigns/public-donation-form.tsx")+root("apps/web/src/features/campaigns/private-donation-history.tsx");
  assert.match(web,/await requestLink\(out\.statusToken\)/);
  assert.match(web,/statusToken:token,requestKey:linkKey\.current/);
  assert.match(web,/u\.hostname!=="rzp\.io"/);
@@ -794,4 +794,15 @@ test("CG07 instant payment acknowledgment is separate from the posted donation r
  assert.match(doc,/capturedWithProof/);
  assert.match(doc,/CG07-CAPTURE:/);
  assert.match(doc,/Accounting reconciliation and the official donation receipt are separate/);
+});
+
+test("CG07 public donation form stays clean and retires only resolved active sessions",()=>{
+ const form=root("apps/web/src/features/campaigns/public-donation-form.tsx");
+ const history=root("apps/web/src/features/campaigns/private-donation-history.tsx");
+ const result=root("apps/web/src/features/campaigns/donation-payment-result.tsx");
+ const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
+ assert.doesNotMatch(form,/Continue your recent donation|Open secure Razorpay payment page|My donation history|Private donation access reference/);
+ assert.match(form,/resume-active/);assert.match(form,/r\.state==="NONE"\|\|r\.state==="RESOLVED"/);
+ assert.match(result,/request\("resume-clear"\)/);assert.match(bff,/state==="RESOLVED"\?archiveActive/);
+ assert.match(history,/View my proven donation history/);assert.match(history,/resume-recovery/);
 });

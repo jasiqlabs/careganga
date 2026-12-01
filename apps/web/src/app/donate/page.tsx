@@ -1,13 +1,20 @@
 import {HealthcarePublicChrome} from "../../shared/healthcare-public-chrome";
 import Link from "next/link";
 import {onlineDonationAvailability,publishedCampaigns} from "../../features/campaigns/campaign-public-source";
-import {publishedCmsNavigation} from "../../features/cms-public-content/cms-public-source";
+import {publishedCmsNavigation,publishedCmsPage} from "../../features/cms-public-content/cms-public-source";
 import {PublicDonationForm} from "../../features/campaigns/public-donation-form";
 export const dynamic="force-dynamic";
 export const metadata={title:"Donate | CareGanga Foundation",robots:{index:false,follow:false}};
 export default async function DonatePage({searchParams}:{searchParams:Promise<{campaign?:string}>}){
  const [available,navigation]=await Promise.all([onlineDonationAvailability(),publishedCmsNavigation()]);
- const policies=[{label:"Donation Policy",href:"/policies/donation-policy"},{label:"Refund Policy",href:"/policies/refund-and-cancellation"},{label:"Terms & Conditions",href:"/policies/terms-and-conditions"},{label:"Privacy Policy",href:"/policies/privacy-policy"}].filter(p=>navigation?.publishedRoutes?.some(r=>r.path===p.href));
+ const policyChoices=[{label:"Refund Policy",slug:"refund-and-cancellation"},{label:"Terms & Conditions",slug:"terms-and-conditions"},{label:"Privacy Policy",slug:"privacy-policy"}];
+ const availablePolicies=await Promise.all(policyChoices.map(async p=>{
+  const href="/policies/"+p.slug;
+  if(navigation?.publishedRoutes?.some(r=>r.kind==="POLICY"&&r.path===href))return {label:p.label,href};
+  const page=await publishedCmsPage(p.slug);
+  return page.state==="PUBLISHED"&&page.page.kind==="POLICY"&&page.page.canonicalPath===href?{label:p.label,href}:null;
+ }));
+ const policies=availablePolicies.filter((p):p is {label:string;href:string}=>p!==null);
  const raw=(await searchParams).campaign;
  const hasCampaign=raw!==undefined;
  const campaign=typeof raw==="string"&&/^cg-camp-[0-9]{8}$/.test(raw)?raw:null;
