@@ -1,4 +1,5 @@
 "use client";
+import {CheckCircle2, XCircle, Clock3, Download, ShieldCheck, Heart, ArrowRight} from "lucide-react";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {isDonationCheckoutOrder,openDonationCheckout} from "./donation-checkout-sdk";
 type PaymentResult={status:string;paymentVerified:boolean;received:boolean;amountMinor:string;currency:string;receiptStatus:string;refundedMinor:string;refundStatus:string};
@@ -53,22 +54,24 @@ export function DonationPaymentResult({linkId,invalidReturn=false}:{linkId?:stri
   try{await request("resume-clear");}catch{/* The fresh donation page rechecks and retires a resolved marker. */}
   finally{window.location.assign("/");}
  };
- return <section className="cg-donate-result" aria-live="polite">
- <div className={"cg-donate-result-icon "+(paid?"is-paid":terminal?"is-failed":"")}>{paid?"✓":terminal?"×":"…"}</div>
+ const official=!!data&&data.received&&data.receiptStatus==="ISSUED";
+ return <section className="cg-donate-result cg-donate-result-premium" aria-live="polite">
+ <div className="cg-donate-result-brand"><Heart size={17} fill="currentColor"/> CareGanga Foundation</div>
+ <div className={"cg-donate-result-icon "+(paid?"is-paid":terminal?"is-failed":"")}>{paid?<CheckCircle2 size={42}/>:terminal?<XCircle size={42}/>:<Clock3 size={42}/>}</div>
+ <span className="cg-donate-result-eyebrow">{paid?"THANK YOU FOR YOUR GENEROSITY":terminal?"PAYMENT UPDATE":"SECURE PAYMENT VERIFICATION"}</span>
  <h1>{missing?"Donation status unavailable":paid?(refunded?"Payment received · refund recorded":"Payment Successful"):terminal?"Payment not completed":"Verifying your payment"}</h1>
- {paid?<><p>Thank you for supporting CareGanga Foundation.</p><div className="cg-donate-result-amount"><small>Payment amount</small><strong>{money(data!.amountMinor)}</strong><span className="cg-donate-paid-label">Paid · verified by the backend</span></div>
- {!data!.received&&<p>Razorpay payment is confirmed. Accounting reconciliation and official receipt issuance are pending.</p>}
- {refunded&&<p>Verified refund: {money(data!.refundedMinor)}.</p>}
+ {paid?<><p>Your kindness helps us make a meaningful difference.</p><div className="cg-donate-result-amount"><small>Donation amount</small><strong>{money(data!.amountMinor)}</strong><span className="cg-donate-paid-label"><ShieldCheck size={15}/> Payment verified</span></div>
+ <div className="cg-donate-result-info"><strong>{official?"Your donation receipt is ready":"Payment confirmed"}</strong><p>{official?"Download your official Foundation donation receipt.":"Your payment acknowledgment is available once capture is verified. The official receipt is issued after accounting reconciliation."}</p>{refunded&&<p>Verified refund: {money(data!.refundedMinor)}.</p>}</div>
  </>:terminal?<p>This payment was cancelled or expired without confirmed payment. You may start another donation.</p>:missing?<p>Open your original donation on the same browser, or contact the Foundation for assistance.</p>:<p>We are checking the original transaction with Razorpay. Please do not pay again while verification is pending.</p>}
  {message&&<p role="alert">{message}</p>}
  <div className="cg-donate-result-actions">
- {paid&&<button type="button" disabled={busy||(!data?.paymentVerified&&!(data?.received&&data.receiptStatus==="ISSUED"))} onClick={()=>void download()}>Download Receipt</button>}
- {paid&&data?.receiptStatus!=="ISSUED"&&<small>Download the verified payment acknowledgment now. The official donation receipt will be available once issued.</small>}
+ {paid&&<button type="button" disabled={busy||(!data?.paymentVerified&&!official)} onClick={()=>void download()}><Download size={18}/> {official?"Download Receipt":"Download Payment Acknowledgment"}</button>}
  {!paid&&!terminal&&!missing&&data?.status==="LINK_READY"&&<button type="button" disabled={busy} onClick={()=>void resumePayment()}>Resume Payment</button>}
  {(!terminal&&!missing)&&<button type="button" className="cg-donate-result-secondary" disabled={busy} onClick={()=>void check()}>{busy?"Checking…":"Refresh payment status"}</button>}
- {(paid||terminal)&&<button type="button" className="cg-donate-result-secondary" disabled={busy} onClick={()=>void again()}>Pay Again</button>}
+ {(paid||terminal)&&<button type="button" className="cg-donate-result-secondary" disabled={busy} onClick={()=>void again()}>Make another donation <ArrowRight size={15}/></button>}
  <button type="button" className="cg-donate-result-secondary" disabled={busy} onClick={()=>void home()}>Back to Home</button>
  </div>
  {!missing&&!invalidReturn&&<p className="cg-donate-result-history"><a href={"/donate/history"+(linkId?"?ref="+encodeURIComponent(linkId):"")}>Donation history and receipt support</a></p>}
+ <div className="cg-donate-result-secure"><ShieldCheck size={15}/> Secure Razorpay payment · Foundation verified records</div>
  </section>;
 }
