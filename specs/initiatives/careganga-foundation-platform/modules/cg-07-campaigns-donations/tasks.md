@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec public donation regression: the genuine CG07 readiness result no longer hides the entire reference donation form; the payment button and submit handler both fail closed when unavailable. Existing eligible campaign check, original provider contract, donor privacy and real payment confirmation retained. Removed unrelated support sidebar, aligned single-column cards and donor field order; documented four backend CG07 provider settings in .env.example. A real verified donation merchant is still required; no secret, verification record or provider result has been fabricated. Runtime/provider and independent review pending.
+
 - 1 Dec focused source follow-up: preserved Add Donation access for record-only roles, withheld misleading refund-record count from the donation-count tab, aligned dates/goal and budget summary to client campaign sections without changing draft fields. Current tests/build/client rendered parity remain NOT_RUN; main alignment pending.
 
 - 1 Dec Donation reference refinement: dashboard KPI palette, header search, tabs and actual scoped counts, CSV/add toolbar, time column, protected quick actions and page-local recent/largest verified record panels; grouped existing finance workflows without changing authorization or settlement. Add Donation responsive form and supported payment-mode pills reuse existing methods; removed unsupported 80G suggestion. Page-local analytics are explicitly labelled; no new donor PII, simulation, legal claims or finance contracts. Source trace only; executable/visual and independent review pending. Original CG07 donation QA definitions retained.
