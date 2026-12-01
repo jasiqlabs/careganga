@@ -214,24 +214,24 @@ export function CmsProjectExplorer({
                 key={p.slug}
                 style={{
                   background: "#fff",
-                  borderRadius: 16,
+                  borderRadius: 20,
                   border: "1px solid #E2E8F0",
-                  boxShadow: "0 4px 18px rgba(15,23,42,0.05)",
-                  padding: 18,
+                  boxShadow: "0 8px 28px rgba(15,23,42,0.06)",
+                  padding: 20,
                   display: "grid",
                   gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-                  gap: 22,
+                  gap: 24,
                   alignItems: "center",
                 }}
               >
-                <div style={{ borderRadius: 12, overflow: "hidden", background: "#F1F5F9", aspectRatio: "16 / 10", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ borderRadius: 14, overflow: "hidden", background: "#F1F5F9", aspectRatio: "16 / 10", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   {p.coverSrc ? (
                     <img src={p.coverSrc} alt={p.title} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   ) : (
                     <FolderKanban size={36} color="#94A3B8" />
                   )}
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span style={{ fontSize: 11, fontWeight: 800, padding: "4px 10px", borderRadius: 999, background: "#ECFDF5", color: "#15803D", display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -241,21 +241,21 @@ export function CmsProjectExplorer({
                         {p.category}
                       </span>
                     </div>
-                    <span style={{ fontSize: 12, color: "#64748B", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ fontSize: 12.5, color: "#64748B", display: "inline-flex", alignItems: "center", gap: 4 }}>
                       <MapPin size={13} /> {p.area}
                     </span>
                   </div>
 
-                  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "#0F2942" }}>{p.title}</h2>
-                  <p style={{ margin: 0, fontSize: 13.5, color: "#475569", lineHeight: 1.6 }}>{p.summary}</p>
+                  <h2 style={{ margin: 0, fontSize: "clamp(20px, 2.2vw, 25px)", fontWeight: 800, color: "#B91C1C", lineHeight: 1.25 }}>{p.title}</h2>
+                  <p style={{ margin: 0, fontSize: 14, color: "#475569", lineHeight: 1.65 }}>{p.summary}</p>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", paddingTop: 8, borderTop: "1px solid #F1F5F9" }}>
-                    <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", paddingTop: 12, borderTop: "1px solid #F1F5F9" }}>
+                    <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <Calendar size={16} color="#16A34A" />
                         <div>
                           <div style={{ fontSize: 11, color: "#64748B" }}>Launch date</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#0F172A" }}>{p.launch || "To be announced"}</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#0F172A" }}>{p.launch || "To be announced"}</div>
                         </div>
                       </div>
                     </div>
@@ -264,14 +264,15 @@ export function CmsProjectExplorer({
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: 6,
-                        padding: "10px 18px",
-                        borderRadius: 10,
-                        background: "#F97316",
+                        gap: 7,
+                        padding: "10px 22px",
+                        borderRadius: 999,
+                        background: "linear-gradient(135deg, #F97316 0%, #EA580C 100%)",
                         color: "#fff",
                         fontSize: 13.5,
                         fontWeight: 700,
                         textDecoration: "none",
+                        boxShadow: "0 4px 14px rgba(234,88,12,0.28)",
                       }}
                     >
                       <Heart size={14} /> Support Project

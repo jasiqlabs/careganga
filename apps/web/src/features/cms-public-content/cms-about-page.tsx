@@ -637,9 +637,9 @@ export function CmsFounderMessageView({
   const valuesSec = findSection(sections, /^our values$/i);
   const cta = sections.find((s) => s.kind === "CTA");
 
-  const founderAsset =
-    (founderSec ? assets.find((a) => a.role === "ABOUT" && a.order === founderSec.order) : undefined) ||
-    assets.find((a) => a.role === "ABOUT");
+  const founderAsset = founderSec
+    ? assets.find((a) => a.role === "ABOUT" && a.order === founderSec.order)
+    : undefined;
 
   const founderHighlights = founderSec ? list(founderSec.fields.highlights) : [];
   const authorLine = founderHighlights[0] || "";
@@ -701,7 +701,7 @@ export function CmsFounderMessageView({
                   {authorLine}
                   <ShieldCheck size={15} className="cg-founder-v2-verified" aria-hidden="true" />
                 </strong>
-                <span>{page.title}</span>
+                <span>CareGanga Foundation</span>
               </div>
             )}
           </div>
