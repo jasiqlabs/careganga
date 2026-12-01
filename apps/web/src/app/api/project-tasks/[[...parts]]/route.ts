@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -5,7 +6,7 @@ type Context={params:Promise<{parts?:string[]}>};
 async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"|"PATCH"){
  const p=(await ctx.params).parts??[],id=(s:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
  const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Request origin not allowed."},403);
+ if(method!=="GET"&&!isAllowedOrigin(req))return reply({message:"Request origin not allowed."},403);
  let target:string|null=null;
  if(!p.length&&method==="GET")target="/api/v1/project-tasks";
  else if(p.length===1&&method==="GET"&&p[0]==="me")target="/api/v1/field/me/tasks";

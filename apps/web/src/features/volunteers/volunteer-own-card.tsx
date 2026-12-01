@@ -22,7 +22,7 @@ export function VolunteerOwnCard({current}:{current:string}){
   return()=>document.removeEventListener("visibilitychange",hide);
  },[]);
  return <section className="cg04-panel" aria-label="Your privately issued official volunteer card">
-  <h3>My official volunteer card</h3>
+  <h3>My official volunteer documents</h3>
   <p className="cg04-muted">Cards are issued by the Foundation after independent approval. Your card is not an employee ID or permission to access private work.</p>
   {state==="LOADING" ? (
    <p role="status">Checking current official card issuance…</p>
@@ -32,7 +32,7 @@ export function VolunteerOwnCard({current}:{current:string}){
    data.items.map(v => (
     <div key={v.cardRef} className="cg04-buttons">
      <strong>{read(v.status)} · Issue {v.revision}</strong>
-     {v.canDownload ? <a href={base+"/cards/"+v.cardRef+"/download"}>Download my issued official PDF privately</a> : null}
+     {v.canDownload ? <><a href={base+"/cards/"+v.cardRef+"/download"}>Download Volunteer ID Card</a>{v.documents?.includes("CERTIFICATE")&&<a href={base+"/cards/"+v.cardRef+"/documents/CERTIFICATE/download"}>Download Volunteer Certificate</a>}{v.documents?.includes("WELCOME")&&<a href={base+"/cards/"+v.cardRef+"/documents/WELCOME/download"}>Download Volunteer Welcome Letter</a>}</> : null}
      {!v.canDownload ? <span>{v.status==="ISSUED"?"This previously issued card no longer confirms current eligibility. Please contact the Foundation.":"Document is not currently issued; no public verification is available."}</span> : null}
     </div>
    ))

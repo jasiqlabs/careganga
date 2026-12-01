@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -7,7 +8,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},{
  status,headers:{"Cache-Control":"private, no-store"}});
 export async function POST(req:NextRequest,{params}:Context){
  const {bookingRef}=await params;
- if(!ID.test(bookingRef)||req.headers.get("origin")!==req.nextUrl.origin)
+ if(!ID.test(bookingRef)||!isAllowedOrigin(req))
   return fail(403,"Open the protected report from your current CareGanga admin page.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in to your authorized Foundation account.");

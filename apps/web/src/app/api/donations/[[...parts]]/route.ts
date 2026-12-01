@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -33,7 +34,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
   parts.length===3&&parts[0]==="refunds"&&UUID.test(parts[1])&&parts[2]==="confirm-cash"&&method==="POST"?
     "/api/v1/donations/refunds/"+parts[1]+"/confirm-cash":null;
  if(!path)return respond({message:"Donation action unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return respond({message:"Use the current Foundation staff panel to verify a donation."},403);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return respond({message:"Sign in again to access donation records."},401);

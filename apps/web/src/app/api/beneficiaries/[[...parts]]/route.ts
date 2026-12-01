@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -22,7 +23,7 @@ function allowed(parts:string[],method:Method){
 async function proxy(req:NextRequest,ctx:Context,method:Method){
  const p=(await ctx.params).parts??[];
  if(!allowed(p,method))return reply({message:"Beneficiary action unavailable"},404);
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return reply({message:"Request origin not allowed"},403);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return reply({message:"Sign in again"},401);

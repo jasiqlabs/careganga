@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -15,7 +16,7 @@ function route(parts:string[],method:string){
 async function handle(req:NextRequest,parts:string[],method:string){
  const suffix=route(parts,method);
  if(suffix===null)return NextResponse.json({message:"This finance review action is unavailable."},{status:404});
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return NextResponse.json({message:"Use the protected Finance review form."},{status:403});
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return NextResponse.json({message:"Session expired. Sign in again."},{status:401});

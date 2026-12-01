@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -10,7 +11,7 @@ async function proxy(req:NextRequest,context:Context,method:"GET"|"POST"){
  const valid=(method==="GET"&&(parts.length===0||parts.length===1&&(parts[0]==="policy"||UUID.test(parts[0]))||isAgreement))||
   (method==="POST"&&(parts.length===1&&parts[0]==="policy"||parts.length===2&&UUID.test(parts[0])&&parts[1]==="decide"));
  if(!valid)return result({message:"CSR review action is unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return result({message:"CSR review request origin denied."},403);
+ if(method==="POST"&&!isAllowedOrigin(req))return result({message:"CSR review request origin denied."},403);
  const session=(await cookies()).get("cg_staff_session")?.value;
  if(!session)return result({message:"Sign in again."},401);
  if(!process.env.BACKEND_URL)return result({message:"CSR review service unavailable."},503);

@@ -14,8 +14,8 @@ async function api<T>(url:string,body?:Record<string,unknown>):Promise<T>{
   typeof result.message==="string"?result.message:"Volunteer intake status is uncertain. Check existing drafts.");
  return result as T;
 }
-export function VolunteerStaffIntake(){
- const [mode,setMode]=useState<"SINGLE"|"CSV">("SINGLE"),[person,setPerson]=useState(empty),[csv,setCsv]=useState("");
+export function VolunteerStaffIntake({initialMode="SINGLE"}:{initialMode?:"SINGLE"|"CSV"}={}){
+ const [mode,setMode]=useState<"SINGLE"|"CSV">(initialMode),[person,setPerson]=useState(empty),[csv,setCsv]=useState("");
  const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),
   [drafts,setDrafts]=useState<{firstName:string;lastName:string;mobile:string;city:string;ref:string}[]>([]);
  const pending=useRef<{requestKey:string;body:Record<string,unknown>}|null>(null),seq=useRef(0);
@@ -45,8 +45,8 @@ export function VolunteerStaffIntake(){
   finally{setBusy(false);}
  };
  return <section className="cg04-panel" aria-label="Original U14 unverified volunteer staff intake">
-  <h3>Add volunteer candidate / import CSV (U14)</h3>
-  <p className="cg04-muted">This is an unverified staff intake, not volunteer registration or approval. The person must use their own verified contact and give consent before CG-03 review.</p>
+  <h3>Volunteer candidate details</h3>
+  <p className="cg04-muted">Save a candidate for independent registration. This does not create an approved volunteer or login account.</p>
   <div className="cg04-buttons">
    <button type="button" disabled={busy||!!pending.current} onClick={()=>{clear();setMode("SINGLE");}}>Add candidate</button>
    <button type="button" disabled={busy||!!pending.current} onClick={()=>{clear();setMode("CSV");}}>Import CSV</button>

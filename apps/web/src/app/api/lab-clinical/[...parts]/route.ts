@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -54,7 +55,7 @@ function allowed(parts:string[],method:string){
 }
 async function request(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!allowed(parts,method))return error(404,"This clinical laboratory action is not available.");
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return error(403,"Submit the lab order from CareGanga.");
  const session=(await cookies()).get("cg_staff_session")?.value;
  if(!session)return error(401,"Sign in with an authorized laboratory account.");

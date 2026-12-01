@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -22,7 +23,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},
 async function forward(req:NextRequest,parts:string[],method:"GET"|"POST"){
  const own=patient(parts,method),clinical=staff(parts,method);
  if(!own&&!clinical)return fail(404,"That private patient document action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Make private changes from the CareGanga application.");
  const token=(await cookies()).get(own?"cg_patient_session":"cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in using your current authorized account.");

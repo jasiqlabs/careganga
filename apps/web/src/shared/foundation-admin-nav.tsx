@@ -20,6 +20,7 @@ export type FoundationAdminNavProps = {
     | "accounts"
     | "policy"
     | "settings"
+    | "documentSettings"
     | "audit"
     | "recovery"
     | "approvals"
@@ -395,6 +396,7 @@ function getNavIcon(key: string) {
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
       );
+    case "documentSettings":
     case "settings":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -812,6 +814,7 @@ export function FoundationAdminNav({
   const rolesAccess = allowed("roles.view", canViewRoles);
   const policyAccess = allowed("identity.security-policy.manage", canManageSecurityPolicy);
   const settingsAccess = allowed("platform.settings.view", canViewSettings);
+  const documentSettingsAccess = allowed("membership.documents.issue", false);
   const auditAccess = allowed("platform.audit.view", canViewAudit);
   const recoveryAccess = allowed("platform.recovery.view", canViewRecovery);
   const approvalAccess = currentActions
@@ -912,7 +915,7 @@ export function FoundationAdminNav({
     ...(allowed("projects.activities.view",false)?[{key:"activities" as const,label:"Activities",href:"/admin/activities"}]:[]),
     ...(allowed("projects.tasks.view",false)?[{key:"tasks" as const,label:"Tasks & Assignments",href:"/admin/tasks"}]:[]),
     ...(allowed("membership.tier.manage",false)?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
-    ...((allowed("membership.members.view",false)||allowed("membership.documents.issue",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
+    ...((allowed("membership.members.view",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
     ...((allowed("volunteers.view",false)||["volunteers.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"volunteers" as const,label:"Volunteers",href:"/admin/volunteers"}]:[]),
     ...(allowed("inventory.catalog.view",false)?[{key:"inventory" as const,label:"Requests & Inventory",href:"/admin/inventory"}]:[]),
     ...hrLinks,
@@ -965,6 +968,7 @@ export function FoundationAdminNav({
     ...(reviewerAccess ? [{ key: "financeReviews" as const, label: "Voucher Reviews", href: "/admin/finance/voucher-approvals" }] : []),
     ...(policyAccess ? [{ key: "policy" as const, label: "Security Policy", href: "/admin/security-policy" }] : []),
     ...(settingsAccess ? [{ key: "settings" as const, label: "General Settings", href: "/admin/settings" }] : []),
+    ...(documentSettingsAccess ? [{ key: "documentSettings" as const, label: "Document Settings", href: "/admin/settings/documents" }] : []),
     ...(auditAccess ? [{ key: "audit" as const, label: "Audit Logs", href: "/admin/audit" }] : []),
     ...(recoveryAccess ? [{ key: "recovery" as const, label: "Backup & Restore", href: "/admin/backup-recovery" }] : []),
     ...(approvalAccess ? [{ key: "approvals" as const, label: "Registration & Approval", href: "/admin/approvals" }] : []),
@@ -980,6 +984,7 @@ export function FoundationAdminNav({
     accounts: "Users Management",
     policy: "Security Policy",
     settings: "General Settings",
+    documentSettings: "Document Settings",
     audit: "Audit Logs",
     recovery: "Backup & Restore",
     approvals: "Registration & Approval",
@@ -1324,8 +1329,7 @@ export function FoundationAdminNav({
               onChange={event=>{if(canSearchRecords){closeRecords();setRecordQuery(event.target.value);}else setQuery(event.target.value);}}
               placeholder={canSearchRecords?"Search staff by name, mobile, email…":"Search menu…"}
               maxLength={80} autoComplete="off" className="topbar-search-input"/>
-            {canSearchRecords&&<button type="submit" disabled={recordBusy} aria-label="Search staff accounts" style={{border:0,background:"transparent",color:"inherit",cursor:"pointer",padding:4}}>Search</button>}
-            <kbd className="topbar-search-kbd" aria-hidden="true">Ctrl K</kbd>
+            {canSearchRecords&&<button type="submit" disabled={recordBusy} aria-label="Search staff accounts" className="sr-only">Search</button>}
             {canSearchRecords&&(recordBusy||recordError||recordResults!==null)&&<div style={{position:"absolute",top:"calc(100% + 6px)",left:0,right:0,zIndex:80,background:"#fff",color:"#1e293b",border:"1px solid #e2e8f0",borderRadius:10,padding:10,boxShadow:"0 8px 24px #0f172a22",maxHeight:"min(55vh,340px)",overflowY:"auto"}} aria-label="Staff search results">
               {recordBusy?<p role="status">Searching staff accounts…</p>:recordError?<p role="alert">{recordError}</p>:recordResults?.length?recordResults.map(row=><Link key={row.accountRef} href={"/admin/accounts?account="+encodeURIComponent(row.accountRef)} onClick={closeRecords} style={{display:"block",padding:"8px",borderBottom:"1px solid #e2e8f0",overflowWrap:"anywhere"}}><strong>{row.displayName}</strong><small style={{display:"block"}}>{row.roleName??"Unassigned"} · {row.status==="ACTIVE"?"Active":row.status==="SUSPENDED"?"Suspended":"Deactivated"}</small></Link>):<p role="status">No matching staff accounts.</p>}
             </div>}

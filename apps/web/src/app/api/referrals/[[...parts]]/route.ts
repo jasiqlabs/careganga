@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -110,7 +111,7 @@ async function proxy(req:NextRequest,ctx:Context,method:Method){
     (search!==null&&(search.length>100||/[\u0000-\u001f\u007f]/.test(search)))||
     (category!==null&&(category.length>80||/[\u0000-\u001f\u007f]/.test(category))))
   return response({message:"Invalid catalogue filters."},400);
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return response({message:"Use the authenticated CareGanga form."},403);
  const anonymous=path.target==="resolve";
  const cookieName=path.isSelf?"cg_community_session":"cg_staff_session";

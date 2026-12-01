@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -10,7 +11,7 @@ async function route(request:NextRequest,ctx:Params,method:"GET"|"POST"){
     method==="POST"&&parts.length===2&&parts[0]==="verify"&&
       ["start","confirm"].includes(parts[1]);
   if(!allowed)return err(404,"Mobile verification action unavailable.");
-  if(method==="POST"&&request.headers.get("origin")!==request.nextUrl.origin)
+  if(method==="POST"&&!isAllowedOrigin(request))
     return err(403,"Submit this action from CareGanga.");
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)return err(401,"Sign in to verify your contact.");

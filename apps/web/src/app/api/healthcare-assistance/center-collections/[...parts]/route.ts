@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {cookies} from "next/headers";
 export const dynamic="force-dynamic";
@@ -20,7 +21,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},{
  status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 async function forward(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!route(parts,method))return fail(404,"Patient collection action unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Submit payment records from the protected CareGanga center page.");
  const token=(await cookies()).get(parts[0]==="staff"?
   "cg_staff_session":"cg_patient_session")?.value;

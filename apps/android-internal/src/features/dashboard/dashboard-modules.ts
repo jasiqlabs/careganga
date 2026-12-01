@@ -71,6 +71,13 @@ export interface ModuleActionHandlers {
   openDoctorLeaveReviews: () => void;
   openOwnCenterPortal: () => void;
   openWebsiteCms: () => void;
+  openOurImpactPage?: () => void;
+  openNgoInfoPage?: () => void;
+  openFinancialReportsPage?: () => void;
+  openWebsiteGalleryPage?: () => void;
+  openHeroBannersPage?: () => void;
+  openMediaLibraryPage?: () => void;
+  openBlogManagementPage?: () => void;
   openHealthDoctorManagement: () => void;
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
@@ -580,6 +587,97 @@ export function getAuthorizedModules(
       iconColor: "#0284C7",
       onOpen: handlers.openWebsiteCms
     });
+    if (handlers.openOurImpactPage) {
+      list.push({
+        key: "foundationOurImpactPage",
+        title: "Our Impact Page",
+        shortLabel: "Our Impact",
+        description: "Edit and publish the public Our Impact page sections, stats and stories.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#2563EB",
+        onOpen: handlers.openOurImpactPage
+      });
+    }
+    if (handlers.openNgoInfoPage) {
+      list.push({
+        key: "foundationNgoInfo",
+        title: "NGO Information & 80G",
+        shortLabel: "NGO Info",
+        description: "Edit 80G tax benefit, PAN details, certificates, annual reports and compliance.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EEF2FF",
+        iconColor: "#4F46E5",
+        onOpen: handlers.openNgoInfoPage
+      });
+    }
+    if (handlers.openFinancialReportsPage) {
+      list.push({
+        key: "foundationFinancialReports",
+        title: "Financial Reports",
+        shortLabel: "Financials",
+        description: "Manage financial reports and official publications.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EEF2FF",
+        iconColor: "#4F46E5",
+        onOpen: handlers.openFinancialReportsPage
+      });
+    }
+    if (handlers.openWebsiteGalleryPage) {
+      list.push({
+        key: "foundationWebsiteGallery",
+        title: "Website Gallery",
+        shortLabel: "Gallery",
+        description: "Photos shown in the gallery section of the website.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#0A2540",
+        onOpen: handlers.openWebsiteGalleryPage
+      });
+    }
+    if (handlers.openHeroBannersPage) {
+      list.push({
+        key: "foundationHeroBanners",
+        title: "Hero Banners",
+        shortLabel: "Banners",
+        description: "Manage home page hero slider banners and typography.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#2563EB",
+        onOpen: handlers.openHeroBannersPage
+      });
+    }
+    if (handlers.openMediaLibraryPage) {
+      list.push({
+        key: "foundationMediaLibrary",
+        title: "Media Library",
+        shortLabel: "Media",
+        description: "Manage photo galleries, videos, and institutional publications.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#ECFDF5",
+        iconColor: "#16A34A",
+        onOpen: handlers.openMediaLibraryPage
+      });
+    }
+    if (handlers.openBlogManagementPage) {
+      list.push({
+        key: "foundationBlogManagement",
+        title: "Blog Management",
+        shortLabel: "Blogs",
+        description: "Write, publish, and manage grassroots impact stories and articles.",
+        category: "PLATFORM & COMMUNICATIONS",
+        iconName: "documents",
+        iconBg: "#EFF6FF",
+        iconColor: "#0F2942",
+        onOpen: handlers.openBlogManagementPage
+      });
+    }
   }
 
   // SECTION 5: FINANCE & ACCOUNTING

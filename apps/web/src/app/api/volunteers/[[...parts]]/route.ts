@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -18,7 +19,7 @@ function endpoint(parts:string[],method:Method):{path:string;isFile:boolean}|nul
 async function proxy(req:NextRequest,ctx:Ctx,method:Method){
  const parts=(await ctx.params).parts??[],route=endpoint(parts,method);
  if(!route)return reply({message:"Volunteer staff action is unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return reply({message:"Submit this review from the Foundation admin panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
@@ -33,7 +34,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:Method){
   const target=new URL("/api/v1/volunteers/"+route.path,base);
   if(method==="GET"&&["roster","roster/export","reviews"].includes(route.path)){
    const allowed=route.path.startsWith("roster")?["q","status","availability","branch","department","offset"]:
-    ["q","status","departmentRef","availability","offset"];
+    ["q","status","departmentRef","availability","offset","stateRef","appliedFrom","appliedTo"];
    for(const field of allowed){const value=req.nextUrl.searchParams.get(field);if(value!==null&&value.length<=110)target.searchParams.set(field,value);}
   }
   const response=await fetch(target,{method,cache:"no-store",signal:AbortSignal.timeout(13000),

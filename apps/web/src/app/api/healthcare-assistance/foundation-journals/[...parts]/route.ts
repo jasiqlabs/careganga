@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {cookies} from "next/headers";
 export const dynamic="force-dynamic";
@@ -14,7 +15,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},{
  "X-Content-Type-Options":"nosniff"}});
 async function forward(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!allow(parts,method))return fail(404,"Original journal source unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Use your protected Foundation accounting page.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in with your authorized Foundation account.");

@@ -12,13 +12,17 @@ import {NativeEligibleRewardsCatalogue} from "../referrals/native-eligible-rewar
 import {NativeReferralCode} from "../referrals/native-referral-code";
 import {NativeCommunityAuth} from "./native-community-auth";
 import {NativeMemberApplication} from "./native-member-application";
+import {NativeMemberCheckout} from "./native-member-checkout";
 import {NativeMemberProof} from "./native-member-proof";
 const KEY="cg_public_community_membership_session";
 const rupees=(minor:string)=>{if(!/^[0-9]{1,15}$/.test(minor))return "Fee unavailable";const n=BigInt(minor),p=(n%100n).toString().padStart(2,"0");return "₹"+(n/100n).toString()+(p==="00"?"":"."+p);};
 type Pending={path:string;body:Record<string,unknown>};
 export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPlan?:string|null}){
  const [token,setToken]=useState<string|null>(null),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
- const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04Application[]>([]),[selected,setSelected]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[showHistory,setShowHistory]=useState(false),[fee,setFee]=useState<CG04MembershipFee|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[otp,setOtp]=useState("");
+ const [message,setMessage]=useState(""),[apps,setApps]=useState<CG04Application[]>([]),[selected,setSelected]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[showHistory,setShowHistory]=useState(false),[feeResult,setFee]=useState<{ref:string;version:number;value:CG04MembershipFee}|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[otp,setOtp]=useState("");
+ const [feeEpoch,setFeeEpoch]=useState(0),[proofReady,setProofReady]=useState(false);
+ useEffect(()=>{setProofReady(false);},[selected?.ref,selected?.version,token,verified]);
+ const fee=selected&&feeResult?.ref===selected.ref&&feeResult.version===selected.version?feeResult.value:null;
  const pending=useRef<Pending|null>(null),sequence=useRef(0),foreground=useRef(true);
  const clear=useCallback(()=>{sequence.current++;setToken(null);setVerified(false);setApps([]);setSelected(null);setMember(null);setHistory(null);setIssued(null);setShowHistory(false);setFee(null);pending.current=null;void SecureStore.deleteItemAsync(KEY).catch(()=>undefined);},[]);
  const refresh=useCallback(async(key:string)=>{
@@ -30,7 +34,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
    if(!phone.verified){setApps([]);setSelected(null);setMember(null);setHistory(null);setIssued(null);return;}
    const [list,self,terms,documents]=await Promise.all([memberInvoke<{items:CG04Application[]}>("/api/v1/membership/applications","GET",undefined,key),memberInvoke<{member:CG04Member|null}>("/api/v1/membership/me","GET",undefined,key),memberInvoke<CG04MemberHistory>("/api/v1/membership/me/history","GET",undefined,key),memberInvoke<CG19OwnMemberPacks>("/api/v1/membership/documents/me","GET",undefined,key).catch(()=>null)]);
    if(n!==sequence.current||!foreground.current)return;
-   setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);
+   setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
    setSelected(old=>list.items.find(x=>x.ref===old?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null);
   }catch(e){if(e&&typeof e==="object"&&"status" in e&&e.status===401){clear();throw Error("Your membership session expired. Sign in again.");}throw e;}
  },[clear]);
@@ -46,9 +50,9 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
   if(token)void refresh(token).catch(()=>setMessage("Private membership status unavailable. Retry when connected."));
  });return()=>sub.remove();},[token,refresh]);
  useEffect(()=>{if(!selected||!token||!verified){setFee(null);return;}let active=true;
-  void memberInvoke<CG04MembershipFee>("/api/v1/membership/applications/"+selected.ref+"/fee","GET",undefined,token).then(v=>{if(active&&foreground.current)setFee(v);}).catch(()=>{if(active&&foreground.current)setFee(null);});
+  void memberInvoke<CG04MembershipFee>("/api/v1/membership/applications/"+selected.ref+"/fee","GET",undefined,token).then(v=>{if(active&&foreground.current)setFee({ref:selected.ref,version:selected.version,value:v});}).catch(()=>{if(active&&foreground.current)setFee(null);});
   return()=>{active=false;};
- },[selected?.ref,selected?.version,token,verified]);
+ },[selected?.ref,selected?.version,token,verified,feeEpoch]);
  useEffect(()=>{let active=true;void (async()=>{
   const all:CG04PublicTier[]=[];let cursor="";
   for(let i=0;i<4;i++){
@@ -62,11 +66,11 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setMessage("");try{await job();}catch(e){setMessage(e instanceof Error?e.message:"The outcome is uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const button=(label:string,fn:()=>void,disabled=false)=> <Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={[s.button,(busy||disabled)&&{opacity:.45}]}><Text style={s.buttonText}>{label}</Text></Pressable>;
  const command=(c:Pending)=>void act(async()=>{if(!token)throw Error("Sign in again.");pending.current=c;await memberInvoke(c.path,"POST",c.body,token);pending.current=null;await refresh(token);setMessage("Original membership action confirmed.");});
- const openOfficialPdf=(ref:string,kind:"CARD"|"CERTIFICATE"|"WELCOME")=>void act(async()=>{
+ const openOfficialPdf=(ref:string,kind:"CARD"|"CERTIFICATE"|"WELCOME"|"PAYMENT_SLIP")=>void act(async()=>{
   if(!token)throw Error("Sign in again to open official membership documents.");
   let file:File|null=null;
   try{
-   const url=memberEndpoint("/api/v1/membership/documents/packs/"+ref+"/"+kind+"/download");
+   const url=memberEndpoint(kind==="PAYMENT_SLIP"?"/api/v1/membership/documents/applications/"+ref+"/payment-slip/download":"/api/v1/membership/documents/packs/"+ref+"/"+kind+"/download");
    const result=await expoFetch(url,{headers:{Authorization:"Bearer "+token}});
    if(!result.ok)throw Error("This official membership document is no longer available. Refresh your membership status.");
    if((result.headers.get("content-type")??"").split(";")[0].trim()!=="application/pdf")throw Error("Official document format could not be confirmed.");
@@ -79,7 +83,7 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
    setMessage("Private official PDF opened. Share only with trusted recipients.");
   }finally{try{file?.delete();}catch{}}
  });
- const action=(kind:"submit"|"cancel"|"activate")=>{if(!token||!selected||pending.current||busy)return;
+ const action=(kind:"submit"|"cancel"|"activate")=>{if(!token||!selected||pending.current||busy||kind==="submit"&&!proofReady)return;
   command({path:"/api/v1/membership/applications/"+selected.ref+"/"+kind,body:{requestKey:Crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:selected.version})}});};
  const logout=()=>void act(async()=>{if(token)try{await memberInvoke("/api/identity/logout","POST",{},token);}catch{}clear();setMessage("Membership session removed from this device; remote logout may be unconfirmed.");});
  const onSignedIn=async(key:string)=>{await SecureStore.setItemAsync(KEY,key);await refresh(key);};
@@ -134,8 +138,9 @@ export function NativeMemberSelf({onExit,initialPlan}:{onExit:()=>void;initialPl
  {(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<NativeMemberApplication token={token} application={selected} initialPlan={initialPlan} plans={plans} onSaved={()=>refresh(token)}/>}
  {selected&&<View style={s.card}><Text style={s.heading}>{selected.applicationNumber}</Text><Text>Status: {selected.status} · {selected.plan}</Text><Text>Accepted fee: {rupees(selected.feeMinor)}</Text>
  {!!selected.reviewReference&&<Text>Review {selected.reviewReference} · {selected.reviewStatus}</Text>}{!!selected.reviewRemarks&&<Text>Reviewer notes: {selected.reviewRemarks}</Text>}
- <Text>Payment: {fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}. A posted bank entry is not verified payment.</Text>
- {["DRAFT","RETURNED"].includes(selected.status)&&<><NativeMemberProof token={token} applicationRef={selected.ref} version={selected.version} editable onChange={()=>void refresh(token)}/>{button("Submit for review",()=>action("submit"))}{button("Cancel draft",()=>action("cancel"))}</>}
+ <Text>Payment: {fee?.paymentStatus==="GATEWAY_CAPTURED"||fee?.paymentStatus==="VERIFIED"?"Paid":fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}. {fee?.paymentStatus==="GATEWAY_CAPTURED"?"Razorpay payment confirmed. Bank reconciliation is pending. Do not pay again.":""}</Text>{["SUBMITTED","APPROVED"].includes(selected.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&button("Open membership payment slip PDF",()=>openOfficialPdf(selected.ref,"PAYMENT_SLIP"))}
+ {["DRAFT","RETURNED"].includes(selected.status)&&<><NativeMemberProof key={selected.ref+":"+selected.version} token={token} applicationRef={selected.ref} version={selected.version} editable onReady={setProofReady} onChange={()=>void refresh(token).catch(()=>setMessage("Refresh application status before submitting."))}/>{button("Submit for review",()=>action("submit"),!proofReady)}{button("Cancel draft",()=>action("cancel"))}</>}
+ {selected.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<NativeMemberCheckout key={selected.ref+":"+selected.version} token={token} applicationRef={selected.ref} onRefresh={()=>void refresh(token).catch(()=>setMessage("Refresh membership status to confirm finance verification."))}/>}
  {selected.status==="SUBMITTED"&&selected.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&button("Complete approved membership",()=>action("activate"))}
  </View>}
  {pending.current&&<View style={s.card}><Text>Outcome uncertain. Refresh, then retry the exact same request if needed.</Text>{button("Refresh original status",()=>void act(()=>refresh(token)))}{button("Retry original request",()=>command(pending.current!))}</View>}

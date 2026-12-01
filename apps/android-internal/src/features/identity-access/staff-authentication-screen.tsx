@@ -167,6 +167,7 @@ export function StaffAuthenticationScreen() {
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [ownCenterOpen, setOwnCenterOpen] = useState(false);
   const [websiteCmsOpen, setWebsiteCmsOpen] = useState(false);
+  const [websiteCmsInitialKind, setWebsiteCmsInitialKind] = useState<"HOME" | "IMPACT" | "COMPLIANCE" | "FINANCIAL" | "GALLERY" | "MEDIA" | "BLOG" | undefined>(undefined);
   const [platformConfigOpen,setPlatformConfigOpen] = useState(false);
   const [healthDoctorOpen, setHealthDoctorOpen] = useState(false);
   const [centerPublisherOpen, setCenterPublisherOpen] = useState(false);
@@ -709,7 +710,14 @@ export function StaffAuthenticationScreen() {
       openPatientBooking: () => openOnly(setPatientBookingOpen),
       openDoctorLeaveReviews: () => openOnly(setDoctorLeaveReviewsOpen),
       openOwnCenterPortal: () => openOnly(setOwnCenterOpen),
-      openWebsiteCms: () => openOnly(setWebsiteCmsOpen),
+      openWebsiteCms: () => { setWebsiteCmsInitialKind(undefined); openOnly(setWebsiteCmsOpen); },
+      openOurImpactPage: () => { setWebsiteCmsInitialKind("IMPACT"); openOnly(setWebsiteCmsOpen); },
+      openNgoInfoPage: () => { setWebsiteCmsInitialKind("COMPLIANCE"); openOnly(setWebsiteCmsOpen); },
+      openFinancialReportsPage: () => { setWebsiteCmsInitialKind("FINANCIAL"); openOnly(setWebsiteCmsOpen); },
+      openWebsiteGalleryPage: () => { setWebsiteCmsInitialKind("GALLERY"); openOnly(setWebsiteCmsOpen); },
+      openHeroBannersPage: () => { setWebsiteCmsInitialKind("HOME"); openOnly(setWebsiteCmsOpen); },
+      openMediaLibraryPage: () => { setWebsiteCmsInitialKind("MEDIA"); openOnly(setWebsiteCmsOpen); },
+      openBlogManagementPage: () => { setWebsiteCmsInitialKind("BLOG"); openOnly(setWebsiteCmsOpen); },
       openPlatformConfiguration: () => openOnly(setPlatformConfigOpen),
       openHealthDoctorManagement: () => openOnly(setHealthDoctorOpen),
       openCenterContentPublisher: () => openOnly(setCenterPublisherOpen),
@@ -1203,6 +1211,7 @@ export function StaffAuthenticationScreen() {
     return renderInShell(<ScreenErrorBoundary onExit={closeWebsiteCms}>
       <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
         <NativeCmsEditorial token={token}
+          initialKind={websiteCmsInitialKind}
           canManage={roleActions.includes("cms.content.manage")}
           canPublish={roleActions.includes("cms.content.publish")}
           canReview={roleActions.includes("approvals.review")}

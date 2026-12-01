@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -16,7 +17,7 @@ function allowed(p:string[],m:string){
 async function handle(req:NextRequest,p:string[],method:"GET"|"POST"){
  if(!allowed(p,method))
   return NextResponse.json({message:"This private statement action is unavailable."},{status:404});
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return NextResponse.json({message:"Open this form from CareGanga Finance."},{status:403});
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return NextResponse.json({message:"Session expired. Sign in again."},{status:401});
