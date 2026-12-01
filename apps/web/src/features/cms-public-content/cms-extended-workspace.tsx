@@ -44,7 +44,8 @@ const legalPages=[
  ["cookie-policy","Cookie Policy"],["disclaimer","Disclaimer"],
  ["refund-and-cancellation","Refund & Cancellation"],
  ["grievance-redressal","Grievance Redressal"],
- ["copyright-and-intellectual-property","Copyright & Intellectual Property"]
+ ["copyright-and-intellectual-property","Copyright & Intellectual Property"],
+ ["mandatory-declaration","Mandatory Declaration"],["membership-policy","Membership Policy"]
 ] as const;
 const groups=["HERO","PILLARS","STATS","GROWTH","GEOGRAPHY","BREAKDOWN",
  "FOCUS","STORIES","UPDATES","CTA"];

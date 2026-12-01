@@ -52,7 +52,7 @@ export default async function FoundationSettings(){
           keys.includes("communications.notices.manage")||
           keys.includes("communications.delivery.view")}
         canViewSupport={keys.includes("support.cases.view")||keys.includes("support.faq.manage")}/>
-      <main className="workspace"><PlatformSettingsPanel canEdit={keys.includes("platform.settings.manage")}/><SafeErrorMessagesEditor canEdit={keys.includes("platform.settings.manage")}/></main>
+      <main className="workspace">{keys.includes("membership.documents.issue")&&<p><a href="/admin/settings/documents">Document Settings</a></p>}<PlatformSettingsPanel canEdit={keys.includes("platform.settings.manage")}/><SafeErrorMessagesEditor canEdit={keys.includes("platform.settings.manage")}/></main>
     </div>;
   }catch(error){
     if(error&&typeof error==="object"&&"digest" in error&&

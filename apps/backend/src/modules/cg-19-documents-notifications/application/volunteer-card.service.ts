@@ -1,6 +1,7 @@
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {PDFDocument} from "pdf-lib";
+import {selectVolunteerCardSide} from "./volunteer-card-side";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
@@ -9,7 +10,7 @@ import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
 import {object,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
 import type {BrandConfig,BrandAsset} from "./member-brand.service";
-import {renderVolunteerCard,type VolunteerCardSource,type VerifiedVolunteerBrand} from "./volunteer-card-renderer";
+import {renderVolunteerCard,renderVolunteerPackDocument,volunteerValidity,type VolunteerCardSource,type VerifiedVolunteerBrand} from "./volunteer-card-renderer";
 const hash=(s:Buffer|string)=>createHash("sha256").update(s).digest("hex");
 const conflict=()=>new ConflictException("Original approved volunteer, Foundation branding or official card changed. Refresh the current record.");
 const key=()=>{
@@ -19,13 +20,18 @@ const key=()=>{
 };
 const makeToken=(root:string,cardId:string,digest:string)=>
  "CGV-"+createHmac("sha256",key()).update("CAREGANGA-VOLUNTEER-V1:"+root+":"+cardId+":"+digest).digest("hex").slice(0,24).toUpperCase();
-type Source=VolunteerCardSource&{volunteerId:string;volunteerVersion:number;rootRealmId:string};
+type Portrait={fileId:string;revision:number;sha256:string;objectKey:string;objectVersion:string;mime:string;sizeBytes:number};
+type Kind="CERTIFICATE"|"WELCOME";
+const kinds:Kind[]=["CERTIFICATE","WELCOME"];
+type IssueActor=Pick<Actor,"realmId"|"accountId">;
+type DocumentProof={kind:Kind;object_key:string;object_version:string;content_sha256:string};
+type Source=VolunteerCardSource&{portrait?:Portrait|null}&{volunteerId:string;volunteerVersion:number;rootRealmId:string};
 type Card={id:string;root_realm_id:string;volunteer_id:string;brand_version:number;issue_revision:number;issue_key:string;
  issued_by:string;source_snapshot:Source;source_digest:string;qr_token_digest:string;state:string;
  claim_token:string|null;claim_expires_at:Date|null;attempt_count:number;object_key:string;
  object_version:string|null;content_sha256:string|null;created_at:Date;issued_at:Date|null};
 type Brand={config:BrandConfig;assets:Record<"SIGNATURE"|"SEAL"|"LOGO",BrandAsset>};
-const outward=(v:Card)=>({cardRef:v.id,status:v.state,revision:v.issue_revision,issuedAt:v.issued_at?.toISOString()??null,canDownload:v.state==="ISSUED",
+const outward=(v:Card)=>({cardRef:v.id,status:v.state,revision:v.issue_revision,layoutVersion:v.source_snapshot.layoutVersion??0,volunteerNumber:v.source_snapshot.volunteerNumber,issuedAt:v.issued_at?.toISOString()??null,canDownload:v.state==="ISSUED",
  canRetry:v.attempt_count<5&&(["PENDING","UNKNOWN"].includes(v.state)||(v.state==="VERIFYING"&&!!v.claim_expires_at&&v.claim_expires_at.getTime()<=Date.now()))});
 @Injectable()
 export class VolunteerCardService{
@@ -37,16 +43,14 @@ export class VolunteerCardService{
   catch(e){try{await tx.query("ROLLBACK");}catch{}throw e;}finally{tx.release();}
  }
  private async issuer(token:string){
-  const actor=await this.sessions.requireAction(token,"volunteers.documents.issue");
-  await this.sessions.limitFoundationRootProof(actor);
-  return actor;
+  return this.sessions.requireAction(token,"volunteers.documents.issue");
  }
  private async authorized(tx:PoolClient,a:Actor){
   await this.identity.assertCurrent(tx,a,"volunteers.documents.issue");
   if(!(await tx.query("SELECT 1 FROM access_realm WHERE id=$1 AND realm_key='FOUNDATION_ROOT'",[a.realmId])).rowCount)
    throw new ForbiddenException("Protected Foundation volunteer card authority unavailable.");
  }
- private async source(tx:PoolClient,realm:string,volunteerId:string):Promise<Source>{
+ private async source(tx:PoolClient,realm:string,volunteerId:string,layout:0|2|3|4|5=5):Promise<Source>{
   const v=(await tx.query<{volunteerId:string;volunteerVersion:number;volunteerNumber:string;name:string;
    branch:string|null;department:string;joinedOn:string}>(`SELECT v.id AS "volunteerId",v.version AS "volunteerVersion",
     v.volunteer_no AS "volunteerNumber",v.display_name AS name,b.name AS branch,d.name AS department,
@@ -55,7 +59,7 @@ export class VolunteerCardService{
    JOIN volunteer_application app ON app.root_realm_id=v.root_realm_id AND app.id=v.original_application_id AND app.status='APPROVED'
    JOIN volunteer_approval_effect effect ON effect.root_realm_id=v.root_realm_id AND effect.volunteer_id=v.id AND effect.application_id=app.id
    JOIN cg03_case review ON review.realm_id=effect.root_realm_id AND review.id=effect.case_id AND review.case_kind='VOLUNTEER_APPLICATION' AND review.status='OWNER_COMPLETED'
-   JOIN account actor ON actor.realm_id=v.root_realm_id AND actor.id=v.account_ref AND actor.status='ACTIVE' AND actor.contact_phone_verified_at IS NOT NULL
+   JOIN account actor ON actor.realm_id=v.root_realm_id AND actor.id=v.account_ref AND actor.status='ACTIVE'
     AND actor.contact_phone=app.contact_mobile AND actor.normalized_email IS NOT DISTINCT FROM app.contact_email
    JOIN department d ON d.root_realm_id=v.root_realm_id AND d.id=v.department_ref AND d.active AND d.kind='DEPARTMENT'
    LEFT JOIN branch b ON b.root_realm_id=v.root_realm_id AND b.id=v.branch_ref AND b.status='ACTIVE'
@@ -73,7 +77,20 @@ export class VolunteerCardService{
        AND proof.revoked_at IS NULL AND proof.revision=frozen.file_version AND proof.sha256=frozen.sha256)
    LIMIT 1`,[realm,volunteerId])).rows[0];
   if(!v)throw conflict();
-  return {...v,rootRealmId:realm};
+  const legacy={...v,rootRealmId:realm};
+  if(layout===0)return legacy;
+  const location=(await tx.query<{mobile:string;state:string|null;district:string|null;block:string|null}>(`SELECT app.contact_mobile AS mobile,st.display_name AS state,di.display_name AS district,app.reference_profile->>'blockMunicipality' AS block
+   FROM volunteer v JOIN volunteer_application app ON app.root_realm_id=v.root_realm_id AND app.id=v.original_application_id
+   LEFT JOIN geography_area st ON st.root_realm_id=app.root_realm_id AND st.id=app.state_ref LEFT JOIN geography_area di ON di.root_realm_id=app.root_realm_id AND di.id=app.district_ref
+   WHERE v.root_realm_id=$1 AND v.id=$2`,[realm,volunteerId])).rows[0];if(!location)throw conflict();
+  const portrait=(await tx.query<Portrait>(`SELECT d.id AS "fileId",d.revision,d.sha256,d.object_key AS "objectKey",d.object_version AS "objectVersion",d.mime,d.size_bytes::int AS "sizeBytes"
+   FROM volunteer_approval_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+   JOIN volunteer_review_file f ON f.root_realm_id=c.realm_id AND f.snapshot_id=c.volunteer_review_ref AND f.application_id=e.application_id AND f.classification='VOLUNTEER_PORTRAIT'
+   JOIN cg19_volunteer_private_file d ON d.realm_id=f.root_realm_id AND d.id=f.file_id AND d.application_id=f.application_id
+   JOIN cg19_volunteer_file_intent i ON i.realm_id=d.realm_id AND i.id=d.intent_id
+   WHERE e.root_realm_id=$1 AND e.volunteer_id=$2 AND d.classification='VOLUNTEER_PORTRAIT' AND d.revoked_at IS NULL AND d.scan_status='CLEAN_VERIFIED' AND d.revision=f.file_version AND d.sha256=f.sha256 AND i.status='VALIDATED'`,[realm,volunteerId])).rows[0]??null;
+  const foundation=layout>=4?(await tx.query<{foundationContact:string|null;foundationAddress:string|null;foundationRegistration:string|null}>('SELECT official_contact AS "foundationContact",postal_address AS "foundationAddress",legal_registration_ref AS "foundationRegistration" FROM foundation_profile WHERE root_realm_id=$1',[realm])).rows[0]??{foundationContact:null,foundationAddress:null,foundationRegistration:null}:{};
+  return {...legacy,layoutVersion:layout,...location,portrait,...foundation};
  }
  private async brand(tx:PoolClient,root:string):Promise<Brand>{
   const config=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[root])).rows[0];
@@ -91,12 +108,14 @@ export class VolunteerCardService{
   return c;
  }
  private async check(tx:PoolClient,c:Card){
-  const v=await this.source(tx,c.root_realm_id,c.volunteer_id),brand=await this.brand(tx,c.root_realm_id);
+  const v=await this.source(tx,c.root_realm_id,c.volunteer_id,c.source_snapshot.layoutVersion??0),brand=await this.brand(tx,c.root_realm_id);
   if(brand.config.version!==c.brand_version||hash(JSON.stringify([v,brand.config.version]))!==c.source_digest)throw conflict();
+  if(c.source_snapshot.layoutVersion&&volunteerValidity(c.created_at)<=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Kolkata"}))throw new ConflictException("Official volunteer documents have expired. Renew the current credential.");
   return {v,brand};
  }
  private async present(tx:PoolClient,c:Card){
-  const status=outward(c);
+  const documents=(await tx.query<{kind:Kind}>("SELECT kind FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 ORDER BY kind",[c.root_realm_id,c.id])).rows.map(v=>v.kind);
+  const status={...outward(c),documents};
   // Check all currently offered actions, including recovery of an expired VERIFYING claim.
   if(!status.canDownload&&!status.canRetry)return status;
   try{await this.check(tx,c);return status;}
@@ -114,20 +133,30 @@ export class VolunteerCardService{
   return {bytes,mime:row.mime};
  }
  async issue(token:string,ref:string,raw:unknown){
-  const a=await this.issuer(token),volunteerId=uuid(ref),x=object(raw,["requestKey","currentPassword"]),requestKey=uuid(x.requestKey);
+  const a=await this.issuer(token),volunteerId=uuid(ref),x=object(raw,["requestKey","currentPassword","replaceCardRef"]),requestKey=uuid(x.requestKey),replaceCardRef=x.replaceCardRef===undefined?null:uuid(x.replaceCardRef);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)
    throw new BadRequestException("Enter your current Foundation password before issuing an original volunteer card.");
-  key();
+  key();await this.sessions.limitFoundationRootProof(a);
   const p=await this.run(async tx=>{
    await this.authorized(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG19:VOLUNTEERCARD:"+a.realmId+":"+volunteerId]);
    const source=await this.source(tx,a.realmId,volunteerId),brand=await this.brand(tx,a.realmId);
-   const digest=hash(JSON.stringify([source,brand.config.version]));
    const replay=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND issued_by=$2 AND issue_key=$3 FOR UPDATE",[a.realmId,a.accountId,requestKey])).rows[0];
-   if(replay){if(replay.volunteer_id!==volunteerId||replay.source_digest!==digest)throw conflict();return replay;}
+   if(replay){if(replay.volunteer_id!==volunteerId)throw conflict();await this.check(tx,replay);return replay;}
    const prior=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND volunteer_id=$2 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",[a.realmId,volunteerId])).rows[0];
-   if(prior&&prior.state!=="REVOKED")throw new ConflictException("The original volunteer card already exists; refresh its issued status before retrying.");
-   const cardId=randomUUID(),revision=(prior?.issue_revision??0)+1,qr=makeToken(a.realmId,cardId,digest);
+   if(replaceCardRef){
+    if(!prior||prior.id!==replaceCardRef||prior.state!=="ISSUED"||(prior.source_snapshot.layoutVersion??0)>=5)throw new ConflictException("The current volunteer document revision has changed. Refresh before updating.");
+    // Revoke and reserve atomically. A failed reservation rolls back the revocation.
+    await tx.query("UPDATE cg19_volunteer_card SET state='REVOKED',revoked_at=now(),claim_token=NULL,claim_expires_at=NULL WHERE root_realm_id=$1 AND id=$2",[a.realmId,prior.id]);
+    await tx.query("INSERT INTO cg19_volunteer_card_event(root_realm_id,card_id,actor_ref,action) VALUES($1,$2,$3,'REVOKED')",[a.realmId,prior.id,a.accountId]);
+   }else if(prior&&prior.state!=="REVOKED")throw new ConflictException("The original volunteer card already exists; refresh its issued status before retrying.");
+   return this.reserve(tx,a,source,brand,requestKey,prior?.issue_revision??0);
+  });
+  return this.reconcile(token,p.id);
+ }
+ private async reserve(tx:PoolClient,a:IssueActor,source:Source,brand:Brand,requestKey:string,previousRevision:number){
+  const volunteerId=source.volunteerId,digest=hash(JSON.stringify([source,brand.config.version]));
+   const cardId=randomUUID(),revision=previousRevision+1,qr=makeToken(a.realmId,cardId,digest);
    const row=(await tx.query<Card>(`INSERT INTO cg19_volunteer_card(root_realm_id,id,volunteer_id,brand_version,issue_revision,issue_key,issued_by,
     source_snapshot,source_digest,qr_token_digest,object_key)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11) RETURNING *`,
@@ -135,8 +164,33 @@ export class VolunteerCardService{
      "careganga/private/cg19/"+a.realmId+"/volunteer-cards/"+cardId+"/CARD"])).rows[0];
    await tx.query("INSERT INTO cg19_volunteer_card_event(root_realm_id,card_id,actor_ref,action) VALUES($1,$2,$3,'PENDING')",[a.realmId,cardId,a.accountId]);
    return row;
+
+ }
+ private async assertAutomatic(tx:PoolClient,a:IssueActor,volunteerId:string){
+  if(!(await tx.query(`SELECT 1 FROM volunteer_approval_effect e JOIN volunteer v ON v.root_realm_id=e.root_realm_id AND v.id=e.volunteer_id AND v.account_ref=e.actor_ref AND v.status='ACTIVE'
+   JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+   JOIN access_realm r ON r.id=e.root_realm_id AND r.realm_key='FOUNDATION_ROOT'
+   WHERE e.root_realm_id=$1 AND e.volunteer_id=$2 AND e.actor_ref=$3`,[a.realmId,volunteerId,a.accountId])).rowCount)throw conflict();
+ }
+ async automaticCandidates(){
+  try{key();}catch{return [];}
+  return (await this.db.query<{realmId:string;accountId:string;volunteerId:string}>(`SELECT e.root_realm_id AS "realmId",e.actor_ref AS "accountId",e.volunteer_id AS "volunteerId"
+   FROM volunteer_approval_effect e JOIN volunteer v ON v.root_realm_id=e.root_realm_id AND v.id=e.volunteer_id AND v.status='ACTIVE' AND v.account_ref=e.actor_ref
+   JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+   JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED'
+   LEFT JOIN LATERAL(SELECT p.*,COALESCE((SELECT max(ev.occurred_at) FROM cg19_volunteer_card_event ev WHERE ev.root_realm_id=p.root_realm_id AND ev.card_id=p.id),p.created_at) AS updated_at FROM cg19_volunteer_card p WHERE p.root_realm_id=e.root_realm_id AND p.volunteer_id=e.volunteer_id ORDER BY issue_revision DESC LIMIT 1) p ON true
+   WHERE p.id IS NULL OR (p.issued_by=e.actor_ref AND p.attempt_count<5 AND (p.state='PENDING' OR p.state='UNKNOWN' AND p.updated_at<=now()-interval '2 minutes' OR p.state='VERIFYING' AND p.claim_expires_at<=now()))
+   ORDER BY COALESCE(p.attempt_count,0),e.volunteer_id LIMIT 20`)).rows;
+ }
+ async autoIssueActivated(realmId:string,accountId:string,volunteerId:string){
+  const a={realmId,accountId},authorize=(tx:PoolClient)=>this.assertAutomatic(tx,a,volunteerId);key();
+  const p=await this.run(async tx=>{await authorize(tx);
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG19:VOLUNTEERCARD:"+realmId+":"+volunteerId]);
+   const prior=(await tx.query<Card>("SELECT * FROM cg19_volunteer_card WHERE root_realm_id=$1 AND volunteer_id=$2 ORDER BY issue_revision DESC LIMIT 1 FOR UPDATE",[realmId,volunteerId])).rows[0];
+   if(prior)return prior.issued_by===accountId&&["PENDING","VERIFYING","UNKNOWN"].includes(prior.state)&&prior.attempt_count<5?prior:null;
+   return this.reserve(tx,a,await this.source(tx,realmId,volunteerId),await this.brand(tx,realmId),randomUUID(),0);
   });
-  return this.reconcile(token,p.id);
+  return p?this.reconcileAs(a,p.id,authorize):null;
  }
  async status(token:string,ref:string){
   const a=await this.issuer(token),id=uuid(ref);
@@ -164,9 +218,12 @@ export class VolunteerCardService{
   });
  }
  async reconcile(token:string,ref:string){
-  const a=await this.issuer(token),id=uuid(ref),claim=randomUUID();
+  const a=await this.issuer(token);return this.reconcileAs(a,uuid(ref),tx=>this.authorized(tx,a));
+ }
+ private async reconcileAs(a:IssueActor,id:string,authorize:(tx:PoolClient)=>Promise<void>){
+  const claim=randomUUID();
   const state=await this.run(async tx=>{
-   await this.authorized(tx,a);
+   await authorize(tx);
    const p=await this.actual(tx,a.realmId,id,true);
    if(p.state==="REVOKED"||p.state==="ISSUED")return {card:p,claim:false};
    if(p.state==="VERIFYING"&&p.claim_expires_at&&p.claim_expires_at.getTime()>Date.now())return {card:p,claim:false};
@@ -177,13 +234,13 @@ export class VolunteerCardService{
    return {card:updated,claim:true};
   });
   if(!state.claim)return this.run(async tx=>{
-   await this.authorized(tx,a);
+   await authorize(tx);
    return this.present(tx,await this.actual(tx,a.realmId,id));
   });
   const p=state.card;
   try{
    const proof=await this.run(async tx=>{
-    await this.authorized(tx,a);
+    await authorize(tx);
     const c=await this.actual(tx,a.realmId,p.id);
     if(c.claim_token!==claim||c.state!=="VERIFYING")throw conflict();
     return this.check(tx,c);
@@ -203,7 +260,7 @@ export class VolunteerCardService{
     verified=existing;
    }catch(e){if(e instanceof ConflictException)throw e;}
    if(!verified){
-    const bytes=await renderVolunteerCard({source:p.source_snapshot,brand,code:qr,cardRef:p.id,sourceDigest:p.source_digest,createdAt:p.created_at});
+    const bytes=p.source_snapshot.layoutVersion?await renderVolunteerPackDocument({kind:"CARD",source:p.source_snapshot,brand,portrait:await this.portrait(p.source_snapshot),code:qr,cardRef:p.id,sourceDigest:p.source_digest,createdAt:p.created_at,issueRevision:p.issue_revision}):await renderVolunteerCard({source:p.source_snapshot,brand,code:qr,cardRef:p.id,sourceDigest:p.source_digest,createdAt:p.created_at});
     const sha=hash(bytes);
     try{
      const stored=await this.objects.writeVerifiedPrivateDocument({objectKey:p.object_key,bytes,sha256:sha});
@@ -219,8 +276,9 @@ export class VolunteerCardService{
    }
    if(!verified)throw conflict();
    const verifiedDocument=verified;
-   return this.run(async tx=>{
-    await this.authorized(tx,a);
+   const companions=p.source_snapshot.layoutVersion?await this.prepareCompanions(p,brand):[];
+   return await this.run(async tx=>{
+    await authorize(tx);
     const current=await this.actual(tx,a.realmId,p.id,true);
     if(current.state!=="VERIFYING"||current.claim_token!==claim||!current.claim_expires_at||current.claim_expires_at.getTime()<=Date.now())throw conflict();
     await this.check(tx,current);
@@ -228,11 +286,12 @@ export class VolunteerCardService{
      claim_token=NULL,claim_expires_at=NULL WHERE root_realm_id=$1 AND id=$2 AND state='VERIFYING' RETURNING *`,
      [a.realmId,p.id,verifiedDocument.objectVersion,verifiedDocument.sha256])).rows[0];
     await tx.query("INSERT INTO cg19_volunteer_card_event(root_realm_id,card_id,actor_ref,action) VALUES($1,$2,$3,'ISSUED')",[a.realmId,p.id,a.accountId]);
-    return outward(done);
+    for(const doc of companions)await this.recordDocument(tx,a,done,doc);
+    return this.present(tx,done);
    });
   }catch{
    return this.run(async tx=>{
-    await this.authorized(tx,a);
+    await authorize(tx);
     const latest=(await tx.query<Card>(`UPDATE cg19_volunteer_card SET state='UNKNOWN',claim_token=NULL,claim_expires_at=NULL
      WHERE root_realm_id=$1 AND id=$2 AND state='VERIFYING' AND claim_token=$3 RETURNING *`,[a.realmId,p.id,claim])).rows[0];
     if(latest){await tx.query("INSERT INTO cg19_volunteer_card_event(root_realm_id,card_id,actor_ref,action) VALUES($1,$2,$3,'UNKNOWN')",[a.realmId,p.id,a.accountId]);return outward(latest);}
@@ -240,10 +299,48 @@ export class VolunteerCardService{
    });
   }
  }
+ private async portrait(source:Source){
+  const f=source.portrait;if(!f)return undefined;
+  const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.objectKey,objectVersion:f.objectVersion,maxBytes:f.sizeBytes});
+  if(bytes.length!==f.sizeBytes||hash(bytes)!==f.sha256)throw conflict();return {bytes,mime:f.mime};
+ }
+ private async prepareCompanions(p:Card,brand:VerifiedVolunteerBrand):Promise<DocumentProof[]>{
+  const result:DocumentProof[]=[];
+  for(const kind of kinds){
+   const object_key=p.object_key.replace(/\/CARD$/,"/"+kind),subject="CG19-VOLUNTEER:"+p.id+":"+p.source_digest+":"+kind;
+   if(object_key===p.object_key)throw conflict();
+   const recover=async()=>{const r=await this.objects.reconcileIssuedPrivateDocument({objectKey:object_key,maxBytes:10485760});
+    const bytes=await this.objects.readVerifiedPrivateObject({objectKey:object_key,objectVersion:r.objectVersion,maxBytes:10485760});
+    if(hash(bytes)!==r.sha256||(await PDFDocument.load(bytes,{updateMetadata:false})).getSubject()!==subject)throw conflict();return r;};
+   let proof:{objectVersion:string;sha256:string};
+   try{proof=await recover();}catch(e){if(e instanceof ConflictException)throw e;
+    const bytes=await renderVolunteerPackDocument({kind,source:p.source_snapshot,brand,...((p.source_snapshot.layoutVersion??0)>=3&&kind==="WELCOME"?{portrait:await this.portrait(p.source_snapshot)}:{}),code:makeToken(p.root_realm_id,p.id,p.source_digest),cardRef:p.id,sourceDigest:p.source_digest,createdAt:p.created_at,issueRevision:p.issue_revision});
+    const sha=hash(bytes);try{proof=await this.objects.writeVerifiedPrivateDocument({objectKey:object_key,bytes,sha256:sha});if(proof.sha256!==sha||!proof.objectVersion)throw conflict();}catch{proof=await recover();}
+   }
+   result.push({kind,object_key,object_version:proof.objectVersion,content_sha256:proof.sha256});
+  }
+  return result;
+ }
+ private async recordDocument(tx:PoolClient,a:IssueActor,p:Card,doc:DocumentProof){
+  await tx.query("INSERT INTO cg19_volunteer_pack_document(root_realm_id,card_id,kind,object_key,object_version,content_sha256,generated_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(root_realm_id,card_id,kind) DO NOTHING",[p.root_realm_id,p.id,doc.kind,doc.object_key,doc.object_version,doc.content_sha256,a.accountId]);
+  const recorded=(await tx.query<DocumentProof>("SELECT kind,object_key,object_version,content_sha256 FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 AND kind=$3",[p.root_realm_id,p.id,doc.kind])).rows[0];
+  if(!recorded||recorded.object_version!==doc.object_version||recorded.content_sha256!==doc.content_sha256||recorded.object_key!==doc.object_key)throw conflict();
+ }
+ /** Extend a legacy issued card without changing its existing bytes or verification code. */
+ async generateCompanions(token:string,ref:string,raw:unknown){
+  const a=await this.issuer(token),id=uuid(ref),x=object(raw,["currentPassword"]);
+  if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current Foundation password.");
+  await this.sessions.limitFoundationRootProof(a);
+  const proof=await this.run(async tx=>{await this.authorized(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);const p=await this.actual(tx,a.realmId,id);if(p.state!=="ISSUED")throw conflict();return {p,...await this.check(tx,p)};});
+  const [logo,signature,seal]=await Promise.all([this.asset(proof.brand.assets.LOGO),this.asset(proof.brand.assets.SIGNATURE),this.asset(proof.brand.assets.SEAL)]);
+  const documents=await this.prepareCompanions(proof.p,{displayName:proof.brand.config.display_name,signatoryName:proof.brand.config.signatory_name,logo,signature,seal});
+  return this.run(async tx=>{await this.authorized(tx,a);const p=await this.actual(tx,a.realmId,id,true);if(p.state!=="ISSUED")throw conflict();await this.check(tx,p);for(const doc of documents)await this.recordDocument(tx,a,p,doc);return this.present(tx,p);});
+ }
  async revoke(token:string,ref:string,raw:unknown){
   const a=await this.issuer(token),x=object(raw,["currentPassword"]),id=uuid(ref);
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)
    throw new BadRequestException("Enter current Foundation password to revoke original volunteer card.");
+  await this.sessions.limitFoundationRootProof(a);
   return this.run(async tx=>{
    await this.authorized(tx,a);await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    const p=await this.actual(tx,a.realmId,id,true);
@@ -255,19 +352,19 @@ export class VolunteerCardService{
    return outward(done);
   });
  }
- async download(token:string,ref:string){
+ async download(token:string,ref:string,kind:string="CARD"){
+  if(!["CARD",...kinds].includes(kind))throw new NotFoundException("Official volunteer document unavailable.");
   const actor=await this.sessions.verifySession(token),id=uuid(ref);
   const current=async()=>{
    return this.run(async tx=>{
     const p=await this.actual(tx,actor.realmId,id);
     if(!p.object_version||!p.content_sha256||p.state!=="ISSUED")throw new NotFoundException("Official volunteer card was not issued.");
-    let own=false;
-    try{await this.identity.verifiedCommunityApplicant(tx,actor);own=true;}catch{}
-    if(own){
-     if(!(await tx.query("SELECT 1 FROM volunteer WHERE root_realm_id=$1 AND id=$2 AND account_ref=$3",[actor.realmId,p.volunteer_id,actor.accountId])).rowCount)
-      throw new NotFoundException("Official volunteer card unavailable.");
-    }else await this.authorized(tx,actor);
-    await this.check(tx,p);return p;
+    const own=(await tx.query("SELECT 1 FROM volunteer WHERE root_realm_id=$1 AND id=$2 AND account_ref=$3",[actor.realmId,p.volunteer_id,actor.accountId])).rowCount;
+    if(own)await this.identity.verifiedCommunityApplicant(tx,actor);else await this.authorized(tx,actor);
+    await this.check(tx,p);
+    if(kind==="CARD")return {object_key:p.object_key,object_version:p.object_version,content_sha256:p.content_sha256};
+    const doc=(await tx.query<DocumentProof>("SELECT kind,object_key,object_version,content_sha256 FROM cg19_volunteer_pack_document WHERE root_realm_id=$1 AND card_id=$2 AND kind=$3",[actor.realmId,p.id,kind])).rows[0];
+    if(!doc)throw new NotFoundException("Official volunteer document has not been generated.");return doc;
    });
   };
   const before=await current();
@@ -276,6 +373,15 @@ export class VolunteerCardService{
   const after=await current();
   if(after.object_version!==before.object_version||after.content_sha256!==before.content_sha256)throw conflict();
   return bytes;
+ }
+ async downloadSide(token:string,ref:string,side:string){
+  if(side!=="front"&&side!=="back")throw new NotFoundException("Volunteer card side unavailable.");
+  // Every derived view is made only from the original authorized, integrity-checked PDF.
+  const bytes=await this.download(token,ref,"CARD");
+  const result=await selectVolunteerCardSide(bytes,side);
+  // Recheck after processing, including current authorization and credential validity.
+  const current=await this.download(token,ref,"CARD");if(hash(current)!==hash(bytes))throw conflict();
+  return result;
  }
  async verify(code:string){
   if(!/^CGV-[A-F0-9]{24}$/.test(code))return {valid:false,status:"NOT_VALID"};

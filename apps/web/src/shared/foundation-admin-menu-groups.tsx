@@ -11,7 +11,7 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
   { name: "", heading: false, keys: ["inventory"] },
   { name: "HUMAN RESOURCE", keys: ["hr", "hrAttendance", "hrLeave", "hrPerformance", "hrRegistration", "hrApprovals", "hrVerification", "hrDirectory", "hrIdManagement", "hrRoleAssignment", "hrLetters", "hrIdGenerator", "hrPayrollSetup", "hrTransfer", "hrExit", "hrOwnDocuments", "hrOwnLeave", "hrAllowance", "hrProfile"] },
   { name: "PAYROLL & SALARY", keys: ["payroll"] },
-  { name: "COMMUNICATION & CMS", keys: ["communications", "cms", "cmsHero", "cmsTeam", "cmsProjects", "cmsGallery", "cmsMedia", "cmsBlog", "support", "documents", "account", "policy", "settings", "audit", "recovery"] },
+  { name: "COMMUNICATION & CMS", keys: ["communications", "cms", "cmsHero", "cmsTeam", "cmsProjects", "cmsGallery", "cmsMedia", "cmsBlog", "support", "documents", "account", "policy", "settings", "documentSettings", "audit", "recovery"] },
 ];
 const submenus: Record<string, { label?: string; listLabel: string; extra: readonly string[]; fallback?: boolean }> = {
   cmsNgo: { listLabel: "80G Tax Benefit", extra: ["cmsPan", "cmsRegistration", "cmsAnnual", "cmsFinancial", "cmsTransparency"] },

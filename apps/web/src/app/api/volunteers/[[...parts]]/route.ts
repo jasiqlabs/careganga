@@ -33,7 +33,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:Method){
   const target=new URL("/api/v1/volunteers/"+route.path,base);
   if(method==="GET"&&["roster","roster/export","reviews"].includes(route.path)){
    const allowed=route.path.startsWith("roster")?["q","status","availability","branch","department","offset"]:
-    ["q","status","departmentRef","availability","offset"];
+    ["q","status","departmentRef","availability","offset","stateRef","appliedFrom","appliedTo"];
    for(const field of allowed){const value=req.nextUrl.searchParams.get(field);if(value!==null&&value.length<=110)target.searchParams.set(field,value);}
   }
   const response=await fetch(target,{method,cache:"no-store",signal:AbortSignal.timeout(13000),

@@ -6,6 +6,7 @@ import type {Pool} from "pg";
 import {DATABASE} from "./core/infrastructure/database.module";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
+import {initializeGeography} from "./modules/cg-02-foundation-structure/infrastructure/initialize-geography";
 import {provisionInitialRoot} from "./modules/cg-01-identity-access/infrastructure/bootstrap-root";
 import {CmsEditorialService} from "./modules/cg-18-cms-public-content/application/cms-editorial.service";
 import { readConfig } from "./core/config/config";
@@ -88,6 +89,9 @@ async function bootstrap(): Promise<void> {
   try {
     const root=await provisionInitialRoot(pool,"startup");
     if(root==="created")console.log("Protected initial administrator provisioned.");
+    // Optional reference-data repair must not prevent existing services from starting.
+    try {const geography=await initializeGeography(pool);if(geography.states||geography.districts)console.log("Foundation reference geography initialized:",geography);}
+    catch {console.error("Foundation geography initialization failed. Check database permissions and geography master configuration; membership location selection may be unavailable.");}
     await app.get(CmsEditorialService).initializeReleaseBaseline();
   }
   catch { await app.close(); throw new Error("Initial application setup failed. Verify protected administrator configuration, bundled assets and database permissions."); }

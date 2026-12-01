@@ -20,6 +20,7 @@ export type FoundationAdminNavProps = {
     | "accounts"
     | "policy"
     | "settings"
+    | "documentSettings"
     | "audit"
     | "recovery"
     | "approvals"
@@ -395,6 +396,7 @@ function getNavIcon(key: string) {
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
       );
+    case "documentSettings":
     case "settings":
       return (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -812,6 +814,7 @@ export function FoundationAdminNav({
   const rolesAccess = allowed("roles.view", canViewRoles);
   const policyAccess = allowed("identity.security-policy.manage", canManageSecurityPolicy);
   const settingsAccess = allowed("platform.settings.view", canViewSettings);
+  const documentSettingsAccess = allowed("membership.documents.issue", false);
   const auditAccess = allowed("platform.audit.view", canViewAudit);
   const recoveryAccess = allowed("platform.recovery.view", canViewRecovery);
   const approvalAccess = currentActions
@@ -912,7 +915,7 @@ export function FoundationAdminNav({
     ...(allowed("projects.activities.view",false)?[{key:"activities" as const,label:"Activities",href:"/admin/activities"}]:[]),
     ...(allowed("projects.tasks.view",false)?[{key:"tasks" as const,label:"Tasks & Assignments",href:"/admin/tasks"}]:[]),
     ...(allowed("membership.tier.manage",false)?[{key:"membership" as const,label:"Membership",href:"/admin/membership"}]:[]),
-    ...((allowed("membership.members.view",false)||allowed("membership.documents.issue",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
+    ...((allowed("membership.members.view",false)||["membership.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"members" as const,label:"Members",href:"/admin/membership?view=members"}]:[]),
     ...((allowed("volunteers.view",false)||["volunteers.applications.review","approvals.review","documents.files.view"].every(key=>allowed(key,false)))?[{key:"volunteers" as const,label:"Volunteers",href:"/admin/volunteers"}]:[]),
     ...(allowed("inventory.catalog.view",false)?[{key:"inventory" as const,label:"Requests & Inventory",href:"/admin/inventory"}]:[]),
     ...hrLinks,
@@ -965,6 +968,7 @@ export function FoundationAdminNav({
     ...(reviewerAccess ? [{ key: "financeReviews" as const, label: "Voucher Reviews", href: "/admin/finance/voucher-approvals" }] : []),
     ...(policyAccess ? [{ key: "policy" as const, label: "Security Policy", href: "/admin/security-policy" }] : []),
     ...(settingsAccess ? [{ key: "settings" as const, label: "General Settings", href: "/admin/settings" }] : []),
+    ...(documentSettingsAccess ? [{ key: "documentSettings" as const, label: "Document Settings", href: "/admin/settings/documents" }] : []),
     ...(auditAccess ? [{ key: "audit" as const, label: "Audit Logs", href: "/admin/audit" }] : []),
     ...(recoveryAccess ? [{ key: "recovery" as const, label: "Backup & Restore", href: "/admin/backup-recovery" }] : []),
     ...(approvalAccess ? [{ key: "approvals" as const, label: "Registration & Approval", href: "/admin/approvals" }] : []),
@@ -980,6 +984,7 @@ export function FoundationAdminNav({
     accounts: "Users Management",
     policy: "Security Policy",
     settings: "General Settings",
+    documentSettings: "Document Settings",
     audit: "Audit Logs",
     recovery: "Backup & Restore",
     approvals: "Registration & Approval",

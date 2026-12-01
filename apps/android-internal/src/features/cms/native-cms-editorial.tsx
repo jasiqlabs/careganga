@@ -42,7 +42,8 @@ const legalPages=[["terms-and-conditions","Terms & Conditions"],
  ["privacy-policy","Privacy Policy"],["cookie-policy","Cookie Policy"],
  ["disclaimer","Disclaimer"],["refund-and-cancellation","Refund & Cancellation"],
  ["grievance-redressal","Grievance Redressal"],
- ["copyright-and-intellectual-property","Copyright & Intellectual Property"]];
+ ["copyright-and-intellectual-property","Copyright & Intellectual Property"],
+ ["mandatory-declaration","Mandatory Declaration"],["membership-policy","Membership Policy"]];
 const impactGroups=["HERO","PILLARS","STATS","GROWTH","GEOGRAPHY",
  "BREAKDOWN","FOCUS","STORIES","UPDATES","CTA"];
 const day=()=>new Date().toISOString().slice(0,10);

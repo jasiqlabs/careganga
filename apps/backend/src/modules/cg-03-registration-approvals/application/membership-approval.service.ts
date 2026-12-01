@@ -1,3 +1,4 @@
+import {assertMembershipOnlineTransition,membershipOnlineReview} from "../../cg-09-finance-accounting/infrastructure/membership-razorpay";
 import {MembershipFeesService} from "../../cg-09-finance-accounting/application/membership-fees.service";
 import {recordCommittedReferralAttribution} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
@@ -10,7 +11,7 @@ import {ProtectedAccessOwnerService} from "../../cg-01-identity-access/applicati
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {MembershipEvidenceService} from "../../cg-19-documents-notifications/application/membership-evidence.service";
 import {int,object,pick,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
-type Case={id:string;case_number:string;proposer_id:string;membership_review_ref:string;membership_application_id:string;membership_application_version:number;membership_review_digest:string;status:string;revision:number;process_id:string;current_step:number};
+type Case={id:string;submitted_at:Date;case_number:string;proposer_id:string;membership_review_ref:string;membership_application_id:string;membership_application_version:number;membership_review_digest:string;status:string;revision:number;process_id:string;current_step:number};
 type Snapshot={id:string;source_digest:string;source_snapshot:Record<string,unknown>;application_version:number;submitted_by:string;request_key:string};
 const changed=()=>new ConflictException("The application or review changed. Refresh and review the current record.");
 const unavailable=()=>new NotFoundException("Membership review is not available.");
@@ -39,9 +40,9 @@ export class MembershipApprovalService{
  }
  async submit(token:string,appRef:string,raw:unknown){
   const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(["SUBMIT",id,expected]);
-  const a=await this.sessions.verifySession(token);
+  const a=await this.sessions.verifyMembershipSession(token);
   return this.run(a,async tx=>{
-   await this.identity.verifiedCommunityApplicant(tx,a);
+   await this.identity.membershipApplicant(tx,a);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG04:APPLICATION:"+a.realmId+":"+a.accountId]);
    const row=(await tx.query<{version:number;status:string;source:Record<string,unknown>;display_name:string}>("SELECT a.version,a.status,a.display_name,to_jsonb(a)-'status'-'version'-'updated_at'-'submitted_at'-'submitted_digest' AS source FROM membership_application a WHERE a.root_realm_id=$1 AND a.id=$2 AND a.applicant_account_ref=$3 FOR UPDATE OF a",[a.realmId,id,a.accountId])).rows[0];if(!row)throw unavailable();
    const prior=(await tx.query<{application_id:string;actor_ref:string;payload_digest:string;action:string;result_version:number}>("SELECT application_id,actor_ref,payload_digest,action,result_version FROM membership_application_command WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];
@@ -81,10 +82,10 @@ export class MembershipApprovalService{
   return {source:s.source_snapshot.record as Record<string,unknown>,files:files.map(f=>({classification:f.classification,fileRef:f.fileRef,fileVersion:f.fileVersion,verified:!f.revoked&&f.currentVersion===f.fileVersion&&f.actualHash===f.sha256&&f.scan==="CLEAN_VERIFIED"}))};
  }
  async inbox(token:string,q:unknown){
-  const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo"]);
-  const status=pick(x.status??"ALL",["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
+  const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo","branch","state","feeClass"]);
+  const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
   const category=pick(x.category??"ALL",["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const,"membership category");
-  const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
+  const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","GATEWAY_CAPTURED","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
   const term=plain(x.q??"",0,100,"application search").toLowerCase(),offset=x.offset===undefined?0:int(Number(x.offset),0,10000,"page");
   const submittedDate=(v:unknown,label:string)=>{
    if(v===undefined||v===null||v==="")return null;
@@ -94,15 +95,18 @@ export class MembershipApprovalService{
    return v;
   };
   const from=submittedDate(x.submittedFrom,"start"),to=submittedDate(x.submittedTo,"end");
+  const branch=x.branch?uuid(x.branch):null,state=x.state?uuid(x.state):null,feeClass=pick(x.feeClass??"ALL",["ALL","GENERAL","PAID"] as const,"fee category");
   if(from&&to&&from>to)throw new BadRequestException("The start date must be on or before the end date.");
   return this.run(a,async tx=>{
    await this.authority(tx,a);
    const sql=[
-    'SELECT c.id AS "caseRef",c.case_number AS reference,c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
-    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus"',
+    'SELECT c.id AS "caseRef",c.case_number AS reference,app.application_ref AS "applicationNumber",c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
+    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.contact_mobile AS mobile,app.city,geo.display_name AS state,dist.display_name AS district',
     'FROM cg03_case c',
     'JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id',
     'JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id',
+    'LEFT JOIN geography_area geo ON geo.root_realm_id=app.root_realm_id AND geo.id=app.state_ref',
+    'LEFT JOIN geography_area dist ON dist.root_realm_id=app.root_realm_id AND dist.id=app.district_ref',
     'LEFT JOIN membership_application_effect eff ON eff.root_realm_id=app.root_realm_id AND eff.application_id=app.id',
     'LEFT JOIN member m ON m.root_realm_id=eff.root_realm_id AND m.id=eff.member_id',
     'CROSS JOIN LATERAL (SELECT CASE',
@@ -111,10 +115,11 @@ export class MembershipApprovalService{
     "WHEN EXISTS(SELECT 1 FROM finance_membership_refund_posting f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'REFUND_AWAITING_BANK_VERIFICATION'",
     "WHEN EXISTS(SELECT 1 FROM finance_membership_refund_request f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'REFUND_PENDING'",
     "WHEN EXISTS(SELECT 1 FROM finance_membership_verified_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'VERIFIED'",
+    "WHEN EXISTS(SELECT 1 FROM membership_online_attempt g WHERE g.root_realm_id=app.root_realm_id AND g.application_id=app.id AND g.status='CAPTURED' AND g.amount_minor=app.accepted_fee_minor AND g.source_digest=app.submitted_digest) THEN 'GATEWAY_CAPTURED'",
     "WHEN EXISTS(SELECT 1 FROM finance_membership_collection f WHERE f.root_realm_id=app.root_realm_id AND f.application_id=app.id) THEN 'AWAITING_BANK_VERIFICATION'",
     "ELSE 'PENDING' END AS status) pay",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'",
-    "AND ($3='ALL' OR c.status=$3)",
+    "AND ($3='ALL' OR c.status=$3 OR ($3='PENDING' AND c.status IN('SUBMITTED','PENDING_OWNER')))",
     "AND ($4='' OR strpos(lower(c.case_number),$4)>0 OR strpos(lower(c.account_name_snapshot),$4)>0",
     "OR strpos(lower(app.application_ref),$4)>0 OR strpos(lower(app.contact_mobile),$4)>0",
     "OR strpos(lower(coalesce(app.contact_email,'')),$4)>0 OR strpos(lower(coalesce(m.member_no,'')),$4)>0)",
@@ -122,9 +127,12 @@ export class MembershipApprovalService{
     "AND ($6='ALL' OR pay.status=$6)",
     "AND ($7::date IS NULL OR c.submitted_at>=($7::date::timestamp AT TIME ZONE 'Asia/Kolkata'))",
     "AND ($8::date IS NULL OR c.submitted_at<(($8::date+1)::timestamp AT TIME ZONE 'Asia/Kolkata'))",
+    "AND ($10::uuid IS NULL OR app.branch_ref=$10)",
+    "AND ($11::uuid IS NULL OR app.state_ref=$11)",
+    "AND ($12='ALL' OR ($12='GENERAL' AND app.accepted_fee_minor=0) OR ($12='PAID' AND app.accepted_fee_minor>0))",
     "ORDER BY c.submitted_at DESC,c.id DESC LIMIT 26 OFFSET $9"
    ].join(" ");
-   const rows=(await tx.query(sql,[a.realmId,a.accountId,status,term,category,payment,from,to,offset])).rows;
+   const rows=(await tx.query(sql,[a.realmId,a.accountId,status,term,category,payment,from,to,offset,branch,state,feeClass])).rows;
    const stats=(await tx.query<{
     total:number;pending:number;approved:number;rejected:number;today:number;average_hours:string|null;
    }>([
@@ -139,7 +147,9 @@ export class MembershipApprovalService{
     "WHERE e.realm_id=c.realm_id AND e.case_id=c.id AND e.action IN('FINAL_APPROVED','RETURNED','REJECTED')) decision ON true",
     "WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION'"
    ].join(" "),[a.realmId])).rows[0];
-   return {items:rows.slice(0,25),hasMore:rows.length>25,offset,
+   const pendingSummary=(await tx.query<{plan:string;total:number;new_this_month:number}>("SELECT v.name AS plan,count(*)::int AS total,count(*) FILTER(WHERE c.submitted_at>=date_trunc('month',now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS new_this_month FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER') GROUP BY v.name ORDER BY total DESC,plan",[a.realmId])).rows;
+   const pendingStates=(await tx.query<{value:string;label:string}>("SELECT DISTINCT app.state_ref AS value,g.display_name AS label FROM cg03_case c JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id JOIN geography_area g ON g.root_realm_id=app.root_realm_id AND g.id=app.state_ref WHERE c.realm_id=$1 AND c.case_kind='MEMBER_APPLICATION' AND c.status IN('SUBMITTED','PENDING_OWNER') ORDER BY label,value",[a.realmId])).rows;
+   return {items:rows.slice(0,25),hasMore:rows.length>25,offset,pendingStates,pendingPlans:pendingSummary.map(p=>({name:p.plan,count:p.total})),pendingNewThisMonth:pendingSummary.reduce((n,p)=>n+p.new_this_month,0),
     overview:{total:stats.total,pending:stats.pending,approved:stats.approved,rejected:stats.rejected,today:stats.today,
      averageDecisionHours:stats.average_hours===null?null:Number(stats.average_hours)}};
 
@@ -156,8 +166,10 @@ export class MembershipApprovalService{
   ].join(" "),[a.realmId,source.tier_version_id,source.branch_ref??null,source.state_ref,source.district_ref])).rows[0];
   if(!labels)throw changed();
   const currentFee=await this.fees.statusInTx(tx,a.realmId,c.membership_application_id);
+  const member=(await tx.query<{memberRef:string;memberNumber:string;startsOn:string;expiresOn:string|null;status:string}>(
+   'SELECT m.id AS "memberRef",m.member_no AS "memberNumber",t.starts_on::text AS "startsOn",t.expires_on::text AS "expiresOn",m.status FROM membership_application_effect e JOIN member m ON m.root_realm_id=e.root_realm_id AND m.id=e.member_id JOIN membership_term t ON t.root_realm_id=e.root_realm_id AND t.id=e.term_id AND t.member_id=m.id WHERE e.root_realm_id=$1 AND e.application_id=$2',[a.realmId,c.membership_application_id])).rows[0]??null;
   const summary={applicationNumber:source.application_ref,name:source.display_name,mobile:source.contact_mobile,email:source.contact_email,
-   address:source.address_text,city:source.city,pinCode:source.pin_code,feeMinor:source.accepted_fee_minor,currency:source.currency,
+   dateOfBirth:source.date_of_birth??null,gender:source.gender??null,blockMunicipality:source.block_municipality??null,identityProofType:source.identity_proof_type??null,address:source.address_text,city:source.city,pinCode:source.pin_code,feeMinor:source.accepted_fee_minor,currency:source.currency,
    plan:labels.plan,category:labels.category,durationUnit:labels.duration_unit,durationCount:labels.duration_count,
    branch:labels.branch,state:labels.state,district:labels.district,referral:source.referral_input??"",
    consentVersion:source.consent_version,consentedAt:source.consented_at};
@@ -175,9 +187,9 @@ export class MembershipApprovalService{
   const generatedFiles=generated?(await tx.query<{kind:string;status:string}>(
    'SELECT kind,state AS status FROM cg19_member_pack_document WHERE root_realm_id=$1 AND pack_id=$2 ORDER BY kind',
    [a.realmId,generated.packRef])).rows:[];
-  const documentPack=generated?{status:generated.state,issueRevision:generated.issueRevision,
+  const documentPack=generated?{packRef:generated.packRef,status:generated.state,issueRevision:generated.issueRevision,
    issuedAt:generated.issuedAt?.toISOString()??null,files:generatedFiles}:null;
-  return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,source:summary,fee:currentFee,documentPack,
+  return {caseRef:c.id,reference:c.case_number,status:c.status,revision:c.revision,submittedAt:c.submitted_at.toISOString(),member,source:summary,fee:currentFee,documentPack,
    files:frozen.files,timeline,canDecide:c.proposer_id!==a.accountId&&c.status==="SUBMITTED"};
  });}
  /** Original CG03 finalized decision source for CG04's short owner transaction.
@@ -195,6 +207,19 @@ export class MembershipApprovalService{
   if(!updated.rowCount)throw changed();await this.event(tx,a,caseRef,"OWNER_COMPLETED");
  }
  async proof(token:string,ref:string,file:string){const a=await this.reviewer(token);await this.run(a,async tx=>{await this.authority(tx,a);const v=await this.case(tx,a,uuid(ref));if(v.proposer_id===a.accountId||!["SUBMITTED","PENDING_OWNER"].includes(v.status))throw unavailable();await this.exact(tx,a,v,true);});return this.evidence.reviewDownload(token,ref,file);}
+ async onlinePayment(token:string,ref:string,raw:unknown){
+  const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["cancelUnpaid","currentPassword"]);
+  if(typeof x.cancelUnpaid!=="boolean")throw new BadRequestException("Choose a payment status action.");
+  if(x.cancelUnpaid&&(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024))throw new BadRequestException("Enter your current password to cancel the unpaid checkout.");
+  if(x.cancelUnpaid)await this.sessions.limitFoundationRootProof(a);
+  return this.run(a,async tx=>{await this.authority(tx,a);const c=await this.case(tx,a,id,true);
+   if(!["SUBMITTED","PENDING_OWNER"].includes(c.status))throw changed();
+   const app=(await tx.query("SELECT version,status,submitted_digest FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id])).rows[0];
+   if(!app||app.status!=="SUBMITTED"||app.version!==c.membership_application_version||app.submitted_digest!==c.membership_review_digest)throw changed();
+   if(x.cancelUnpaid){if(c.proposer_id===a.accountId)throw new ForbiddenException("Another Foundation reviewer must cancel this checkout.");await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);}
+   return membershipOnlineReview(tx,a.realmId,a.accountId,c.membership_application_id,x.cancelUnpaid===true);
+  });
+ }
  async decide(token:string,ref:string,raw:unknown){
   const a=await this.reviewer(token),id=uuid(ref),x=object(raw,["requestKey","expectedRevision","action","remarks","currentPassword"]),key=uuid(x.requestKey),expected=int(x.expectedRevision,1,2147483646,"review revision"),action=pick(x.action,["APPROVE","RETURN","REJECT"] as const,"decision"),remarks=plain(x.remarks??"",action==="APPROVE"?0:3,500,"review remarks");
   if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password to confirm the decision.");const password=x.currentPassword,digest=hash([action,expected,remarks]);await this.sessions.limitFoundationRootProof(a);
@@ -204,6 +229,7 @@ export class MembershipApprovalService{
    if(old){if(old.actor_id!==a.accountId||old.request_digest!==digest)throw changed();return {reference:c.case_number,status:c.status,revision:c.revision,replayed:true};}
    if(c.status!=="SUBMITTED"||c.revision!==expected||!(await tx.query("SELECT 1 FROM cg03_process p JOIN cg03_process_step s ON s.process_id=p.id WHERE p.realm_id=$1 AND p.id=$2 AND p.process_kind='MEMBER_APPLICATION' AND s.ordinal=1 AND s.capability_key='approvals.review' AND s.protected_root_required FOR SHARE OF p,s",[a.realmId,c.process_id])).rowCount)throw changed();
    await this.exact(tx,a,c,true);await this.sessions.requireFreshFoundationRootProof(tx,a,password);
+   if(action!=="APPROVE"){await tx.query("SELECT id FROM membership_application WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,c.membership_application_id]);await assertMembershipOnlineTransition(tx,a.realmId,c.membership_application_id,"REVIEW");}
    const next=action==="APPROVE"?"PENDING_OWNER":action==="RETURN"?"RETURNED":"REJECTED";
    await tx.query("UPDATE cg03_case SET status=$3,revision=revision+1,updated_at=now() WHERE realm_id=$1 AND id=$2 AND revision=$4",[a.realmId,c.id,next,expected]);
    await tx.query("INSERT INTO cg03_case_decision(realm_id,case_id,actor_id,action,step_ordinal,expected_case_revision,accepted_case_revision,request_key,request_digest,safe_remarks,fresh_password_verified_at) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,now())",[a.realmId,c.id,a.accountId,action,c.revision,c.revision+1,key,digest,remarks]);

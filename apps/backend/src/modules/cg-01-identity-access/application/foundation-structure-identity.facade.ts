@@ -118,12 +118,33 @@ export class FoundationStructureIdentityFacade {
   }
   /** Current verified community applicant, without a patient record or staff
    * grant. Only the actual signed-in account may consume this private proof. */
+  async membershipApplicant(client:PoolClient,actor:VerifiedFoundationActor){
+    if(!actor.membershipGuest)return this.verifiedCommunityApplicant(client,actor);
+    const q=await client.query<{name:string;mobile:string;email:string}>(`SELECT a.display_name AS name,a.contact_phone AS mobile,g.claimed_email AS email
+      FROM membership_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id
+      WHERE g.id=$1 AND g.account_id=$2 AND g.root_realm_id=$3 AND g.expires_at>now() AND g.revoked_at IS NULL
+      AND a.status='ACTIVE' AND a.membership_guest AND a.contact_phone ~ '^[+]91[6-9][0-9]{9}$'
+      FOR SHARE OF g,a`,[actor.activeSessionId,actor.accountId,actor.realmId]);
+    if(!q.rows[0])throw new ForbiddenException("Your private application session expired. Contact the Foundation to resume.");
+    return q.rows[0];
+  }
+  async volunteerApplicant(client:PoolClient,actor:VerifiedFoundationActor){
+    if(!actor.volunteerGuest)return this.verifiedCommunityApplicant(client,actor);
+    const staff=actor.volunteerStaff;
+    if(staff){for(const capability of ["volunteers.view","volunteers.applications.review","approvals.review","documents.files.view"])await this.assertCurrent(client,staff,capability);}
+
+    const row=(await client.query<{name:string;mobile:string;email:string}>(`SELECT a.display_name AS name,a.contact_phone AS mobile,g.claimed_email AS email
+      FROM volunteer_guest_session g JOIN account a ON a.id=g.account_id AND a.realm_id=g.root_realm_id
+      WHERE g.id=$1 AND g.account_id=$2 AND g.root_realm_id=$3 AND g.expires_at>now() AND g.revoked_at IS NULL
+      AND a.status='ACTIVE' AND a.volunteer_guest AND (( $4::uuid IS NULL AND NOT EXISTS(SELECT 1 FROM volunteer_staff_registration i WHERE i.root_realm_id=g.root_realm_id AND i.applicant_account_id=g.account_id)) OR EXISTS(SELECT 1 FROM volunteer_staff_registration i WHERE i.root_realm_id=g.root_realm_id AND i.applicant_account_id=g.account_id AND i.created_by=$4)) FOR SHARE OF g,a`,[actor.activeSessionId,actor.accountId,actor.realmId,staff?.accountId??null])).rows[0];
+    if(!row)throw new ForbiddenException("Your private volunteer application session expired.");
+    return row;
+  }
   async verifiedCommunityApplicant(client:PoolClient,actor:VerifiedFoundationActor){
     await this.assertRootSelfSessionCurrent(client,actor);
     const q=await client.query<{display_name:string;contact_phone:string;normalized_email:string|null}>(`
      SELECT a.display_name,a.contact_phone,a.normalized_email FROM account a
      WHERE a.id=$1 AND a.realm_id=$2 AND a.status='ACTIVE'
-       AND a.contact_phone_verified_at IS NOT NULL
        AND a.contact_phone ~ '^[+]91[6-9][0-9]{9}$'
        AND EXISTS(SELECT 1 FROM account_role ar JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id AND r.active
         WHERE ar.account_id=a.id AND ar.realm_id=a.realm_id AND ar.revoked_at IS NULL)
