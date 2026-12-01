@@ -955,7 +955,7 @@ export function AccountsScreen({
         isOpen={Boolean(editUser)}
         onClose={() => setEditUser(null)}
         account={editUser}
-        roles={roles}
+        roles={roles.filter(r=>!r.protected)}
         rolesLoading={rolesLoading}
         roleRef={selectedRoleRef}
         onRoleRefChange={setSelectedRoleRef}
@@ -972,7 +972,7 @@ export function AccountsScreen({
         isOpen={Boolean(assignRoleUser)}
         onClose={() => setAssignRoleUser(null)}
         account={assignRoleUser}
-        roles={roles}
+        roles={roles.filter(r=>!r.protected)}
         rolesLoading={rolesLoading}
         selectedRoleRef={selectedRoleRef}
         onSelectRoleRef={setSelectedRoleRef}
