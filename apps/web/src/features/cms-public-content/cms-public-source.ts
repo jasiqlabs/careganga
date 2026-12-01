@@ -47,8 +47,8 @@ export async function publishedCmsPage(slug:string):Promise<CmsPageResult>{
   const canonical=page.kind==="HOME"?"/":page.kind==="COMPLIANCE"?"/ngo-information":page.kind==="ARTICLE"?"/blog/"+slug:page.kind==="POLICY"?"/policies/"+slug:"/"+slug;
   if(page.canonicalPath!==canonical)throw Error();
   if(page.kind==="ARTICLE"&&(page.canonicalPath!=="/blog/"+slug||page.sections.length!==1||page.sections[0].kind!=="ARTICLE_BODY"))throw Error();
-  if(page.kind==="POLICY"&&(page.canonicalPath!=="/policies/"+slug||page.sections.length<1||page.sections.length>12||page.sections.some(section=>section.kind!=="RICH_TEXT")||page.assets.length>0))throw Error();
-  if(!page.title.trim()||!page.seoTitle.trim()||page.sections.length<1||page.sections.length>24||new Set(page.sections.map(s=>s.kind+":"+s.order)).size!==page.sections.length)throw Error();
+  if(page.kind==="POLICY"&&(page.canonicalPath!=="/policies/"+slug||page.sections.length<1||page.sections.length>32||page.sections.some(section=>section.kind!=="RICH_TEXT"||typeof section.fields.heading!=="string"||!section.fields.heading.trim()||typeof section.fields.body!=="string"||!section.fields.body.trim())||page.assets.length>0))throw Error();
+  if(!page.title.trim()||!page.seoTitle.trim()||page.sections.length<1||page.sections.length>(page.kind==="POLICY"?32:24)||new Set(page.sections.map(s=>s.kind+":"+s.order)).size!==page.sections.length)throw Error();
   const count=(kind:string)=>page.sections.filter(s=>s.kind===kind).length;
   const calendarDay=(value:unknown):value is string=>{
    if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;

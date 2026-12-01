@@ -221,7 +221,8 @@ const reference = [
     "intro": "This Copyright & Intellectual Property Policy (“Policy”) explains the ownership, protection and permitted use of intellectual property appearing on the official website, mobile applications, digital platforms and other authorised communication channels of CareGanga (“Foundation”, “CareGanga”, “we”, “us” or “our”)."
   }
 ];
-export function referencePolicyDraft(slug:string){
+type PolicyDraft={kind:string;slug:string;title:string;seoTitle:string;seoDescription:string;canonicalPath:string;assets:never[];sections:{kind:string;order:number;fields:Record<string,unknown>}[]};
+export function referencePolicyDraft(slug:string):PolicyDraft|null{
  const entry=reference.find(v=>v.slug===slug);
  if(!entry)return null;
  return {kind:"POLICY",slug:entry.slug,title:entry.title,seoTitle:entry.title+" | CareGanga Foundation",seoDescription:"",canonicalPath:"/policies/"+entry.slug,assets:[],sections:Array.from({length:entry.count},(_,order)=>({kind:"RICH_TEXT",order,fields:{heading:entry.headings[order]??"",body:order===0?entry.intro:"",eyebrow:order===0?entry.badge:"",variant:"STANDARD",highlights:[],...(order===0?{policyEffectiveDate:"27/08/2026",policyVersion:"v1.0 (Active)"}:{})}}))};
