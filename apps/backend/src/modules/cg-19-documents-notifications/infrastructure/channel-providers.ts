@@ -3,7 +3,7 @@ type Channel="EMAIL"|"SMS";
 export type OutboundMessage=Readonly<{
   notificationRef:string;attemptRef:string;channel:Channel;
   to:string;subject:string;body:string;
-  purpose:"TRANSACTIONAL"|"PROMOTIONAL"
+  purpose:"TRANSACTIONAL"|"PROMOTIONAL";html?:string;attachments?:{filename:string;content:Buffer;contentType:string}[]
 }>;
 export type ProviderResult=Readonly<{
   state:"ACCEPTED"|"UNAVAILABLE"|"UNKNOWN"|"FAILED";
@@ -55,7 +55,8 @@ export class CommunicationProviders{
             personalizations:[{to:[{email:message.to}],
               custom_args:{cg19_notification_ref:message.notificationRef,
                 cg19_attempt_ref:message.attemptRef}}],
-            subject:message.subject,content:[{type:"text/plain",value:message.body}],
+            subject:message.subject,content:[{type:"text/plain",value:message.body},...(message.html?[{type:"text/html",value:message.html}]:[])],
+            ...(message.attachments?.length?{attachments:message.attachments.map(a=>({filename:a.filename,content:a.content.toString("base64"),type:a.contentType,disposition:"attachment"}))}:{}),
             tracking_settings:{click_tracking:{enable:false},
               open_tracking:{enable:false}}
           })

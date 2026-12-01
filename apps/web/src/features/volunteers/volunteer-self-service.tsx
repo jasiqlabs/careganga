@@ -42,7 +42,7 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
  const [apps,setApps]=useState<CG04VolunteerApplication[]>([]),[selected,setSelected]=useState<CG04VolunteerApplication|null>(null);
  const [profile,setProfile]=useState<CG04VolunteerProfile|null>(null),[options,setOptions]=useState<CG04VolunteerOptions|null>(null);
  const [form,setForm]=useState<Form>(blank),[step,setStep]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
- const [verificationCode,setVerificationCode]=useState("");
+ const [verificationCode,setVerificationCode]=useState(""),[whatsappOptIn,setWhatsappOptIn]=useState(false);
  const [postalNote,setPostalNote]=useState("");
  const seq=useRef(0),pending=useRef<Pending|null>(null),previousRef=useRef<string|null>(null);
  const fill=(key:keyof Form,value:string|boolean)=>setForm(f=>({...f,[key]:value}));
@@ -128,7 +128,7 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
  });
  const submit=()=>void action(async()=>{
   if(!selected||!["DRAFT","RETURNED"].includes(selected.status))throw Error("Only an editable volunteer draft can be submitted.");
-  const path=base+"/applications/"+selected.ref+"/submit",data={expectedVersion:selected.version,requestKey:crypto.randomUUID()},
+  const path=base+"/applications/"+selected.ref+"/submit",data={expectedVersion:selected.version,requestKey:crypto.randomUUID(),whatsappOptIn},
    digest=JSON.stringify([path,selected.version]);
   if(!pending.current||pending.current.digest!==digest)pending.current={path,method:"POST",body:data,digest};
   await api(pending.current.path,"POST",pending.current.body);
@@ -208,7 +208,7 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
    {selected&&<VolunteerEvidencePanel applicationRef={selected.ref} version={selected.version} editable={canEdit} onChange={()=>void refresh()}/>}
    {selected&&canEdit&&<div className="cg04-panel"><h3>Submit for independent review</h3>
     <p>Submission requires one original CG-19 scan-verified identity document. Pending upload, missing review policy or stale selections will block submission without marking you approved.</p>
-    <button type="button" className="cg04-primary" disabled={busy} onClick={submit}>Submit original application</button></div>}
+    <label><input type="checkbox" checked={whatsappOptIn} disabled={busy} onChange={e=>setWhatsappOptIn(e.target.checked)}/> Receive application updates on WhatsApp (optional)</label><button type="button" className="cg04-primary" disabled={busy} onClick={submit}>Submit original application</button></div>}
    {selected?.status==="SUBMITTED"&&<div className="cg04-panel"><h3>Foundation approval status</h3>
     <p>{selected.reviewStatus?display(selected.reviewStatus):"Submitted; awaiting original Foundation review."}</p>
     {selected.reviewStatus==="PENDING_OWNER"&&<button type="button" disabled={busy} className="cg04-primary" onClick={activate}>Confirm approved volunteer registration</button>}

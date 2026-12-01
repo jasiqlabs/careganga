@@ -40,7 +40,8 @@ export class VolunteerApprovalService{
   });
  }
  async submit(token:string,appRef:string,raw:unknown){
-  const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(["SUBMIT",id,expected]);
+  const id=uuid(appRef),x=object(raw,["requestKey","expectedVersion","whatsappOptIn"]),key=uuid(x.requestKey),expected=int(x.expectedVersion,1,2147483646,"application revision"),requestDigest=hash(x.whatsappOptIn===true?["SUBMIT",id,expected,"WHATSAPP_OPT_IN"]:["SUBMIT",id,expected]);
+  if(x.whatsappOptIn!==undefined&&typeof x.whatsappOptIn!=="boolean")throw new BadRequestException("Choose a valid WhatsApp notification preference.");
   const a=await this.sessions.verifyVolunteerSession(token);
   return this.run(a,async tx=>{
    await this.identity.volunteerApplicant(tx,a);
@@ -64,6 +65,7 @@ export class VolunteerApprovalService{
    await tx.query("INSERT INTO volunteer_application_command(root_realm_id,request_key,application_id,result_version,actor_ref,action,payload_digest) VALUES($1,$2,$3,$4,$5,'SUBMIT',$6)",[a.realmId,key,id,next,a.accountId,requestDigest]);
    const previous=(await tx.query<{id:string;status:string}>("SELECT id,status FROM cg03_case WHERE realm_id=$1 AND case_kind='VOLUNTEER_APPLICATION' AND volunteer_application_id=$2 ORDER BY volunteer_application_version DESC LIMIT 1",[a.realmId,id])).rows[0];
    if(previous&&previous.status!=="RETURNED")throw changed();
+   await tx.query("SELECT set_config('careganga.application_whatsapp_opt_in',$1,true)",[x.whatsappOptIn===true?"true":"false"]);
    const c=(await tx.query<Case>("INSERT INTO cg03_case(realm_id,case_number,process_id,process_version,proposer_id,target_account_id,target_role_id,account_name_snapshot,role_name_snapshot,expected_access_version,expected_role_revision,proposal_revision,proposal_digest,request_digest,request_key,case_kind,volunteer_review_ref,volunteer_application_id,volunteer_application_version,volunteer_review_digest,previous_case_id) VALUES($1,'CG-AP-'||lpad(nextval('cg03_public_case_sequence')::text,6,'0'),$2,$3,$4,NULL,NULL,$5,'Volunteer application',NULL,NULL,$6,$7,$8,$9,'VOLUNTEER_APPLICATION',$10,$11,$6,$7,$12) RETURNING *",[a.realmId,process.id,process.version,a.accountId,row.display_name,next,digest,requestDigest,key,s.id,id,previous?.id??null])).rows[0];
    await this.event(tx,a.volunteerStaff??a,c.id,"SUBMITTED");
    // CG13 source-only: freeze one verified referrer from the original CG04

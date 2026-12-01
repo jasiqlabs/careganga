@@ -18,6 +18,7 @@ export function NativeMemberCheckout({token,applicationRef,onRefresh}:{token:str
  return <View style={{gap:8,padding:12,borderWidth:1,borderRadius:12,borderColor:"#d6e2dd"}}><Text style={{fontWeight:"700"}}>Razorpay payment</Text>{!!message&&<Text accessibilityRole="alert">{message}</Text>}
  {state&&<Text>{state.status==="CAPTURED"?"Payment successful. Bank reconciliation and membership approval are separate.":state.status==="LINK_READY"?"Secure checkout ready.":state.status==="NOT_STARTED"||state.status==="CLOSED"?state.available?"You may start a payment.":"Online payment is unavailable. Contact the Foundation.":"Original payment is uncertain. Do not pay twice."}</Text>}
  {state?.available&&["NOT_STARTED","CLOSED"].includes(state.status)&&button("Pay with Razorpay",()=>void check(true))}
+ {state?.status==="LINK_READY"&&state.checkoutKind==="ORDER"&&<Text>Continue the original Razorpay checkout on the CareGanga website. Do not start another payment.</Text>}
  {state?.status==="LINK_READY"&&state.checkoutUrl&&button("Open secure checkout",()=>void open())}
  {button(busy?"Checking…":"Refresh payment status",()=>void check())}
  </View>;
