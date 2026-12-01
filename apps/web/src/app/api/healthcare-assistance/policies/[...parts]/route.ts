@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {cookies} from "next/headers";
 export const dynamic="force-dynamic";
@@ -40,7 +41,7 @@ function fail(status:number,message:string){
 }
 async function relay(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!permitted(parts,method))return fail(404,"This healthcare policy action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Use the authorized CareGanga policy page to update assistance.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in to manage healthcare assistance.");

@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -94,7 +95,7 @@ function allowed(parts:string[],method:"GET"|"POST"){
 }
 async function proxy(request:NextRequest,parts:string[],method:"GET"|"POST"){
   if(!allowed(parts,method))return reply(404,"This document action is unavailable.");
-  if(method==="POST"&&request.headers.get("origin")!==request.nextUrl.origin)
+  if(method==="POST"&&!isAllowedOrigin(request))
     return reply(403,"Submit the file request from CareGanga.");
   const session=(await cookies()).get("cg_staff_session")?.value;
   if(!session)return reply(401,"Sign in to access private files.");

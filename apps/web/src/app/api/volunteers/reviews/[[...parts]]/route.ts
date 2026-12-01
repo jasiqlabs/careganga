@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -18,7 +19,7 @@ function path(parts:string[],method:"GET"|"POST"):string|null{
 async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  const parts=(await ctx.params).parts??[],target=path(parts,method);
  if(!target)return reply({message:"Volunteer review action unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Review must be submitted from the Foundation admin panel."},403);
+ if(method==="POST"&&!isAllowedOrigin(req))return reply({message:"Review must be submitted from the Foundation admin panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
  if(!base)return reply({message:"Volunteer approval service unavailable."},503);

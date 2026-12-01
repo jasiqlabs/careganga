@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -5,7 +6,7 @@ type Ctx={params:Promise<{parts:string[]}>};
 async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  const p=(await ctx.params).parts,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const reply=(v:unknown,status=200)=>NextResponse.json(v,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Request origin not allowed."},403);
+ if(method==="POST"&&!isAllowedOrigin(req))return reply({message:"Request origin not allowed."},403);
  if(!(p.length===2&&p[0]==="projects"&&uuid.test(p[1])&&method==="GET"||p.length===3&&uuid.test(p[1])&&method==="POST"&&(p[0]==="projects"&&["submit","withdraw"].includes(p[2])||p[0]==="cases"&&p[2]==="decide")))return reply({message:"Project eligibility action unavailable."},404);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);

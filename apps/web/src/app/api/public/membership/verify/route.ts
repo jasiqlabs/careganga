@@ -1,9 +1,10 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
 const respond=(valid:boolean,status:"ACTIVE"|"NOT_VALID"="NOT_VALID",http=200)=>NextResponse.json({valid,status},{status:http,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 /** Public code-only eligibility check, no private member identity or PDF bytes. */
 export async function POST(req:NextRequest){
- if(req.headers.get("origin")!==req.nextUrl.origin)return respond(false,"NOT_VALID",403);
+ if(!isAllowedOrigin(req))return respond(false,"NOT_VALID",403);
  if(!req.headers.get("content-type")?.includes("application/json"))return respond(false,"NOT_VALID",400);
  let code:string;
  try{

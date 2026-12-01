@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -31,7 +32,7 @@ function allow(parts:string[],method:"GET"|"POST"):boolean{
 }
 async function proxy(req:NextRequest,parts:string[],method:"GET"|"POST"){
   if(!allow(parts,method))return reply(404,"This approval action is unavailable.");
-  if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+  if(method==="POST"&&!isAllowedOrigin(req))
     return reply(403,"Please submit this request from CareGanga.");
   const session=(await cookies()).get("cg_staff_session")?.value;
   if(!session)return reply(401,"Sign in to continue.");
