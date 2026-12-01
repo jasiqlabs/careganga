@@ -3,7 +3,6 @@ import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
 import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {CampaignDraftsWorkspace} from "../../../../../features/campaigns/campaign-drafts-workspace";
-import {CampaignReviewWorkspace} from "../../../../../features/campaigns/campaign-review-workspace";
 export const dynamic="force-dynamic";
 export const metadata={title:"Create Campaign | CareGanga Foundation",robots:{index:false,follow:false}};
 export default async function NewCampaignPage(){
@@ -28,8 +27,7 @@ export default async function NewCampaignPage(){
    canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace" style={{display:"grid",gap:16}}>
-    <CampaignDraftsWorkspace key="create" initialCreate={true} canManage={true}/>
-    {canReview&&<CampaignReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
+    <CampaignDraftsWorkspace key="create" initialCreate={true} canManage={true} canReview={canReview}/>
    </main></div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;
