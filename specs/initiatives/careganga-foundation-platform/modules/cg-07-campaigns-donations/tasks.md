@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec hosted checkout: Pay Securely navigates directly to the actual Razorpay page. Original proof remains private, history is collapsed, and the short-lived browser return credential is tied to the original provider link. Exact embedded Standard Checkout and automatic finance/receipt issuance remain outstanding. Runtime QA pending.
+
 - 1 Dec direct donation checkout: existing verified payment-link owner now supports a server-controlled Web return URL; staff/native calls retain the original link contract. Public BFF stores only the private donation proof in a short-lived HttpOnly scoped cookie for return/status/receipt requests; never accepts redirect parameters as payment evidence. Public and scoped admin status expose signed captured payment separately from posted finance. Independent accounting/receipt issuance remains unchanged. Source repair; live provider, build and independent review pending.
 
 - 1 Dec reference detail view: selecting a donation number opens a separate receipt/details screen with current scoped donation metadata, optional existing permission-checked masked donor lookup and actual issued PDF preview/download. Displayed history is limited to recorded creation and current status/correction references; no invented communications or verification events. Added responsive layout and private preview URL cleanup. Public readiness retry preserves campaign URL. Source trace only; full reference history/communication tabs remain unverified/not implemented, runtime and independent review pending.

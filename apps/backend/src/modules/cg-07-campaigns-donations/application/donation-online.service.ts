@@ -24,7 +24,7 @@ const urlAllowed=(url:unknown):url is string=>{
  catch{return false;}
 };
 function donationReturnUrl(){
- const raw=process.env.PUBLIC_SITE_ORIGIN?.trim()||process.env.WEB_ORIGIN?.trim()||"";
+ const raw=process.env.WEB_ORIGIN?.trim()||process.env.PUBLIC_SITE_ORIGIN?.trim()||"";
  try{const u=new URL(raw);if(u.username||u.password||u.search||u.hash||u.pathname!=="/"||
   !(u.protocol==="https:"||(process.env.NODE_ENV!=="production"&&u.protocol==="http:"&&["localhost","127.0.0.1"].includes(u.hostname))))throw Error();
   return new URL("/donate/success",u.origin).toString();
@@ -96,7 +96,7 @@ export class DonationOnlineService{
     [donation.root_realm_id,attempt.id])).rows[0];
    if(!d||!a)throw fail();
    if(a.status==="LINK_READY"&&urlAllowed(a.checkout_url)&&a.expires_at&&a.expires_at.getTime()>Date.now())
-    return {status:"LINK_READY",checkoutUrl:a.checkout_url,replayed:true};
+    return {status:"LINK_READY",checkoutUrl:a.checkout_url,linkId:a.external_reference,replayed:true};
    if(!["DRAFT","OUTCOME_UNKNOWN"].includes(a.status)||d.source_status!=="REQUESTED")
     return {status:"OUTCOME_UNKNOWN",checkoutUrl:null,message:"Original payment state changed. Check status."};
    if(usable&&a.expires_at&&a.expires_at.getTime()>Date.now()){
@@ -104,7 +104,7 @@ export class DonationOnlineService{
      "WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,a.id,link.id,link.short_url]);
     await tx.query("UPDATE donation SET source_status='LINK_READY',version=version+1,updated_at=now() "+
      "WHERE root_realm_id=$1 AND id=$2",[d.root_realm_id,d.id]);
-    return {status:"LINK_READY",checkoutUrl:link.short_url,replayed:true,expiresAt:a.expires_at.toISOString()};
+    return {status:"LINK_READY",checkoutUrl:link.short_url,linkId:link.id,replayed:true,expiresAt:a.expires_at.toISOString()};
    }
    if(!settled)return {status:"OUTCOME_UNKNOWN",checkoutUrl:null,message:"Original link expired without verified payment."};
    await tx.query("UPDATE donation_payment_attempt SET status='RECONCILIATION_PENDING',external_reference=$3 "+
@@ -187,7 +187,7 @@ export class DonationOnlineService{
   if(!reserved.created){
    if(attempt.status==="LINK_READY"&&urlAllowed(attempt.checkout_url)&&
      attempt.expires_at&&attempt.expires_at.getTime()>Date.now())
-    return {status:"LINK_READY",checkoutUrl:attempt.checkout_url,expiresAt:attempt.expires_at.toISOString(),replayed:true};
+    return {status:"LINK_READY",checkoutUrl:attempt.checkout_url,linkId:attempt.external_reference,expiresAt:attempt.expires_at.toISOString(),replayed:true};
    if(["DRAFT","OUTCOME_UNKNOWN"].includes(attempt.status))return this.recover(attempt,donation);
    return {status:attempt.status,checkoutUrl:null,message:"Original provider state changed; check your donation status."};
   }
@@ -228,7 +228,7 @@ export class DonationOnlineService{
     [d.root_realm_id,original.id,link.id,link.short_url]);
    await tx.query("UPDATE donation SET source_status='LINK_READY',version=version+1,updated_at=now() "+
     "WHERE root_realm_id=$1 AND id=$2 AND source_status='REQUESTED'",[d.root_realm_id,d.id]);
-   return {status:"LINK_READY",checkoutUrl:link.short_url,expiresAt:attempt.expires_at?.toISOString(),
+   return {status:"LINK_READY",checkoutUrl:link.short_url,linkId:link.id,expiresAt:attempt.expires_at?.toISOString(),
     replayed:false};
   });
  }

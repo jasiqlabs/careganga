@@ -10,7 +10,7 @@ export async function POST(req:NextRequest,ctx:Context){
  const resumeReceipt=parts.length===1&&parts[0]==="resume-receipt";
  const resumeClear=parts.length===1&&parts[0]==="resume-clear";
  const cookieName="cg07_donation_resume";
- const resumeToken=req.cookies.get(cookieName)?.value??"";
+ const [resumeLink="",resumeToken=""]=(req.cookies.get(cookieName)?.value??"").split(".");
  const receipt=resumeReceipt||parts.length===2&&parts[0]==="receipt"&&(parts[1]==="download"||parts[1]==="correction-download"); // receipt/download
  const correctionList=parts.length===2&&parts[0]==="receipt"&&parts[1]==="corrections";
  const receiptMessage=parts[0]==="receipt"&&(
@@ -33,7 +33,9 @@ export async function POST(req:NextRequest,ctx:Context){
  try{body=await req.text();if(body.length>5000)throw Error();const parsed=JSON.parse(body);
   if(resume||resumeReceipt||resumeClear){
    if(!/^[A-Za-z0-9_-]{43}$/.test(resumeToken))return reply({message:"No recent donation in this browser."},404);
-   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.keys(parsed).length)throw Error();
+   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.keys(parsed).some(k=>k!=="linkId"))throw Error();
+   if(!/^plink_[A-Za-z0-9]{8,}$/.test(resumeLink)||parsed.linkId!==undefined&&parsed.linkId!==resumeLink)
+    return reply({message:"This browser does not have the original donation for this return."},404);
    body=JSON.stringify({statusToken:resumeToken});
   }
  }
@@ -63,9 +65,9 @@ export async function POST(req:NextRequest,ctx:Context){
    const result=reply(value,response.status);
    if(parts.length===1&&parts[0]==="payment-link"){
     const original=JSON.parse(body) as {webCheckout?:boolean;statusToken?:string};
-    const v=value as {status?:string;checkoutUrl?:string};
-    if(original.webCheckout===true&&typeof original.statusToken==="string"&&/^[A-Za-z0-9_-]{43}$/.test(original.statusToken)&&v.status==="LINK_READY"&&typeof v.checkoutUrl==="string")
-     result.cookies.set(cookieName,original.statusToken,{httpOnly:true,sameSite:"lax",secure:req.nextUrl.protocol==="https:",path:"/api/public/donations",maxAge:86400});
+    const v=value as {status?:string;checkoutUrl?:string;linkId?:string};
+    if(original.webCheckout===true&&typeof original.statusToken==="string"&&/^[A-Za-z0-9_-]{43}$/.test(original.statusToken)&&v.status==="LINK_READY"&&typeof v.checkoutUrl==="string"&&typeof v.linkId==="string"&&/^plink_[A-Za-z0-9]{8,}$/.test(v.linkId))
+     result.cookies.set(cookieName,v.linkId+"."+original.statusToken,{httpOnly:true,sameSite:"lax",secure:req.nextUrl.protocol==="https:",path:"/api/public/donations",maxAge:86400});
    }
    return result;
   }
