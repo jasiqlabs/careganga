@@ -4169,3 +4169,21 @@
 .cg-site .cg-donate-form-error{grid-column:1/-1;color:#9e3030;font-size:13px;margin:0}
 .cg-site .cg-donate-result-history{font-size:12px;margin:16px 0 0}
 @media(max-width:600px){.cg-site .cg-public-donate{max-width:calc(100% - 24px);padding:18px 0 42px}.cg-site .cg-donate-card,.cg-site .cg-donate-total{padding:18px;border-radius:15px;gap:14px}.cg-site .cg-donate-card h2{font-size:19px}.cg-site .cg-donate-presets{gap:9px}.cg-site .cg-donate-consent[data-checked=true]{padding:17px}.cg-site .cg-donate-total{grid-template-columns:minmax(0,1fr)}.cg-site .cg-donate-pay{width:100%}.cg-site .cg-donate-donor-options{gap:8px}.cg-site .cg-donate-policies{margin-left:0}}
+
+
+/* Verified public donation result only */
+.cg-site .cg-donate-result.cg-donate-result-premium{max-width:620px;width:calc(100% - 32px);margin:40px auto 48px;padding:32px 38px 25px;border:1px solid #e0e9e3;border-radius:24px;background:linear-gradient(180deg,#f8fcf9 0%,#fff 42%);box-shadow:0 18px 65px #184b3620;text-align:center}
+.cg-donate-result-brand,.cg-donate-result-secure,.cg-donate-paid-label{display:flex;align-items:center;justify-content:center;gap:7px}
+.cg-donate-result-brand{font-size:13px;letter-spacing:.025em;font-weight:700;color:#176045;margin-bottom:25px}
+.cg-site .cg-donate-result-premium .cg-donate-result-icon{width:84px;height:84px;border-radius:50%;margin:0 auto 16px;background:#f4ead6;color:#8a5d17;display:grid;place-items:center;box-shadow:0 0 0 8px #f7f5ed}
+.cg-site .cg-donate-result-premium .cg-donate-result-icon.is-paid{background:#d9f5e8;color:#08754d;box-shadow:0 0 0 8px #edf9f2}
+.cg-site .cg-donate-result-premium .cg-donate-result-icon.is-failed{background:#fce9e9;color:#aa3434;box-shadow:0 0 0 8px #fff3f3}
+.cg-donate-result-eyebrow{display:block;margin:20px 0 8px;font-size:10px;letter-spacing:.13em;font-weight:800;color:#507c68}
+.cg-site .cg-donate-result-premium h1{font-size:clamp(25px,3vw,34px);line-height:1.2;letter-spacing:-.025em;margin:0 0 10px;color:#122d25}
+.cg-site .cg-donate-result-premium .cg-donate-result-amount{padding:21px;margin:23px 0 14px;background:#edf8f1;border:1px solid #d4ecdd;border-radius:15px}
+.cg-site .cg-donate-result-premium .cg-donate-result-amount strong{font-size:36px;color:#164b36;font-variant-numeric:tabular-nums}
+.cg-donate-result-info{background:#fafbf9;border:1px solid #e6ece7;border-radius:12px;padding:14px 16px;text-align:left;font-size:13px;color:#334b40;margin-bottom:18px}
+.cg-donate-result-info strong{font-size:13px;color:#174833}.cg-donate-result-info p{margin:5px 0 0;font-size:13px;line-height:1.55}
+.cg-site .cg-donate-result-premium .cg-donate-result-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cg-site .cg-donate-result-premium .cg-donate-result-actions button{display:flex;justify-content:center;align-items:center;gap:8px;min-height:46px;border-radius:10px;font-weight:700;font-size:13px}.cg-site .cg-donate-result-premium .cg-donate-result-actions button:not(.cg-donate-result-secondary){grid-column:1/-1;background:#174f3a;color:#fff}.cg-site .cg-donate-result-premium .cg-donate-result-secondary:last-child{grid-column:1/-1}
+.cg-donate-result-secure{margin-top:19px;padding-top:15px;border-top:1px solid #e6ece7;color:#638173;font-size:11px}
+@media(max-width:540px){.cg-site .cg-donate-result.cg-donate-result-premium{margin:20px auto;padding:25px 18px 20px}.cg-site .cg-donate-result-premium .cg-donate-result-actions{grid-template-columns:1fr}.cg-site .cg-donate-result-premium .cg-donate-result-amount strong{font-size:31px}}
