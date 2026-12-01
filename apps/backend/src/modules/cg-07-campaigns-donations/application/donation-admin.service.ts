@@ -103,6 +103,17 @@ const refundAmount=(d:string)=>`coalesce((SELECT sum(rr.amount_minor) FROM donat
  WHERE rr.root_realm_id=${d}.root_realm_id AND rr.donation_id=${d}.id AND rr.status='FINANCE_REVERSED' AND ${refundProof(d,"rr","rj")}),0)`;
 const invalidRefund=(d:string)=>`EXISTS(SELECT 1 FROM donation_refund_request rr LEFT JOIN journal rj ON rj.root_realm_id=rr.root_realm_id AND rj.id=rr.reversal_journal_ref
  WHERE rr.root_realm_id=${d}.root_realm_id AND rr.donation_id=${d}.id AND rr.status='FINANCE_REVERSED' AND ${refundProof(d,"rr","rj")} IS DISTINCT FROM true)`;
+/** Campaign fundraising is capture-based, not a journal balance. Count each donation once;
+ * exact verified online capture or posted offline evidence qualifies, net of verified refunds.
+ * The original CG09 accounting report remains independently reconciled. */
+export const campaignFundingSql=(campaign:string)=>`SELECT
+ coalesce(sum(greatest(d.amount_minor-${refundAmount("d")},0)),0)::text AS "raisedMinor",
+ count(*) FILTER(WHERE d.amount_minor>${refundAmount("d")})::int AS "donationCount"
+ FROM donation d WHERE d.root_realm_id=${campaign}.root_realm_id
+ AND d.campaign_id=${campaign}.id AND d.branch_ref IS NOT DISTINCT FROM ${campaign}.branch_ref
+ AND d.currency='INR' AND ((d.source_status='RECEIVED_POSTED' AND ${postedProof("d")})
+ OR (d.source_status IN('VERIFIED_EXTERNAL','RECONCILIATION_PENDING') AND ${captureProof("d")}))
+ AND NOT ${invalidRefund("d")} AND ${refundAmount("d")}<=d.amount_minor`;
 /** Original CG09 verification; caller must enforce current campaign and finance access. */
 export async function verifiedApprovedCampaignFunding(tx:PoolClient,root:string,all:boolean,branches:string[]):Promise<string|null>{
  const r=await tx.query<{net:string;invalid:number}>(`
