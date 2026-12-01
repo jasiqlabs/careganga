@@ -3,7 +3,7 @@ import {ActivityIndicator,AppState,BackHandler,Image,Pressable,ScrollView,StyleS
 import {NativePublicDonation} from "./native-public-donation";
 import {careGangaPublicTheme as t} from "../../../../../packages/design-tokens/src/index";
 type Campaign={slug:string;title:string;category:string;summary:string;description:string;organizer?:string;
- goalMinor:string|null;raisedMinor:string;startAt:string|null;endAt:string|null;area:string;
+ goalMinor:string|null;raisedMinor:string;donationCount?:number;startAt:string|null;endAt:string|null;area:string;
  coverSrc:string|null;heroSrc:string|null;heroAlt:string};
 const slug=/^cg-camp-[0-9]{8}$/;
 const base=process.env.EXPO_PUBLIC_API_URL;
@@ -33,6 +33,7 @@ const clean=(v:unknown):v is Campaign=>{
   (x.heroSrc===null||typeof x.heroSrc==="string"&&safeImage(x.heroSrc)!==null)&&
   (x.goalMinor===null||typeof x.goalMinor==="string"&&/^[1-9][0-9]{0,13}$/.test(x.goalMinor))&&
   typeof x.raisedMinor==="string"&&/^(0|[1-9][0-9]{0,27})$/.test(x.raisedMinor)&&
+   (x.donationCount===undefined||typeof x.donationCount==="number"&&Number.isSafeInteger(x.donationCount)&&x.donationCount>=0)&&
   (x.startAt===null||typeof x.startAt==="string"&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(x.startAt))&&
   (x.endAt===null||typeof x.endAt==="string"&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(x.endAt));
 };
@@ -97,7 +98,7 @@ export function NativePublicCampaigns(){
     {!!campaign.startAt&&<Text>Campaign starts: {campaign.startAt}</Text>}
     {!!campaign.endAt&&<Text>Campaign ends: {campaign.endAt}</Text>}
     {!!money(campaign.goalMinor)&&<Text>Planned fundraising goal: {money(campaign.goalMinor)}. This is not money received.</Text>}
-    <Text>Verified net contributions: {money(campaign.raisedMinor)}. Pending payments are not included.</Text>
+    <Text>Raised: {money(campaign.raisedMinor)}{campaign.donationCount!=null?` · ${campaign.donationCount} contributions`:""}. Unverified payments are excluded.</Text>
     {donationsEnabled?<NativePublicDonation campaignSlug={campaign.slug}/>:<Text style={styles.note}>Online donations are unavailable until the Foundation verifies its merchant.</Text>}
    </View>:<>
    <View style={styles.card}>
@@ -114,7 +115,7 @@ export function NativePublicCampaigns(){
     <Text accessibilityRole="header" style={styles.heading}>{c.title}</Text>
     {!!c.summary&&<Text style={styles.body}>{c.summary}</Text>}
     {!!money(c.goalMinor)&&<Text>Fundraising goal: {money(c.goalMinor)} (planned)</Text>}
-    <Text style={styles.note}>Verified net contributions: {money(c.raisedMinor)}</Text>
+    <Text style={styles.note}>Raised: {money(c.raisedMinor)}{c.donationCount!=null?` · ${c.donationCount} contributions`:""}</Text>
     {button("Read campaign details",()=>{setSelected(c.slug);void load();})}
    </View>)}
    </>}
