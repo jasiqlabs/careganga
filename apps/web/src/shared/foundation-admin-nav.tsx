@@ -821,7 +821,7 @@ export function FoundationAdminNav({
     ? (["approvals.view", "approvals.propose"].some(key => currentActions.has(key)) || (currentActions.has("approvals.review") && currentActions.has("documents.files.view") && ["membership.applications.review","volunteers.applications.review"].some(key=>currentActions.has(key))))
     : canViewApprovals;
   const documentAccess = currentActions
-    ? ["documents.files.view", "documents.files.manage"].every(key => currentActions.has(key)) && approvalAccess
+    ? ["documents.files.view", "documents.files.manage"].every(key => currentActions.has(key)) && ["approvals.view", "approvals.propose"].some(key => currentActions.has(key))
     : canViewDocuments;
   const communicationAccess = currentActions
     ? [
