@@ -1,4 +1,4 @@
-import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from "@nestjs/common";
+import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,randomUUID} from "node:crypto";
 import {PDFDocument,StandardFonts,rgb} from "pdf-lib";
 import type {Pool,PoolClient} from "pg";
@@ -6,6 +6,7 @@ import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {DonationReceiptSourceFacade} from "../../cg-07-campaigns-donations/application/donation-receipt-source.facade";
 import {renderDonationReceipt,type ReceiptBrand} from "./donation-receipt-renderer";
+import {readVerifiedBrandAsset} from "./verified-brand-asset";
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const ref=(v:unknown)=>{if(typeof v!=="string"||!ID.test(v))
@@ -28,13 +29,10 @@ export class DonationReceiptDocumentService{
   const brand:ReceiptBrand={name:config?.display_name||p?.legal_name||"CareGanga Foundation",address:p?.postal_address||"",contact:p?.official_contact||"www.careganga.com",registration:p?.legal_registration_ref||"",authority:p?.registration_authority||"",signatory:config?.signatory_name||""};
   if(!config)return brand;
   const read=async(id:string,kind:string)=>{
-   const a=(await this.db.query<{mime:string;size_bytes:string;expected_sha256:string;object_key:string;object_version:string}>(
-    "SELECT mime,size_bytes::text,expected_sha256,object_key,object_version FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND id=$2 AND kind=$3 AND status='VALIDATED'",[root,id,kind])).rows[0];
-   if(!a||!a.object_version||!["image/png","image/jpeg"].includes(a.mime)||Number(a.size_bytes)>2097152)return undefined;
-   try{const bytes=await this.storage.readVerifiedPrivateObject({objectKey:a.object_key,objectVersion:a.object_version,maxBytes:2097152});
-    if(bytes.length!==Number(a.size_bytes)||createHash("sha256").update(bytes).digest("hex")!==a.expected_sha256)return undefined;
-    return {bytes,mime:a.mime};
-   }catch{return undefined;}
+   const asset=(await this.db.query<{status:string;mime:string;size_bytes:string;expected_sha256:string;object_key:string;object_version:string|null}>(
+    "SELECT status,mime,size_bytes::text,expected_sha256,object_key,object_version FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND id=$2 AND kind=$3 AND status='VALIDATED'",[root,id,kind])).rows[0];
+   if(!asset)throw new ServiceUnavailableException("Approved Foundation branding is unavailable.");
+   return readVerifiedBrandAsset(this.storage,asset);
   };
   brand.logo=await read(config.logo_asset_id,"LOGO");
   if(official){brand.signature=await read(config.signature_asset_id,"SIGNATURE");brand.seal=await read(config.seal_asset_id,"SEAL");}
