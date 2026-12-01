@@ -70,7 +70,10 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
   document.addEventListener("visibilitychange",onVisibility);
   return()=>document.removeEventListener("visibilitychange",onVisibility);
  },[refresh,signed]);
- useEffect(()=>{if(!chosen){setFee(null);return;}let active=true;void api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee").then(x=>{if(active&&document.visibilityState==="visible")setFee({ref:chosen.ref,version:chosen.version,value:x});}).catch(()=>{if(active&&document.visibilityState==="visible")setFee(null);});return()=>{active=false;};},[chosen?.ref,chosen?.version,feeEpoch]);
+ useEffect(()=>{if(!chosen){setFee(null);return;}let active=true,timer:number|undefined;let failures=0;
+  const load=async()=>{try{const x=await api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee");if(active&&document.visibilityState==="visible")setFee({ref:chosen.ref,version:chosen.version,value:x});}
+   catch{if(active&&document.visibilityState==="visible"&&failures<4){timer=window.setTimeout(()=>void load(),Math.min(2000*2**failures++,16000));}}
+  };void load();return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);};},[chosen?.ref,chosen?.version,feeEpoch]);
  const saveAndContinue=async(record?:CG04Application)=>{await refresh(record?.ref);if(record&&["DRAFT","RETURNED"].includes(record.status)){setStepChoice({ref:record.ref,step:2});setResume(false);}setProofReady(false);setReviewAccepted(false);};
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError("");setNotice("");try{await job();}catch(e){setError(e instanceof Error?e.message:"Outcome uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;if(cmd.path.endsWith("/submit"))autoCheckout.current=cmd.path.split("/")[2];await refresh();if(!cmd.path.endsWith("/submit"))setNotice("Your application status has been updated.");});
@@ -252,7 +255,7 @@ export function MemberSelfService({policies=[]}:{policies?:{slug:string;availabl
  {guestSession&&<p className={styles.paymentNote}>Keep your application number. Your private browser session is available for seven days.</p>}
  {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
  {["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&<MemberPdfDownload className={styles.receiptDownload} href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"} label="Download membership payment slip"/>}
- {chosen.status==="SUBMITTED"&&fee?.paymentStatus==="PENDING"&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}} onCaptured={()=>setFeeEpoch(x=>x+1)}/>}
+ {chosen.status==="SUBMITTED"&&(!fee||fee.paymentStatus==="PENDING")&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={fee?.paymentStatus==="PENDING"&&autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}} onCaptured={()=>setFeeEpoch(x=>x+1)}/>}
  {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
  <div className="cg04-buttons"><button type="button" onClick={()=>{setFeeEpoch(x=>x+1);void act(refresh);}}>Refresh application status</button><a href="/membership">Back to membership plans</a></div>
  </section>}
