@@ -157,8 +157,7 @@ function parseContent(raw:unknown):Content{
  if(typeof canonicalPath!=="string"||canonicalPath!==expectedPath||
     !/^\/(?:[a-z0-9-]+\/?)*$/.test(canonicalPath))
   throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"canonicalPath"});
- if(!Array.isArray(v.sections)||v.sections.length<1||v.sections.length>24||
-  (kind==="POLICY"&&v.sections.length>12))
+ if(!Array.isArray(v.sections)||v.sections.length<1||v.sections.length>(kind==="POLICY"?32:24))
   throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"sections"});
  const sections=v.sections.map((raw,i)=>{
   const sec=input(raw,["kind","order","fields"]);
@@ -182,7 +181,7 @@ function parseContent(raw:unknown):Content{
    sec.kind==="JOIN_CARDS"?["volunteerTitle","volunteerBody","volunteerBenefits",
     "memberTitle","memberBody","memberBenefits"]:
    sec.kind==="SITE_FOOTER"?["mission","address","email","phone","whatsappNumber","newsletterText"]:
-   sec.kind==="RICH_TEXT"?["heading","body","eyebrow","variant","highlights","placement"]:
+   sec.kind==="RICH_TEXT"?["heading","body","eyebrow","variant","highlights","placement",...(kind==="POLICY"?["policyEffectiveDate","policyVersion","policyContactTitle","policyContactBody","policyContactEmail"]:[])]:
    sec.kind==="PROJECT_TEASER"||sec.kind==="CAMPAIGN_TEASER"?["heading","sourceRefs"]:["heading"]);
   const out:Record<string,unknown>={};
   const array=(raw:unknown,field:string,limit:number,max:number)=>{
@@ -237,6 +236,12 @@ function parseContent(raw:unknown):Content{
     out.variant=fields.variant;
    }
    out.highlights=array(fields.highlights??[],"highlights",kind==="ABOUT"?10:6,450);
+   if(kind==="POLICY"){
+    for(const [key,max] of [["policyEffectiveDate",40],["policyVersion",60],["policyContactTitle",100],["policyContactBody",500],["policyContactEmail",180]] as const){
+     if(fields[key]!==undefined)out[key]=text(fields[key],key,max);
+    }
+    if(out.policyContactEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(out.policyContactEmail)))throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"policyContactEmail"});
+   }
    // Approved About revision can also own neutral introductory text for existing public owner routes.
    // No new operational master, URLs, personal information or permission/availability override.
    if(fields.placement!==undefined){
@@ -811,7 +816,7 @@ export class CmsEditorialService{
      "SELECT section_kind,structured_fields FROM cms_section_revision "+
      "WHERE foundation_root_id=$1 AND page_revision_id=$2 ORDER BY order_no",
      [actor.realmId,rev.id]);
-    if(owned.rows.length<1||owned.rows.length>12||
+    if(owned.rows.length<1||owned.rows.length>32||
       owned.rows.some(row=>row.section_kind!=="RICH_TEXT"||
        typeof row.structured_fields.heading!=="string"||
        row.structured_fields.heading.trim().length<3||
