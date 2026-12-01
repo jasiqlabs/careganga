@@ -266,6 +266,7 @@ test("US001-QA02/04/06/13/18: original CG19 private scanned upload and real Web/
 
 test("US001-QA01/05/07/10/12/16/17/20: CG18 effective original publication is separate from CG03 operational approval",()=>{
  const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
+ const migration=root("apps/backend/db/migrations/9998_cg07_direct_campaign_publication.sql");
  const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
  const controller=root("apps/backend/src/modules/cg-18-cms-public-content/http/cms-editorial.controller.ts");
  const media=root("apps/backend/src/modules/cg-19-documents-notifications/application/campaign-public-media.service.ts");
@@ -277,15 +278,15 @@ test("US001-QA01/05/07/10/12/16/17/20: CG18 effective original publication is se
  const nativeCms=root("apps/android-public/src/features/cms/public-cms-screen.tsx");
  const sitemap=root("apps/web/src/app/sitemap.ts");
  for(const phrase of ["source_status='APPROVED'","CAMPAIGN_LAUNCH","OWNER_COMPLETED",
-  "CMS_PUBLICATION","cms_page_effective","cms_publication","CAMPAIGN_TEASER",
+  "cg07_campaign_publication_event","MIGRATED",
   "cg03_case_decision","CLEAN_VERIFIED","revoked_at IS NULL","campaign_media_rights_confirmed",
   "cg04_current_volunteer","project_activity","cg19_stored_file","publicCampaignSources"])
   assert.ok(source.includes(phrase),"Missing independently current campaign public source "+phrase);
- assert.match(source,/publication.state='EFFECTIVE'/);
- assert.match(source,/cms_decision.id=publication.cg03_final_decision_ref/);
- assert.match(source,/cg18review.cms_content_digest=publication.source_content_digest/);
+ assert.match(migration,/publication.state='EFFECTIVE'/);
+ assert.match(migration,/cms_decision.id=publication.cg03_final_decision_ref/);
+ assert.match(migration,/cg18review.cms_content_digest=publication.source_content_digest/);
  assert.match(source,/countPublishedCampaignSources\(db:Pool\|PoolClient,root:string/);
- assert.match(source,/publication.expires_at IS NULL OR publication.expires_at>now\(\)/);
+ assert.match(migration,/publication.expires_at IS NULL OR publication.expires_at>now\(\)/);
  assert.match(source,/c.source_status='APPROVED'/);
  assert.match(source,/c.end_at IS NULL OR c.end_at>=/);
  assert.match(source,/NOT EXISTS\(SELECT 1 FROM jsonb_array_elements_text/);
@@ -396,4 +397,19 @@ test("US001-QA04/13 exact A13 cover versus A15 banner server and DB media proof"
  const cover=sql.split("IF cover IS NOT NULL")[1].split("IF banner IS NOT NULL")[0];
  assert.match(cover,/f\.original_mime IN\('image\/jpeg','image\/png'\)/);
  assert.doesNotMatch(cover,/f\.original_mime IN\('image\/jpeg','image\/png','image\/webp'\)/);
+});
+
+test("Direct campaign publishing preserves approval, scope, audit and shared public eligibility",()=>{
+ const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
+ const owner=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-drafts.service.ts");
+ const migration=root("apps/backend/db/migrations/9998_cg07_direct_campaign_publication.sql");
+ const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
+ assert.match(owner,/async publication\(token:string,ref:string,raw:unknown\)/);
+ assert.match(owner,/campaignCanPublish\(tx,a.realmId,id\)/);
+ assert.match(owner,/original.publication_version!==v.expectedPublicationVersion/);
+ assert.match(source,/publication.source_digest=rev.immutable_digest/);
+ assert.doesNotMatch(source,/JOIN cms_publication/);
+ assert.match(migration,/cg07_publication_immutable/);
+ assert.match(migration,/CMS_PUBLICATION/);
+ assert.match(cms,/eligibleCampaignSources\(this.db,x.foundation_root_id,refs,true\)/);
 });
