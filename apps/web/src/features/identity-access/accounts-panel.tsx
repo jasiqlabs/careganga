@@ -218,7 +218,8 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   const canAssign = actions.includes("roles.assign");
   const canStatus = !roleAssignment && actions.includes("accounts.status.manage");
   const ownerDirectories=[{key:"accounts" as const,label:"Staff accounts",allowed:actions.includes("accounts.view")},{key:"employees" as const,label:"Employees",allowed:actions.includes("hr.employees.view")},{key:"members" as const,label:"Members",allowed:actions.includes("membership.members.view")},{key:"volunteers" as const,label:"Volunteers",allowed:actions.includes("volunteers.view")}].filter(x=>x.allowed);
-  const activeDirectory=roleAssignment||createOnly?"accounts":ownerDirectories.some(x=>x.key===directory)?directory:(ownerDirectories[0]?.key??"accounts");
+  const visibleDirectories=ownerDirectories.filter(item=>item.key==="accounts");
+  const activeDirectory=roleAssignment||createOnly?"accounts":visibleDirectories.some(x=>x.key===directory)?directory:(visibleDirectories[0]?.key??"accounts");
   const visibleActions = roleAssignment ? actions.filter(action => action !== "accounts.create" && action !== "accounts.status.manage") : actions;
 
   async function roleSearch(value: string,create=false) {
@@ -577,7 +578,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         </div>
       )}
 
-      {!createOnly&&!roleAssignment&&ownerDirectories.length>1&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{ownerDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
+      {!createOnly&&!roleAssignment&&visibleDirectories.length>0&&<nav className="cg-um-directory-tabs" aria-label="User directory categories">{visibleDirectories.map(item=><button key={item.key} type="button" className={`cg-um-btn ${activeDirectory===item.key?"cg-um-btn-primary":"cg-um-btn-outline"}`} aria-pressed={activeDirectory===item.key} disabled={busy||uncertain} onClick={()=>{setDirectory(item.key);setEditor(null);setTarget(null);setActiveModal(null);setNotice(null);}}>{item.label}</button>)}</nav>}
       {!createOnly&&activeDirectory==="employees"&&<HrEnrollmentWorkspace canViewApps={false} canManage={false} canViewEmployees canSelectAccounts={false} canSelectRoles={actions.includes("roles.select")} canViewPrivate={false} canManagePrivate={false} referenceLayout onAddStaff={canCreate?openCreate:undefined}/>}
       {!createOnly&&activeDirectory==="members"&&<div className="cg04-admin"><MemberRoster canExport={actions.includes("membership.members.export")} canIssueDocs={actions.includes("membership.documents.issue")}/></div>}
       {!createOnly&&activeDirectory==="volunteers"&&<VolunteerStaffWorkspace canReview={false} canRoster canExport={actions.includes("volunteers.export")} canConfigure={false} canIssueCards={actions.includes("volunteers.documents.issue")} canReimburse={false} canImport={false}/>}
