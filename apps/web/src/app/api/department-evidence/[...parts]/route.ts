@@ -2,6 +2,14 @@ import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
 type Context={params:Promise<{parts:string[]}>};
+const ALLOWED_DEPT_MIME=new Set([
+ "image/png","image/jpeg","image/webp","application/pdf",
+ "application/msword",
+ "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+ "application/vnd.ms-excel",
+ "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+ "text/csv","text/plain"
+]);
 async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
  const p=(await ctx.params).parts,ref=(s:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
  const valid=method==="GET"&&p.length===2&&["departments","drafts","intents","files"].includes(p[0])&&ref(p[1])||method==="POST"&&(p.length===1&&p[0]==="intents"||p.length===3&&p[0]==="intents"&&ref(p[1])&&p[2]==="confirm");
@@ -15,9 +23,10 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
   const response=await fetch(new URL("/api/v1/department-evidence/"+p.join("/"),base),{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body,cache:"no-store",signal:AbortSignal.timeout(45000)});
   if(response.ok&&p[0]==="files"){
    const type=response.headers.get("content-type")?.split(";")[0];
-   if(!type||!["image/png","image/jpeg","image/webp","application/pdf"].includes(type))return reply({message:"Verified evidence unavailable."},503);
-   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>10485760)return reply({message:"Verified evidence unavailable."},503);
-   return new NextResponse(bytes,{headers:{"Content-Type":type,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Disposition":type.startsWith("image/")?"inline":"attachment"}});
+   if(!type||!ALLOWED_DEPT_MIME.has(type))return reply({message:"Verified evidence unavailable."},503);
+   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>15728640)return reply({message:"Verified evidence unavailable."},503);
+   const disp=response.headers.get("content-disposition")??(type.startsWith("image/")?"inline":"attachment");
+   return new NextResponse(bytes,{headers:{"Content-Type":type,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Disposition":disp}});
   }
   const v=await response.json().catch(()=>null);if(response.ok&&v!==null)return reply(v,response.status);
   return reply({message:response.status===401?"Sign in again.":response.status===403?"Your current role or department does not permit this action.":response.status===409?"Department or evidence changed; refresh the department.":response.status===400?"Choose valid department evidence.":"Secure evidence status could not be confirmed."},response.ok?503:response.status);

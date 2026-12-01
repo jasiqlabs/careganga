@@ -33,10 +33,10 @@ CREATE UNIQUE INDEX ux_cg03_department_draft_revision ON cg03_case(realm_id,depa
 DO $department$
 DECLARE rec record; original text; source_guard text; other_cols text;
 BEGIN
- SELECT string_agg(format('%I',column_name),',') INTO other_cols FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cg03_case'
+ SELECT string_agg(format('%I IS NULL',column_name),' AND ') INTO other_cols FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='cg03_case'
  AND column_name NOT IN('id','realm_id','case_number','process_id','process_version','proposer_id','target_account_id','target_role_id','account_name_snapshot','role_name_snapshot','expected_access_version','expected_role_revision','proposal_revision','proposal_digest','request_digest','request_key','previous_case_id','status','current_step','revision','submitted_at','updated_at','case_kind','department_draft_id','department_source_revision','department_source_digest');
  source_guard:='case_kind=''DEPARTMENT_CREATION'' AND num_nonnulls(department_draft_id,department_source_revision,department_source_digest)=3 AND department_source_revision=proposal_revision AND department_source_digest=proposal_digest AND target_account_id IS NULL AND target_role_id IS NULL AND expected_access_version IS NULL AND expected_role_revision IS NULL';
- IF other_cols IS NOT NULL THEN source_guard:=source_guard||' AND num_nonnulls('||other_cols||')=0'; END IF;
+ IF other_cols IS NOT NULL THEN source_guard:=source_guard||' AND '||other_cols; END IF;
  FOR rec IN SELECT * FROM (VALUES ('cg03_process','cg03_process_kind_finance','process_kind=''DEPARTMENT_CREATION'''),('cg03_case','cg03_case_kind_finance','case_kind=''DEPARTMENT_CREATION'''),('cg03_case','cg03_case_finance_source_disjoint',source_guard)) v(table_name,constraint_name,owner_guard)
  LOOP
  SELECT substring(pg_get_constraintdef(oid) FROM 7) INTO original FROM pg_constraint WHERE conrelid=rec.table_name::regclass AND conname=rec.constraint_name AND contype='c';

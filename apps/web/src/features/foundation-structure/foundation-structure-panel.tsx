@@ -25,6 +25,11 @@ import {
   AlertCircle,
   HelpCircle,
   UserCheck,
+  Eye,
+  MoreVertical,
+  Power,
+  Send,
+  Trash2,
 } from "lucide-react";
 import { CustomDropdown } from "../../shared/custom-dropdown";
 
@@ -61,23 +66,50 @@ type Dept = {
   openingDate: string | null;
   parentRef: string | null;
   geographyRef: string | null;
+  geographyName?: string | null;
   headAccountRef: string | null;
   headDisplayName: string | null;
   parentName?: string | null;
   assignedOfficeholders?: number;
+  staffCount?: number;
+  volunteerCount?: number;
+  projectCount?: number;
+  branchCount?: number;
 };
 
 type DepartmentChild = { departmentRef:string; name:string; kind:string; active:boolean };
 type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;status:string;linkRef:string|null;linkedAt:string|null };
-type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean};
+type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean;linkedBranches?:{branchRef:string;branchName:string;branchCode:string;status:string}[]};
 type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
+type RecentActivity = {action:string;departmentName:string;recordedAt:string};
+type BranchOption = {branchRef:string;branchCode:string;name:string;status:string};
+type CreationOptions = {
+  eligibleBranches:{value:string;label:string;code:string}[];
+  eligibleProjects:{value:string;label:string;code:string;plannedBudgetMinor:string;status:string}[];
+  stageReviewerOptions:{value:string;label:string}[][];
+};
 
 type DepartmentProject={ref:string;code:string;title:string;status:string;branch:string|null;branchRef:string|null;version:number;linked:boolean;canChange:boolean;plannedStart:string|null;plannedEnd:string|null;plannedBudgetMinor:string|null};
 type ProjectBudgetRow={projectRef:string;linked:number;approved:number;ceilingMinor:string;allocatedMinor:string;utilizedMinor:string};
 type DepartmentProjectPage={items:DepartmentProject[];counts:{total:number;active:number;planned:number;completed:number};finance:{status:string;linked:number|null;approved:number|null;ceilingMinor:string|null;allocatedMinor:string|null;utilizedMinor:string|null;projectRows?:ProjectBudgetRow[]};nextOffset:number|null};
 const departmentMoney=(minor:string|null|undefined)=>{if(minor==null)return "—";try{const n=BigInt(minor);return "₹"+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0");}catch{return "Unavailable";}};
+const rupeesToMinor=(raw:string):string|null=>{const t=raw.trim();if(!t)return null;if(!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(t))return undefined as unknown as null;const [p,q=""]=t.split(".");return (BigInt(p)*100n+BigInt((q+"00").slice(0,2))).toString();};
+const minorToRupees=(minor:string|null|undefined):string=>{if(minor==null||minor==="")return "";try{const n=BigInt(minor);const r=n%100n;return r===0n?(n/100n).toString():`${n/100n}.${r.toString().padStart(2,"0")}`;}catch{return "";}};
+const formatDisplayDate=(iso:string|null|undefined)=>{if(!iso)return "—";const d=new Date(iso+"T00:00:00Z");if(Number.isNaN(d.getTime()))return iso;return d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});};
 
-type DepartmentDraftItem={draftRef:string;version:number;status:string;payload:{name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null};caseRef:string|null;caseNumber:string|null;caseRevision:number|null;departmentRef:string|null;stageLabel:string|null;stageRole:string|null;requiresPassword:boolean;canEdit:boolean;canSubmit:boolean;canReview:boolean};
+type DepartmentDraftItem={
+  draftRef:string;version:number;status:string;
+  payload:{
+    name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null;
+    branchRefs?:string[];teamMembers?:{accountRef:string;officeRole:string}[];projectAllocations?:{projectRef:string;allocatedBudgetMinor:string|null}[];stageReviewers?:(string|null)[];
+  };
+  headDisplayName?:string|null;
+  teamMemberLabels?:{accountRef:string;displayName:string;officeRole:string}[];
+  branchLabels?:{branchRef:string;name:string;branchCode:string}[];
+  projectLabels?:{projectRef:string;title:string;code:string;allocatedBudgetMinor:string|null}[];
+  reviewerLabels?:(string|null)[];
+  caseRef:string|null;caseNumber:string|null;caseRevision:number|null;departmentRef:string|null;stageLabel:string|null;stageRole:string|null;requiresPassword:boolean;canEdit:boolean;canSubmit:boolean;canReview:boolean;
+};
 type DepartmentDraftPage={items:DepartmentDraftItem[];nextOffset:number|null;canConfigure:boolean;route:{roleRef:string;roleName:string;label:string}[]|null;roleOptions:{value:string;label:string}[][]};
 
 type DeptSummary = {
@@ -86,6 +118,9 @@ type DeptSummary = {
   inactive: number;
   committees: number;
   assignedOfficeholders?: number;
+  staffCount?: number;
+  volunteerCount?: number;
+  projectCount?: number;
 };
 
 type Officeholder = {
@@ -143,7 +178,7 @@ const parentLevels: Record<string, string[]> = {
   BLOCK: ["DISTRICT", "SUBDIVISION"],
 };
 
-function departmentQuery(search:string,kind:string,status:string,parent:string,head:string,from:string,to:string,area:string){
+function departmentQuery(search:string,kind:string,status:string,parent:string,head:string,from:string,to:string,area:string,state="ALL",district="ALL",branch="ALL"){
   const params=new URLSearchParams();
   if(search.trim())params.set("search",search.trim());
   if(kind!=="ALL")params.set("kind",kind);
@@ -153,6 +188,9 @@ function departmentQuery(search:string,kind:string,status:string,parent:string,h
   if(from)params.set("from",from);
   if(to)params.set("to",to);
   if(area!=="ALL")params.set("area",area);
+  if(state!=="ALL")params.set("state",state);
+  if(district!=="ALL")params.set("district",district);
+  if(branch!=="ALL")params.set("branch",branch);
   return params.toString();
 }
 
@@ -207,6 +245,15 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   const [deptOpening, setDeptOpening] = useState("");
   const [deptActive, setDeptActive] = useState(true);
   const [deptVersion, setDeptVersion] = useState(0);
+  const [draftBranchRefs, setDraftBranchRefs] = useState<string[]>([]);
+  const [draftTeamMembers, setDraftTeamMembers] = useState<{ accountRef: string; displayName: string; officeRole: string }[]>([]);
+  const [draftTeamAccount, setDraftTeamAccount] = useState("");
+  const [draftTeamRole, setDraftTeamRole] = useState("");
+  const [draftProjects, setDraftProjects] = useState<{ projectRef: string; title: string; code: string; allocatedBudgetRupees: string }[]>([]);
+  const [draftProjectPick, setDraftProjectPick] = useState("");
+  const [draftProjectBudget, setDraftProjectBudget] = useState("");
+  const [draftStageReviewers, setDraftStageReviewers] = useState<[string, string, string]>(["", "", ""]);
+  const [creationOptions, setCreationOptions] = useState<CreationOptions>({ eligibleBranches: [], eligibleProjects: [], stageReviewerOptions: [[], [], []] });
 
   // Participant form state
   const [participantAccount, setParticipantAccount] = useState("");
@@ -218,11 +265,16 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
+  const [detailTab, setDetailTab] = useState<"overview" | "team" | "projects" | "branches" | "documents" | "approvals" | "comments">("overview");
+  const [openMoreRef, setOpenMoreRef] = useState<string | null>(null);
+  const [recentActivities, setRecentActivities] = useState<RecentActivity[]>([]);
+  const [branchOptions, setBranchOptions] = useState<BranchOption[]>([]);
   // Escape key handler for modals
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setAudit(null);
+        setOpenMoreRef(null);
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -243,6 +295,9 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   const [departmentPageSize, setDepartmentPageSize] = useState(10);
   const [departmentSearch,setDepartmentSearch]=useState("");
   const [departmentAreaFilter,setDepartmentAreaFilter]=useState("ALL");
+  const [departmentStateFilter,setDepartmentStateFilter]=useState("ALL");
+  const [departmentDistrictFilter,setDepartmentDistrictFilter]=useState("ALL");
+  const [departmentBranchFilter,setDepartmentBranchFilter]=useState("ALL");
   const [appliedDepartmentQuery,setAppliedDepartmentQuery]=useState("");
   const [departmentOptions,setDepartmentOptions]=useState<Dept[]>([]);
   const [departmentFilterRequest,setDepartmentFilterRequest]=useState(0);
@@ -293,24 +348,38 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     }
     if (can("foundation.departments.view")) {
       work.push(
-        json<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("/departments"+(appliedDepartmentQuery?"?"+appliedDepartmentQuery:""))
+        json<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null; recentActivities?: RecentActivity[] }>("/departments"+(appliedDepartmentQuery?"?"+appliedDepartmentQuery:""))
           .then((x) => {
             setDepartments(x.departments);
             if(!appliedDepartmentQuery)setDepartmentOptions(x.departments);
             setDepartmentSummary(x.summary);
             setDepartmentNextOffset(x.nextOffset);
+            setRecentActivities(x.recentActivities??[]);
           })
           .catch((err) => {
             setDepartments([]);
             setDepartmentSummary(null);
             if(!appliedDepartmentQuery)setDepartmentOptions([]);
             setDepartmentNextOffset(null);
+            setRecentActivities([]);
             throw err;
           })
+      );
+      work.push(
+        json<CreationOptions>("/department-approvals/creation-options")
+          .then((x) => setCreationOptions(x))
+          .catch(() => setCreationOptions({ eligibleBranches: [], eligibleProjects: [], stageReviewerOptions: [[], [], []] }))
       );
     }
     if (can("foundation.departments.view") && appliedDepartmentQuery) {
       work.push(json<{departments:Dept[]}>("/departments").then(x=>setDepartmentOptions(x.departments)).catch(()=>setDepartmentOptions([])));
+    }
+    if (can("foundation.branches.view")) {
+      work.push(
+        json<{ branches: BranchOption[] }>("/operating-branches")
+          .then((x) => setBranchOptions(x.branches ?? []))
+          .catch(() => setBranchOptions([]))
+      );
     }
     if (can("foundation.departments.assign")) {
       work.push(
@@ -377,17 +446,18 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     else setFocusedDept(null);
   }
   function openDepartment(ref:string){
+    setOpenMoreRef(null);
     if(departmentRoute==="list"){router.push("/admin/departments/"+encodeURIComponent(ref));return;}
-    setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDept(ref);
+    setDetailTab("overview");setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDept(ref);
   }
   const visibleAreas = areas.filter((x) => x.name.toLowerCase().includes(search.toLowerCase()));
   const visibleDepartments = departments;
   function applyDepartmentFilters(kind=departmentKindFilter,status=departmentStatusFilter){
-    setAppliedDepartmentQuery(departmentQuery(departmentSearch,kind,status,departmentParentFilter,departmentHeadFilter,departmentOpeningFrom,departmentOpeningTo,departmentAreaFilter));
+    setAppliedDepartmentQuery(departmentQuery(departmentSearch,kind,status,departmentParentFilter,departmentHeadFilter,departmentOpeningFrom,departmentOpeningTo,departmentAreaFilter,departmentStateFilter,departmentDistrictFilter,departmentBranchFilter));
     setDepartmentPage(0);setFocusedDept(null);setDepartmentFilterRequest(x=>x+1);
   }
   function resetDepartmentFilters(){
-    setDepartmentSearch("");setDepartmentKindFilter("ALL");setDepartmentStatusFilter("ALL");setDepartmentParentFilter("ALL");setDepartmentHeadFilter("ALL");setDepartmentOpeningFrom("");setDepartmentOpeningTo("");setDepartmentAreaFilter("ALL");setAppliedDepartmentQuery("");setFocusedDept(null);setDepartmentPage(0);setDepartmentFilterRequest(x=>x+1);
+    setDepartmentSearch("");setDepartmentKindFilter("ALL");setDepartmentStatusFilter("ALL");setDepartmentParentFilter("ALL");setDepartmentHeadFilter("ALL");setDepartmentOpeningFrom("");setDepartmentOpeningTo("");setDepartmentAreaFilter("ALL");setDepartmentStateFilter("ALL");setDepartmentDistrictFilter("ALL");setDepartmentBranchFilter("ALL");setAppliedDepartmentQuery("");setFocusedDept(null);setDepartmentPage(0);setDepartmentFilterRequest(x=>x+1);
   }
 
   const departmentPageCount = Math.max(1, Math.ceil(visibleDepartments.length / departmentPageSize));
@@ -403,15 +473,21 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     setError("");
     setPending(write);
     try {
-      await json<{ status: string }>(write.url, {
+      const outcome = await json<{ status: string; recordRef?: string; version?: number; caseNumber?: string }>(write.url, {
         method: write.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(write.body),
       },write.action==="PROJECT_DEPARTMENT_CHANGE"?"/api/projects":endpoint);
       setPending(null);
-      setNotice("Change confirmed.");
       if (write.action === "AREA_CREATE" || write.action === "AREA_UPDATE") resetArea();
-      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE" || write.action === "DEPARTMENT_DRAFT_SAVE") resetDepartment();
+      if (write.action === "DEPARTMENT_DRAFT_SAVE" && outcome.recordRef && outcome.version) {
+        setDraftRef(outcome.recordRef);
+        setDeptVersion(outcome.version);
+        setNotice("Draft saved. Attach compliance documents below or submit for 3-stage approval.");
+      } else {
+        setNotice(write.action === "DEPARTMENT_DRAFT_SUBMIT" ? `Submitted for approval${outcome.caseNumber ? " (" + outcome.caseNumber + ")" : ""}.` : "Change confirmed.");
+        if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE" || write.action === "DEPARTMENT_DRAFT_SAVE" || write.action === "DEPARTMENT_DRAFT_SUBMIT") resetDepartment();
+      }
       if (write.action === "PARTICIPANT_ADD") {
         setParticipantAccount("");
         setParticipantRole("");
@@ -442,11 +518,16 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     setBusy(true);
     setError("");
     try {
-      const x = await json<{ status: string }>(`/changes/${pending.action}/${pending.requestKey}`);
+      const x = await json<{ status: string; recordRef?: string; version?: number }>(`/changes/${pending.action}/${pending.requestKey}`);
       if (x.status === "CONFIRMED") {
         setPending(null);
-        setNotice("Your previous change is confirmed.");
-        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"||pending.action==="DEPARTMENT_DRAFT_SAVE")resetDepartment();
+        if(pending.action==="DEPARTMENT_DRAFT_SAVE"&&x.recordRef&&x.version){
+          setDraftRef(x.recordRef);setDeptVersion(x.version);
+          setNotice("Your previous draft save is confirmed. You may attach compliance documents or submit.");
+        }else{
+          setNotice("Your previous change is confirmed.");
+          if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"||pending.action==="DEPARTMENT_DRAFT_SAVE")resetDepartment();
+        }
         if(pending.action==="PARTICIPANT_ADD"){setParticipantAccount("");setParticipantRole("");}
         await reload();
       } else setNotice("Not confirmed. You may retry the same original request.");
@@ -590,14 +671,29 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     setDeptOpening("");
     setDeptActive(true);
     setDeptVersion(0);
+    setDraftBranchRefs([]);
+    setDraftTeamMembers([]);
+    setDraftTeamAccount("");
+    setDraftTeamRole("");
+    setDraftProjects([]);
+    setDraftProjectPick("");
+    setDraftProjectBudget("");
+    setDraftStageReviewers(["", "", ""]);
     setDepartmentEditorOpen(false);
     if(departmentRoute==="new")router.push("/admin/departments");
   }
 
   function resumeDepartmentDraft(d:DepartmentDraftItem){
-    setDraftRef(d.draftRef);setDeptRef(null);setDeptVersion(d.version);setDeptName(d.payload.name);setDeptKind(d.payload.kind);setDeptDescription(d.payload.description);setDeptArea(d.payload.geographyRef??"");setDeptParent(d.payload.parentRef??"");setDeptHead(d.payload.headRef??"");setDeptOpening(d.payload.openingDate??"");setDeptActive(true);setFocusedDept(null);setDepartmentEditorOpen(true);
+    setDraftRef(d.draftRef);setDeptRef(null);setDeptVersion(d.version);setDeptName(d.payload.name);setDeptKind(d.payload.kind);setDeptDescription(d.payload.description);setDeptArea(d.payload.geographyRef??"");setDeptParent(d.payload.parentRef??"");setDeptHead(d.payload.headRef??"");setDeptOpening(d.payload.openingDate??"");setDeptActive(true);
+    setDraftBranchRefs(d.payload.branchRefs??[]);
+    setDraftTeamMembers((d.teamMemberLabels??(d.payload.teamMembers??[]).map(m=>({...m,displayName:"Staff account"}))));
+    setDraftProjects((d.projectLabels??(d.payload.projectAllocations??[]).map(p=>({...p,title:"Project",code:""}))).map(p=>({projectRef:p.projectRef,title:p.title,code:p.code,allocatedBudgetRupees:minorToRupees(p.allocatedBudgetMinor)})));
+    const sr=d.payload.stageReviewers??[null,null,null];
+    setDraftStageReviewers([sr[0]??"",sr[1]??"",sr[2]??""]);
+    setFocusedDept(null);setDepartmentEditorOpen(true);
   }
   function editDepartment(x: Dept) {
+    setOpenMoreRef(null);
     setDraftRef(null);setDeptRef(x.departmentRef);
     setDeptName(x.name);
     setDeptKind(x.kind);
@@ -608,8 +704,25 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     setDeptOpening(x.openingDate ?? "");
     setDeptActive(x.active);
     setDeptVersion(x.version);
+    setDraftBranchRefs([]);setDraftTeamMembers([]);setDraftProjects([]);setDraftStageReviewers(["","",""]);
     setFocusedDept(x.departmentRef);
     setDepartmentEditorOpen(true);
+  }
+  function toggleDepartmentActive(x: Dept) {
+    setOpenMoreRef(null);
+    const nextActive = !x.active;
+    if (!window.confirm((nextActive ? "Activate " : "Deactivate ") + x.name + "?")) return;
+    save("PATCH", "/departments/" + x.departmentRef, "DEPARTMENT_UPDATE", {
+      name: x.name,
+      kind: x.kind,
+      description: x.description,
+      openingDate: x.openingDate,
+      geographyRef: x.geographyRef,
+      parentRef: x.parentRef,
+      headAccountRef: x.headAccountRef,
+      active: nextActive,
+      expectedVersion: x.version,
+    });
   }
 
   const setProfileField = (name: keyof typeof initialProfile, value: string) => {
@@ -622,10 +735,10 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
       <header className="cg-foundation-header topbar">
         <div className="cg-foundation-title-group">
           <h1>
-            <ShieldCheck size={26} color="#2563EB" />
+            {tab === "departments" ? <CheckCircle2 size={24} color="#2563EB" /> : <ShieldCheck size={26} color="#2563EB" />}
             {tab === "departments" ? "Departments / Committees" : tab === "geography" ? "Geography" : "Foundation Profile"}
           </h1>
-          <p>Official profile, geography, departments and committees</p>
+          <p>{tab === "departments" ? "Complete Command Center & Control Panel" : "Official profile, geography, departments and committees"}</p>
         </div>
         <button
           type="button"
@@ -1172,11 +1285,12 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
           {departmentSummary && (
             <div className="cg-reference-dept-kpis" aria-label="Foundation department overview">
               {[
-                { label: "Total records", value: departmentSummary.total, Icon: Layers, tone: "blue" },
-                { label: "Active", value: departmentSummary.active, Icon: CheckCircle2, tone: "green" },
-                { label: "Inactive", value: departmentSummary.inactive, Icon: XCircle, tone: "amber" },
-                { label: "Total committees", value: departmentSummary.committees, Icon: Network, tone: "purple" },
-                { label: "Assigned officeholders", value: departmentSummary.assignedOfficeholders, Icon: Users, tone: "green" },
+                { label: "Total Departments", value: departmentSummary.total, Icon: Users, tone: "blue" },
+                { label: "Active Departments", value: departmentSummary.active, Icon: CheckCircle2, tone: "green" },
+                { label: "Inactive Departments", value: departmentSummary.inactive, Icon: Users, tone: "amber" },
+                { label: "Total Committees", value: departmentSummary.committees, Icon: Layers, tone: "purple" },
+                { label: "Total Staff Assigned", value: departmentSummary.staffCount ?? departmentSummary.assignedOfficeholders ?? 0, Icon: Users, tone: "teal" },
+                { label: "Total Volunteers", value: departmentSummary.volunteerCount ?? 0, Icon: UserCheck, tone: "pink" },
               ].map(({ label, value, Icon, tone }) => (
                 <div key={label} className="cg-reference-dept-card cg-reference-dept-metric">
                   <span className={`cg-dept-kpi-icon ${tone}`}><Icon size={20} /></span>
@@ -1189,18 +1303,20 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
             <div className="cg-reference-dept-main">
               <section className="cg-reference-dept-card">
                 <div className="cg-reference-dept-heading"><h2><Search size={16} /> Advanced Search &amp; Filters</h2>
-                  <button type="button" className="cg-btn-secondary" aria-expanded={departmentFiltersOpen} onClick={() => setDepartmentFiltersOpen(!departmentFiltersOpen)}>{departmentFiltersOpen ? "Hide filters" : "Show filters"}</button>
+                  <button type="button" className="cg-btn-secondary" aria-expanded={departmentFiltersOpen} onClick={() => setDepartmentFiltersOpen(!departmentFiltersOpen)}>{departmentFiltersOpen ? "Hide Filters" : "Show Filters"}</button>
                 </div>
                 {departmentFiltersOpen && <>
                   <div className="cg-reference-dept-filters">
-                    <label>Search keyword<input value={departmentSearch} maxLength={80} onChange={e => setDepartmentSearch(e.target.value)} placeholder="Department name or code" /></label>
-                    <label>Department type<select value={departmentKindFilter} onChange={e => setDepartmentKindFilter(e.target.value)}><option value="ALL">All types</option><option value="DEPARTMENT">Department</option><option value="COMMITTEE">Committee</option></select></label>
-                    <label>Parent department<select value={departmentParentFilter} onChange={e => setDepartmentParentFilter(e.target.value)}><option value="ALL">All departments</option><option value="">Organization root</option>{departmentOptions.map(d => <option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}</select></label>
-                    <label>Status<select value={departmentStatusFilter} onChange={e => setDepartmentStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-                    <label>Managed by<select value={departmentHeadFilter} onChange={e => setDepartmentHeadFilter(e.target.value)}><option value="ALL">All managers</option><option value="">Unassigned</option>{Array.from(new Map(departmentOptions.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([ref, name]) => <option key={ref} value={ref}>{name}</option>)}</select></label>
-                    {can("foundation.geography.view")&&<label>Foundation area<select value={departmentAreaFilter} onChange={e=>setDepartmentAreaFilter(e.target.value)}><option value="ALL">All areas</option>{areas.map(a=><option key={a.areaRef} value={a.areaRef}>{a.name} · {a.level.toLowerCase()}</option>)}</select></label>}
-                    <label>Opening date from<input type="date" value={departmentOpeningFrom} max={departmentOpeningTo || undefined} onChange={e => setDepartmentOpeningFrom(e.target.value)} /></label>
-                    <label>Opening date to<input type="date" value={departmentOpeningTo} min={departmentOpeningFrom || undefined} onChange={e => setDepartmentOpeningTo(e.target.value)} /></label>
+                    <label>Search Keyword<input value={departmentSearch} maxLength={80} onChange={e => setDepartmentSearch(e.target.value)} placeholder="Department / Committee Name" /></label>
+                    <label>Department Type<select value={departmentKindFilter} onChange={e => setDepartmentKindFilter(e.target.value)}><option value="ALL">All Types</option><option value="DEPARTMENT">Department</option><option value="COMMITTEE">Committee</option></select></label>
+                    <label>Parent Department<select value={departmentParentFilter} onChange={e => setDepartmentParentFilter(e.target.value)}><option value="ALL">All Departments</option><option value="">Organization root</option>{departmentOptions.map(d => <option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}</select></label>
+                    <label>Status<select value={departmentStatusFilter} onChange={e => setDepartmentStatusFilter(e.target.value)}><option value="ALL">All Status</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+                    <label>Managed By<select value={departmentHeadFilter} onChange={e => setDepartmentHeadFilter(e.target.value)}><option value="ALL">All Managers</option><option value="">Unassigned</option>{Array.from(new Map(departmentOptions.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([ref, name]) => <option key={ref} value={ref}>{name}</option>)}</select></label>
+                    <label>State<select value={departmentStateFilter} onChange={e=>{setDepartmentStateFilter(e.target.value);setDepartmentDistrictFilter("ALL");}}><option value="ALL">All States</option>{areas.filter(a=>a.level==="STATE").map(a=><option key={a.areaRef} value={a.areaRef}>{a.name}</option>)}</select></label>
+                    <label>District<select value={departmentDistrictFilter} disabled={departmentStateFilter==="ALL"} onChange={e=>setDepartmentDistrictFilter(e.target.value)}><option value="ALL">{departmentStateFilter==="ALL"?"Select a state first":"All Districts"}</option>{areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===departmentStateFilter).map(a=><option key={a.areaRef} value={a.areaRef}>{a.name}</option>)}</select></label>
+                    <label>Branch / Location<select value={departmentBranchFilter} onChange={e=>setDepartmentBranchFilter(e.target.value)}><option value="ALL">All Branches</option>{branchOptions.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name} ({b.branchCode})</option>)}</select></label>
+                    <label>Opening Date From<input type="date" value={departmentOpeningFrom} max={departmentOpeningTo || undefined} onChange={e => setDepartmentOpeningFrom(e.target.value)} /></label>
+                    <label>Opening Date To<input type="date" value={departmentOpeningTo} min={departmentOpeningFrom || undefined} onChange={e => setDepartmentOpeningTo(e.target.value)} /></label>
                   </div>
                   <div className="cg-reference-dept-heading"><small>Search matches all Foundation records. Parent and manager options show known directory entries.</small>
                     <div className="cg-reference-dept-actions"><button type="button" disabled={busy||loading} className="cg-btn-secondary" onClick={resetDepartmentFilters}>Reset</button><button type="button" disabled={busy||loading||Boolean(departmentOpeningFrom&&departmentOpeningTo&&departmentOpeningFrom>departmentOpeningTo)} className="cg-btn-primary" onClick={()=>applyDepartmentFilters()}>Apply Filters</button></div>
@@ -1211,10 +1327,10 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                 <div className="cg-reference-dept-heading">
                   <div className="cg-reference-dept-tabs" aria-label="Department status">
                     {[
-                      { label: "All departments", kind: "ALL", status: "ALL" },
-                      { label: "Active", kind: "ALL", status: "ACTIVE" },
-                      { label: "Inactive", kind: "ALL", status: "INACTIVE" },
-                      { label: "Committees", kind: "COMMITTEE", status: "ALL" }
+                      { label: `All Departments (${departmentSummary?.total ?? visibleDepartments.length})`, kind: "ALL", status: "ALL" },
+                      { label: `Active (${departmentSummary?.active ?? 0})`, kind: "ALL", status: "ACTIVE" },
+                      { label: `Inactive (${departmentSummary?.inactive ?? 0})`, kind: "ALL", status: "INACTIVE" },
+                      { label: `Committees (${departmentSummary?.committees ?? 0})`, kind: "COMMITTEE", status: "ALL" }
                     ].map(item => <button type="button" key={item.label} aria-pressed={departmentKindFilter === item.kind && departmentStatusFilter === item.status} disabled={busy||loading} onClick={() => { setDepartmentKindFilter(item.kind); setDepartmentStatusFilter(item.status); applyDepartmentFilters(item.kind,item.status); }}>{item.label}</button>)}
                   </div>
                   <div className="cg-reference-dept-actions">
@@ -1224,26 +1340,38 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                 </div>
                 <div className="cg-table-container">
                   <table className="cg-data-table role-table cg-reference-dept-table">
-                    <thead><tr><th>Department code</th><th>Department / committee name</th><th>Type</th><th>Parent department</th><th>Head / manager</th><th>Status</th><th>Officeholders</th><th>Est. opening date</th><th>Actions</th></tr></thead>
-                    <tbody>{pagedDepartments.map(x => <tr key={x.departmentRef}>
-                      <td><button type="button" className="cg-dept-code-link" disabled={busy||loading||Boolean(pending)} onClick={()=>openDepartment(x.departmentRef)}>{x.departmentCode??"—"}</button></td><td><strong>{x.name}</strong><small>{x.description}</small></td>
-                      <td><span className={`cg-level-pill ${x.kind === "COMMITTEE" ? "state" : "district"}`}>{x.kind.toLowerCase()}</span></td>
-                      <td>{x.parentName ?? (x.parentRef ? departments.find(d => d.departmentRef === x.parentRef)?.name ?? "Parent assigned" : "Organization root")}</td>
-                      <td>{x.headDisplayName ?? (x.headAccountRef ? "Previously assigned account" : "Unassigned")}</td>
+                    <thead><tr><th>Department Code</th><th>Department / Committee Name</th><th>Type</th><th>Parent Department</th><th>Head / Manager</th><th>Status</th><th>Staff</th><th>Volunteers</th><th>Est. Opening Date</th><th>Actions</th></tr></thead>
+                    <tbody>{pagedDepartments.map(x => {
+                      const headInitial = (x.headDisplayName ?? "U").trim().charAt(0).toUpperCase();
+                      return <tr key={x.departmentRef}>
+                      <td><button type="button" className="cg-dept-code-link" disabled={busy||loading||Boolean(pending)} onClick={()=>openDepartment(x.departmentRef)}>{x.departmentCode??"—"}</button></td>
+                      <td><strong>{x.name}</strong>{x.description&&<small>{x.description}</small>}</td>
+                      <td><span className={`cg-level-pill ${x.kind === "COMMITTEE" ? "state" : "district"}`}>{x.kind === "COMMITTEE" ? "Committee" : "Department"}</span></td>
+                      <td>{x.parentName ?? (x.parentRef ? departments.find(d => d.departmentRef === x.parentRef)?.name ?? "Parent assigned" : "—")}</td>
+                      <td>{x.headDisplayName ? <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}><span className="cg-dept-avatar" aria-hidden="true">{headInitial}</span>{x.headDisplayName}</span> : (x.headAccountRef ? "Previously assigned account" : "Unassigned")}</td>
                       <td><span className={`cg-status-badge ${x.active ? "active" : "inactive"}`}>{x.active ? "Active" : "Inactive"}</span></td>
-                      <td>{x.assignedOfficeholders ?? "—"}</td>
-                      <td>{x.openingDate ?? "—"}</td>
+                      <td>{x.staffCount ?? x.assignedOfficeholders ?? 0}</td>
+                      <td>{x.volunteerCount ?? 0}</td>
+                      <td>{formatDisplayDate(x.openingDate)}</td>
                       <td><div className="cg-reference-dept-actions">
-                        <button type="button" className="cg-action-btn-small primary" disabled={busy||loading||Boolean(pending)} onClick={() => openDepartment(x.departmentRef)}><UserCheck size={13} /> View</button>
-                        {can("foundation.departments.manage") && <button type="button" className="cg-action-btn-small" disabled={busy||loading||Boolean(pending)} onClick={() => editDepartment(x)}><Pencil size={13} /> Edit</button>}
-                        <button type="button" className="cg-action-btn-small" onClick={() => void showHistory("DEPARTMENT", x.departmentRef, x.name)}><Clock size={13} /> History</button>
+                        <button type="button" className="cg-action-btn-small primary" aria-label={"View " + x.name} title="View details" disabled={busy||loading||Boolean(pending)} onClick={() => openDepartment(x.departmentRef)}><Eye size={13} /></button>
+                        {can("foundation.departments.manage") && <button type="button" className="cg-action-btn-small" aria-label={"Edit " + x.name} title="Edit department" disabled={busy||loading||Boolean(pending)} onClick={() => editDepartment(x)}><Pencil size={13} /></button>}
+                        <div className="cg-dept-more-wrap">
+                          <button type="button" className="cg-action-btn-small" aria-label={"More actions for " + x.name} aria-expanded={openMoreRef === x.departmentRef} onClick={() => setOpenMoreRef(openMoreRef === x.departmentRef ? null : x.departmentRef)}><MoreVertical size={13} /></button>
+                          {openMoreRef === x.departmentRef && <div className="cg-dept-more-menu" role="menu">
+                            <button type="button" role="menuitem" onClick={() => openDepartment(x.departmentRef)}>View Details &amp; QR</button>
+                            {can("foundation.departments.manage") && <button type="button" role="menuitem" onClick={() => editDepartment(x)}>Edit Department</button>}
+                            {can("foundation.departments.manage") && <button type="button" role="menuitem" onClick={() => toggleDepartmentActive(x)}>{x.active ? "Deactivate" : "Activate"}</button>}
+                            <button type="button" role="menuitem" onClick={() => { setOpenMoreRef(null); void showHistory("DEPARTMENT", x.departmentRef, x.name); }}>Activity Log</button>
+                          </div>}
+                        </div>
                       </div></td>
-                    </tr>)}</tbody>
+                    </tr>;})}</tbody>
                   </table>
                 </div>
                 {visibleDepartments.length === 0 && <p className="cg-module-empty" role="status">No departments match the applied filters.</p>}
                 <div className="cg-reference-dept-heading cg-reference-dept-pagination">
-                  <small>Showing {visibleDepartments.length ? currentDepartmentPage * departmentPageSize + 1 : 0}–{Math.min((currentDepartmentPage + 1) * departmentPageSize, visibleDepartments.length)} of {visibleDepartments.length} loaded matches</small>
+                  <small>Showing {visibleDepartments.length ? currentDepartmentPage * departmentPageSize + 1 : 0} to {Math.min((currentDepartmentPage + 1) * departmentPageSize, visibleDepartments.length)} of {visibleDepartments.length} entries</small>
                   <div className="cg-reference-dept-actions">
                     <button type="button" className="cg-btn-secondary" disabled={currentDepartmentPage === 0} onClick={() => setDepartmentPage(currentDepartmentPage - 1)}>Previous</button>
                     <span>{currentDepartmentPage + 1} / {departmentPageCount}</span>
@@ -1256,11 +1384,24 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
             </div>
             {departmentSummary && <aside className="cg-reference-dept-main" aria-label="Department insights">
               <section className="cg-reference-dept-card"><h2>Department Overview</h2>
-                <div className="cg-reference-dept-overview"><div className="cg-reference-dept-ring" style={{ background: departmentSummary.total ? `conic-gradient(#16a34a 0 ${100 * departmentSummary.active / departmentSummary.total}%, #f59e0b 0)` : "#e2e8f0" }}><div><strong>{departmentSummary.total}</strong><small>Total records</small></div></div><div><p>Active: <strong>{departmentSummary.active}</strong></p><p>Inactive: <strong>{departmentSummary.inactive}</strong></p></div></div>
+                <div className="cg-reference-dept-overview"><div className="cg-reference-dept-ring" style={{ background: departmentSummary.total ? `conic-gradient(#16a34a 0 ${100 * departmentSummary.active / departmentSummary.total}%, #f59e0b 0)` : "#e2e8f0" }}><div><strong>{departmentSummary.total}</strong><small>Total</small></div></div><div><p style={{display:"flex",alignItems:"center",gap:"6px",margin:"0 0 4px"}}><span style={{width:8,height:8,borderRadius:"50%",background:"#16a34a",display:"inline-block"}}/> Active Departments: <strong>{departmentSummary.active}</strong></p>{departmentSummary.inactive > 0 && <p style={{display:"flex",alignItems:"center",gap:"6px",margin:0}}><span style={{width:8,height:8,borderRadius:"50%",background:"#f59e0b",display:"inline-block"}}/> Inactive: <strong>{departmentSummary.inactive}</strong></p>}</div></div>
               </section>
-              <section className="cg-reference-dept-card"><h2>Department Types</h2><div className="cg-reference-dept-types"><div><strong>{departmentSummary.total - departmentSummary.committees}</strong><small>Departments</small></div><div><strong>{departmentSummary.committees}</strong><small>Committees</small></div></div></section>
-              <section className="cg-reference-dept-card"><h2>Top departments by officeholders</h2><small>Loaded records</small>
-                {departments.some(d => d.assignedOfficeholders !== undefined) ? [...departments].filter(d => d.assignedOfficeholders !== undefined).sort((a,b) => (b.assignedOfficeholders ?? 0) - (a.assignedOfficeholders ?? 0)).slice(0,5).map(d => <div className="cg-reference-dept-ranking" key={d.departmentRef}><span>{d.name}</span><strong>{d.assignedOfficeholders}</strong></div>) : <p>Assignment counts unavailable.</p>}
+              <section className="cg-reference-dept-card"><h2>Department Types</h2><div className="cg-reference-dept-types"><div><strong>{departmentSummary.total - departmentSummary.committees}</strong><small>Departments · Regular Departments</small></div><div><strong>{departmentSummary.committees}</strong><small>Committees · Special Committees</small></div></div></section>
+              <section className="cg-reference-dept-card"><h2>Top Departments (by Staff)</h2>
+                {(() => {
+                  const ranked = [...departments].sort((a,b) => (b.staffCount ?? b.assignedOfficeholders ?? 0) - (a.staffCount ?? a.assignedOfficeholders ?? 0)).slice(0,5);
+                  const maxStaff = Math.max(1, ...ranked.map(d => d.staffCount ?? d.assignedOfficeholders ?? 0));
+                  return ranked.length ? ranked.map((d, idx) => {
+                    const sc = d.staffCount ?? d.assignedOfficeholders ?? 0;
+                    return <div className="cg-reference-dept-ranking" key={d.departmentRef} style={{flexDirection:"column",alignItems:"stretch"}}>
+                      <div style={{display:"flex",justifyContent:"space-between",gap:8}}><span><strong style={{marginRight:6,color:"#64748b"}}>{idx+1}</strong>{d.name}</span><strong>{sc} Staff</strong></div>
+                      <div className="cg-dept-bar-track"><div className="cg-dept-bar-fill" style={{width:`${Math.round((100*sc)/maxStaff)}%`}}/></div>
+                    </div>;
+                  }) : <p>No department staffing records yet.</p>;
+                })()}
+              </section>
+              <section className="cg-reference-dept-card"><h2>Recent Activities</h2>
+                {recentActivities.length === 0 ? <p>No recent department activities recorded.</p> : recentActivities.map((act, idx) => <div className="cg-reference-dept-ranking" key={act.recordedAt + "-" + idx}><span>Department &ldquo;{act.departmentName}&rdquo; {act.action.replace("DEPARTMENT_", "").replaceAll("_", " ").toLowerCase()}</span><small>{new Date(act.recordedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small></div>)}
               </section>
             </aside>}
           </div>
@@ -1274,6 +1415,14 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                 className="cg-dialog-inner form"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const projectPayload = !deptRef ? draftProjects.map(p => ({
+                    projectRef: p.projectRef,
+                    allocatedBudgetMinor: p.allocatedBudgetRupees.trim() ? rupeesToMinor(p.allocatedBudgetRupees) : null
+                  })) : undefined;
+                  if (projectPayload && projectPayload.some(p => p.allocatedBudgetMinor === undefined as unknown as null)) {
+                    setError("Enter valid non-negative rupee amounts for staged project budgets.");
+                    return;
+                  }
                   const body = {
                     name: deptName,
                     kind: deptKind,
@@ -1282,7 +1431,15 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                     geographyRef: deptArea || null,
                     parentRef: deptParent || null,
                     headAccountRef: deptHead || null,
-                    ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : draftRef?{expectedVersion:deptVersion}:{}),
+                    ...(deptRef
+                      ? { expectedVersion: deptVersion, active: deptActive }
+                      : {
+                          ...(draftRef ? { expectedVersion: deptVersion } : {}),
+                          branchRefs: draftBranchRefs,
+                          teamMembers: draftTeamMembers.map(m => ({ accountRef: m.accountRef, officeRole: m.officeRole })),
+                          projectAllocations: projectPayload,
+                          stageReviewers: draftStageReviewers.map(r => r || null),
+                        }),
                   };
                   save(
                     deptRef||draftRef ? "PATCH" : "POST",
@@ -1294,8 +1451,8 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               >
                 <div className="cg-reference-dept-editor-banner">
                   <div><h2 id="foundation-department-editor-title">
-                    {deptRef ? "Edit Department / Committee" : "Add New Department / Committee"}
-                  </h2><p>Maintain department information, reporting hierarchy and department head.</p></div>
+                    {deptRef ? "Edit Department / Committee" : "Add New Department"}
+                  </h2><p>{deptRef ? "Maintain department information, reporting hierarchy and department head." : "A department code is assigned automatically upon approval. Save as draft to attach compliance documents and submit."}</p></div>
                   <button
                     type="button"
                     className="cg-modal-close-btn"
@@ -1309,10 +1466,37 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
 
                 <div className="cg-reference-dept-editor-fields cg-reference-dept-card">
                   <h2><FileText size={16}/> Department Information</h2>
-                  <div className="cg-field-group"><label className="cg-field-label field">Department code</label><input className="cg-f-input no-icon" readOnly value={deptRef?(selectedDept?.departmentCode??departments.find(d=>d.departmentRef===deptRef)?.departmentCode??"Unavailable"):"Generated on creation"} /></div>
+                  <div className="cg-field-group" style={{gridColumn:"1/-1"}}>
+                    <label className="cg-field-label field" htmlFor="dept-reference-name">Department / Committee Name *</label>
+                    <input
+                      id="dept-reference-name"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      className="cg-f-input no-icon"
+                      value={deptName}
+                      onChange={(e) => setDeptName(e.target.value)}
+                      placeholder="e.g. Finance Department"
+                      disabled={busy || Boolean(pending)}
+                    />
+                  </div>
+
+                  <div className="cg-field-group" style={{gridColumn:"1/-1"}}>
+                    <label className="cg-field-label field" htmlFor="dept-reference-description">Description</label>
+                    <textarea
+                      id="dept-reference-description"
+                      value={deptDescription}
+                      maxLength={800}
+                      className="cg-f-textarea no-icon"
+                      onChange={(e) => setDeptDescription(e.target.value)}
+                      placeholder="What this department is responsible for"
+                      disabled={busy || Boolean(pending)}
+                    />
+                  </div>
+
                   <div className="cg-field-group">
                     <CustomDropdown
-                      label="Entity type"
+                      label="Type"
                       value={deptKind}
                       disabled={busy || Boolean(pending)}
                       onChange={(val) => setDeptKind(val)}
@@ -1324,35 +1508,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   </div>
 
                   <div className="cg-field-group">
-                    <label className="cg-field-label field" htmlFor="dept-reference-name">Department / Committee Name *</label>
-                    <input
-                      id="dept-reference-name"
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      className="cg-f-input no-icon"
-                      value={deptName}
-                      onChange={(e) => setDeptName(e.target.value)}
-                      placeholder="Department or committee name"
-                      disabled={busy || Boolean(pending)}
-                    />
-                  </div>
-
-                  <div className="cg-field-group">
-                    <label className="cg-field-label field" htmlFor="dept-reference-description">Description</label>
-                    <textarea
-                      id="dept-reference-description"
-                      value={deptDescription}
-                      maxLength={800}
-                      className="cg-f-textarea no-icon"
-                      onChange={(e) => setDeptDescription(e.target.value)}
-                      placeholder="Brief charter or purpose description"
-                      disabled={busy || Boolean(pending)}
-                    />
-                  </div>
-
-                  <div className="cg-field-group">
-                    <label className="cg-field-label field" htmlFor="dept-reference-opening">Opening date</label>
+                    <label className="cg-field-label field" htmlFor="dept-reference-opening">Opening Date</label>
                     <input
                       id="dept-reference-opening"
                       type="date"
@@ -1363,10 +1519,84 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                     />
                   </div>
 
+                  <div className="cg-field-group">
+                    <CustomDropdown
+                      label="Parent Department"
+                      value={deptParent}
+                      disabled={busy || Boolean(pending)}
+                      placeholder="None (top-level)"
+                      onChange={(val) => setDeptParent(val)}
+                      options={[
+                        { value: "", label: "None (top-level)" },
+                        ...(deptParent&&!departmentOptions.some(x=>x.departmentRef===deptParent)?[{value:deptParent,label:selectedDept?.parentName??"Previously assigned parent"}]:[]),
+                        ...departmentOptions
+                          .filter((x) => x.active && x.departmentRef !== deptRef)
+                          .map((x) => ({
+                            value: x.departmentRef,
+                            label: x.name,
+                          })),
+                      ]}
+                    />
+                  </div>
+
+                  {can("foundation.departments.assign") && (
+                    <div className="cg-field-group">
+                      <CustomDropdown
+                        label="Head / Manager"
+                        value={deptHead}
+                        disabled={busy || Boolean(pending)}
+                        placeholder="Unassigned"
+                        onChange={(val) => setDeptHead(val)}
+                        options={[
+                          { value: "", label: "Unassigned" },
+                          ...(deptHead && !officeholders.some((x) => x.value === deptHead)
+                            ? [
+                                {
+                                  value: deptHead,
+                                  label:
+                                    departments.find((x) => x.departmentRef === deptRef)?.headDisplayName ??
+                                    "Previously assigned account",
+                                },
+                              ]
+                            : []),
+                          ...officeholders.map((x) => ({
+                            value: x.value,
+                            label: x.label,
+                          })),
+                        ]}
+                      />
+                    </div>
+                  )}
+
+                  {can("foundation.departments.assign") && (
+                    <div className="cg-field-group">
+                      <label className="cg-field-label field">Find eligible staff by name</label>
+                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                        <input
+                          value={officeholderSearch}
+                          maxLength={80}
+                          className="cg-f-input no-icon"
+                          onChange={(e) => setOfficeholderSearch(e.target.value)}
+                          placeholder="Type staff member name"
+                          disabled={busy || Boolean(pending)}
+                        />
+                        <button
+                          type="button"
+                          className="cg-btn-secondary"
+                          disabled={busy || Boolean(pending)}
+                          onClick={() => void findEligibleOfficeholders()}
+                        >
+                          <Search size={14} />
+                          Search
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {can("foundation.geography.view") && (
                     <div className="cg-field-group">
                       <CustomDropdown
-                        label="Foundation area (optional)"
+                        label="Foundation Area (optional)"
                         value={deptArea}
                         disabled={busy || Boolean(pending)}
                         placeholder="No specific area"
@@ -1385,78 +1615,9 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   )}
 
                   <div className="cg-field-group">
-                    <CustomDropdown
-                      label="Parent department (optional)"
-                      value={deptParent}
-                      disabled={busy || Boolean(pending)}
-                      placeholder="Foundation top level"
-                      onChange={(val) => setDeptParent(val)}
-                      options={[
-                        { value: "", label: "Foundation top level" },
-                        ...(deptParent&&!departmentOptions.some(x=>x.departmentRef===deptParent)?[{value:deptParent,label:selectedDept?.parentName??"Previously assigned parent"}]:[]),
-                        ...departmentOptions
-                          .filter((x) => x.active && x.departmentRef !== deptRef)
-                          .map((x) => ({
-                            value: x.departmentRef,
-                            label: x.name,
-                          })),
-                      ]}
-                    />
+                    <label className="cg-field-label field">Department Code</label>
+                    <input className="cg-f-input no-icon" readOnly value={deptRef?(selectedDept?.departmentCode??departments.find(d=>d.departmentRef===deptRef)?.departmentCode??"Unavailable"):"Assigned automatically on approval"} />
                   </div>
-
-                  {can("foundation.departments.assign") && (
-                    <>
-                      <div className="cg-field-group">
-                        <label className="cg-field-label field">Find eligible staff by name</label>
-                        <div style={{ display: "flex", gap: "0.5rem" }}>
-                          <input
-                            value={officeholderSearch}
-                            maxLength={80}
-                            className="cg-f-input no-icon"
-                            onChange={(e) => setOfficeholderSearch(e.target.value)}
-                            placeholder="Type staff member name"
-                            disabled={busy || Boolean(pending)}
-                          />
-                          <button
-                            type="button"
-                            className="cg-btn-secondary"
-                            disabled={busy || Boolean(pending)}
-                            onClick={() => void findEligibleOfficeholders()}
-                          >
-                            <Search size={14} />
-                            Search
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="cg-field-group">
-                        <CustomDropdown
-                          label="Head officeholder (optional)"
-                          value={deptHead}
-                          disabled={busy || Boolean(pending)}
-                          placeholder="Unassigned"
-                          onChange={(val) => setDeptHead(val)}
-                          options={[
-                            { value: "", label: "Unassigned" },
-                            ...(deptHead && !officeholders.some((x) => x.value === deptHead)
-                              ? [
-                                  {
-                                    value: deptHead,
-                                    label:
-                                      departments.find((x) => x.departmentRef === deptRef)?.headDisplayName ??
-                                      "Previously assigned account",
-                                  },
-                                ]
-                              : []),
-                            ...officeholders.map((x) => ({
-                              value: x.value,
-                              label: x.label,
-                            })),
-                          ]}
-                        />
-                      </div>
-                    </>
-                  )}
 
                   {deptRef && (
                     <div className="cg-field-group">
@@ -1473,15 +1634,144 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                     </div>
                   )}
 
-                  <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.75rem" }} className="toolbar">
-                    <button
-                      type="submit"
-                      className="cg-btn-primary primary"
-                      style={{ flex: 1, justifyContent: "center" }}
-                      disabled={busy || Boolean(pending)}
-                    >
-                      {deptRef ? "Save department" : "Save as Draft"}
-                    </button>
+                  {!deptRef && can("foundation.branches.manage") && (
+                    <div className="cg-field-group" style={{gridColumn:"1/-1"}}>
+                      <label className="cg-field-label field">Branch / Location (link on creation)</label>
+                      {creationOptions.eligibleBranches.length === 0 ? <small>No active branches available to link.</small> : (
+                        <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+                          {creationOptions.eligibleBranches.map(b => {
+                            const checked = draftBranchRefs.includes(b.value);
+                            return <label key={b.value} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 10px",border:"1px solid #cbd5e1",borderRadius:8,background:checked?"#eef2ff":"#f8fafc",fontSize:12,cursor:"pointer"}}>
+                              <input type="checkbox" checked={checked} disabled={busy||Boolean(pending)} onChange={e => setDraftBranchRefs(prev => e.target.checked ? [...prev, b.value] : prev.filter(v => v !== b.value))} />
+                              <span>{b.label} ({b.code})</span>
+                            </label>;
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {!deptRef && can("foundation.departments.assign") && (
+                  <div className="cg-reference-dept-card">
+                    <h2><Users size={16}/> Team &amp; Responsibility Assignment (Creation Staging)</h2>
+                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:8,alignItems:"end"}}>
+                      <CustomDropdown
+                        label="Staff member"
+                        value={draftTeamAccount}
+                        placeholder="Choose staff account"
+                        onChange={val => setDraftTeamAccount(val)}
+                        options={officeholders.map(o => ({ value: o.value, label: o.label }))}
+                      />
+                      <div className="cg-field-group">
+                        <label className="cg-field-label field">Role / Responsibility</label>
+                        <input className="cg-f-input no-icon" maxLength={80} value={draftTeamRole} onChange={e => setDraftTeamRole(e.target.value)} placeholder="e.g. Coordinator, Secretary" />
+                      </div>
+                      <button type="button" className="cg-btn-secondary" disabled={busy||!draftTeamAccount||draftTeamRole.trim().length<2} onClick={() => {
+                        const acc = officeholders.find(o => o.value === draftTeamAccount);
+                        const role = draftTeamRole.trim();
+                        if (!acc || role.length < 2) return;
+                        if (draftTeamMembers.some(m => m.accountRef === acc.value && m.officeRole.toLowerCase() === role.toLowerCase())) {
+                          setError("This staff member already has that role staged.");
+                          return;
+                        }
+                        setDraftTeamMembers(prev => [...prev, { accountRef: acc.value, displayName: acc.label, officeRole: role }]);
+                        setDraftTeamAccount(""); setDraftTeamRole("");
+                      }}><Plus size={14}/> Add Member</button>
+                    </div>
+                    {draftTeamMembers.length > 0 && <div className="cg-dept-staged-list">
+                      {draftTeamMembers.map((m, idx) => <div key={m.accountRef + "-" + idx} className="cg-dept-staged-row">
+                        <span><strong>{m.displayName}</strong> — {m.officeRole}</span>
+                        <button type="button" className="cg-action-btn-small" onClick={() => setDraftTeamMembers(prev => prev.filter((_, i) => i !== idx))} aria-label={"Remove " + m.displayName}><Trash2 size={12}/> Remove</button>
+                      </div>)}
+                    </div>}
+                  </div>
+                )}
+
+                {!deptRef && can("projects.view") && can("projects.manage") && (
+                  <div className="cg-reference-dept-card">
+                    <h2><Layers size={16}/> Project Mapping &amp; Budget Allocation (Before Approval)</h2>
+                    {creationOptions.eligibleProjects.length === 0 ? <p><small>No unmapped active/planned projects are currently available in your scope.</small></p> : (
+                      <div style={{display:"grid",gridTemplateColumns:"1fr 200px auto",gap:8,alignItems:"end"}}>
+                        <CustomDropdown
+                          label="Eligible project"
+                          value={draftProjectPick}
+                          placeholder="Choose unmapped project"
+                          onChange={val => {
+                            setDraftProjectPick(val);
+                            const found = creationOptions.eligibleProjects.find(p => p.value === val);
+                            if (found) setDraftProjectBudget(minorToRupees(found.plannedBudgetMinor));
+                          }}
+                          options={creationOptions.eligibleProjects.filter(p => !draftProjects.some(dp => dp.projectRef === p.value)).map(p => ({ value: p.value, label: `${p.label} (${p.code})` }))}
+                        />
+                        <div className="cg-field-group">
+                          <label className="cg-field-label field">Proposed Budget (INR)</label>
+                          <input className="cg-f-input no-icon" value={draftProjectBudget} onChange={e => setDraftProjectBudget(e.target.value)} placeholder="e.g. 50000" />
+                        </div>
+                        <button type="button" className="cg-btn-secondary" disabled={busy||!draftProjectPick} onClick={() => {
+                          const found = creationOptions.eligibleProjects.find(p => p.value === draftProjectPick);
+                          if (!found) return;
+                          if (draftProjectBudget.trim() && rupeesToMinor(draftProjectBudget) === undefined as unknown as null) {
+                            setError("Enter a valid non-negative rupee amount.");
+                            return;
+                          }
+                          setDraftProjects(prev => [...prev, { projectRef: found.value, title: found.label, code: found.code, allocatedBudgetRupees: draftProjectBudget.trim() }]);
+                          setDraftProjectPick(""); setDraftProjectBudget("");
+                        }}><Plus size={14}/> Stage Project</button>
+                      </div>
+                    )}
+                    {draftProjects.length > 0 && <div className="cg-dept-staged-list">
+                      {draftProjects.map((p, idx) => <div key={p.projectRef} className="cg-dept-staged-row">
+                        <span><strong>{p.title}</strong> ({p.code}) — {p.allocatedBudgetRupees ? "₹" + p.allocatedBudgetRupees : "Existing budget retained"}</span>
+                        <button type="button" className="cg-action-btn-small" onClick={() => setDraftProjects(prev => prev.filter((_, i) => i !== idx))}><Trash2 size={12}/> Remove</button>
+                      </div>)}
+                    </div>}
+                  </div>
+                )}
+
+                {!deptRef && can("documents.files.view") && (
+                  <div className="cg-reference-dept-card">
+                    <h2><FileText size={16}/> Compliance Documents (Up to 15 MB · PDF, Images, Word, Excel, CSV, TXT)</h2>
+                    {draftRef ? (
+                      <ProjectCoverPanel
+                        key={"creation-draft-docs-" + draftRef + "-" + deptVersion}
+                        sourceKind="departmentDraft"
+                        projectRef={draftRef}
+                        version={deptVersion}
+                        canUpload={can("documents.files.manage") && !busy && !pending}
+                      />
+                    ) : (
+                      <p role="status"><small>Click <strong>Save as Draft</strong> first to generate the draft record, then attach and scanner-verify compliance documents directly here before submitting.</small></p>
+                    )}
+                  </div>
+                )}
+
+                {!deptRef && (
+                  <div className="cg-reference-dept-card">
+                    <h2><ShieldCheck size={16}/> Approval Stage Reviewer Assignment (Optional)</h2>
+                    <div className="cg-dept-stage-grid">
+                      {["Program Head (Stage 1)", "Finance Head (Stage 2)", "COO / Director (Stage 3)"].map((label, i) => (
+                        <div className="cg-field-group" key={label}>
+                          <label className="cg-field-label field">{label}</label>
+                          <select className="cg-f-input no-icon" value={draftStageReviewers[i]} disabled={busy||Boolean(pending)} onChange={e => {
+                            const val = e.target.value;
+                            setDraftStageReviewers(prev => {
+                              const next: [string, string, string] = [...prev] as [string, string, string];
+                              next[i] = val;
+                              return next;
+                            });
+                          }}>
+                            <option value="">Any eligible role holder</option>
+                            {(creationOptions.stageReviewerOptions[i] ?? []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="cg-reference-dept-card">
+                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "flex-end" }} className="toolbar">
                     <button
                       type="button"
                       className="cg-btn-secondary"
@@ -1490,6 +1780,24 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                     >
                       Cancel
                     </button>
+                    <button
+                      type="submit"
+                      className="cg-btn-primary primary"
+                      disabled={busy || Boolean(pending)}
+                    >
+                      {deptRef ? "Save Department" : draftRef ? "Update Draft" : "Save as Draft"}
+                    </button>
+                    {!deptRef && draftRef && (
+                      <button
+                        type="button"
+                        className="cg-btn-primary"
+                        style={{background:"#16a34a"}}
+                        disabled={busy || Boolean(pending)}
+                        onClick={() => save("POST", "/department-approvals/drafts/" + draftRef + "/submit", "DEPARTMENT_DRAFT_SUBMIT", { expectedVersion: deptVersion })}
+                      >
+                        <Send size={15} /> Submit for Approval
+                      </button>
+                    )}
                   </div>
                 </div>
               </form>
@@ -1497,33 +1805,48 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
           )}
 
           {!departmentEditorOpen&&focusedDept&&!selectedDept&&<section className="cg-reference-dept-card"><h2>{detailFailed?"Department information unavailable":"Checking department information…"}</h2><button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={backToDepartmentDirectory}>Back to departments</button>{detailFailed&&<button className="cg-btn-secondary" type="button" onClick={()=>setDetailRevision(x=>x+1)}>Retry</button>}</section>}
-          {/* Full-page department overview and existing Team & Roles workspace */}
+          {/* Full-page department overview and interactive detail tabs */}
           {!departmentEditorOpen && focusedDept && selectedDept && (
             <>
             <section id="cg-department-qr" className="cg-reference-dept-card cg-reference-dept-detail-banner">
-              <div className="cg-reference-dept-heading"><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={backToDepartmentDirectory}>Back to departments</button><div className="cg-reference-dept-actions">{can("foundation.departments.manage")&&<button type="button" className="cg-btn-primary" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}><Pencil size={14}/> Edit Department</button>}<button type="button" className="cg-btn-secondary" onClick={()=>void showHistory("DEPARTMENT",selectedDept.departmentRef,selectedDept.name)}><Clock size={14}/> Activity Log</button></div></div>
+              <div className="cg-reference-dept-heading"><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={backToDepartmentDirectory}>Back to departments</button><div className="cg-reference-dept-actions">{can("foundation.departments.manage")&&<button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>toggleDepartmentActive(selectedDept)}><Power size={14}/> {selectedDept.active?"Deactivate":"Activate"}</button>}{can("foundation.departments.manage")&&<button type="button" className="cg-btn-primary" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}><Pencil size={14}/> Edit Department</button>}<button type="button" className="cg-btn-secondary" onClick={()=>void showHistory("DEPARTMENT",selectedDept.departmentRef,selectedDept.name)}><Clock size={14}/> Activity Log</button></div></div>
               <div className="cg-reference-dept-profile"><span className="cg-dept-kpi-icon blue"><Building2 size={24}/></span><div><small>{selectedDept.departmentCode??"Code unavailable"}</small><h2>{selectedDept.name}</h2><p>{selectedDept.description||"No description recorded."}</p><span className={`cg-status-badge ${selectedDept.active?"active":"inactive"}`}>{selectedDept.active?"Active":"Inactive"}</span></div><DepartmentQr matrix={departmentQr} code={selectedDept.departmentCode}/></div>
             </section>
-            <nav className="cg-reference-dept-section-nav" aria-label="Department sections"><a href="#cg-dept-overview">Overview</a><a href="#cg-dept-team">Team &amp; Roles</a>{can("projects.view")&&<a href="#cg-dept-projects">Projects &amp; Budget</a>}<a href="#cg-dept-branches">Branches &amp; Units</a>{can("documents.files.view")&&<a href="#cg-dept-documents">Documents</a>}<a href="#cg-dept-approvals">Approval History</a><a href="#cg-dept-comments">Comments</a></nav>
-            <section className="cg-reference-dept-card"><h2>Quick Actions</h2><div className="cg-reference-dept-actions"><a className="cg-btn-secondary" href="#cg-department-qr">View QR</a>{can("foundation.departments.assign")&&<a className="cg-btn-secondary" href="#cg-dept-team">Assign officeholder</a>}{can("documents.files.view")&&<a className="cg-btn-secondary" href="#cg-dept-documents">Documents</a>}<a className="cg-btn-secondary" href="#cg-dept-comments">Comments</a><button type="button" className="cg-btn-secondary" onClick={()=>void showHistory("DEPARTMENT",selectedDept.departmentRef,selectedDept.name)}>Activity Log</button></div></section>
-            <div id="cg-dept-overview" className="cg-reference-dept-detail-grid">
-              <section className="cg-reference-dept-card"><h2><FileText size={16}/> Department Information</h2><dl>
-                <dt>Department code</dt><dd>{selectedDept.departmentCode??"Unavailable"}</dd><dt>Department name</dt><dd>{selectedDept.name}</dd><dt>Entity type</dt><dd>{selectedDept.kind==="COMMITTEE"?"Committee":"Department"}</dd><dt>Parent department</dt><dd>{selectedDept.parentName??(selectedDept.parentRef?"Parent assigned":"Organization root")}</dd><dt>Opening date</dt><dd>{selectedDept.openingDate??"Not recorded"}</dd><dt>Foundation area</dt><dd>{selectedDept.geographyRef?(areas.find(a=>a.areaRef===selectedDept.geographyRef)?.name??"Area assigned"):"No specific area"}</dd><dt>Status</dt><dd>{selectedDept.active?"Active":"Inactive"}</dd>
-              </dl></section>
-              <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
-              <section className="cg-reference-dept-card"><h2><Users size={16}/> Assigned Officeholders</h2><strong className="cg-dept-kpi-value">{selectedDept.assignedOfficeholders??"—"}</strong><p>Current assigned accounts, including the department head.</p></section>
-            </div>
-            {can("documents.files.view")&&<div id="cg-dept-documents"><ProjectCoverPanel key={"documents-"+selectedDept.departmentRef} sourceKind="department" projectRef={selectedDept.departmentRef} version={selectedDept.version} canUpload={can("documents.files.manage")&&can("foundation.departments.manage")&&selectedDept.active&&!busy&&!pending}/></div>}
-            <DepartmentApprovalHistory key={selectedDept.departmentRef} departmentRef={selectedDept.departmentRef}/>
-            <div id="cg-dept-comments"><DepartmentComments key={selectedDept.departmentRef} departmentRef={selectedDept.departmentRef} canManage={can("foundation.departments.manage")} blocked={busy||Boolean(pending)} onAdd={message=>save("POST","/departments/"+encodeURIComponent(selectedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/></div>
-            {can("projects.view")&&<div id="cg-dept-projects"><DepartmentProjects key={selectedDept.departmentRef} department={selectedDept} blocked={busy||Boolean(pending)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/></div>}
-            <section id="cg-dept-branches" className="cg-reference-dept-card"><h2><Network size={16}/> Branches &amp; Units</h2>
+            <nav className="cg-reference-dept-section-nav" role="tablist" aria-label="Department sections">
+              <button type="button" role="tab" aria-selected={detailTab==="overview"} onClick={()=>setDetailTab("overview")}>Overview</button>
+              <button type="button" role="tab" aria-selected={detailTab==="team"} onClick={()=>setDetailTab("team")}>Team &amp; Roles</button>
+              {can("projects.view")&&<button type="button" role="tab" aria-selected={detailTab==="projects"} onClick={()=>setDetailTab("projects")}>Projects &amp; Budget</button>}
+              <button type="button" role="tab" aria-selected={detailTab==="branches"} onClick={()=>setDetailTab("branches")}>Branches &amp; Units</button>
+              {can("documents.files.view")&&<button type="button" role="tab" aria-selected={detailTab==="documents"} onClick={()=>setDetailTab("documents")}>Documents</button>}
+              <button type="button" role="tab" aria-selected={detailTab==="approvals"} onClick={()=>setDetailTab("approvals")}>Approval History</button>
+              <button type="button" role="tab" aria-selected={detailTab==="comments"} onClick={()=>setDetailTab("comments")}>Comments</button>
+            </nav>
+            {detailTab==="overview" && <>
+              <section className="cg-reference-dept-card"><h2>Quick Actions</h2><div className="cg-reference-dept-actions"><a className="cg-btn-secondary" href="#cg-department-qr">View QR</a>{can("foundation.departments.assign")&&<button type="button" className="cg-btn-secondary" onClick={()=>setDetailTab("team")}>Assign officeholder</button>}{can("documents.files.view")&&<button type="button" className="cg-btn-secondary" onClick={()=>setDetailTab("documents")}>Documents</button>}{can("projects.view")&&<button type="button" className="cg-btn-secondary" onClick={()=>setDetailTab("projects")}>Projects &amp; Budget</button>}<button type="button" className="cg-btn-secondary" onClick={()=>setDetailTab("comments")}>Comments</button><button type="button" className="cg-btn-secondary" onClick={()=>void showHistory("DEPARTMENT",selectedDept.departmentRef,selectedDept.name)}>Activity Log</button></div></section>
+              <div id="cg-dept-overview" className="cg-reference-dept-detail-grid">
+                <section className="cg-reference-dept-card"><h2><FileText size={16}/> Department Information</h2><dl>
+                  <dt>Department code</dt><dd>{selectedDept.departmentCode??"Unavailable"}</dd><dt>Department name</dt><dd>{selectedDept.name}</dd><dt>Entity type</dt><dd>{selectedDept.kind==="COMMITTEE"?"Committee":"Department"}</dd><dt>Parent department</dt><dd>{selectedDept.parentName??(selectedDept.parentRef?"Parent assigned":"Organization root")}</dd><dt>Opening date</dt><dd>{formatDisplayDate(selectedDept.openingDate)}</dd><dt>Foundation area</dt><dd>{selectedDept.geographyName??(selectedDept.geographyRef?(areas.find(a=>a.areaRef===selectedDept.geographyRef)?.name??"Area assigned"):"No specific area")}</dd><dt>Status</dt><dd>{selectedDept.active?"Active":"Inactive"}</dd>
+                </dl></section>
+                <section className="cg-reference-dept-card"><h2><UserCheck size={16}/> Department Head</h2><p>{selectedDept.headDisplayName??(selectedDept.headAccountRef?"Previously assigned account":"Unassigned")}</p>{can("foundation.departments.manage")&&can("foundation.departments.assign")&&<button className="cg-btn-secondary" type="button" disabled={busy||Boolean(pending)} onClick={()=>editDepartment(selectedDept)}>Assign / change head</button>}</section>
+                <section className="cg-reference-dept-card"><h2><Users size={16}/> Workforce &amp; Activity</h2><dl>
+                  <dt>Total Staff</dt><dd><strong>{selectedDept.staffCount ?? selectedDept.assignedOfficeholders ?? 0}</strong></dd>
+                  <dt>Volunteers</dt><dd><strong>{selectedDept.volunteerCount ?? 0}</strong></dd>
+                  <dt>Mapped Projects</dt><dd><strong>{selectedDept.projectCount ?? 0}</strong></dd>
+                  <dt>Linked Branches</dt><dd><strong>{selectedDept.branchCount ?? 0}</strong></dd>
+                </dl></section>
+              </div>
+            </>}
+            {detailTab==="documents" && can("documents.files.view")&&<div id="cg-dept-documents"><ProjectCoverPanel key={"documents-"+selectedDept.departmentRef} sourceKind="department" projectRef={selectedDept.departmentRef} version={selectedDept.version} canUpload={can("documents.files.manage")&&can("foundation.departments.manage")&&selectedDept.active&&!busy&&!pending}/></div>}
+            {detailTab==="approvals" && <DepartmentApprovalHistory key={selectedDept.departmentRef} departmentRef={selectedDept.departmentRef}/>}
+            {detailTab==="comments" && <div id="cg-dept-comments"><DepartmentComments key={selectedDept.departmentRef} departmentRef={selectedDept.departmentRef} canManage={can("foundation.departments.manage")} blocked={busy||Boolean(pending)} onAdd={message=>save("POST","/departments/"+encodeURIComponent(selectedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/></div>}
+            {detailTab==="projects" && can("projects.view")&&<div id="cg-dept-projects"><DepartmentProjects key={selectedDept.departmentRef} department={selectedDept} blocked={busy||Boolean(pending)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)}/></div>}
+            {detailTab==="branches" && <section id="cg-dept-branches" className="cg-reference-dept-card"><h2><Network size={16}/> Branches &amp; Units</h2>
               <div className="cg-reference-dept-detail-grid">
                 <div><h3>Sub-departments</h3>{departmentChildren.length===0?<p>No sub-departments mapped.</p>:departmentChildren.map(child=><div className="cg-reference-dept-ranking" key={child.departmentRef}><button type="button" className="cg-btn-secondary" disabled={busy||Boolean(pending)} onClick={()=>{if(departmentRoute)router.push("/admin/departments/"+encodeURIComponent(child.departmentRef));else openDepartment(child.departmentRef);}}>{child.name}</button><span>{child.active?"Active":"Inactive"}</span></div>)}{moreDepartmentChildren&&<p>First 100 sub-departments shown. Use directory parent filter for additional records.</p>}</div>
                 {can("foundation.branches.view")&&<DepartmentBranchAssociations key={selectedDept.departmentRef} department={selectedDept} canManage={can("foundation.branches.manage")} blocked={busy||Boolean(pending)} saveBranch={(path,action,body)=>save("POST",path,action,body)}/>}
               </div>
-            </section>
-            <section id="cg-dept-team" className="cg-f-card role-pane">
+            </section>}
+            {detailTab==="team" && <section id="cg-dept-team" className="cg-f-card role-pane">
               <div className="cg-f-card-header">
                 <h2 className="cg-f-card-title">
                   <UserCheck size={20} color="#2563EB" />
@@ -1533,8 +1856,8 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   type="button"
                   className="cg-modal-close-btn"
                   disabled={busy||Boolean(pending)}
-                  onClick={backToDepartmentDirectory}
-                  aria-label="Back to department directory"
+                  onClick={()=>setDetailTab("overview")}
+                  aria-label="Back to department overview"
                 >
                   <X size={18} />
                 </button>
@@ -1727,7 +2050,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   </button>
                 </form>
               )}
-            </section>
+            </section>}
             </>
           )}
         </section>
@@ -1826,11 +2149,11 @@ function DepartmentComments({departmentRef,canManage,blocked,onAdd}:{departmentR
 function DepartmentDrafts({blocked,canManage,canViewDocuments,canManageDocuments,onEdit,onSave}:{blocked:boolean;canManage:boolean;canViewDocuments:boolean;canManageDocuments:boolean;onEdit:(d:DepartmentDraftItem)=>void;onSave:(path:string,action:string,body:Record<string,unknown>)=>void}){
  const [data,setData]=useState<DepartmentDraftPage|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(""),[selected,setSelected]=useState<DepartmentDraftItem|null>(null),[action,setAction]=useState("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[routeRoles,setRouteRoles]=useState(["","",""]),[routePassword,setRoutePassword]=useState(""),[documentDraft,setDocumentDraft]=useState<DepartmentDraftItem|null>(null);
  useEffect(()=>{let current=true;setData(null);setError("");void json<DepartmentDraftPage>("/department-approvals?offset="+offset).then(x=>{if(current){setData(x);setRouteRoles(x.route?.map(r=>r.roleRef)??["","",""]);}}).catch(()=>{if(current)setError("Department applications unavailable.");});return()=>{current=false;};},[offset]);
- return <section className="cg-reference-dept-card"><h2>Drafts &amp; Approval Workflow</h2><p>Save a draft, then submit it through Program Head, Finance Head and COO / Director review. No operational department is created until final approval.</p>{data&&<div className="cg-reference-dept-card"><h3>Approval Route</h3>{data.route?data.route.map((r,i)=><p key={i}>{i+1}. {r.label} — {r.roleName}</p>):<p role="status">Approval route not configured.</p>}{data.canConfigure&&<form onSubmit={e=>{e.preventDefault();onSave("/department-approvals/route","DEPARTMENT_ROUTE_CONFIGURE",{roles:routeRoles,currentPassword:routePassword});setRoutePassword("");}}>{["Program Head","Finance Head","COO / Director"].map((label,i)=><label key={label}>{label}<select value={routeRoles[i]} disabled={blocked} onChange={e=>setRouteRoles(old=>old.map((v,j)=>j===i?e.target.value:v))}><option value="">Select reviewer role</option>{data.roleOptions[i].map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>)}<label>Current password<input type="password" autoComplete="current-password" value={routePassword} disabled={blocked} onChange={e=>setRoutePassword(e.target.value)}/></label><button type="submit" className="cg-btn-secondary" disabled={blocked||routeRoles.some(v=>!v)||new Set(routeRoles).size!==3||routePassword.length<8}>Save approval route</button></form>}</div>}
- {error?<p role="alert">{error}</p>:!data?<p>Checking applications…</p>:!data.items.length?<p>No department applications.</p>:data.items.map(d=><div className="cg-reference-dept-ranking" key={d.draftRef}><div><strong>{d.payload.name}</strong><small>{d.payload.kind} · {d.caseNumber??"Draft"} · {d.status}{d.stageLabel?" · "+d.stageLabel:""}</small><p>{d.payload.description}</p></div><div className="cg-reference-dept-actions">{canManage&&d.canEdit&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>onEdit(d)}>Edit draft</button>}{canManage&&d.canSubmit&&<button type="button" className="cg-btn-primary" disabled={blocked||!data.route} onClick={()=>onSave("/department-approvals/drafts/"+d.draftRef+"/submit","DEPARTMENT_DRAFT_SUBMIT",{expectedVersion:d.version})}>Submit for Approval</button>}{canViewDocuments&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>setDocumentDraft(d)}>Documents</button>}{d.canReview&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>{setSelected(d);setAction("APPROVE");setRemarks("");setPassword("");}}>Review</button>}</div></div>)}
- {documentDraft&&canViewDocuments&&<div className="cg-reference-dept-card"><h3>Documents — {documentDraft.payload.name}</h3><ProjectCoverPanel key={documentDraft.draftRef+"-"+documentDraft.version} sourceKind="departmentDraft" projectRef={documentDraft.draftRef} version={documentDraft.version} canUpload={canManage&&canManageDocuments&&documentDraft.canEdit&&documentDraft.status==="DRAFT"&&!blocked}/><button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>setDocumentDraft(null)}>Close documents</button></div>}
- {selected&&selected.caseRef&&<form onSubmit={e=>{e.preventDefault();onSave("/department-approvals/cases/"+selected.caseRef+"/decide","DEPARTMENT_DRAFT_DECIDE",{expectedRevision:selected.caseRevision,action,remarks,currentPassword:password});setPassword("");}}><h3>Review {selected.payload.name}</h3><p>{selected.stageLabel} · {selected.stageRole??"Protected reviewer"} · {selected.caseNumber}</p><label>Decision<select value={action} onChange={e=>setAction(e.target.value)} disabled={blocked}><option>APPROVE</option>{!selected.requiresPassword&&<option>FORWARD</option>}<option>RETURN</option><option>REJECT</option></select></label><label>Remarks<textarea value={remarks} onChange={e=>setRemarks(e.target.value)} maxLength={500} disabled={blocked}/></label>{selected.requiresPassword&&<label>Current password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={blocked}/></label>}<button type="submit" className="cg-btn-primary" disabled={blocked||(selected.requiresPassword&&password.length<8)||(action!=="APPROVE"&&remarks.trim().length<3)}>Confirm decision</button><button type="button" disabled={blocked} onClick={()=>{setSelected(null);setPassword("");}}>Cancel</button></form>}
- <div className="cg-reference-dept-actions"><button type="button" className="cg-btn-secondary" disabled={blocked||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-25))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={blocked||data?.nextOffset==null} onClick={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}>Next</button></div></section>;
+ return <section className="cg-reference-dept-card"><h2>Drafts &amp; Approval Workflow</h2><p>Save a draft, attach compliance documents, and submit through Program Head, Finance Head and COO / Director review. No operational department is created until final approval.</p>{data&&<div className="cg-reference-dept-card" style={{marginBottom:12}}><h3>Approval Route</h3>{data.route?data.route.map((r,i)=><p key={i}>{i+1}. {r.label} — <strong>{r.roleName}</strong></p>):<p role="status">Approval route not configured.</p>}{data.canConfigure&&<form style={{display:"grid",gap:10,marginTop:8}} onSubmit={e=>{e.preventDefault();onSave("/department-approvals/route","DEPARTMENT_ROUTE_CONFIGURE",{roles:routeRoles,currentPassword:routePassword});setRoutePassword("");}}><div className="cg-dept-stage-grid">{["Program Head","Finance Head","COO / Director"].map((label,i)=><label key={label} style={{display:"grid",gap:4,fontSize:12,fontWeight:600}}>{label}<select className="cg-f-input no-icon" value={routeRoles[i]} disabled={blocked} onChange={e=>setRouteRoles(old=>old.map((v,j)=>j===i?e.target.value:v))}><option value="">Select reviewer role</option>{data.roleOptions[i].map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>)}</div><div style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}><label style={{display:"grid",gap:4,fontSize:12,fontWeight:600}}>Current password<input className="cg-f-input no-icon" type="password" autoComplete="current-password" value={routePassword} disabled={blocked} onChange={e=>setRoutePassword(e.target.value)}/></label><button type="submit" className="cg-btn-secondary" disabled={blocked||routeRoles.some(v=>!v)||new Set(routeRoles).size!==3||routePassword.length<8}>Save approval route</button></div></form>}</div>}
+ {error?<p role="alert">{error}</p>:!data?<p>Checking applications…</p>:!data.items.length?<p>No department applications.</p>:data.items.map(d=><div className="cg-reference-dept-ranking" key={d.draftRef} style={{alignItems:"flex-start"}}><div style={{minWidth:0}}><strong>{d.payload.name}</strong><small style={{display:"block"}}>{d.payload.kind} · {d.caseNumber??"Draft"} · {d.status}{d.stageLabel?" · "+d.stageLabel:""}</small>{d.payload.description&&<p style={{margin:"4px 0"}}>{d.payload.description}</p>}<small style={{display:"block"}}>{d.headDisplayName?"Head: "+d.headDisplayName+" · ":""}{d.teamMemberLabels?.length?`${d.teamMemberLabels.length} team member(s) · `:""}{d.branchLabels?.length?`${d.branchLabels.length} branch(es) · `:""}{d.projectLabels?.length?`${d.projectLabels.length} project(s)`:""}</small>{d.reviewerLabels?.some(Boolean)&&<small style={{display:"block"}}>Assigned reviewers: {d.reviewerLabels.map((rv,i)=>rv?`S${i+1}: ${rv}`:null).filter(Boolean).join(" · ")}</small>}</div><div className="cg-reference-dept-actions">{canManage&&d.canEdit&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>onEdit(d)}>Edit draft</button>}{canManage&&d.canSubmit&&<button type="button" className="cg-btn-primary" disabled={blocked||!data.route} onClick={()=>onSave("/department-approvals/drafts/"+d.draftRef+"/submit","DEPARTMENT_DRAFT_SUBMIT",{expectedVersion:d.version})}>Submit for Approval</button>}{canViewDocuments&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>setDocumentDraft(d)}>Documents</button>}{d.canReview&&<button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>{setSelected(d);setAction("APPROVE");setRemarks("");setPassword("");}}>Review</button>}</div></div>)}
+ {documentDraft&&canViewDocuments&&<div className="cg-reference-dept-card" style={{marginTop:12}}><h3>Documents — {documentDraft.payload.name}</h3><ProjectCoverPanel key={documentDraft.draftRef+"-"+documentDraft.version} sourceKind="departmentDraft" projectRef={documentDraft.draftRef} version={documentDraft.version} canUpload={canManage&&canManageDocuments&&documentDraft.canEdit&&documentDraft.status==="DRAFT"&&!blocked}/><button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>setDocumentDraft(null)}>Close documents</button></div>}
+ {selected&&selected.caseRef&&<form className="cg-reference-dept-card" style={{marginTop:12,display:"grid",gap:10}} onSubmit={e=>{e.preventDefault();onSave("/department-approvals/cases/"+selected.caseRef+"/decide","DEPARTMENT_DRAFT_DECIDE",{expectedRevision:selected.caseRevision,action,remarks,currentPassword:password});setPassword("");}}><h3>Review {selected.payload.name}</h3><p>{selected.stageLabel} · {selected.stageRole??"Protected reviewer"} · {selected.caseNumber}</p><label style={{display:"grid",gap:4,fontSize:12,fontWeight:600}}>Decision<select className="cg-f-input no-icon" value={action} onChange={e=>setAction(e.target.value)} disabled={blocked}><option>APPROVE</option>{!selected.requiresPassword&&<option>FORWARD</option>}<option>RETURN</option><option>REJECT</option></select></label><label style={{display:"grid",gap:4,fontSize:12,fontWeight:600}}>Remarks<textarea className="cg-f-textarea no-icon" value={remarks} onChange={e=>setRemarks(e.target.value)} maxLength={500} disabled={blocked}/></label>{selected.requiresPassword&&<label style={{display:"grid",gap:4,fontSize:12,fontWeight:600}}>Current password<input className="cg-f-input no-icon" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={blocked}/></label>}<div className="cg-reference-dept-actions"><button type="submit" className="cg-btn-primary" disabled={blocked||(selected.requiresPassword&&password.length<8)||(action!=="APPROVE"&&remarks.trim().length<3)}>Confirm decision</button><button type="button" className="cg-btn-secondary" disabled={blocked} onClick={()=>{setSelected(null);setPassword("");}}>Cancel</button></div></form>}
+ <div className="cg-reference-dept-actions" style={{marginTop:12}}><button type="button" className="cg-btn-secondary" disabled={blocked||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-25))}>Previous</button><button type="button" className="cg-btn-secondary" disabled={blocked||data?.nextOffset==null} onClick={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}>Next</button></div></section>;
 }
 
 type DepartmentDecisionHistory={items:{caseNumber:string;stage:number;stageLabel:string;action:string;remarks:string;revision:number;roleName:string|null;status:string}[]};

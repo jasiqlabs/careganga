@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { DATABASE } from "../../../core/infrastructure/database.module";
 import { SessionService } from "../../cg-01-identity-access/application/session.service";
@@ -45,10 +45,18 @@ type Base={requestKey:string;expectedVersion?:number};
 type Profile=Base&{legalName:string;officialContact?:string;postalAddress?:string;
   registrationRef?:string|null;registrationAuthority?:string|null;registrationDate?:string|null};
 type Area=Base&{level:string;name:string;parentRef?:string|null;code?:string|null;status?:string};
+type DraftTeamInput={accountRef:string;officeRole:string};
+type DraftProjectInput={projectRef:string;allocatedBudgetMinor?:string|null};
 type Department=Base&{kind:string;name:string;description?:string;openingDate?:string|null;
-  geographyRef?:string|null;parentRef?:string|null;headAccountRef?:string|null;active?:boolean};
+  geographyRef?:string|null;parentRef?:string|null;headAccountRef?:string|null;active?:boolean;
+  branchRefs?:string[];teamMembers?:DraftTeamInput[];projectAllocations?:DraftProjectInput[];
+  stageReviewers?:(string|null)[]};
 type Participant=Base&{accountRef:string;officeRole:string};
-type DepartmentDraftFields={name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null};
+type DepartmentDraftFields={name:string;kind:string;description:string;openingDate:string|null;
+  geographyRef:string|null;parentRef:string|null;headRef:string|null;
+  branchRefs:string[];teamMembers:DraftTeamInput[];
+  projectAllocations:{projectRef:string;allocatedBudgetMinor:string|null}[];
+  stageReviewers:[string|null,string|null,string|null]};
 type DepartmentDraftRow={id:string;creator_ref:string;status:string;version:number;payload:DepartmentDraftFields;department_ref:string|null;source_digest:string};
 
 @Injectable()
@@ -270,7 +278,7 @@ export class FoundationStructureService {
       },true);
   }
   async departments(bearer:string,search="",kind?:string,offset=0,filters:{
-    status?:string;parent?:string;head?:string;from?:string;to?:string;area?:string;recordRef?:string
+    status?:string;parent?:string;head?:string;from?:string;to?:string;area?:string;state?:string;district?:string;branch?:string;recordRef?:string
   }={}){
     const actor=await this.actor(bearer,"foundation.departments.view");
     if(typeof search!=="string"||search.length>80||(kind!==undefined&&!["DEPARTMENT","COMMITTEE"].includes(kind))||
@@ -281,23 +289,53 @@ export class FoundationStructureService {
     const parent=filters.parent===undefined||filters.parent==="NONE"?null:id(filters.parent);
     const head=filters.head===undefined||filters.head==="NONE"?null:id(filters.head);
     const area=filters.area===undefined?null:id(filters.area);
+    const state=filters.state===undefined?null:id(filters.state);
+    const district=filters.district===undefined?null:id(filters.district);
+    const branch=filters.branch===undefined?null:id(filters.branch);
     const recordRef=filters.recordRef===undefined?null:id(filters.recordRef);
     const from=date(filters.from),to=date(filters.to);
     if(from&&to&&from>to)throw new BadRequestException("Check department filters");
     const term=search.trim().toLowerCase().replace(/[\\%_]/g,"\\$&");
     const r=await this.db.query<{
       id:string;kind:string;name:string;description:string;active:boolean;version:number;
-      parent_department_id:string|null;geography_area_id:string|null;
-      head_account_ref:string|null;opening_date:string|null;parent_name:string|null;assigned_count:string;department_code:string;
-    }>(`SELECT d.id,d.department_code,d.kind,d.name,d.description,d.active,d.version,d.parent_department_id,
-        d.geography_area_id,d.head_account_ref,d.opening_date::text,parent.name AS parent_name,
+      parent_department_id:string|null;geography_area_id:string|null;geography_name:string|null;
+      head_account_ref:string|null;opening_date:string|null;parent_name:string|null;
+      assigned_count:string;staff_count:string;volunteer_count:string;project_count:string;branch_count:string;
+      department_code:string;
+    }>(`WITH RECURSIVE state_tree AS (
+          SELECT id FROM geography_area WHERE $14::uuid IS NOT NULL AND id=$14 AND root_realm_id=$1
+          UNION ALL
+          SELECT g.id FROM geography_area g JOIN state_tree st ON g.parent_area_id=st.id WHERE g.root_realm_id=$1
+        ), district_tree AS (
+          SELECT id FROM geography_area WHERE $15::uuid IS NOT NULL AND id=$15 AND root_realm_id=$1
+          UNION ALL
+          SELECT g.id FROM geography_area g JOIN district_tree dt ON g.parent_area_id=dt.id WHERE g.root_realm_id=$1
+        )
+        SELECT d.id,d.department_code,d.kind,d.name,d.description,d.active,d.version,d.parent_department_id,
+        d.geography_area_id,geo.display_name AS geography_name,d.head_account_ref,d.opening_date::text,parent.name AS parent_name,
         (SELECT count(DISTINCT assigned.account_ref)::text FROM (
           SELECT p.account_ref FROM department_participation p
           WHERE p.root_realm_id=d.root_realm_id AND p.department_id=d.id AND p.active_until IS NULL
           UNION SELECT d.head_account_ref WHERE d.head_account_ref IS NOT NULL
-        ) assigned) AS assigned_count
-        FROM department d LEFT JOIN department parent ON parent.id=d.parent_department_id
+        ) assigned) AS assigned_count,
+        (SELECT count(DISTINCT staff.member_key)::text FROM (
+          SELECT 'acc:'||p.account_ref::text AS member_key FROM department_participation p
+          WHERE p.root_realm_id=d.root_realm_id AND p.department_id=d.id AND p.active_until IS NULL
+          UNION SELECT 'acc:'||d.head_account_ref::text WHERE d.head_account_ref IS NOT NULL
+          UNION SELECT COALESCE('acc:'||e.account_ref::text,'emp:'||e.id::text)
+            FROM hr_employment_assignment ha JOIN hr_employee e ON e.id=ha.employee_id AND e.root_realm_id=ha.root_realm_id
+            WHERE ha.root_realm_id=d.root_realm_id AND ha.department_ref=d.id AND ha.valid_to IS NULL AND e.status IN('ACTIVE','PROBATION')
+        ) staff) AS staff_count,
+        (SELECT count(*)::text FROM volunteer v
+          WHERE v.root_realm_id=d.root_realm_id AND v.department_ref=d.id AND v.status='ACTIVE') AS volunteer_count,
+        (SELECT count(*)::text FROM project pr
+          WHERE pr.root_realm_id=d.root_realm_id AND pr.department_ref=d.id AND pr.status<>'CANCELLED') AS project_count,
+        (SELECT count(*)::text FROM branch_department_link bl
+          WHERE bl.root_realm_id=d.root_realm_id AND bl.foundation_department_id=d.id AND bl.ended_at IS NULL) AS branch_count
+        FROM department d
+        LEFT JOIN department parent ON parent.id=d.parent_department_id
           AND parent.root_realm_id=d.root_realm_id AND parent.scope_kind='FOUNDATION'
+        LEFT JOIN geography_area geo ON geo.id=d.geography_area_id AND geo.root_realm_id=d.root_realm_id
         WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND ($2::text IS NULL OR d.kind=$2)
         AND ($3='' OR d.normalized_name LIKE $3 ESCAPE '\\' OR lower(d.description) LIKE $3 ESCAPE '\\' OR lower(d.department_code) LIKE $3 ESCAPE '\\')
         AND ($5::boolean IS NULL OR d.active=$5)
@@ -307,13 +345,19 @@ export class FoundationStructureService {
         AND ($11::date IS NULL OR d.opening_date <= $11)
         AND ($12::uuid IS NULL OR d.geography_area_id=$12)
         AND ($13::uuid IS NULL OR d.id=$13)
+        AND ($14::uuid IS NULL OR d.geography_area_id IN (SELECT id FROM state_tree))
+        AND ($15::uuid IS NULL OR d.geography_area_id IN (SELECT id FROM district_tree))
+        AND ($16::uuid IS NULL OR EXISTS(SELECT 1 FROM branch_department_link l WHERE l.root_realm_id=d.root_realm_id AND l.foundation_department_id=d.id AND l.branch_id=$16 AND l.ended_at IS NULL))
         ORDER BY d.name,d.id LIMIT 101 OFFSET $4`,
       [actor.realmId,kind??null,term?"%"+term+"%":"",offset,
        filters.status===undefined?null:filters.status==="ACTIVE",filters.parent!==undefined,parent,
-       filters.head!==undefined,head,from,to,area,recordRef]);
+       filters.head!==undefined,head,from,to,area,recordRef,state,district,branch]);
     const page=r.rows.slice(0,100);
     // Read-only CG-01 name projection; no account table imports into the CG-02 owner.
-    const count=await this.db.query<{total:string;active:string;inactive:string;committees:string;assigned_count:string}>(`
+    const count=await this.db.query<{
+      total:string;active:string;inactive:string;committees:string;
+      assigned_count:string;staff_count:string;volunteer_count:string;project_count:string;
+    }>(`
       SELECT count(*)::text AS total,
         count(*) FILTER (WHERE active)::text AS active,
         count(*) FILTER (WHERE NOT active)::text AS inactive,
@@ -324,8 +368,29 @@ export class FoundationStructureService {
           WHERE p.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND p.active_until IS NULL
           UNION SELECT d.head_account_ref FROM department d
           WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND d.head_account_ref IS NOT NULL
-        ) assigned) AS assigned_count
+        ) assigned) AS assigned_count,
+        (SELECT count(DISTINCT staff.member_key)::text FROM (
+          SELECT 'acc:'||p.account_ref::text AS member_key FROM department_participation p JOIN department d
+            ON d.id=p.department_id AND d.root_realm_id=p.root_realm_id
+          WHERE p.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND p.active_until IS NULL
+          UNION SELECT 'acc:'||d.head_account_ref::text FROM department d
+          WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND d.head_account_ref IS NOT NULL
+          UNION SELECT COALESCE('acc:'||e.account_ref::text,'emp:'||e.id::text)
+            FROM hr_employment_assignment ha JOIN hr_employee e ON e.id=ha.employee_id AND e.root_realm_id=ha.root_realm_id
+            JOIN department d ON d.id=ha.department_ref AND d.root_realm_id=ha.root_realm_id
+            WHERE ha.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND ha.valid_to IS NULL AND e.status IN('ACTIVE','PROBATION')
+        ) staff) AS staff_count,
+        (SELECT count(*)::text FROM volunteer v JOIN department d ON d.id=v.department_ref AND d.root_realm_id=v.root_realm_id
+          WHERE v.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND v.status='ACTIVE') AS volunteer_count,
+        (SELECT count(*)::text FROM project pr JOIN department d ON d.id=pr.department_ref AND d.root_realm_id=pr.root_realm_id
+          WHERE pr.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND pr.status<>'CANCELLED') AS project_count
       FROM department WHERE root_realm_id=$1 AND scope_kind='FOUNDATION'`,[actor.realmId]);
+    const recent=recordRef?{rows:[]}:await this.db.query<{action:string;at:Date;department_name:string|null}>(`
+      SELECT e.action,e.at,d.name AS department_name
+      FROM foundation_event e
+      LEFT JOIN department d ON d.id=e.entity_ref AND d.root_realm_id=e.root_realm_id AND d.scope_kind='FOUNDATION'
+      WHERE e.root_realm_id=$1 AND e.entity_kind='DEPARTMENT'
+      ORDER BY e.at DESC,e.id DESC LIMIT 6`,[actor.realmId]);
     const labelClient=await this.db.connect();
     let labels:Record<string,string>;
     try{
@@ -335,15 +400,22 @@ export class FoundationStructureService {
     return {departments:page.map(d=>({
       departmentRef:d.id,departmentCode:d.department_code,kind:d.kind,name:d.name,description:d.description,
       active:d.active,version:d.version,parentRef:d.parent_department_id,
-      geographyRef:d.geography_area_id,headAccountRef:d.head_account_ref,
+      geographyRef:d.geography_area_id,geographyName:d.geography_name,headAccountRef:d.head_account_ref,
       headDisplayName:d.head_account_ref?labels[d.head_account_ref]??null:null,
       openingDate:d.opening_date,scope:"Foundation",
-      parentName:d.parent_name,assignedOfficeholders:Number(d.assigned_count)
+      parentName:d.parent_name,assignedOfficeholders:Number(d.assigned_count),
+      staffCount:Number(d.staff_count),volunteerCount:Number(d.volunteer_count),
+      projectCount:Number(d.project_count),branchCount:Number(d.branch_count)
     })),limit:100,offset,nextOffset:r.rows.length>100&&offset<50000?offset+100:null,summary:{
       total:Number(count.rows[0].total),active:Number(count.rows[0].active),
       inactive:Number(count.rows[0].inactive),committees:Number(count.rows[0].committees),
-      assignedOfficeholders:Number(count.rows[0].assigned_count)
-    }};
+      assignedOfficeholders:Number(count.rows[0].assigned_count),
+      staffCount:Number(count.rows[0].staff_count),
+      volunteerCount:Number(count.rows[0].volunteer_count),
+      projectCount:Number(count.rows[0].project_count)
+    },recentActivities:recent.rows.map(x=>({
+      action:x.action,departmentName:x.department_name??"Department",recordedAt:x.at.toISOString()
+    }))};
   }
   async department(bearer:string,departmentRef:string){
     const result=await this.departments(bearer,"",undefined,0,{recordRef:id(departmentRef)});
@@ -355,7 +427,16 @@ export class FoundationStructureService {
         AND scope_kind='FOUNDATION' AND parent_department_id=$2
       ORDER BY name,id LIMIT 101
     `,[actor.realmId,department.departmentRef]);
-    return {department,qrMatrix:businessQr(department.departmentCode),subdepartments:children.rows.slice(0,100).map(d=>({departmentRef:d.id,name:d.name,kind:d.kind,active:d.active})),moreSubdepartments:children.rows.length>100};
+    const linkedBranches=await this.db.query<{branch_id:string;name:string;branch_code:string;status:string}>(`
+      SELECT b.id AS branch_id,b.name,b.branch_code,b.status
+      FROM branch_department_link l JOIN branch b ON b.id=l.branch_id AND b.root_realm_id=l.root_realm_id
+      WHERE l.root_realm_id=$1 AND l.foundation_department_id=$2 AND l.ended_at IS NULL
+      ORDER BY b.name,b.id LIMIT 50
+    `,[actor.realmId,department.departmentRef]);
+    return {department,qrMatrix:businessQr(department.departmentCode),
+      subdepartments:children.rows.slice(0,100).map(d=>({departmentRef:d.id,name:d.name,kind:d.kind,active:d.active})),
+      moreSubdepartments:children.rows.length>100,
+      linkedBranches:linkedBranches.rows.map(b=>({branchRef:b.branch_id,branchName:b.name,branchCode:b.branch_code,status:b.status}))};
   }
   /** CG19 reads the current Foundation owner, not an upload-supplied identity. */
   async guardDepartmentEvidence(client:PoolClient,actor:VerifiedFoundationActor,departmentRef:string,expected:number|null,write:boolean){
@@ -394,29 +475,124 @@ export class FoundationStructureService {
   }
   private departmentDraftFields(input:Department):DepartmentDraftFields{
     if(!input||typeof input!=="object"||Array.isArray(input))throw new BadRequestException("Check department details");
+    const branchRefs:string[]=[];
+    if(input.branchRefs!==undefined){
+      if(!Array.isArray(input.branchRefs)||input.branchRefs.length>20)throw new BadRequestException("Check selected branches");
+      for(const b of input.branchRefs){const ref=id(b);if(!branchRefs.includes(ref))branchRefs.push(ref);}
+    }
+    const teamMembers:DraftTeamInput[]=[];
+    if(input.teamMembers!==undefined){
+      if(!Array.isArray(input.teamMembers)||input.teamMembers.length>30)throw new BadRequestException("Check staged team members");
+      const seen=new Set<string>();
+      for(const m of input.teamMembers){
+        if(!m||typeof m!=="object"||Array.isArray(m))throw new BadRequestException("Check staged team member");
+        const accountRef=id(m.accountRef),officeRole=text(m.officeRole,2,80);
+        const key=accountRef+":"+officeRole.toLowerCase();
+        if(seen.has(key))throw new BadRequestException("Duplicate team member role");
+        seen.add(key);teamMembers.push({accountRef,officeRole});
+      }
+    }
+    const projectAllocations:{projectRef:string;allocatedBudgetMinor:string|null}[]=[];
+    if(input.projectAllocations!==undefined){
+      if(!Array.isArray(input.projectAllocations)||input.projectAllocations.length>25)throw new BadRequestException("Check staged projects");
+      const seen=new Set<string>();
+      for(const p of input.projectAllocations){
+        if(!p||typeof p!=="object"||Array.isArray(p))throw new BadRequestException("Check staged project");
+        const projectRef=id(p.projectRef);
+        if(seen.has(projectRef))throw new BadRequestException("Duplicate project selected");
+        seen.add(projectRef);
+        let allocatedBudgetMinor:string|null=null;
+        if(p.allocatedBudgetMinor!==undefined&&p.allocatedBudgetMinor!==null&&p.allocatedBudgetMinor!==""){
+          if(typeof p.allocatedBudgetMinor!=="string"||!/^[0-9]{1,14}$/.test(p.allocatedBudgetMinor))throw new BadRequestException("Check project budget allocation");
+          allocatedBudgetMinor=p.allocatedBudgetMinor;
+        }
+        projectAllocations.push({projectRef,allocatedBudgetMinor});
+      }
+    }
+    const stageReviewers:[string|null,string|null,string|null]=[null,null,null];
+    if(input.stageReviewers!==undefined){
+      if(!Array.isArray(input.stageReviewers)||input.stageReviewers.length!==3)throw new BadRequestException("Check assigned stage reviewers");
+      for(let i=0;i<3;i++)stageReviewers[i]=input.stageReviewers[i]?id(input.stageReviewers[i]):null;
+      const chosen=stageReviewers.filter((v):v is string=>v!==null);
+      if(new Set(chosen).size!==chosen.length)throw new BadRequestException("Choose a distinct reviewer for each stage");
+    }
     const x={name:text(input.name,2,100),kind:input.kind,description:optional(input.description,800)??"",
       openingDate:date(input.openingDate),geographyRef:input.geographyRef?id(input.geographyRef):null,
-      parentRef:input.parentRef?id(input.parentRef):null,headRef:input.headAccountRef?id(input.headAccountRef):null};
+      parentRef:input.parentRef?id(input.parentRef):null,headRef:input.headAccountRef?id(input.headAccountRef):null,
+      branchRefs,teamMembers,projectAllocations,stageReviewers};
     if(!["DEPARTMENT","COMMITTEE"].includes(x.kind))throw new BadRequestException("Select department or committee");
     return x;
+  }
+  private async validateDraftStaging(client:PoolClient,actor:VerifiedFoundationActor,x:DepartmentDraftFields,creatorRef?:string){
+    if(x.headRef||x.teamMembers.length)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
+    await this.departmentSources(client,actor,x.geographyRef,x.parentRef,x.headRef);
+    for(const m of x.teamMembers)await this.identity.eligibleOfficeholder(client,actor,m.accountRef);
+    if(x.branchRefs.length){
+      await this.identity.assertCurrent(client,actor,"foundation.branches.manage");
+      for(const b of x.branchRefs){
+        const ok=await client.query(`SELECT 1 FROM branch WHERE id=$1 AND root_realm_id=$2 AND status='ACTIVE' FOR SHARE`,[b,actor.realmId]);
+        if(!ok.rowCount)throw new BadRequestException("Choose active Foundation branches");
+      }
+    }
+    if(x.projectAllocations.length){
+      await this.identity.assertCurrent(client,actor,"projects.view");
+      await this.identity.assertCurrent(client,actor,"projects.manage");
+      for(const p of x.projectAllocations){
+        const ok=await client.query(`SELECT 1 FROM project WHERE id=$1 AND root_realm_id=$2 AND department_ref IS NULL AND status NOT IN('COMPLETED','CANCELLED') FOR SHARE`,[p.projectRef,actor.realmId]);
+        if(!ok.rowCount)throw new ConflictException("Selected project is unavailable or already mapped");
+      }
+    }
+    const selfRef=creatorRef??actor.accountId;
+    if(x.stageReviewers.some(r=>r===selfRef))throw new BadRequestException("The department creator cannot be assigned as a reviewer");
+  }
+  private async applyCreatedAssociations(client:PoolClient,actor:VerifiedFoundationActor,departmentId:string,departmentCode:string,x:DepartmentDraftFields){
+    for(const m of x.teamMembers??[]){
+      await this.identity.eligibleOfficeholder(client,actor,m.accountRef);
+      await client.query(`INSERT INTO department_participation(root_realm_id,department_id,account_ref,office_role,created_by)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[actor.realmId,departmentId,m.accountRef,m.officeRole,actor.accountId]);
+    }
+    for(const b of x.branchRefs??[]){
+      const br=await client.query(`SELECT 1 FROM branch WHERE id=$1 AND root_realm_id=$2 AND status='ACTIVE' FOR SHARE`,[b,actor.realmId]);
+      if(!br.rowCount)throw new ConflictException("A selected branch is no longer active");
+      await client.query(`INSERT INTO branch_department_link(root_realm_id,branch_id,foundation_department_id,linked_by)
+        VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[actor.realmId,b,departmentId,actor.accountId]);
+    }
+    for(const p of x.projectAllocations??[]){
+      const pr=(await client.query<{id:string;status:string;version:number;department_ref:string|null}>(
+        `SELECT id,status,version,department_ref FROM project WHERE root_realm_id=$1 AND id=$2 FOR UPDATE`,
+        [actor.realmId,p.projectRef])).rows[0];
+      if(!pr||pr.department_ref!==null||["COMPLETED","CANCELLED"].includes(pr.status))
+        throw new ConflictException("A staged project is no longer available for mapping");
+      const next=(await client.query<{version:number}>(
+        `UPDATE project SET department_ref=$3,planned_budget_minor=COALESCE($4::bigint,planned_budget_minor),
+           version=version+1,updated_at=clock_timestamp()
+         WHERE root_realm_id=$1 AND id=$2 AND version=$5 RETURNING version`,
+        [actor.realmId,p.projectRef,departmentId,p.allocatedBudgetMinor,pr.version])).rows[0];
+      if(!next)throw new ConflictException("Project changed during department approval");
+      const eventKey=randomUUID();
+      await client.query(
+        `INSERT INTO project_event(root_realm_id,project_id,actor_ref,request_key,payload_digest,action,result_version,prior_status,resulting_status,reason,prior_department_ref,resulting_department_ref)
+         VALUES($1,$2,$3,$4,$5,'DEPARTMENT_CHANGE',$6,$7,$7,$8,NULL,$9)`,
+        [actor.realmId,p.projectRef,actor.accountId,eventKey,digest(JSON.stringify({departmentId,p})),next.version,pr.status,"Mapped on department creation · "+departmentCode,departmentId]);
+    }
   }
   private async createDepartmentRecord(client:PoolClient,actor:VerifiedFoundationActor,x:DepartmentDraftFields){
     if(x.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
     await this.departmentSources(client,actor,x.geographyRef,x.parentRef,x.headRef);
-    const row=await client.query<{id:string;version:number}>(`
+    const row=await client.query<{id:string;version:number;department_code:string}>(`
       INSERT INTO department(root_realm_id,kind,name,normalized_name,description,opening_date,
         geography_area_id,parent_department_id,head_account_ref,updated_by)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,version`,
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,version,department_code`,
       [actor.realmId,x.kind,x.name,normal(x.name),x.description,x.openingDate,
        x.geographyRef,x.parentRef,x.headRef,actor.accountId]);
-    return row.rows[0];
+    await this.applyCreatedAssociations(client,actor,row.rows[0].id,row.rows[0].department_code,x);
+    return {id:row.rows[0].id,version:row.rows[0].version};
   }
   async saveDepartmentDraft(bearer:string,draftRef:string|null,input:Department){
     if(draftRef)id(draftRef);
     const payload=this.departmentDraftFields(input),expected=draftRef?positive(input.expectedVersion):0;
     return this.perform(bearer,"foundation.departments.manage","DEPARTMENT_DRAFT_SAVE",input.requestKey,{draftRef,expected,payload},"DEPARTMENT_DRAFT",async(client,actor)=>{
-      if(payload.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
-      await this.departmentSources(client,actor,payload.geographyRef,payload.parentRef,payload.headRef);
+      await this.validateDraftStaging(client,actor,payload);
       const fingerprint=digest(JSON.stringify(payload));
       let row:{id:string;version:number}|undefined;
       if(draftRef){
@@ -444,10 +620,16 @@ export class FoundationStructureService {
     await this.identity.assertCurrent(client,actor,"foundation.departments.manage");
     const row=await this.guardDepartmentDraft(client,actor,draftRef,true);
     if(row.creator_ref!==actor.accountId||row.version!==expected||row.status!=="DRAFT")throw new ConflictException("Draft changed or cannot be submitted");
-    if(row.payload.headRef)await this.identity.assertCurrent(client,actor,"foundation.departments.assign");
-    await this.departmentSources(client,actor,row.payload.geographyRef,row.payload.parentRef,row.payload.headRef);
+    const normalized:DepartmentDraftFields={
+      ...row.payload,
+      branchRefs:row.payload.branchRefs??[],
+      teamMembers:row.payload.teamMembers??[],
+      projectAllocations:row.payload.projectAllocations??[],
+      stageReviewers:row.payload.stageReviewers??[null,null,null]
+    };
+    await this.validateDraftStaging(client,actor,normalized,row.creator_ref);
     await client.query("UPDATE cg02_department_draft SET status='SUBMITTED',updated_at=now() WHERE root_realm_id=$1 AND id=$2",[actor.realmId,row.id]);
-    return row;
+    return {...row,payload:normalized};
   }
   async applyDepartmentDraftDecision(client:PoolClient,actor:VerifiedFoundationActor,draftRef:string,expected:number,fingerprint:string,caseRef:string,action:"APPROVE"|"RETURN"|"REJECT"){
     const row=await this.guardDepartmentDraft(client,actor,draftRef,true);
@@ -658,14 +840,28 @@ export class FoundationStructureService {
       heading=["Area","Level","Parent","Status"];
       rows=result.rows.map(x=>[x.display_name,x.level,x.parent_name??"Foundation",x.status]);
     }else{
-      const result=await this.db.query<{name:string;kind:string;parent_name:string|null;active:boolean}>(`
-        SELECT d.name,d.kind,parent.name AS parent_name,d.active FROM department d
+      const result=await this.db.query<{
+        department_code:string;name:string;kind:string;parent_name:string|null;active:boolean;
+        staff_count:string;volunteer_count:string;project_count:string;opening_date:string|null;
+      }>(`
+        SELECT d.department_code,d.name,d.kind,parent.name AS parent_name,d.active,d.opening_date::text,
+          (SELECT count(DISTINCT staff.member_key)::text FROM (
+            SELECT 'acc:'||p.account_ref::text AS member_key FROM department_participation p
+            WHERE p.root_realm_id=d.root_realm_id AND p.department_id=d.id AND p.active_until IS NULL
+            UNION SELECT 'acc:'||d.head_account_ref::text WHERE d.head_account_ref IS NOT NULL
+            UNION SELECT COALESCE('acc:'||e.account_ref::text,'emp:'||e.id::text)
+              FROM hr_employment_assignment ha JOIN hr_employee e ON e.id=ha.employee_id AND e.root_realm_id=ha.root_realm_id
+              WHERE ha.root_realm_id=d.root_realm_id AND ha.department_ref=d.id AND ha.valid_to IS NULL AND e.status IN('ACTIVE','PROBATION')
+          ) staff) AS staff_count,
+          (SELECT count(*)::text FROM volunteer v WHERE v.root_realm_id=d.root_realm_id AND v.department_ref=d.id AND v.status='ACTIVE') AS volunteer_count,
+          (SELECT count(*)::text FROM project pr WHERE pr.root_realm_id=d.root_realm_id AND pr.department_ref=d.id AND pr.status<>'CANCELLED') AS project_count
+        FROM department d
         LEFT JOIN department parent ON parent.id=d.parent_department_id
           AND parent.root_realm_id=d.root_realm_id
         WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION' ORDER BY d.name,d.id LIMIT 250 OFFSET $2`,
         [actor.realmId,offset]);
-      heading=["Name","Type","Parent","Status"];
-      rows=result.rows.map(x=>[x.name,x.kind,x.parent_name??"Foundation",x.active?"Active":"Inactive"]);
+      heading=["Department Code","Name","Type","Parent","Status","Staff","Volunteers","Projects","Opening Date"];
+      rows=result.rows.map(x=>[x.department_code,x.name,x.kind,x.parent_name??"Foundation",x.active?"Active":"Inactive",x.staff_count,x.volunteer_count,x.project_count,x.opening_date??""]);
     }
     const cell=(value:string)=>{
       const safe=/^[=+@\-\t\r]/.test(value)?"'"+value:value;

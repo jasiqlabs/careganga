@@ -11,14 +11,22 @@ const departmentRefValue=(v:unknown)=>{if(typeof v!=="string"||!/^[0-9a-f]{8}-[0
 const version=(v:unknown)=>{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<1||v>=2147483647)throw invalid();return v;};
 const fields=(v:unknown,names:string[])=>{if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).some(k=>!names.includes(k)))throw invalid();return v as Record<string,unknown>;};
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
-const invalid=()=>new BadRequestException("Choose a supported department document under 10 MB.");
+const MAX_DEPARTMENT_BYTES=15728640;
+const invalid=()=>new BadRequestException("Choose a supported department document under 15 MB.");
 const changed=()=>new ConflictException("Department or document changed. Refresh the details.");
-const MIME=["image/jpeg","image/png","image/webp","application/pdf"];
+const MIME=[
+ "image/jpeg","image/png","image/webp","application/pdf",
+ "application/msword",
+ "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+ "application/vnd.ms-excel",
+ "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+ "text/csv","text/plain"
+];
 type DocumentOwner={department_id:string|null;department_draft_id:string|null};
 type Intent=DocumentOwner&{id:string;realm_id:string;owner_kind:string;proposal_revision:number;requested_by:string;request_key:string;mime:string;size_bytes:string;expected_sha256:string;request_digest:string;object_key:string;status:string;reserved_until:Date};
 function parse(v:unknown){
  const x=fields(v,["departmentRef","departmentVersion","departmentDraftRef","departmentDraftVersion","requestKey","mime","sizeBytes","sha256"]);
- if(typeof x.mime!=="string"||!MIME.includes(x.mime)||typeof x.sizeBytes!=="number"||!Number.isSafeInteger(x.sizeBytes)||x.sizeBytes<1||x.sizeBytes>10485760||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw invalid();
+ if(typeof x.mime!=="string"||!MIME.includes(x.mime)||typeof x.sizeBytes!=="number"||!Number.isSafeInteger(x.sizeBytes)||x.sizeBytes<1||x.sizeBytes>MAX_DEPARTMENT_BYTES||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw invalid();
  const draft=x.departmentDraftRef!==undefined;
  if(draft?(x.departmentRef!==undefined||x.departmentVersion!==undefined):(x.departmentDraftVersion!==undefined))throw invalid();
  return {draft,sourceRef:departmentRefValue(draft?x.departmentDraftRef:x.departmentRef),sourceVersion:version(draft?x.departmentDraftVersion:x.departmentVersion),requestKey:departmentRefValue(x.requestKey),mime:x.mime,sizeBytes:x.sizeBytes,sha256:x.sha256};
@@ -125,7 +133,7 @@ export class DepartmentEvidenceService{
  }
  async preview(token:string,fileRef:string){
   const f=await this.run(token,false,(tx,a)=>this.fileSource(tx,a,fileRef));
-  const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:10485760});
+  const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:MAX_DEPARTMENT_BYTES});
   if(!MIME.includes(f.original_mime)||bytes.length!==Number(f.verified_size_bytes)||createHash("sha256").update(bytes).digest("hex")!==f.verified_sha256)throw changed();
   const current=await this.run(token,false,async(tx,a)=>{const file=await this.fileSource(tx,a,fileRef);if(file.revision!==f.revision||file.object_version!==f.object_version)throw changed();await tx.query("INSERT INTO cg19_department_evidence_event(realm_id,department_id,department_draft_id,actor_ref,file_ref,source_revision,action) VALUES($1,$2,$3,$4,$5,$6,'FILE_READ')",[a.realmId,file.department_id,file.department_draft_id,a.accountId,file.id,file.proposal_revision]);return file;});
   if(current.revision!==f.revision||current.object_version!==f.object_version)throw changed();
