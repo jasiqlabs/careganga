@@ -370,9 +370,9 @@ test("US001-QA05/06/16/18: A12 approved and public counts and recent activities 
  const ui=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
  const schema=root("apps/backend/db/migrations/3305_cg07_campaign_original_lifecycle.sql");
  assert.match(source,/countPublishedCampaignSources\(tx,a.realmId,scope.all/);
- assert.match(source,/FROM campaign_status_event e JOIN campaign c/);
+ assert.match(source,/FROM campaign_status_event\s+UNION ALL SELECT root_realm_id,campaign_id,operation,at,actor_ref FROM cg07_campaign_publication_event/);
  assert.match(source,/c.branch_ref=ANY\(\$3::uuid\[\]\)/);
- assert.match(source,/ORDER BY e.at DESC,e.id DESC LIMIT 8/);
+ assert.match(source,/ORDER BY e.at DESC,c.id DESC LIMIT 8/);
  assert.match(source,/actor.display_name AS by/);
  assert.match(ui,/Currently published campaigns: \{summary\?\.publicCount/);
  assert.match(ui,/Recent Activities/);
@@ -414,4 +414,23 @@ test("Direct campaign publishing preserves approval, scope, audit and shared pub
  assert.match(migration,/last_sequence<>NEW.expected_publication_version/);
  assert.match(migration,/CMS_PUBLICATION/);
  assert.match(cms,/eligibleCampaignSources\(this.db,x.foundation_root_id,refs,true\)/);
+});
+
+
+test("Direct campaign publication has matching web and internal Android actions and optimistic request versions",()=>{
+ const web=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
+ const native=root("apps/android-internal/src/features/campaigns/native-campaign-drafts.tsx");
+ const proxy=root("apps/web/src/app/api/campaigns/[[...parts]]/route.ts");
+ for(const client of [web,native]){
+  assert.match(client,/Publish Live/);
+  assert.match(client,/Unpublish/);
+  assert.match(client,/publicLive/);
+  assert.match(client,/publicationEnabled/);
+  assert.match(client,/expectedPublicationVersion/);
+  assert.match(client,/"\/publication"/);
+  assert.match(client,/lifecyclePending/);
+ }
+ assert.match(native,/campaignActions/);
+ assert.match(native,/No separate CMS publication is required/);
+ assert.match(proxy,/parts\[1\]==="publication"/);
 });
