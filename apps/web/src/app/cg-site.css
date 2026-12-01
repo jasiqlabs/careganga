@@ -1423,6 +1423,8 @@
 .cg-site-contact-original{padding-block:clamp(1rem,3vw,2rem)}
 .cg-site-contact-social a{display:inline-flex;align-items:center;min-height:44px}
 .cg-site-contact-fallback{margin-block:1rem}
+.cg-site-contact-notice{margin:0 0 1.25rem;padding:.85rem 1.1rem;border:1px solid #d1ddd6;border-radius:.75rem;background:#f4f6f5;color:#183e34}
+.cg-site-contact-fallback-wrap{padding-bottom:2.5rem}
 .cg-site:has(.cg-site-page-contact)>.cg-site-floating{position:static;justify-content:center;padding:1rem;background:#0b1118}
 
 /* NGO approved reports: retain desktop table, readable mobile document cards. */

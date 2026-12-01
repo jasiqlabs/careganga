@@ -35,9 +35,11 @@ export default async function FoundationContactPage(){
  const embedded=page.sections.some(s=>s.kind==="CONTACT_INFO");
  return <CmsPublicPage page={page} navigation={navigation} siteFooter={footer} contactForm={embedded?form:undefined}>
   {!embedded&&<header className="cg-site-content cg-site-page-heading cg-site-contact-fallback"><p className="cg-site-eyebrow">CareGanga Foundation</p><h1>{page.title||"Contact the Foundation"}</h1></header>}
-  {!verified&&contact.state!=="NOT_PUBLISHED"&&<p className="cg-site-content cg-site-provenance"
-   role="status">Approved Contact page information cannot be verified.
-   The Foundation's private support form remains available independently.</p>}
-  {!embedded&&form}
+  {!verified&&contact.state!=="NOT_PUBLISHED"&&<div className="cg-site-content">
+   <p className="cg-site-provenance cg-site-contact-notice" role="status">
+    Approved Contact page information cannot be verified. The Foundation&apos;s private support form remains available independently.
+   </p>
+  </div>}
+  {!embedded&&<div className="cg-site-content cg-site-contact-fallback-wrap">{form}</div>}
  </CmsPublicPage>;
 }
