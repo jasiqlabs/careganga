@@ -216,11 +216,14 @@ export class DonationOnlineFinanceService{
    if(d.source_status!=="VERIFIED_EXTERNAL"||BigInt(d.amount_minor)>BigInt(policy.max_amount_minor))throw bad();
    if(d.branch_ref&&!(await tx.query("SELECT id FROM branch WHERE root_realm_id=$1 AND id=$2 AND status='ACTIVE' FOR SHARE",[realm,d.branch_ref])).rowCount)throw bad();
    if((await tx.query("SELECT 1 FROM donation_finance_effect WHERE root_realm_id=$1 AND donation_id=$2 FOR SHARE",[realm,donation])).rowCount)throw bad();
+   const accounts=await this.rootAccounts(tx,realm);
+   if(!accounts.clearingAccounts.some(v=>v.value===policy.clearing_account_ref)||!accounts.incomeAccounts.some(v=>v.value===policy.income_account_ref))throw bad();
    const a={realmId:realm,accountId:policy.approved_by},proof=await this.verified(tx,a,donation);
    const years=await tx.query<{id:string}>("SELECT id FROM financial_year WHERE root_realm_id=$1 AND status='OPEN' AND $2::date BETWEEN start_on AND end_on FOR SHARE",[realm,proof.verified_date]);
    if(years.rows.length!==1)throw bad();
    const eventKey=donation,entryDigest=digest(["CG07_PROVIDER_SETTLEMENT",donation,policy.clearing_account_ref,policy.income_account_ref,years.rows[0].id,proof.verified_date,d.amount_minor]);
    await this.recordVerified(tx,a,d,proof,{eventKey,entryDigest,yearRef:years.rows[0].id,postingDate:proof.verified_date,clearingAccountRef:policy.clearing_account_ref,incomeAccountRef:policy.income_account_ref});
+   await tx.query("INSERT INTO cg07_automatic_posting_audit(root_realm_id,donation_id,policy_version) VALUES($1,$2,$3)",[realm,donation,policy.version]);
    await tx.query("COMMIT");return true;
   }catch(e){try{await tx.query("ROLLBACK");}catch{}throw e;}finally{tx.release();}
  }
