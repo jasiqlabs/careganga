@@ -20,10 +20,11 @@ async function request<T>(url:string):Promise<T>{
 export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false,onOverview,program=false,planNames=[]}:{canExport?:boolean;canIssueDocs?:boolean;canReview?:boolean;program?:boolean;planNames?:string[];onOverview?:(value:CG04RosterPage["overview"]|null)=>void}){
  const [draft,setDraft]=useState<Filter>(initial),[filter,setFilter]=useState<Filter>(initial),[cursor,setCursor]=useState(""),[history,setHistory]=useState<{cursor:string;pendingOffset:number;memberDone:boolean;pendingDone:boolean}[]>([]);
  const [page,setPage]=useState<CG04RosterPage|null>(null),[selectedRef,setSelectedRef]=useState<string|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[epoch,setEpoch]=useState(0);
- const seq=useRef(0);
+ const seq=useRef(0),detailAnchor=useRef<HTMLDivElement>(null);
  const [showFilters,setShowFilters]=useState(true);
  const [reviewTab,setReviewTab]=useState<"OVERVIEW"|"GENERATED">("OVERVIEW");
  const [pendingPage,setPendingPage]=useState<CG04ReviewPage|null>(null),[pendingOffset,setPendingOffset]=useState(0),[memberDone,setMemberDone]=useState(false),[pendingDone,setPendingDone]=useState(false),[pendingError,setPendingError]=useState(false),[pendingLoading,setPendingLoading]=useState(false),[reviewRef,setReviewRef]=useState<string|null>(null);
+ useEffect(()=>{if(program&&(reviewRef||selectedRef))detailAnchor.current?.scrollIntoView({block:"start"});},[program,reviewRef,selectedRef]);
  const pendingCount=canReview?pendingPage?.overview.pending??null:0;
  const includesPending=canReview&&["ALL","PENDING"].includes(filter.status)&&filter.expiry==="ALL";
  const includesMembers=filter.status!=="PENDING";
@@ -71,8 +72,9 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  }
  const pct=(n:number)=>total?Math.min(100,Math.max(0,n/total*100)):0;
  const stats:ReadonlyArray<readonly [string,number|null|undefined,string]> = [["Total Members",total,"#5140b1"],["Active Members",page?.overview.active,"#12a150"],["Expired Members",page?.overview.expired,"#f4a000"],["Cancelled Members",page?.overview.cancelled,"#d53239"],["New This Month",page&&(!canReview||pendingPage?.pendingNewThisMonth!==undefined)?(page.overview.newThisMonth??0)+(pendingPage?.pendingNewThisMonth??0):undefined,"#df6e9a"],...(canReview?[["Pending",pendingCount,"#f4a000"] as const]:[])];
- if(canReview&&reviewRef)return <MemberReviewPanel key={reviewRef} canIssueDocs={canIssueDocs} initialCaseRef={reviewRef} initialDetailTab={program?reviewTab:"OVERVIEW"} onBack={()=>{setReviewRef(null);setReviewTab("OVERVIEW");resetPaging();setEpoch(x=>x+1);}}/>;
+ if(canReview&&reviewRef){const panel=<MemberReviewPanel key={reviewRef} canIssueDocs={canIssueDocs} initialCaseRef={reviewRef} initialDetailTab={program?reviewTab:"OVERVIEW"} onBack={()=>{setReviewRef(null);setReviewTab("OVERVIEW");resetPaging();setEpoch(x=>x+1);}}/>;return program?<div ref={detailAnchor}>{panel}</div>:panel;}
  if(chosen)return <section className={`cg04-roster ${styles.roster}`} aria-label="Member Details">
+  {program&&<div ref={detailAnchor}/>}
   <div className={styles.sectionHead}><h2>Member Details</h2><button type="button" onClick={()=>setSelectedRef(null)}>← Back to Members</button></div>
   <div className={styles.card}><h3>{chosen.name}</h3><p>Member ID: {chosen.memberNumber} · {human(chosen.status)}</p><p>{chosen.mobile} · {chosen.email??"No email provided"}</p><p>{chosen.city}, {chosen.district}{chosen.state?", "+chosen.state:""} · {chosen.branch??"Foundation"}</p></div>
   <section className="cg04-card-preview" aria-label="Member card preview">
@@ -88,7 +90,7 @@ export function MemberRoster({canExport=false,canIssueDocs=false,canReview=false
  if(program){
   const names=Array.from(new Set([...planNames,...combinedPlans.map(p=>p.name)])).filter(Boolean);
   const incomplete=canReview&&(pendingCount===null||pendingError);
-  const planCount=(name:string)=>!page||incomplete?null:combinedPlans.find(p=>p.name===name)?.count??(page.overview.byPlanTruncated?null:0);
+  const planCount=(name:string)=>!page||incomplete||page.overview.byPlanTruncated&&!page.overview.byPlan?.some(p=>p.name===name)?null:combinedPlans.find(p=>p.name===name)?.count??0;
   const changeFilter=(next:Filter)=>{next={...next,q:next.q.trim()};setDraft(next);setFilter(next);resetPaging();setError("");};
   const parts=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const today=["year","month","day"].map(type=>parts.find(p=>p.type===type)?.value??"").join("-");
