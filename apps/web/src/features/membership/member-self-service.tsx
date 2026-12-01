@@ -7,32 +7,55 @@ import {PublicReferralCode} from "../referrals/public-referral-code";
 import {MemberApplicationForm} from "./member-application-form";
 import {MemberEvidencePanel} from "./member-evidence-panel";
 import {priceText} from "./tier-display";
+import {MemberPdfDownload} from "./member-pdf-actions";
+import {MemberOnlinePayment} from "./member-online-payment";
+import styles from "./membership-reference.module.css";
 type Pending={path:string;body:Record<string,unknown>};
 async function api<T>(path:string,method:"GET"|"POST"="GET",body?:Record<string,unknown>):Promise<T>{
  const r=await fetch("/api/community"+path,{method,headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined,cache:"no-store",signal:AbortSignal.timeout(15000)});
  const data=await r.json().catch(()=>null);
- if(!r.ok||data===null)throw new Error(typeof data?.message==="string"?data.message:"The membership outcome could not be confirmed. Refresh before retrying.");
+ if(!r.ok||data===null)throw Object.assign(new Error(typeof data?.message==="string"?data.message:"The membership outcome could not be confirmed. Refresh before retrying."),{status:r.status});
  return data as T;
 }
-export function MemberSelfService(){
- const [signed,setSigned]=useState(false),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [apps,setApps]=useState<CG04Application[]>([]),[chosen,setChosen]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[fee,setFee]=useState<CG04MembershipFee|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]),[code,setCode]=useState("");
- const pending=useRef<Pending|null>(null),sequence=useRef(0);
- const refresh=useCallback(async()=>{
+export function MemberSelfService({policies=[]}:{policies?:{slug:string;available:boolean}[]}={}){
+ const [signed,setSigned]=useState(false),[hasAccess,setHasAccess]=useState(false),[guestSession,setGuestSession]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [apps,setApps]=useState<CG04Application[]>([]),[chosen,setChosen]=useState<CG04Application|null>(null),[member,setMember]=useState<CG04Member|null>(null),[history,setHistory]=useState<CG04MemberHistory|null>(null),[issued,setIssued]=useState<CG19OwnMemberPacks|null>(null),[feeResult,setFee]=useState<{ref:string;version:number;value:CG04MembershipFee}|null>(null),[plans,setPlans]=useState<CG04PublicTier[]>([]);
+ const fee=chosen&&feeResult?.ref===chosen.ref&&feeResult.version===chosen.version?feeResult.value:null;
+ const pending=useRef<Pending|null>(null),sequence=useRef(0),autoCheckout=useRef<string|null>(null);
+ const [feeEpoch,setFeeEpoch]=useState(0),[resume,setResume]=useState(false),[requestedPlan,setRequestedPlan]=useState("");
+ const [proofType,setProofType]=useState("");
+ const proofCommand=useRef<{ref:string;version:number;type:string;key:string}|null>(null);
+ const chosenRef=useRef(chosen);
+ useEffect(()=>{chosenRef.current=chosen;},[chosen]);
+ useEffect(()=>setProofType(chosen?.identityProofType??""),[chosen?.ref,chosen?.identityProofType]);
+ useEffect(()=>{const q=new URLSearchParams(window.location.search);setRequestedPlan(q.get("plan")??"");if(q.get("track")==="1")setResume(true);if(q.get("paymentReturn")==="1"){for(const k of Array.from(q.keys()))if(k.startsWith("razorpay_"))q.delete(k);window.history.replaceState(window.history.state,"",window.location.pathname+"?"+q.toString());}},[]);
+ const selectedPlan=plans.find(p=>p.planCode===requestedPlan);
+ const [stepChoice,setStepChoice]=useState<{ref:string;step:1|2|3}|null>(null),[proofReady,setProofReady]=useState(false),[reviewAccepted,setReviewAccepted]=useState(false),[whatsappOptIn,setWhatsappOptIn]=useState(false);
+ const editable=!!chosen&&["DRAFT","RETURNED"].includes(chosen.status);
+ const step=!chosen?1:editable?(stepChoice?.ref===chosen.ref?stepChoice.step:1):4;
+ const setStep=(next:1|2|3)=>{if(chosen)setStepChoice({ref:chosen.ref,step:next});setReviewAccepted(false);};
+ useEffect(()=>{window.scrollTo({top:0,behavior:"auto"});},[step]);
+ useEffect(()=>{setProofReady(false);setReviewAccepted(false);},[chosen?.ref,chosen?.version]);
+ const refresh=useCallback(async(preferredRef?:string)=>{
   const n=++sequence.current;
-  let phone:{verified:boolean};
-  try{phone=await api<{verified:boolean}>("/mobile/status");}catch(e){if(n===sequence.current){setSigned(false);setVerified(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}throw e;}
+  let phone:{verified?:boolean;guest?:boolean};
+  try{phone=await api<{verified?:boolean;guest?:boolean}>("/applications/session"+(new URLSearchParams(window.location.search).has("plan")?"?guestOnly=1":""));}catch(e){if(n===sequence.current){setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);}if((e as {status?:number})?.status===401&&!preferredRef)return;throw e;}
   if(n!==sequence.current)return;
-  setSigned(true);setVerified(phone.verified);
-  if(!phone.verified){setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
-  const [list,self,terms,documents]=await Promise.all([api<{items:CG04Application[]}>("/applications"),api<{member:CG04Member|null}>("/me"),api<CG04MemberHistory>("/me/history"),api<CG19OwnMemberPacks>("/documents/me").catch(()=>null)]);
+  if(!phone.verified&&!phone.guest){if(preferredRef)throw Error("Your private application could not be loaded. Retry the original save request in this browser.");setSigned(false);setHasAccess(false);setGuestSession(false);setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);return;}
+  const list=await api<{items:CG04Application[]}>("/applications");
+  const self=phone.guest?await api<{member:CG04Member|null}>("/me").catch(()=>({member:null})):await api<{member:CG04Member|null}>("/me");
+  const [terms,documents]=phone.guest&&!self.member?[null,null]:await Promise.all([phone.guest?api<CG04MemberHistory>("/me/history").catch(()=>null):api<CG04MemberHistory>("/me/history"),api<CG19OwnMemberPacks>("/documents/me").catch(()=>null)]);
   if(n!==sequence.current)return;
-  setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);
-  setChosen(old=>list.items.find(x=>x.ref===old?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null);
+  if(preferredRef&&!list.items.some(x=>x.ref===preferredRef))throw Error("Saved application is not available in this private session. Retry the original request.");
+  setSigned(true);setHasAccess(true);setGuestSession(phone.guest===true);setError("");setApps(list.items);setMember(self.member);setHistory(terms);setIssued(documents);setFeeEpoch(x=>x+1);
+  const returnedRef=new URLSearchParams(window.location.search).get("applicationRef");
+  const nextChosen=list.items.find(x=>x.ref===preferredRef)??list.items.find(x=>x.ref===returnedRef)??list.items.find(x=>x.ref===chosenRef.current?.ref)??list.items.find(x=>["DRAFT","RETURNED","SUBMITTED"].includes(x.status))??list.items[0]??null;
+  setChosen(nextChosen);
+  chosenRef.current=nextChosen;
  },[]);
  useEffect(()=>{
   let live=true;
-  void refresh().catch(()=>{if(live)setSigned(false);}).finally(()=>{if(live)setLoading(false);});
+  void refresh().catch(()=>{if(live){setSigned(false);setError("Membership service could not be reached. You can enter your details and retry.");}}).finally(()=>{if(live)setLoading(false);});
   void (async()=>{const all:CG04PublicTier[]=[];let cursor="";for(let i=0;i<4;i++){
    const r=await fetch("/api/public/membership/tiers?"+new URLSearchParams({cursor}),{cache:"no-store",signal:AbortSignal.timeout(10000)});
    if(!r.ok)throw Error();const v=await r.json() as CG04PublicTierPage;if(!Array.isArray(v.items))throw Error();all.push(...v.items);if(!v.nextCursor)break;cursor=v.nextCursor;
@@ -41,26 +64,56 @@ export function MemberSelfService(){
  },[refresh]);
  useEffect(()=>{
   const onVisibility=()=>{
-   if(document.visibilityState!=="visible"){sequence.current++;setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);setVerified(false);setLoading(true);setCode("");}
+   if(!signed)return;
+   if(document.visibilityState!=="visible"){sequence.current++;setApps([]);setChosen(null);setMember(null);setHistory(null);setIssued(null);setFee(null);setHasAccess(false);setLoading(true);}
    else void refresh().catch(()=>setError("Private membership status could not be confirmed. Retry.")).finally(()=>setLoading(false));
   };
   document.addEventListener("visibilitychange",onVisibility);
   return()=>document.removeEventListener("visibilitychange",onVisibility);
- },[refresh]);
- useEffect(()=>{if(!chosen){setFee(null);return;}let active=true;void api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee").then(x=>{if(active&&document.visibilityState==="visible")setFee(x);}).catch(()=>{if(active&&document.visibilityState==="visible")setFee(null);});return()=>{active=false;};},[chosen?.ref,chosen?.version]);
+ },[refresh,signed]);
+ useEffect(()=>{if(!chosen){setFee(null);return;}let active=true,timer:number|undefined;let failures=0;
+  const load=async()=>{try{const x=await api<CG04MembershipFee>("/applications/"+chosen.ref+"/fee");if(active&&document.visibilityState==="visible")setFee({ref:chosen.ref,version:chosen.version,value:x});}
+   catch{if(active&&document.visibilityState==="visible"&&failures<4){timer=window.setTimeout(()=>void load(),Math.min(2000*2**failures++,16000));}}
+  };void load();return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);};},[chosen?.ref,chosen?.version,feeEpoch]);
+ const saveAndContinue=async(record?:CG04Application)=>{await refresh(record?.ref);if(record&&["DRAFT","RETURNED"].includes(record.status)){setStepChoice({ref:record.ref,step:2});setResume(false);}setProofReady(false);setReviewAccepted(false);};
  const act=async(job:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError("");setNotice("");try{await job();}catch(e){setError(e instanceof Error?e.message:"Outcome uncertain. Refresh before retrying.");}finally{setBusy(false);}};
- const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;await refresh();setNotice("The original action has been confirmed. Review the updated status.");});
- const action=(kind:"submit"|"cancel"|"activate")=>{if(!chosen||busy||pending.current)return;send({path:"/applications/"+chosen.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:chosen.version})}});};
- const logout=()=>void act(async()=>{await api("/logout","POST",{});pending.current=null;setSigned(false);setVerified(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);});
- const verify=()=>void act(async()=>{await api("/mobile/start","POST",{});setNotice("Verification code requested. Delivery is not guaranteed.");});
- const confirm=()=>void act(async()=>{const r=await api<{status:string}>("/mobile/confirm","POST",{code});if(r.status!=="VERIFIED")throw new Error("Mobile verification was not confirmed.");setCode("");await refresh();});
- return <section className="cg04-public cg04-self-service"><header className="cg04-public-title"><h1>Membership Application</h1><p>Apply, renew or check the original Foundation review and payment status.</p></header>
+ const send=(cmd:Pending)=>void act(async()=>{pending.current=cmd;await api(cmd.path,"POST",cmd.body);pending.current=null;if(cmd.path.endsWith("/submit"))autoCheckout.current=cmd.path.split("/")[2];await refresh();if(!cmd.path.endsWith("/submit"))setNotice("Your application status has been updated.");});
+ const saveProofType=(value:string=proofType)=>{
+  setProofType(value);
+  const current=chosenRef.current??chosen;
+  if(!current||!value||busy||value===current.identityProofType)return;
+  void act(async()=>{
+   const a=chosenRef.current??chosen;
+   if(!a||!value||value===a.identityProofType)return;
+   if(proofCommand.current?.ref!==a.ref||proofCommand.current.version!==a.version||proofCommand.current.type!==value)
+    proofCommand.current={ref:a.ref,version:a.version,type:value,key:crypto.randomUUID()};
+   const body={requestKey:proofCommand.current.key,expectedVersion:a.version,planCode:a.planCode,offerRevision:a.offerRevision,address:a.address,city:a.city,pinCode:a.pinCode,stateRef:a.stateRef,districtRef:a.districtRef,branchRef:a.branchRef,referral:a.referral,consent:true,...(a.dateOfBirth?{dateOfBirth:a.dateOfBirth}:{}),...(a.gender?{gender:a.gender}:{}),blockMunicipality:a.blockMunicipality??"",identityProofType:value};
+   const response=await fetch("/api/community/applications/"+a.ref,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(15000)});
+   const result=await response.json().catch(()=>null);
+   if(!response.ok||!result?.record){
+    await refresh().catch(()=>{});
+    throw Error(result?.message??"Unable to save document type. Retry.");
+   }
+   setChosen(result.record);
+   chosenRef.current=result.record;
+   proofCommand.current=null;
+   setError("");
+   await refresh(result.record.ref);
+  });
+ };
+ const action=(kind:"submit"|"cancel"|"activate")=>{
+  const current=chosenRef.current??chosen;
+  if(!current||busy||pending.current||(kind==="submit"&&(!proofReady||!reviewAccepted||step!==3)))return;
+  send({path:"/applications/"+current.ref+"/"+kind,body:{requestKey:crypto.randomUUID(),...(kind==="activate"?{}:{expectedVersion:current.version}),...(kind==="submit"?{whatsappOptIn}:{})}});
+ };
+ const logout=()=>void act(async()=>{await api("/applications/session/logout","POST",{});pending.current=null;setSigned(false);setHasAccess(false);setGuestSession(false);setChosen(null);setApps([]);setMember(null);setHistory(null);setIssued(null);setFee(null);});
+ return <section className={`cg04-public cg04-self-service ${styles.wizard}`}><header className={styles.wizardHeader}><div className={styles.wizardBrand}><span aria-hidden="true">CG</span><div><strong>CareGanga Foundation</strong><p>Membership Registration{chosen?<>&nbsp;— <span className={styles.greenPlan}>{chosen.plan}</span> ({priceText(chosen.feeMinor)})</>:selectedPlan?<>&nbsp;— <span className={styles.greenPlan}>{selectedPlan.name}</span> ({priceText(selectedPlan.feeMinor)})</>:""}</p></div></div><a href="/membership">× Close</a></header>
+ <nav className={styles.steps} aria-label="Registration progress">{["Personal Details","Documents","Review","Payment"].map((label,i)=><div key={label} aria-current={step===i+1?"step":undefined} data-done={step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"}><span>{step>i+1&&chosen?.status!=="CANCELLED"&&chosen?.status!=="REJECTED"?"✓":i+1}</span><strong>{label}</strong></div>)}</nav><div className={styles.wizardBody}>
  {error&&<p className="cg04-error" role="alert">{error}</p>}{notice&&<p role="status" className="cg04-panel">{notice}</p>}
- {loading?<p role="status">Checking membership account…</p>:!signed?<CommunityAuth onSignedIn={refresh}/>:
- <><div className="cg04-panel cg04-buttons"><strong>Your private membership account</strong><button disabled={busy} onClick={logout}>Sign out</button></div>
- {!verified?<section className="cg04-panel"><h2>Verify contact</h2><p>Verify the mobile number on your account before submitting an application.</p><button disabled={busy} onClick={verify}>Request verification code</button><label>Received code<input value={code} onChange={e=>setCode(e.target.value)} maxLength={10}/></label><button disabled={busy||!code} onClick={confirm}>Verify code</button></section>:
- <>
- <section className="cg04-panel"><h2>Current membership</h2>{member?<p>{member.memberNumber} · {member.plan} · {member.status} · Valid {member.expiresOn?"until "+member.expiresOn:"for lifetime"}</p>:<p>No membership identity has been issued yet.</p>}
+ {loading?<p role="status">Loading membership registration…</p>:!signed?<>{!requestedPlan&&resume?<><button type="button" onClick={()=>setResume(false)}>← New membership application</button><CommunityAuth heading="Resume your membership application" onSignedIn={async()=>{setError("");await refresh();}}/></>:<>{!requestedPlan&&<div className={styles.resumeLink}><span>Already a member?</span><button type="button" onClick={()=>setResume(true)}>Member sign in</button></div>}<MemberApplicationForm application={null} plans={plans} guest onSaved={saveAndContinue}/></>}</>:
+ <>{!guestSession&&<div className="cg04-panel cg04-buttons"><strong>Your private membership account</strong><button disabled={busy} onClick={logout}>Sign out</button></div>}
+ {hasAccess&&<>
+ {(!guestSession||member)&&<details className="cg04-panel"><summary>Current membership and history</summary>{member?<p>{member.memberNumber} · {member.plan} · {member.status} · Valid {member.expiresOn?"until "+member.expiresOn:"for lifetime"}</p>:<p>No membership identity has been issued yet.</p>}
  {member&&history&&<details><summary>Membership renewals and branch history</summary>
   <h3>Recorded membership terms</h3>
   {!history.terms.length?<p>No historical terms have been recorded.</p>:<div className="cg04-roster-scroll" role="region" tabIndex={0} aria-label="Your recorded membership terms"><table><thead><tr><th>Plan</th><th>Validity</th><th>Accepted fee</th><th>Application</th></tr></thead><tbody>
@@ -73,7 +126,7 @@ export function MemberSelfService(){
   </tbody></table></div>}
   {history.branchesHasMore&&<p className="cg04-muted">Older branch affiliations are available from the Foundation.</p>}
  </details>}
- </section>
+ </details>}
  {member&&<section className="cg04-panel" aria-label="Issued official membership documents"><h2>Official membership documents</h2>
   <p className="cg04-muted">Only original verified, currently eligible PDF documents can be downloaded. Review approval or pending payment is not an issued document.</p>
   {!issued?<p>Official document status cannot be confirmed. Refresh membership before trying again.</p>:
@@ -86,22 +139,131 @@ export function MemberSelfService(){
    </div>)}
   {issued?.hasMore&&<p className="cg04-muted">Older document revisions can be requested from the Foundation.</p>}
  </section>}
- <section className="cg04-panel"><h2>Applications and renewal</h2><div className="cg04-buttons">
- {apps.map(a=><button type="button" key={a.ref} aria-pressed={chosen?.ref===a.ref} onClick={()=>setChosen(a)}>{a.applicationNumber} · {a.status}</button>)}
- <button type="button" disabled={busy||apps.some(a=>["DRAFT","RETURNED","SUBMITTED"].includes(a.status))} onClick={()=>setChosen(null)}>New application / renewal</button>
- </div></section>
- {(!chosen||["DRAFT","RETURNED"].includes(chosen.status))&&<MemberApplicationForm application={chosen} plans={plans} onSaved={refresh}/>}
- {chosen&&<section className="cg04-panel"><h2>Application {chosen.applicationNumber}</h2><p>Status: <strong>{chosen.status}</strong>. Plan: {chosen.plan}. Accepted fee: {priceText(chosen.feeMinor)}.</p>
- {chosen.reviewReference&&<p>Review {chosen.reviewReference} · {chosen.reviewStatus}</p>}
- {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
- <p>Payment: <strong>{fee?.paymentStatus.replaceAll("_"," ")??"Not confirmed"}</strong>. A posted bank entry is not verified payment.</p>
- {["DRAFT","RETURNED"].includes(chosen.status)&&<><MemberEvidencePanel applicationRef={chosen.ref} version={chosen.version} editable onChange={refresh}/><div className="cg04-buttons"><button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("submit")}>Submit for approval</button><button disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div></>}
- {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
- </section>}
- {pending.current&&<section role="status" className="cg04-panel"><p>Outcome uncertain. Refresh the current record first, then retry the original request. Do not create a second transaction.</p><div className="cg04-buttons"><button disabled={busy} onClick={()=>void act(refresh)}>Refresh</button><button disabled={busy} onClick={()=>send(pending.current!)}>Retry same request</button></div></section>}
- <PublicRewardsCatalogue/>
- <PublicReferralCode/>
- <div className="cg04-buttons"><button disabled={busy} onClick={()=>void act(refresh)}>Refresh membership status</button><a href="/membership">Back to plans</a></div>
+ {!guestSession&&<details className="cg04-panel"><summary>Applications and renewal</summary><div className="cg04-buttons">
+ {apps.map(a=><button type="button" key={a.ref} aria-pressed={chosen?.ref===a.ref} onClick={()=>{setChosen(a);setStepChoice(null);setReviewAccepted(false);}}>{a.applicationNumber} · {a.status}</button>)}
+ <button type="button" disabled={busy||apps.some(a=>["DRAFT","RETURNED","SUBMITTED"].includes(a.status))} onClick={()=>{setChosen(null);setStepChoice(null);setReviewAccepted(false);}}>New application / renewal</button>
+ </div></details>}
+ {step===1&&(!chosen||editable)&&<MemberApplicationForm application={chosen} plans={plans} guestSession={guestSession} onSaved={saveAndContinue}/>}
+ {chosen&&editable&&step===2&&<><MemberEvidencePanel key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} version={chosen.version} editable onChange={()=>void refresh().catch(()=>setError("Refresh application status before continuing."))} onReady={setProofReady} proofType={proofType} savedProofType={chosen.identityProofType??""} onProofTypeChange={saveProofType} onSaveProofType={()=>saveProofType()} proofTypeBusy={busy}/><div className={styles.stepFooter}><button type="button" className={styles.backButton} onClick={()=>setStep(1)}>← Back</button><span className={styles.securedBadge}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secured by 256-bit SSL &amp; Razorpay</span><button className={`cg04-primary ${styles.continueButton}`} type="button" disabled={!proofReady||busy||!chosen.identityProofType||proofType!==chosen.identityProofType} onClick={()=>setStep(3)}>Continue to Next Step →</button></div></>}
+ {chosen&&editable&&step===3&&<>
+  <section className={`cg04-panel ${styles.reviewPlanCard}`}>
+   <div className={styles.sectionHead}>
+    <div>
+     <small className={styles.selectedPlanLabel}>Selected Plan</small>
+     <h2 className={styles.selectedPlanName}>{chosen.plan}</h2>
+     <strong className={styles.selectedPlanPrice}>{priceText(chosen.feeMinor)}</strong>
+    </div>
+    <button type="button" className={styles.editPlanButton} onClick={()=>setStep(1)}>
+     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+     Edit
+    </button>
+   </div>
+  </section>
+
+  <details className={styles.reviewAccordion}>
+   <summary>
+    <div className={styles.accordionTitle}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+     <strong>Personal Details</strong>
+    </div>
+    <span className={styles.viewDetailsText}>View Details ⌄</span>
+   </summary>
+   <div className={styles.accordionBody}>
+    <p><strong>Name:</strong> {chosen.name}</p>
+    <p><strong>Mobile:</strong> {chosen.mobile}</p>
+    <p><strong>Email:</strong> {chosen.email??"No email provided"}</p>
+    <p><strong>Date of birth:</strong> {chosen.dateOfBirth??"Not recorded"}</p>
+    <p><strong>Gender:</strong> {chosen.gender??"Not recorded"}</p>
+   </div>
+  </details>
+
+  <details className={styles.reviewAccordion}>
+   <summary>
+    <div className={styles.accordionTitle}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+     <strong>Address Information</strong>
+    </div>
+    <span className={styles.viewDetailsText}>View Details ⌄</span>
+   </summary>
+   <div className={styles.accordionBody}>
+    <p><strong>Address:</strong> {chosen.address}{chosen.blockMunicipality?", "+chosen.blockMunicipality:""}</p>
+    <p><strong>City / Town:</strong> {chosen.city}</p>
+    <p><strong>District:</strong> {chosen.district}</p>
+    <p><strong>State:</strong> {chosen.state}</p>
+    <p><strong>PIN Code:</strong> {chosen.pinCode}</p>
+   </div>
+  </details>
+
+  <details className={styles.reviewAccordion}>
+   <summary>
+    <div className={styles.accordionTitle}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="16" x2="13" y2="16"/></svg>
+     <strong>Uploaded Documents</strong>
+    </div>
+    <span className={styles.viewDetailsText}>View Details ⌄</span>
+   </summary>
+   <div className={styles.accordionBody}>
+    <p><strong>Identity proof:</strong> {chosen.identityProofType?.replaceAll("_"," ")??"Not recorded"}</p>
+    <MemberEvidencePanel key={chosen.ref} applicationRef={chosen.ref} version={chosen.version} editable={false} onChange={refresh} onReady={setProofReady}/>
+   </div>
+  </details>
+
+  <section className={`cg04-panel ${styles.paymentSummaryCard}`}>
+   <h3>Payment Summary</h3>
+   <div className={styles.summaryLine}><span>Membership Plan</span><strong>{chosen.plan}</strong></div>
+   <div className={styles.summaryLine}><span>Amount</span><strong>{priceText(chosen.feeMinor)}</strong></div>
+   <div className={styles.summaryLine}><span>Processing Fee</span><strong>₹0</strong></div>
+   <div className={styles.totalLine}><strong>Total Payable Amount</strong><strong className={styles.totalAmount}>{priceText(chosen.feeMinor)}</strong></div>
+  </section>
+
+  <section className={`cg04-panel ${styles.policyCard}`}>
+   <label className={styles.consentLabel}>
+    <input type="checkbox" checked={reviewAccepted} onChange={e=>setReviewAccepted(e.target.checked)}/>
+    <span>I have read and agree to the following: <b className={styles.requiredMark}>*</b></span>
+   </label>
+   <p>Application updates will be sent to your supplied email address.</p><label className={styles.consentLabel}><input type="checkbox" checked={whatsappOptIn} disabled={busy||!!pending.current} onChange={e=>setWhatsappOptIn(e.target.checked)}/><span>Receive application and document updates on my WhatsApp number (optional).</span></label>
+   <ul className={styles.policyList}>
+    {[
+     {slug:"mandatory-declaration",label:"Mandatory Declaration"},
+     {slug:"terms-and-conditions",label:"Terms & Conditions"},
+     {slug:"privacy-policy",label:"Privacy Policy"},
+     {slug:"refund-and-cancellation",label:"Refund & Cancellation Policy"},
+     {slug:"membership-policy",label:"Membership Policy"},
+    ].map(p=>(
+     <li key={p.slug}>
+      <a href={"/policies/"+p.slug} target="_blank" rel="noopener noreferrer" className={styles.policyLink}>
+       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+       {p.label}
+      </a>
+     </li>
+    ))}
+   </ul>
+  </section>
+
+  <div className={styles.stepFooter}>
+   <button type="button" className={styles.backButton} onClick={()=>setStep(2)}>← Back</button>
+   <span className={styles.securedBadge}>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    Secured by 256-bit SSL &amp; Razorpay
+   </span>
+   <button className={styles.proceedPaymentButton} disabled={busy||!!pending.current||!reviewAccepted||!proofReady} onClick={()=>action("submit")}>Proceed to Payment →</button>
+  </div>
  </>}
- </>}</section>;
+ {chosen&&step===4&&<section className="cg04-panel">
+ {fee&&["GATEWAY_CAPTURED","VERIFIED","NOT_DUE"].includes(fee.paymentStatus)?<div className={styles.paymentSuccess} role="status"><span className={styles.successMark} aria-hidden="true">✓</span><h2>{fee.paymentStatus==="NOT_DUE"?"Application Submitted!":"Payment Successful!"}</h2><p>{fee.paymentStatus==="NOT_DUE"?"Your application has been submitted. No payment is required.":"Your membership payment has been received. Please do not pay again."}</p><strong>{priceText(chosen.feeMinor)}</strong></div>:<h2>{fee?.paymentStatus==="PENDING"?"Complete Your Payment":"Membership Application Status"}</h2>}
+ <dl className={styles.paymentSummary}><div><dt>Application number</dt><dd>{chosen.applicationNumber}</dd></div><div><dt>Membership plan</dt><dd>{chosen.plan}</dd></div><div><dt>Application status</dt><dd>{chosen.status==="SUBMITTED"?(chosen.reviewStatus==="PENDING_OWNER"?"Pending activation":"Pending approval"):chosen.status.replaceAll("_"," ").toLowerCase()}</dd></div><div><dt>Payment status</dt><dd className={fee&&["GATEWAY_CAPTURED","VERIFIED","NOT_DUE"].includes(fee.paymentStatus)?styles.paymentConfirmed:undefined}>{fee?.paymentStatus==="GATEWAY_CAPTURED"||fee?.paymentStatus==="VERIFIED"?"Paid":fee?.paymentStatus==="NOT_DUE"?"No fee due":fee?.paymentStatus.replaceAll("_"," ").toLowerCase()??"Checking status"}</dd></div>{fee?.gatewayPaymentReference&&<div><dt>Payment reference</dt><dd>{fee.gatewayPaymentReference}</dd></div>}</dl>
+ {fee?.paymentStatus==="GATEWAY_CAPTURED"&&<p className={styles.paymentNote}>Your payment is confirmed by Razorpay. Bank reconciliation and membership activation will be completed separately.</p>}
+ {guestSession&&<p className={styles.paymentNote}>Keep your application number. Your private browser session is available for seven days.</p>}
+ {chosen.reviewRemarks&&<p role="status">Reviewer notes: {chosen.reviewRemarks}</p>}
+ {["SUBMITTED","APPROVED"].includes(chosen.status)&&fee&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(fee.paymentStatus)&&<MemberPdfDownload className={styles.receiptDownload} href={"/api/community/documents/applications/"+chosen.ref+"/payment-slip/download"} label="Download membership payment slip"/>}
+ {chosen.status==="SUBMITTED"&&(!fee||fee.paymentStatus==="PENDING")&&<MemberOnlinePayment key={chosen.ref+":"+chosen.version} applicationRef={chosen.ref} autoStart={autoCheckout.current===chosen.ref} onAutoStart={()=>{autoCheckout.current=null;}} onCaptured={()=>setFeeEpoch(x=>x+1)}/>}
+ {chosen.status==="SUBMITTED"&&chosen.reviewStatus==="PENDING_OWNER"&&fee&&["NOT_DUE","VERIFIED"].includes(fee.paymentStatus)&&<button className="cg04-primary" disabled={busy||!!pending.current} onClick={()=>action("activate")}>Complete approved membership</button>}
+ <div className="cg04-buttons"><button type="button" onClick={()=>{setFeeEpoch(x=>x+1);void act(refresh);}}>Refresh application status</button><a href="/membership">Back to membership plans</a></div>
+ </section>}
+ {chosen&&editable&&step>3&&<div className="cg04-buttons"><button type="button" disabled={busy||!!pending.current} onClick={()=>action("cancel")}>Cancel draft</button></div>}
+ {pending.current&&<section role="status" className="cg04-panel"><p>Outcome uncertain. Refresh the current record first, then retry the original request. Do not create a second transaction.</p><div className="cg04-buttons"><button disabled={busy} onClick={()=>void act(refresh)}>Refresh</button><button disabled={busy} onClick={()=>send(pending.current!)}>Retry same request</button></div></section>}
+ {!guestSession&&step>3&&<details className="cg04-panel"><summary>Membership rewards and referral code</summary><PublicRewardsCatalogue/><PublicReferralCode/></details>}
+ {!guestSession&&step>3&&<div className="cg04-buttons"><button disabled={busy} onClick={()=>void act(refresh)}>Refresh membership status</button><a href="/membership">Back to plans</a></div>}
+ </>}
+ </>}</div></section>;
 }

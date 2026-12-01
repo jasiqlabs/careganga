@@ -7,7 +7,7 @@ export function memberEndpoint(path:string):string{
  return new URL(path,base).toString();
 }
 export async function memberInvoke<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",body?:Record<string,unknown>,token?:string|null):Promise<T>{
- const r=await fetch(memberEndpoint(path),{method,cache:"no-store",signal:AbortSignal.timeout(15000),
+ const r=await fetch(memberEndpoint(path),{method,cache:"no-store",signal:AbortSignal.timeout(path.endsWith("/checkout")?30000:15000),
   headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
  if(!r.ok){const e:unknown=await r.json().catch(()=>null);const data=e&&typeof e==="object"&&!Array.isArray(e)?e as Record<string,unknown>:{};
   const text=typeof data.message==="string"&&data.message.length<220?data.message:r.status===401?"Your membership session expired. Sign in again.":r.status===403?"This account is not permitted to perform that action.":r.status===409?"This membership record changed. Refresh before retrying.":r.status===429?"Too many attempts. Try again later.":"The membership result could not be confirmed.";

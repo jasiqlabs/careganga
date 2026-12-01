@@ -11,7 +11,7 @@ type Decision="APPROVE"|"RETURN"|"REJECT";
 type Command={ref:string;requestKey:string;expectedRevision:number;action:Decision;remarks:string};
 const statuses=["ALL","SUBMITTED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"];
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
-const paymentStates=["ALL","NOT_DUE","PENDING","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"];
+const paymentStates=["ALL","NOT_DUE","PENDING","GATEWAY_CAPTURED","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"];
 type SearchFilter={q:string;category:string;payment:string;submittedFrom:string;submittedTo:string};
 const emptySearch=():SearchFilter=>({q:"",category:"ALL",payment:"ALL",submittedFrom:"",submittedTo:""});
 const detailTabs=[
@@ -87,14 +87,14 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
   }catch(e){setError(e instanceof Error?e.message:"Decision outcome uncertain. Check the case before retrying.");}
   finally{setPassword("");setRetryPassword("");running.current=false;setBusy(false);}
  }
- async function shareProof(fileRef:string){
+ async function shareProof(fileRef:string,slip=false){
   if(running.current||!detail)return;running.current=true;setBusy(true);setError("");let file:File|null=null;
   try{
-   const r=await identityRequest("/api/v1/membership/reviews/"+detail.caseRef+"/files/"+fileRef+"/download",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   const r=await identityRequest(slip?"/api/v1/membership/documents/reviews/"+detail.caseRef+"/payment-slip/download":"/api/v1/membership/reviews/"+detail.caseRef+"/files/"+fileRef+"/download",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(r.status===401){onExpired();throw Error("Sign in again.");}
    if(!r.ok)throw Error("Current protected evidence is unavailable. Refresh the review.");
    const mime=(r.headers.get("content-type")??"").split(";")[0].trim();
-   if(!["application/pdf","image/png","image/jpeg","image/webp"].includes(mime))throw Error("This evidence format is unavailable.");
+   if(slip?mime!=="application/pdf":!["application/pdf","image/png","image/jpeg","image/webp"].includes(mime))throw Error("This evidence format is unavailable.");
    const bytes=new Uint8Array(await r.arrayBuffer());
    if(!bytes.length||bytes.length>10485760)throw Error("Protected evidence is unavailable.");
    if(!await Sharing.isAvailableAsync())throw Error("Private file sharing is not available on this device.");
@@ -152,7 +152,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
    {loading&&<ActivityIndicator accessibilityLabel="Loading current membership review cases"/>}
    {page&&!loading&&<>
     {page.items.length===0&&<Text style={styles.muted}>No membership applications match your permitted filters.</Text>}
-    {page.items.map(item=><View key={item.caseRef} style={styles.item}><Text style={styles.title}>{item.name}</Text><Text>{item.reference} · {label(item.status)}</Text><Text style={styles.muted}>Tier: {item.plan} · {label(item.category)}</Text><Text style={styles.muted}>Payment: {label(item.paymentStatus)}</Text>
+    {page.items.map(item=><View key={item.caseRef} style={styles.item}><Text style={styles.title}>{item.name}</Text><Text>{item.reference} · {label(item.status)}</Text><Text style={styles.muted}>Tier: {item.plan} · {label(item.category)}</Text><Text style={styles.muted}>Payment: {item.paymentStatus==="GATEWAY_CAPTURED"?"Paid · reconciliation pending":label(item.paymentStatus)}</Text>
      <Text style={styles.muted}>Submitted: {new Date(item.submittedAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</Text>
      {chip(selected===item.caseRef?"Selected":"View application",()=>choose(item.caseRef),selected===item.caseRef,busy)}</View>)}
     <View style={styles.buttons}>{chip("Previous",()=>{setOffset(x=>Math.max(0,x-25));setSelected(null);},false,busy||offset===0)}
@@ -173,7 +173,7 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
     <Text>{detail.source.name} · {detail.source.plan}</Text>
     <Text>{label(detail.status)} · {detail.source.branch??"Foundation"}</Text>
     <Text>Verified proof: {detail.files.filter(f=>f.verified).length} of {detail.files.length}</Text>
-    <Text>Original payment: {label(detail.fee.paymentStatus)}</Text>
+    <Text>Original payment: {detail.fee.paymentStatus==="GATEWAY_CAPTURED"?"Paid · reconciliation pending":label(detail.fee.paymentStatus)}</Text>
     <Text>Accepted fee: {amount(detail.source.feeMinor)}</Text>
    </View>}
    {detailTab==="PERSONAL"&&<View style={styles.item}>
@@ -210,9 +210,9 @@ export function NativeMemberReview({token,canConfigure,onExpired}:{token:string;
     </>:<Text style={styles.muted}>No signed original membership documents have been issued for this application.</Text>}
    </View>}
    {detailTab==="PAYMENT"&&<View style={styles.item}>
-    <Text style={styles.title}>Membership fee verification</Text>
+    <Text style={styles.title}>Membership fee verification</Text>{["SUBMITTED","PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&["NOT_DUE","VERIFIED","GATEWAY_CAPTURED"].includes(detail.fee.paymentStatus)&&chip("Open membership payment slip PDF",()=>void shareProof("",true),false,busy)}
     <Text>Accepted fee: {amount(detail.fee.feeMinor)}</Text>
-    <Text>Payment state: {label(detail.fee.paymentStatus)}</Text>
+    <Text>Payment state: {detail.fee.paymentStatus==="GATEWAY_CAPTURED"?"Paid · reconciliation pending":label(detail.fee.paymentStatus)}</Text>
     <Text>Bank verified: {amount(detail.fee.verifiedMinor)}</Text>
     <Text>Refund: {detail.fee.refundRequired?"Verified original fee requires refund":detail.fee.paymentStatus==="REFUNDED"?"Verified refund completed":"No outstanding verified refund indicated"}</Text>
     <Text style={styles.muted}>CG-09 is authoritative for payments and refunds. Donation records belong to Finance and are not inferred from fees.</Text>

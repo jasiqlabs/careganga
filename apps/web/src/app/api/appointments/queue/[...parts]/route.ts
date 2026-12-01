@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -30,7 +31,7 @@ function allowed(parts:string[],method:string){
 }
 async function run(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!allowed(parts,method))return fail(404,"That visit-queue action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Submit visit actions from the CareGanga application.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in to manage your assigned healthcare center.");

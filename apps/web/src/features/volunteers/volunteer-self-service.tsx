@@ -1,4 +1,5 @@
 "use client";
+import "./volunteer-reference.css";
 import {useCallback,useEffect,useRef,useState} from "react";
 import type {CG04VolunteerApplication,CG04VolunteerOptions,CG04VolunteerProfile} from "@careganga/api-contracts";
 import {CommunityAuth} from "../membership/community-auth";
@@ -41,7 +42,8 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
  const [apps,setApps]=useState<CG04VolunteerApplication[]>([]),[selected,setSelected]=useState<CG04VolunteerApplication|null>(null);
  const [profile,setProfile]=useState<CG04VolunteerProfile|null>(null),[options,setOptions]=useState<CG04VolunteerOptions|null>(null);
  const [form,setForm]=useState<Form>(blank),[step,setStep]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState("");
- const [verificationCode,setVerificationCode]=useState("");
+ const [verificationCode,setVerificationCode]=useState(""),[whatsappOptIn,setWhatsappOptIn]=useState(false);
+ const [postalNote,setPostalNote]=useState("");
  const seq=useRef(0),pending=useRef<Pending|null>(null),previousRef=useRef<string|null>(null);
  const fill=(key:keyof Form,value:string|boolean)=>setForm(f=>({...f,[key]:value}));
  const refresh=useCallback(async()=>{
@@ -84,6 +86,20 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
   void api<CG04VolunteerOptions>(base+"/applications/options?"+params).then(x=>{if(active&&document.visibilityState==="visible")setOptions(x);}).catch(()=>{if(active)setOptions(null);});
   return()=>{active=false;};
  },[signed,verified,form.stateRef,form.branchRef]);
+ useEffect(()=>{
+  if(!signed||!verified||!/^([1-9][0-9]{5})$/.test(form.pinCode)||selected&& !["DRAFT","RETURNED"].includes(selected.status)){setPostalNote("");return;}
+  let active=true;
+  const timer=window.setTimeout(()=>{
+   setPostalNote("Checking PIN code…");
+   void api<{status:string;matches:{stateRef:string;districtRef:string;state:string;district:string}[]}>("/api/public/volunteers/options?pin="+form.pinCode)
+    .then(r=>{if(!active)return;
+     if(r.matches.length===1){const match=r.matches[0];setForm(f=>f.pinCode===form.pinCode&&!f.stateRef&&!f.districtRef?{...f,stateRef:match.stateRef,districtRef:match.districtRef}:f);
+      setPostalNote("PIN found: "+match.district+", "+match.state+". Check your selection.");}
+     else setPostalNote("Select your state and district manually.");
+    }).catch(()=>{if(active)setPostalNote("PIN lookup unavailable. Select your state and district manually.");});
+  },400);
+  return()=>{active=false;window.clearTimeout(timer);};
+ },[form.pinCode,signed,verified,selected?.status]);
  const action=async(work:()=>Promise<void>)=>{
   if(busy)return;setBusy(true);setError("");setNote("");
   try{await work();}catch(e){setError(e instanceof Error?e.message:"This result cannot be verified. Refresh and retry the original command.");}
@@ -112,7 +128,7 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
  });
  const submit=()=>void action(async()=>{
   if(!selected||!["DRAFT","RETURNED"].includes(selected.status))throw Error("Only an editable volunteer draft can be submitted.");
-  const path=base+"/applications/"+selected.ref+"/submit",data={expectedVersion:selected.version,requestKey:crypto.randomUUID()},
+  const path=base+"/applications/"+selected.ref+"/submit",data={expectedVersion:selected.version,requestKey:crypto.randomUUID(),whatsappOptIn},
    digest=JSON.stringify([path,selected.version]);
   if(!pending.current||pending.current.digest!==digest)pending.current={path,method:"POST",body:data,digest};
   await api(pending.current.path,"POST",pending.current.body);
@@ -133,13 +149,12 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
  const field=(label:string,name:keyof Form,type="text",maxLength=120)=><label>{label}<input type={type} value={String(form[name])} maxLength={maxLength}
   disabled={busy||!!selected&&!["DRAFT","RETURNED"].includes(selected.status)} onChange={e=>fill(name,e.target.value)}/></label>;
  const canEdit=!selected||["DRAFT","RETURNED"].includes(selected.status);
- return <section className="cg04-public cg04-volunteer" aria-label="Original Foundation volunteer enrolment">
-  <div className="cg04-volunteer-hero">{intro?.eyebrow&&<small>{intro.eyebrow}</small>}<h1>{intro?.heading??"Volunteer registration"}</h1>
-   {intro?.body&&<p>{intro.body}</p>}{intro?.highlights.length? <ol>{intro.highlights.map((line,i)=><li key={i}>{line}</li>)}</ol>:null}<p>Your application and evidence remain private until independently reviewed.</p></div>
+ return <section className="cg04-public cg04-volunteer cg-vol-reference-public" aria-label="Original Foundation volunteer enrolment">
   <div className="cg04-public-tabs" role="tablist" aria-label="Volunteer application and original issued-card verification">
-   <button type="button" role="tab" id="volunteer-application-tab" aria-controls="volunteer-application-panel" aria-selected={tab==="APPLICATION"} onClick={()=>setTab("APPLICATION")}>Application Form</button>
-   <button type="button" role="tab" id="volunteer-verify-tab" aria-controls="volunteer-verify-panel" aria-selected={tab==="VERIFY"} onClick={()=>setTab("VERIFY")}>Verify Volunteer</button>
+   <button type="button" role="tab" id="volunteer-application-tab" aria-controls="volunteer-application-panel" aria-selected={tab==="APPLICATION"} onClick={()=>setTab("APPLICATION")}><strong>Application Form</strong><small>Register as a new volunteer</small></button>
+   <button type="button" role="tab" id="volunteer-verify-tab" aria-controls="volunteer-verify-panel" aria-selected={tab==="VERIFY"} onClick={()=>setTab("VERIFY")}><strong>Verify Volunteer</strong><small>Explore roles &amp; verify your ID card</small></button>
   </div>
+  {tab==="APPLICATION"&&<div className="cg-vol-banner"><div><h1>{intro?.heading??"Volunteer Registration"}</h1><p>{intro?.body??"Be the Change. Join Hands for a Better Tomorrow."}</p>{intro?.highlights.length?<ul>{intro.highlights.map((line,i)=><li key={i}>{line}</li>)}</ul>:null}</div><span>FREE</span></div>}
   {tab==="VERIFY"?<div role="tabpanel" id="volunteer-verify-panel" aria-labelledby="volunteer-verify-tab"><PublicVolunteerVerification/></div>:<div role="tabpanel" id="volunteer-application-panel" aria-labelledby="volunteer-application-tab">
   {error&&<p role="alert" className="cg04-error">{error}</p>}{note&&<p role="status">{note}</p>}
   {loading&&<p role="status">Confirming your original volunteer account…</p>}
@@ -167,7 +182,7 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
        <option value="">Prefer not to provide</option>{["A+","A-","B+","B-","AB+","AB-","O+","O-"].map(g=><option key={g}>{g}</option>)}
      </select></label><p className="cg04-muted">Your verified account supplies your current mobile and email; no separate unverified identity is created.</p></div>}
     {step===1&&<div className="cg04-document-grid">{field("Street and building address","address","text",1000)}{field("City","city")}
-     {field("Village (optional)","village")}{field("Six-digit PIN","pinCode","text",6)}
+     {field("Village / Town (optional)","village")}{field("Six-digit PIN","pinCode","text",6)}<p className="cg04-muted cg04-volunteer-span" role="status">{postalNote||"Enter a six-digit PIN to find your state and district."}</p>
      <label>State<select value={form.stateRef} onChange={e=>setForm(old=>({...old,stateRef:e.target.value,districtRef:""}))}>
       <option value="">Choose state</option>{options?.states.map(x=><option value={x.value} key={x.value}>{x.label}</option>)}</select></label>
      <label>District<select value={form.districtRef} onChange={e=>fill("districtRef",e.target.value)}>
@@ -193,7 +208,7 @@ export function VolunteerSelfService({intro}:{intro?:PublicIntro|null}={}){
    {selected&&<VolunteerEvidencePanel applicationRef={selected.ref} version={selected.version} editable={canEdit} onChange={()=>void refresh()}/>}
    {selected&&canEdit&&<div className="cg04-panel"><h3>Submit for independent review</h3>
     <p>Submission requires one original CG-19 scan-verified identity document. Pending upload, missing review policy or stale selections will block submission without marking you approved.</p>
-    <button type="button" className="cg04-primary" disabled={busy} onClick={submit}>Submit original application</button></div>}
+    <label><input type="checkbox" checked={whatsappOptIn} disabled={busy} onChange={e=>setWhatsappOptIn(e.target.checked)}/> Receive application updates on WhatsApp (optional)</label><button type="button" className="cg04-primary" disabled={busy} onClick={submit}>Submit original application</button></div>}
    {selected?.status==="SUBMITTED"&&<div className="cg04-panel"><h3>Foundation approval status</h3>
     <p>{selected.reviewStatus?display(selected.reviewStatus):"Submitted; awaiting original Foundation review."}</p>
     {selected.reviewStatus==="PENDING_OWNER"&&<button type="button" disabled={busy} className="cg04-primary" onClick={activate}>Confirm approved volunteer registration</button>}

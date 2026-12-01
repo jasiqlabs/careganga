@@ -259,29 +259,32 @@ export type CG04TierResult={record:CG04Tier;replayed:boolean};
 
 /** Authenticated own applicant draft. No public roster or payment authority. */
 export type CG04ApplicationDraftWrite={requestKey:string;expectedVersion?:number;planCode:string;offerRevision:number;address:string;city:string;pinCode:string;stateRef:string;districtRef:string;branchRef?:string|null;referral?:string;consent:true};
-export type CG04Application={ref:string;applicationNumber:string;version:number;status:"DRAFT"|"SUBMITTED"|"RETURNED"|"REJECTED"|"APPROVED"|"CANCELLED";name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;stateRef:string;state:string;districtRef:string;district:string;branchRef:string|null;branch:string|null;referral:string;consentVersion:string;planCode:string;offerRevision:number;plan:string;feeMinor:string;currency:"INR";durationUnit:CG04TierDuration;durationCount:number;currentOffer:boolean;feeRecorded:boolean;updatedAt:string;reviewReference:string|null;reviewStatus:string|null;reviewRemarks:string|null};
+export type CG04MemberGender="MALE"|"FEMALE"|"OTHER";
+export type CG04MemberIdentityProofType="AADHAAR"|"VOTER_ID"|"PAN"|"PASSPORT"|"DRIVING_LICENCE"|"RATION_CARD"|"OTHER";
+export type CG04Application={dateOfBirth?:string|null;gender?:CG04MemberGender|null;blockMunicipality?:string|null;identityProofType?:CG04MemberIdentityProofType|null;ref:string;applicationNumber:string;version:number;status:"DRAFT"|"SUBMITTED"|"RETURNED"|"REJECTED"|"APPROVED"|"CANCELLED";name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;stateRef:string;state:string;districtRef:string;district:string;branchRef:string|null;branch:string|null;referral:string;consentVersion:string;planCode:string;offerRevision:number;plan:string;feeMinor:string;currency:"INR";durationUnit:CG04TierDuration;durationCount:number;currentOffer:boolean;feeRecorded:boolean;updatedAt:string;reviewReference:string|null;reviewStatus:string|null;reviewRemarks:string|null};
 export type CG04ApplicantOption={value:string;label:string};
 export type CG04ApplicantOptions={contact:{name:string;mobile:string;email:string|null};branches:CG04ApplicantOption[];states:CG04ApplicantOption[];districts:CG04ApplicantOption[]};
 export type CG04ApplicationResult={record:CG04Application;replayed:boolean};
 
 export type CG04MembershipReviewSubmit={reference:string;status:string;replayed:boolean};
-export type CG04MembershipEvidenceClass="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT";
+export type CG04MembershipEvidenceClass="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT"|"MEMBER_IDENTITY_BACK";
 export type CG04MembershipEvidenceFile={fileRef:string;classification:CG04MembershipEvidenceClass;mime:string;sizeBytes:number;fileVersion:number;applicationVersion:number;createdAt:string};
 export type CG04MembershipEvidenceList={files:CG04MembershipEvidenceFile[];pending:{uploadRef:string;classification:CG04MembershipEvidenceClass;status:string;expiresAt:string}[]};
 export type CG04MembershipEvidenceStatus={uploadRef:string;status:string;cleanVerified:boolean;fileRef?:string|null;fileVersion?:number|null;uploadUrl?:string;uploadHeaders?:Record<string,string>;expiresAt?:string};
 
 export type CG19VolunteerCardStatus={
  cardRef:string;status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";
- revision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean
+ revision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean;layoutVersion?:number;volunteerNumber?:string;documents?: ("CERTIFICATE"|"WELCOME")[]
 };
 export type CG19OwnVolunteerCards={items:CG19VolunteerCardStatus[];hasMore:boolean};
-export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT";
+export type CG04VolunteerEvidenceClass="VOLUNTEER_IDENTITY_PROOF"|"VOLUNTEER_PORTRAIT"|"VOLUNTEER_IDENTITY_BACK"|"VOLUNTEER_PAN_FRONT"|"VOLUNTEER_PAN_BACK";
 export type CG04VolunteerEvidenceFile={fileRef:string;classification:CG04VolunteerEvidenceClass;mime:string;sizeBytes:number;fileVersion:number;applicationVersion:number;createdAt:string};
 export type CG04VolunteerEvidenceList={files:CG04VolunteerEvidenceFile[];pending:{uploadRef:string;classification:CG04VolunteerEvidenceClass;status:string;expiresAt:string}[]};
 export type CG04VolunteerEvidenceStatus=CG04MembershipEvidenceStatus;
 
-export type CG04MembershipPaymentStatus="NOT_DUE"|"PENDING"|"AWAITING_BANK_VERIFICATION"|"VERIFIED"|"REFUND_PENDING"|"REFUND_AWAITING_BANK_VERIFICATION"|"REFUNDED";
-export type CG04MembershipFee={feeMinor:string;currency:"INR";paymentStatus:CG04MembershipPaymentStatus;verifiedMinor:string;refundRequired:boolean};
+export type CG04MembershipPaymentStatus="NOT_DUE"|"PENDING"|"GATEWAY_CAPTURED"|"AWAITING_BANK_VERIFICATION"|"VERIFIED"|"REFUND_PENDING"|"REFUND_AWAITING_BANK_VERIFICATION"|"REFUNDED";
+export type CG04MembershipCheckout={checkoutKind?:"LINK"|"ORDER";available:boolean;status:"NOT_STARTED"|"RESERVED"|"UNKNOWN"|"LINK_READY"|"CAPTURED"|"CLOSED";checkoutUrl:string|null;paymentReference:string|null;keyId?:string|null;linkId?:string|null;orderId?:string|null;amountMinor?:string|null};
+export type CG04MembershipFee={feeMinor:string;currency:"INR";paymentStatus:CG04MembershipPaymentStatus;verifiedMinor:string;refundRequired:boolean;gatewayCapturedMinor?:string;gatewayPaymentReference?:string|null;gatewayCapturedAt?:string|null};
 export type CG04Member={memberNumber:string;name:string;branch:string|null;plan:string;category:CG04TierCategory;feeMinor:string;currency:"INR";startsOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED"};
 export type CG04MemberProfile={member:CG04Member|null};
 export type CG19MemberPackStatus={packRef:string;status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";issueRevision:number;issuedAt:string|null;canDownload:boolean;canRetry:boolean};
@@ -293,18 +296,18 @@ export type CG04MemberHistory={terms:{plan:string;category:CG04TierCategory;feeM
  termsHasMore:boolean;branchesHasMore:boolean};
 export type CG04MembershipActivationResult={member:CG04Member;replayed:boolean};
 
-export type CG04RosterRow={ref:string;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:CG04TierCategory;joinedOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED";city:string;district:string;branch:string|null};
-export type CG04RosterPage={items:CG04RosterRow[];nextCursor:string|null;hasMore:boolean;branchOptions:{value:string;label:string}[];overview:{total:number;active:number;expired:number;cancelled:number;suspended:number;byCategory:Record<string,number>;byPlan?:{name:string;count:number}[];byPlanTruncated?:boolean}};
+export type CG04RosterRow={ref:string;reviewCaseRef?:string|null;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:CG04TierCategory;joinedOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED";city:string;district:string;state?:string;branch:string|null};
+export type CG04RosterPage={items:CG04RosterRow[];nextCursor:string|null;hasMore:boolean;branchOptions:{value:string;label:string}[];stateOptions?:{value:string;label:string}[];overview:{total:number;active:number;expired:number;cancelled:number;suspended:number;newThisMonth?:number;byCategory:Record<string,number>;byPlan?:{name:string;count:number}[];byPlanTruncated?:boolean}};
 export type CG04RosterExport={csv:string;rows:number};
 
 /** Protected CG03 membership review. Caller must currently hold all reviewer rights. */
 export type CG04ReviewPolicy={configured:boolean;version:number;replayed?:boolean};
-export type CG04ReviewItem={caseRef:string;reference:string;name:string;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
-export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
-export type CG04ReviewCase={caseRef:string;reference:string;status:string;revision:number;canDecide:boolean;
- source:{applicationNumber:string;name:string;mobile:string;email:string|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
+export type CG04ReviewItem={caseRef:string;reference:string;applicationNumber?:string;name:string;mobile?:string;city?:string;state?:string|null;district?:string|null;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
+export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;pendingStates?:{value:string;label:string}[];pendingPlans?:{name:string;count:number}[];pendingNewThisMonth?:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
+export type CG04ReviewCase={caseRef:string;reference:string;status:string;revision:number;canDecide:boolean;submittedAt?:string;member?:{memberRef?:string;memberNumber:string;startsOn:string;expiresOn:string|null;status:string}|null;
+ source:{applicationNumber:string;name:string;mobile:string;email:string|null;dateOfBirth?:string|null;gender?:CG04MemberGender|null;blockMunicipality?:string|null;identityProofType?:CG04MemberIdentityProofType|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
  files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
- documentPack:{status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";issueRevision:number;issuedAt:string|null;files:{kind:"CARD"|"CERTIFICATE"|"WELCOME";status:"PENDING"|"ISSUED"}[]}|null;
+ documentPack:{packRef?:string;status:"PENDING"|"VERIFYING"|"UNKNOWN"|"ISSUED"|"REVOKED";issueRevision:number;issuedAt:string|null;files:{kind:"CARD"|"CERTIFICATE"|"WELCOME";status:"PENDING"|"ISSUED"}[]}|null;
  timeline:{action:string;occurredAt:string;reviewer:string}[]};
 export type CG04VolunteerAvailability="FULL_TIME"|"PART_TIME"|"WEEKENDS"|"FLEXIBLE";
 export type CG04VolunteerApplication={
@@ -324,7 +327,7 @@ export type CG04VolunteerOptions={
 export type CG04VolunteerProfile={volunteer:{volunteerNumber:string;name:string;branch:string|null;department:string;
  availability:CG04VolunteerAvailability;skills:string[];status:"ACTIVE"|"INACTIVE"|"SUSPENDED";joinedOn:string}|null};
 export type CG04VolunteerReviewItem={caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
- department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean};
+ department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean;mobile?:string;state?:string;district?:string;reviewedAt?:string|null;volunteerNumber?:string|null;volunteerStatus?:"ACTIVE"|"INACTIVE"|"SUSPENDED"|null;loginConfigured?:boolean};
 export type CG04VolunteerRosterItem={ref:string;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;
  department:string;availability:CG04VolunteerAvailability;joinedOn:string;status:"ACTIVE"|"INACTIVE"|"SUSPENDED";city:string;district:string;skills:string[]};
 export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boolean;offset:number;branchOptions:CG04VolunteerOption[];
@@ -332,8 +335,11 @@ export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boo
 export type CG04VolunteerRosterExport={csv:string;rows:number};
 export type CG04VolunteerReviewPolicy={configured:boolean;version:number;replayed?:boolean};
 export type CG04VolunteerReviewPage={items:CG04VolunteerReviewItem[];hasMore:boolean;offset:number;
- overview:{total:number;active:number;pending:number;rejected:number;today:number;approvalRate:number|null}};
+ stateOptions?:CG04VolunteerOption[];stateCounts?:{state:string;count:number}[];
+ overview:{total:number;active:number;pending:number;rejected:number;today:number;newThisMonth?:number;approvalRate:number|null}};
 export type CG04VolunteerReviewCase={caseRef:string;reference:string;status:string;revision:number;applicationNumber:string;department:string;branch:string|null;
- source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean}[];
+ state?:string;district?:string;volunteerRef?:string|null;volunteerNumber?:string|null;submittedAt?:string|null;guest?:boolean;staffCreator?:string|null;
+ source:Record<string,unknown>;files:{fileRef:string;fileVersion:number;classification:string;verified:boolean;reviewStatus?:"PENDING"|"VERIFIED"|"REJECTED";reviewRemarks?:string;reviewer?:string|null;reviewedAt?:string|null}[];
+ notes?:{note:string;author:string;occurredAt:string}[];
  timeline:{action:string;occurredAt:string;reviewer:string}[];canDecide:boolean};
 export type CG04ReviewDecisionResult={reference:string;status:string;revision:number;replayed:boolean};

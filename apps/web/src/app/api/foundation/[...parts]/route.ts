@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 export const dynamic="force-dynamic";
@@ -81,7 +82,7 @@ function allowed(parts:string[],method:string){
 async function proxy(request:NextRequest,parts:string[],method:string){
   if(!allowed(parts,method))
     return NextResponse.json({message:"This Foundation action is unavailable."},{status:404});
-  if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)
+  if(method!=="GET"&&!isAllowedOrigin(request))
     return NextResponse.json({message:"Please make this change from CareGanga."},{status:403});
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)return NextResponse.json({message:"Please sign in."},{status:401});

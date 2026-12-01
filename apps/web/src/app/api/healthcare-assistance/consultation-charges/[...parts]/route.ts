@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {cookies} from "next/headers";
 export const dynamic="force-dynamic";
@@ -28,7 +29,7 @@ const fail=(status:number,message:string)=>NextResponse.json({message},{
 async function forward(req:NextRequest,p:string[],method:"GET"|"POST"){
  if(!permitted(p,method))
   return fail(404,"This consultation contribution action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Submit your consultation contribution from CareGanga.");
  const token=(await cookies()).get(p[0]==="staff"?
   "cg_staff_session":"cg_patient_session")?.value;

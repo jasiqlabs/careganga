@@ -18,8 +18,8 @@ const hash=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("h
 export class VolunteerEvidenceService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,private readonly identity:FoundationStructureIdentityFacade,private readonly objects:PrivateObjectStorage,private readonly protectedOwner:ProtectedAccessOwnerService){}
  private async run<T>(token:string,work:(tx:PoolClient,a:Actor)=>Promise<T>){
-  const a=await this.sessions.verifySession(token),tx=await this.db.connect();
-  try{await tx.query("BEGIN");await this.identity.verifiedCommunityApplicant(tx,a);const r=await work(tx,a);await tx.query("COMMIT");return r;}
+  const a=await this.sessions.verifyVolunteerSession(token),tx=await this.db.connect();
+  try{await tx.query("BEGIN");await this.identity.volunteerApplicant(tx,a);const r=await work(tx,a);await tx.query("COMMIT");return r;}
   catch(e){try{await tx.query("ROLLBACK");}catch{}if(e&&typeof e==="object"&&"code" in e&&["23505","23503","23514","40001","40P01","55P03","P0001"].includes(String(e.code)))throw changed();throw e;}finally{tx.release();}
  }
  private async own(tx:PoolClient,a:Actor,app:string,version:number|null,write=false){
@@ -45,7 +45,7 @@ export class VolunteerEvidenceService{
  }
  async initiate(token:string,raw:unknown){
   const x=object(raw,["applicationRef","applicationVersion","requestKey","classification","mime","sizeBytes","sha256"]);
-  const app=uuid(x.applicationRef),version=int(x.applicationVersion,1,2147483647,"application revision"),key=uuid(x.requestKey),classification=pick(x.classification,["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT"] as const,"document type"),mime=pick(x.mime,["application/pdf","image/jpeg","image/png","image/webp"] as const,"file format"),size=int(x.sizeBytes,1,10485760,"file size");
+  const app=uuid(x.applicationRef),version=int(x.applicationVersion,1,2147483647,"application revision"),key=uuid(x.requestKey),classification=pick(x.classification,["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT","VOLUNTEER_IDENTITY_BACK","VOLUNTEER_PAN_FRONT","VOLUNTEER_PAN_BACK"] as const,"document type"),mime=pick(x.mime,["application/pdf","image/jpeg","image/png","image/webp"] as const,"file format"),size=int(x.sizeBytes,1,10485760,"file size");
   if(classification==="VOLUNTEER_PORTRAIT"&&mime==="application/pdf"||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw new BadRequestException("Choose a supported document or photo.");
   const sha=x.sha256,digest=hash([app,version,classification,mime,size,sha]);
   const row=await this.run(token,async(tx,a)=>{
@@ -96,7 +96,7 @@ export class VolunteerEvidenceService{
   const app=uuid(appRef);return this.run(token,async(tx,a)=>{
    const current=await this.own(tx,a,app,null);
    const files=(await tx.query("SELECT id AS \"fileRef\",classification,mime,size_bytes::int AS \"sizeBytes\",revision AS \"fileVersion\",application_version AS \"applicationVersion\",created_at AS \"createdAt\" FROM cg19_volunteer_private_file WHERE realm_id=$1 AND application_id=$2 AND revoked_at IS NULL ORDER BY classification",[a.realmId,app])).rows;
-   const pending=(await tx.query("SELECT id AS \"uploadRef\",classification,status,reserved_until AS \"expiresAt\" FROM cg19_volunteer_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() ORDER BY created_at LIMIT 2",[a.realmId,app,current.version])).rows;
+   const pending=(await tx.query("SELECT id AS \"uploadRef\",classification,status,reserved_until AS \"expiresAt\" FROM cg19_volunteer_file_intent WHERE realm_id=$1 AND application_id=$2 AND application_version=$3 AND status IN('INITIATED','UNKNOWN') AND reserved_until>now() ORDER BY created_at LIMIT 5",[a.realmId,app,current.version])).rows;
    return {files,pending};
   });
  }

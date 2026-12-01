@@ -17,8 +17,7 @@ export class MemberBrandService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,
   private readonly identity:FoundationStructureIdentityFacade,private readonly objects:PrivateObjectStorage){}
  async actor(token:string){
-  const a=await this.sessions.requireAction(token,"membership.documents.issue");
-  await this.sessions.limitFoundationRootProof(a);return a;
+  return this.sessions.requireAction(token,"membership.documents.issue");
  }
  private async run<T>(a:Actor,work:(tx:PoolClient)=>Promise<T>){
   const tx=await this.db.connect();
@@ -95,7 +94,8 @@ export class MemberBrandService{
   const a=await this.actor(token);
   return this.run(a,async tx=>{
    const row=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[a.realmId])).rows[0];
-   return row?{configured:true,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name}:{configured:false,version:0};
+   const qrConfigured=Buffer.from(process.env.CG19_MEMBER_QR_KEY??"","base64").length===32;
+   return row?{configured:true,qrConfigured,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name}:{configured:false,qrConfigured,version:0};
   });
  }
  async approve(token:string,raw:unknown){
@@ -107,6 +107,7 @@ export class MemberBrandService{
   const signature=uuid(x.signatureAssetRef),seal=uuid(x.sealAssetRef),logo=uuid(x.logoAssetRef),key=uuid(x.requestKey);
   if(new Set([signature,seal,logo]).size!==3)throw new BadRequestException("Choose three distinct verified logo, signature and seal images.");
   const expected=Number(x.expectedVersion),digest=checksum([name,signatory,signature,seal,logo,expected]);
+  await this.sessions.limitFoundationRootProof(a);
   return this.run(a,async tx=>{
    await this.sessions.requireFreshFoundationRootProof(tx,a,x.currentPassword as string);
    await tx.query("SELECT id FROM access_realm WHERE id=$1 AND realm_key='FOUNDATION_ROOT' FOR UPDATE",[a.realmId]);

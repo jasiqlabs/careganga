@@ -4,7 +4,7 @@ import {CmsEditorialRoute,editorialMetadata} from "../../../features/cms-public-
 export const dynamic="force-dynamic";
 const allowed=new Set(["terms-and-conditions","privacy-policy","cookie-policy",
  "disclaimer","refund-and-cancellation","grievance-redressal",
- "copyright-and-intellectual-property"]);
+ "copyright-and-intellectual-property","mandatory-declaration","membership-policy"]);
 type RouteContext={params:Promise<{slug:string}>};
 export async function generateMetadata({params}:RouteContext):Promise<Metadata>{
  const {slug}=await params;

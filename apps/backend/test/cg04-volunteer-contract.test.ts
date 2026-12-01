@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {parseVolunteerCancel,parseVolunteerDraft,volunteerAvailabilities} from "../src/modules/cg-04-membership-volunteers/domain/volunteer-application-input";
 import {opaqueAppointmentQr} from "../src/modules/cg-19-documents-notifications/application/cg19-appointment-qr";
 import {parseVolunteerStaffIntake} from "../src/modules/cg-04-membership-volunteers/domain/volunteer-staff-intake-input";
+import {parseVolunteerPostalPin,matchVolunteerPostalAreas} from "../src/modules/cg-04-membership-volunteers/domain/volunteer-public-options";
 /** SOURCE-CONTRACT ONLY. These tests do not constitute executed SQL/Web/Android CG04 QA. */
 const key="11111111-1111-4111-8111-111111111111",state="22222222-2222-4222-8222-222222222222",
  district="33333333-3333-4333-8333-333333333333",branch="44444444-4444-4444-8444-444444444444",department="55555555-5555-4555-8555-555555555555";
@@ -256,4 +257,61 @@ test("US003-QA06/13 U14 batch replay and verified self linkage never create an a
  assert.match(self,/UPDATE volunteer_staff_intake_draft SET linked_application_id=\$3,linked_at=now\(\)/);
  assert.match(readRoot("apps/web/src/features/volunteers/volunteer-staff-intake.tsx"),/draft-only intake/);
  assert.match(readRoot("apps/android-internal/src/features/volunteers/native-volunteer-staff-intake.tsx"),/Confirm draft-only intake/);
+});
+
+test("Public volunteer postal lookup accepts only a valid six digit PIN",()=>{
+ assert.equal(parseVolunteerPostalPin("462022"),"462022");
+ for(const pin of ["000000","12345","1234567"," 462022",null,462022])assert.throws(()=>parseVolunteerPostalPin(pin));
+});
+test("Postal hints resolve only to configured geography and deduplicate matching post offices",async()=>{
+ const states=[{value:state,label:"Madhya Pradesh"}],districts=async()=>[{value:district,label:"Bhopal"}];
+ const raw=[{Status:"Success",PostOffice:[{State:"Madhya Pradesh",District:"Bhopal"},{State:"Madhya Pradesh",District:"Bhopal"},{State:"Unknown",District:"Unknown"}]}];
+ assert.deepEqual(await matchVolunteerPostalAreas(raw,states,districts),[{stateRef:state,districtRef:district,state:"Madhya Pradesh",district:"Bhopal"}]);
+ assert.deepEqual(await matchVolunteerPostalAreas([{Status:"Error"}],states,districts),[]);
+ assert.deepEqual(await matchVolunteerPostalAreas(raw,states,async()=>[]),[]);
+});
+
+
+test("Reference volunteer form preserves profile fields and accepts a single legal name",()=>{
+ const profile={blockMunicipality:"Huzur",education:"Graduate",occupation:"Student",identityType:"Voter ID Card",workingLocation:"Madhya Pradesh",workingDays:"Monday - Friday",motivation:"Community service"};
+ const draft=parseVolunteerDraft({...input(),lastName:"",profile});
+ assert.equal(draft.last,"");assert.deepEqual(draft.profile,profile);
+ assert.throws(()=>parseVolunteerDraft({...input(),profile:{...profile,approved:true}}));
+ assert.throws(()=>parseVolunteerDraft({...input(),profile:{...profile,motivation:""}}));
+});
+test("Guest intake is scoped to volunteer submission and checks duplicate submissions and private evidence",()=>{
+ const source=readRoot("apps/backend/src/modules/cg-03-registration-approvals/application/volunteer-approval.service.ts");
+ assert.match(source,/verifyVolunteerSession/);assert.match(source,/CG04:VOLUNTEER_PHONE:/);
+ assert.match(source,/VOLUNTEER_IDENTITY_BACK/);assert.match(source,/VOLUNTEER_PAN_FRONT/);assert.match(source,/VOLUNTEER_PAN_BACK/);
+ const ui=readRoot("apps/web/src/features/volunteers/volunteer-registration.tsx");
+ assert.match(ui,/applications\/guest-registration/);assert.match(ui,/Set Up Account Access \(Optional\)/);
+});
+
+
+test("Staff-assisted volunteer form accepts the reference identity type without fabricating public profile details",()=>{
+ const draft={...input(),profile:{identityType:"Voter ID Card"}};
+ const parsed=parseVolunteerDraft(draft,false,true);
+ assert.equal(parsed.profile?.identityType,"Voter ID Card");
+ assert.equal(parsed.profile?.occupation,"");
+ assert.throws(()=>parseVolunteerDraft(draft));
+ assert.throws(()=>parseVolunteerDraft({...draft,consent:false},false,true));
+ assert.throws(()=>parseVolunteerDraft({...draft,profile:{identityType:"Invalid"}},false,true));
+});
+test("Staff-assisted volunteer submission retains staff scope and independent review",()=>{
+ const session=readRoot("apps/backend/src/modules/cg-01-identity-access/application/session.service.ts");
+ const approval=readRoot("apps/backend/src/modules/cg-03-registration-approvals/application/volunteer-approval.service.ts");
+ const migration=readRoot("apps/backend/db/upgrades/10006_cg04_volunteer_staff_registration.sql");
+ assert.match(session,/volunteerIntakeStaff/);assert.match(session,/intake.created_by=\$2/);
+ assert.match(approval,/assertIndependentIntake/);assert.match(approval,/!a.volunteerStaff/);
+ assert.match(migration,/cg04_volunteer_staff_decision_guard/);assert.match(migration,/cg04_volunteer_staff_document_guard/);
+});
+
+
+test("Volunteer pack shares the member renderer while preserving private issuance and three document types",()=>{
+ const renderer=readRoot("apps/backend/src/modules/cg-19-documents-notifications/application/volunteer-card-renderer.ts");
+ const svc=readRoot("apps/backend/src/modules/cg-19-documents-notifications/application/volunteer-card.service.ts");
+ const migration=readRoot("apps/backend/db/upgrades/10007_cg19_volunteer_pack.sql");
+ assert.match(renderer,/audience:"VOLUNTEER"/);assert.match(renderer,/feeMinor:"0"/);
+ assert.match(svc,/autoIssueActivated/);assert.match(svc,/await this.check\(tx,p\)/);assert.match(svc,/hash\(bytes\)!==before.content_sha256/);
+ assert.match(migration,/cg19_volunteer_pack_document_immutable/);assert.match(migration,/REFERENCES cg19_volunteer_card/);
 });

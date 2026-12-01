@@ -66,8 +66,12 @@ try {
   writeFileSync(tscPath, tscContent, "utf8");
 }
 
-const nextUrlPath = resolve(root, "node_modules/next/dist/server/web/next-url.js");
-if (existsSync(nextUrlPath)) {
+for (const rel of [
+  "node_modules/next/dist/server/web/next-url.js",
+  "node_modules/next/dist/esm/server/web/next-url.js",
+]) {
+  const nextUrlPath = resolve(root, rel);
+  if (!existsSync(nextUrlPath)) continue;
   let content = readFileSync(nextUrlPath, "utf8");
   const target = `    get origin() {
         return this[Internal].url.origin;
@@ -78,9 +82,9 @@ if (existsSync(nextUrlPath)) {
             const host = h["x-forwarded-host"] || h["host"];
             const proto = h["x-forwarded-proto"] || "https";
             if (host) {
-                const hVal = Array.isArray(host) ? host[0] : host;
-                const pVal = Array.isArray(proto) ? proto[0] : proto;
-                return pVal + "://" + hVal;
+                const hVal = String(Array.isArray(host) ? host[0] : host).split(",")[0].trim();
+                const pVal = String(Array.isArray(proto) ? proto[0] : proto).split(",")[0].trim() || "https";
+                if (hVal) return pVal + "://" + hVal;
             }
         }
         return this[Internal].url.origin;
