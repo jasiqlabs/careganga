@@ -833,10 +833,33 @@ test("Donation details and backend PDF preserve role and capture boundaries",()=
  assert.match(detail,/d\.root_realm_id=\$1 AND d\.donation_number=\$2/);
  assert.match(detail,/p\.provider_payment_id AS payment_id/);
  const ui=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
- assert.match(ui,/View Details/);assert.match(ui,/Transaction Details/);
+ assert.match(ui,/View Details/);assert.match(root("apps/web/src/features/campaigns/donation-detail-workspace.tsx"),/Donation Details/);
  const renderer=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-renderer.ts");
  assert.match(renderer,/doc\.addPage\(\[W,H\]\)/);assert.match(renderer,/W=842,H=595/);
  assert.match(renderer,/amountInWords\(i\.amountMinor\)/);
  assert.match(renderer,/foundationWebsiteQr\(\)/);
  assert.match(renderer,/i\.temporary\?undefined:i\.brand\.signature/);
+});
+
+test("Donation detail is independently addressable and uses the original scoped record and document APIs",()=>{
+ const admin=source("application/donation-admin.service.ts");
+ const detail=admin.slice(admin.indexOf("async detail("),admin.indexOf("async donorDetail("));
+ const controller=source("http/donation-admin.controller.ts");
+ const proxy=root("apps/web/src/app/api/donations/[[...parts]]/route.ts");
+ const page=root("apps/web/src/app/(admin)/admin/donations/[ref]/page.tsx");
+ const list=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
+ const ui=root("apps/web/src/features/campaigns/donation-detail-workspace.tsx");
+ assert.match(detail,/d\.root_realm_id=\$1 AND d\.id=\$2 AND \(\$3::boolean OR d\.branch_ref=ANY\(\$4::uuid\[\]\)\)/);
+ assert.match(detail,/financeReportScope/);assert.match(detail,/documents.files.view/);
+ assert.match(detail,/receiptProof\("d","rec"\)/);
+ assert.match(controller,/@Get\("detail\/:ref"\)/);
+ assert.match(proxy,/parts\[0\]==="detail"&&UUID.test\(parts\[1\]\)&&method==="GET"/);
+ assert.match(page,/if\(!canView\)/);assert.match(page,/DonationDetailWorkspace key=\{ref\}/);
+ assert.match(list,/className=\{styles.donationViewIcon\}/);
+ assert.match(list,/<Eye size=\{17\}/);assert.match(list,/href=\{"\/admin\/donations\/"\+x.donationRef\}/);
+ assert.doesNotMatch(list,/detailItem|setDetailNumber/);
+ assert.match(ui,/\/api\/donations\/detail\//);
+ assert.match(ui,/\/api\/donation-receipts\//);
+ assert.match(ui,/application\/pdf/);assert.match(ui,/URL.revokeObjectURL/);
+ assert.match(ui,/PROVIDER_ACCEPTED:"Accepted by provider \(delivery unconfirmed\)"/);
 });
