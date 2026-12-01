@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
@@ -30,9 +29,7 @@ export default async function CampaignsPage({searchParams}:{searchParams:Promise
    displayName={actor.displayName} roleName={actor.roleName} canViewRoles={actions.includes("roles.view")}
    canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
-   <main className="workspace" style={{display:"grid",gap:22}}>
-    {(actions.includes("finance.reports.view")||actions.includes("finance.journals.post"))&&
-     <p><Link href="/admin/donations">Donation records and cash verification</Link></p>}
+   <main className="workspace" style={{display:"grid",gap:16}}>
    {actions.includes("campaigns.view")&&<CampaignDraftsWorkspace key={createRequested?"create":"list"} initialCreate={createRequested} canManage={actions.includes("campaigns.manage")}/>}
    {canReview&&<CampaignReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
    </main></div>;
