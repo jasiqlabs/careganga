@@ -1,4 +1,4 @@
-import {useRef,useState} from "react";
+import {type ComponentRef,useRef,useState} from "react";
 import {Linking,Pressable,ScrollView,StyleSheet,Text,View} from "react-native";
 type Fields=Record<string,unknown>;
 type Page={slug:string;title:string;sections:{kind:string;order:number;fields:Fields}[]};
@@ -10,7 +10,7 @@ export function NativePolicyPage({page,onHome}:{page:Page;onHome:()=>void}){
  const tone=page.slug==="cookie-policy"?"#70c5ff":page.slug==="copyright-and-intellectual-property"?"#d798f6":page.slug==="disclaimer"?"#ffd383":"#39e5ab";
  const [active,setActive]=useState<number|null>(rows[0]?.order??null);
  const [toc,setToc]=useState(true);
- const scroll=useRef<ScrollView>(null),positions=useRef<Record<number,number>>({});
+ const scroll=useRef<ComponentRef<typeof ScrollView>>(null),positions=useRef<Record<number,number>>({});
  const jump=(order:number)=>{setActive(order);setToc(false);requestAnimationFrame(()=>scroll.current?.scrollTo({y:positions.current[order]??0,animated:true}));};
  return <View style={s.root}><View style={s.hero}>
   <Pressable accessibilityRole="link" onPress={onHome}><Text style={s.crumb}>Home › Legal › {page.title}</Text></Pressable>
