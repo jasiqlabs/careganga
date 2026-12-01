@@ -56,7 +56,7 @@ export function RegistrationInbox({canMember,canVolunteer,canAccess,mayConfigure
  useEffect(()=>{void load(false);return()=>{sequence.current++;lock.current=false;};},[load,epoch]);
  useEffect(()=>{const visibility=()=>{if(document.visibilityState==="hidden"){sequence.current++;lock.current=false;setRows([]);setSummary({});setMore({});setSelected([]);setLoading(true);}else setEpoch(v=>v+1);};document.addEventListener("visibilitychange",visibility);return()=>document.removeEventListener("visibilitychange",visibility);},[]);
  const visible=rows.filter(r=>(filters.kind==="ALL"||r.kind===filters.kind)&&matchesStatus(r.status,filters.status)&&(r.kind==="Member"||filters.category==="ALL"&&(filters.payment==="ALL"||filters.payment==="NOT_DUE")));
- const totals=Object.values(summary).reduce((a,b)=>{for(const k of Object.keys(zero) as (keyof Summary)[])a[k]+=b[k];return a;},{...zero});
+ const totals=Object.values(summary).reduce((a,b)=>{if(b)for(const k of Object.keys(zero) as (keyof Summary)[])a[k]+=b[k];return a;},{...zero});
  const complete=allowed.every(s=>summary[s.kind]!==undefined);
  const shown=(v:number)=>complete?String(v):"—";
  const apply=(e:FormEvent)=>{e.preventDefault();setFilters({...draft,q:draft.q.trim()});};
