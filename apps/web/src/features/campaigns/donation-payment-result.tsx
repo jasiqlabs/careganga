@@ -21,7 +21,7 @@ export function DonationPaymentResult({linkId,invalidReturn=false}:{linkId?:stri
   if(v&&(v.received||v.paymentVerified||["FAILED","EXPIRED"].includes(v.status)))return;
   if(!v)return;
   if(++attempts<8)timer=window.setTimeout(()=>void poll(),8000);
- };void poll();return()=>{active.current=false;cancelled=true;if(timer!==undefined)window.clearTimeout(timer);};},[check]);
+ };timer=window.setTimeout(()=>void poll(),0);return()=>{active.current=false;cancelled=true;if(timer!==undefined)window.clearTimeout(timer);};},[check]);
  const paid=!!data&&(data.paymentVerified===true||data.received===true);
  const terminal=!!data&&["FAILED","EXPIRED"].includes(data.status);
  const refunded=!!data&&BigInt(data.refundedMinor)>0n;

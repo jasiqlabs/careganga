@@ -27,7 +27,7 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   [recurringIntent,setRecurringIntent]=useState(false),[consent,setConsent]=useState(false);
  const [token,setToken]=useState(""),[status,setStatus]=useState(""),
   [paymentUrl,setPaymentUrl]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- const [received,setReceived]=useState(false),[receiptStatus,setReceiptStatus]=useState("NOT_ISSUED"),
+ const [received,setReceived]=useState(false),[paymentVerified,setPaymentVerified]=useState(false),[receiptStatus,setReceiptStatus]=useState("NOT_ISSUED"),
   [refundedMinor,setRefundedMinor]=useState("0"),[refundPending,setRefundPending]=useState(false),
    [refundStatus,setRefundStatus]=useState("NO_REFUND");
  const [extraProofs,setExtraProofs]=useState(""),[history,setHistory]=useState<HistoryRow[]>([]),
@@ -65,9 +65,9 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   setPaymentUrl(u.toString());await Linking.openURL(u.toString());
  });
  const refresh=()=>call(async()=>{
-  const v=await request<{status:string;received:boolean;receiptStatus:string;refundedMinor:string;refundPending:boolean;refundStatus:string}>(
+  const v=await request<{status:string;received:boolean;paymentVerified?:boolean;receiptStatus:string;refundedMinor:string;refundPending:boolean;refundStatus:string}>(
    "/status",{statusToken:token});
-  setStatus(v.status);setReceived(v.received);setReceiptStatus(v.receiptStatus);
+  setStatus(v.status);setReceived(v.received);setPaymentVerified(v.paymentVerified===true);setReceiptStatus(v.receiptStatus);if(v.paymentVerified===true||v.received)setPaymentUrl("");
   setRefundedMinor(v.refundedMinor);setRefundPending(v.refundPending);setRefundStatus(v.refundStatus);
  });
  const loadHistory=()=>call(async()=>{
@@ -198,9 +198,9 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
     <Text>{consent?"☑":"☐"} I consent to the Foundation processing the supplied donation information.</Text></Pressable>
    <Text style={{fontWeight:"700",color:t.text}}>Total contribution: {/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(amount)&&Number(amount)>=1?"₹"+Number(amount).toLocaleString("en-IN"):"—"}</Text>
    {consent&&!!amount&&button("Create donation request",create)}</>:
-  <><Text accessibilityRole="header">Status: {status.replaceAll("_"," ")}</Text>
+  <><Text accessibilityRole="header">Status: {paymentVerified||received?"Paid":status.replaceAll("_"," ")}</Text>
    <Text selectable>Private status proof (keep safe): {token}</Text>
-   {!received&&(paymentUrl?button("Open existing secure payment",()=>void Linking.openURL(paymentUrl)):
+   {!received&&!paymentVerified&&(paymentUrl?button("Open existing secure payment",()=>void Linking.openURL(paymentUrl)):
     ["REQUESTED","LINK_READY"].includes(status)?button("Request secure payment link",pay):
     <Text accessibilityRole="alert">Original payment verification is pending or failed. Do not initiate another method for this donation.</Text>)}
    {refundedMinor!=="0"&&<Text>Confirmed refund has reduced verified net donations.</Text>}

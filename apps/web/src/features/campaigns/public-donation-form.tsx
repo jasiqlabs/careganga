@@ -247,7 +247,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
     {received?" Verified received.":status==="RECEIVED_POSTED"?" Check current status to confirm the received amount and receipt.":" Payment is not yet confirmed."}</p>
    <p style={{fontSize:13}}>Your payment will be confirmed after verification. Do not pay twice.</p>
    {!received&&!checkout&&["REQUESTED","LINK_READY"].includes(status)&&<button type="button" style={button} disabled={busy} onClick={()=>void payment()}>
-    Generate verified payment link</button>}
+    Retry secure checkout</button>}
    {checkout&&!received&&["REQUESTED","LINK_READY"].includes(status)&&<a href={checkout}
     referrerPolicy="no-referrer" style={{...button,textAlign:"center",textDecoration:"none"}}>Open secure Razorpay payment page</a>}
    {status==="PAYMENT_PENDING"&&<p role="status">Your bank or other payment is awaiting original finance verification. Do not create another payment link.</p>}

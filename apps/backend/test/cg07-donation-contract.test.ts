@@ -762,3 +762,33 @@ test("Staff receipt download retains role, scope, byte and immutable ledger vali
  assert.match(code,/status='ISSUED'/);assert.match(code,/readVerifiedPrivateObject/);
  assert.match(code,/content_sha256/);assert.match(code,/getSubject/);
 });
+
+test("CG07 Standard Checkout binds the original order and signed captured payment",()=>{
+ const online=source("application/donation-online.service.ts");
+ const web=root("apps/web/src/features/campaigns/donation-checkout-sdk.ts");
+ const result=root("apps/web/src/features/campaigns/donation-payment-result.tsx");
+ const bff=root("apps/web/src/app/api/public/donations/[[...parts]]/route.ts");
+ assert.match(online,/orderMode\?"RAZORPAY_ORDER":"RAZORPAY_LINK"/);
+ assert.match(online,/order\.receipt===a\.id\.replaceAll/);
+ assert.match(online,/original\.external_reference\+"\|"\+v\.paymentId/);
+ assert.match(online,/timingSafeEqual\(expected,Buffer\.from\(v\.signature/);
+ assert.match(online,/payment\.order_id!==orderId/);
+ assert.match(online,/payment\.status!=="captured"/);
+ assert.match(online,/order\.amount_paid!==Number\(d\.amount_minor\)/);
+ assert.match(online,/provider_payment_id=\$2 AND outcome='SUCCESS'/);
+ assert.match(web,/order_id:order\.orderId/);
+ assert.match(web,/verify-checkout/);
+ assert.match(result,/data\.paymentVerified===true\|\|data\.received===true/);
+ assert.match(result,/resume-checkout/);
+ assert.match(bff,/httpOnly:true/);
+ assert.match(bff,/parsed\.orderId!==resumeLink/);
+});
+test("CG07 instant payment acknowledgment is separate from the posted donation receipt",()=>{
+ const capture=source("application/donation-receipt-source.facade.ts");
+ const doc=root("apps/backend/src/modules/cg-19-documents-notifications/application/donation-receipt-document.service.ts");
+ assert.match(capture,/d\.status_token_digest=\$1 AND d\.status_token_expires_at>now\(\)/);
+ assert.match(capture,/p\.outcome='SUCCESS'/);
+ assert.match(doc,/capturedWithProof/);
+ assert.match(doc,/CG07-CAPTURE:/);
+ assert.match(doc,/Accounting reconciliation and the official donation receipt are separate/);
+});
