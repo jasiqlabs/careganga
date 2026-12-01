@@ -1,9 +1,10 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./campaigns-reference-ui.module.css";
+import {Megaphone,Filter,Target,CheckCircle,Clock,CheckSquare,XCircle,Eye,Plus,Image as ImageIcon,CalendarDays,MapPin,Users,ArrowLeft} from "lucide-react";
 import {CampaignBannerPanel,CampaignSupportingDocumentsPanel} from "./campaign-banner-panel";
 const steps=["Basic Details","Project & Category","Team & Assignment","Budget & Targets","Documents & Media","Review & Submit"];
-type Row={publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;category:string;status:string;version:number;revision:number;
+type Row={raisedMinor?:string|null;donationCount?:number|null;publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;category:string;status:string;version:number;revision:number;
  branch:string|null;goalMinor:string|null;updatedAt:string;steps?:Record<string,unknown>};
 type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string;raisedMinor?:string|null};
 type Activity={code:string;title:string;action:string;at:string;by:string};
@@ -60,7 +61,6 @@ async function api<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",body?:Record
   typeof data.message==="string"?data.message:"Current campaign result cannot be verified."),{status:r.ok?503:r.status});
  return data as T;
 }
-const panel={border:"1px solid var(--cg-border)",borderRadius:12,padding:18,background:"var(--cg-surface,#fff)"} as const;
 const field={display:"grid",gap:5,fontSize:12,fontWeight:600} as const;
 const entry={minHeight:36,borderRadius:8,border:"1px solid var(--cg-border)",padding:"8px 10px",width:"100%",background:"var(--cg-surface,#fff)",color:"inherit"} as const;
 const actions={display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center" as const};
@@ -196,16 +196,16 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
    <textarea style={{...entry,minHeight:100}} value={value} onChange={e=>onChange(e.target.value)} disabled={busy||!editable||!!pending.current||!!submitPending.current}/>:
    <input style={entry} value={value} onChange={e=>onChange(e.target.value)} disabled={busy||!editable||!!pending.current||!!submitPending.current}/>}</label>;
  const tabItems=[{key:"ALL",label:"All Campaigns",count:summary?.total},
-  {key:"APPROVED",label:"Approved",count:summary?.active},
+  {key:"APPROVED",label:"Active",count:summary?.active},
   {key:"DRAFT",label:"Drafts",count:summary?.draft},
   {key:"CLOSED",label:"Completed",count:summary?.completed},
   {key:"WITHDRAWN",label:"Cancelled",count:summary?.cancelled}];
- const kpis=[{name:"Total Campaigns",count:summary?.total,style:styles.statBlue,icon:"◉"},
-  {name:"Approved Campaigns",count:summary?.active,style:styles.statGreen,icon:"✓"},
-  {name:"Draft Campaigns",count:summary?.draft,style:styles.statAmber,icon:"◷"},
-  {name:"Completed Campaigns",count:summary?.completed,style:styles.statPurple,icon:"▣"},
-  {name:"Cancelled Campaigns",count:summary?.cancelled,style:styles.statRed,icon:"×"}];
- return <section aria-label="Foundation campaigns" className={styles.workspace}>
+ const kpis=[{name:"Total Campaigns",count:summary?.total,style:styles.statBlue,icon:<Target size={20}/>},
+  {name:"Active Campaigns",count:summary?.active,style:styles.statGreen,icon:<CheckCircle size={20}/>},
+  {name:"Draft Campaigns",count:summary?.draft,style:styles.statAmber,icon:<Clock size={20}/>},
+  {name:"Completed Campaigns",count:summary?.completed,style:styles.statPurple,icon:<CheckSquare size={20}/>},
+  {name:"Cancelled Campaigns",count:summary?.cancelled,style:styles.statRed,icon:<XCircle size={20}/>}];
+ return <section aria-label="Foundation campaigns" className={styles.workspace+" "+styles.campaignWorkspace}>
   {!editing&&<>
    <div className={styles.statGrid} aria-label="Campaign source status overview">
     {kpis.map(item=><article className={styles.statCard+" "+item.style} key={item.name}>
@@ -215,10 +215,10 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
    </div>
    <div className={styles.overviewColumns}><div className={styles.donationReport}>
    <section className={styles.filterPanel} aria-label="Advanced campaign search and filters">
-    <div className={styles.filterHeader}><h2>Advanced Search &amp; Filters</h2><button type="button" aria-expanded={filtersVisible} onClick={()=>setFiltersVisible(v=>!v)}>{filtersVisible?"Hide Filters":"Show Filters"}</button></div>
+    <div className={styles.filterHeader}><h2><Filter size={15}/> Advanced Search &amp; Filters</h2><button type="button" aria-expanded={filtersVisible} onClick={()=>setFiltersVisible(v=>!v)}>{filtersVisible?"Hide Filters":"Show Filters"}</button></div>
     <div className={styles.filterGrid} hidden={!filtersVisible} style={filtersVisible?undefined:{display:"none"}}>
      <label style={field}>Search keyword<input style={entry} value={q} onChange={e=>setQ(e.target.value)}
-       placeholder="Campaign title or code" maxLength={80}/></label>
+       placeholder="Campaign Title, Code..." maxLength={80}/></label>
      <label style={field}>Campaign status<select style={entry} value={statusFilter}
       onChange={e=>{setStatusFilter(e.target.value);setOffset(0);}}>
       {tabItems.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}
@@ -270,22 +270,22 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       </nav>
       {canManage&&<button type="button" className={styles.launch}
        disabled={busy||!!pending.current||!!submitPending.current}
-       onClick={()=>{reset();setEditing(true);}}>Launch New Campaign</button>}
+       onClick={()=>window.location.assign("/admin/campaigns/new")}><Plus size={14}/> Launch New Campaign</button>}
      </div>
      {loading&&<p role="status">Verifying current campaign records…</p>}
      {!loading&&!rows.length&&<p className={styles.emptyCampaign}>No campaigns match the current filters.</p>}
      <div style={{display:"grid",gap:10,marginTop:12}}>
-      {rows.map(row=><article key={row.ref} style={{...panel,padding:12}}>
-       <div style={{...actions,justifyContent:"space-between"}}>
-        <div><strong>{row.title}</strong>
-         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · <span className={styles.statusPill}>{row.status==="APPROVED"?(row.publicLive?"Live on Website":row.publicationEnabled?"Approved · Not currently live":"Approved · Not Published"):row.status.replaceAll("_"," ")}</span> · {row.category}{(row.steps?.basic as {organizer?:string}|undefined)?.organizer?" · "+(row.steps?.basic as {organizer?:string}).organizer:""}{row.goalMinor?" · Goal ₹"+minorToRupees(row.goalMinor):""}</p></div>
-        <div style={actions}>
-         <button type="button" disabled={busy||!!pending.current||!!submitPending.current||!!lifecyclePending.current}
-          onClick={()=>void open(row)}>{canManage?"Open campaign":"View details"}</button>
+      {rows.map(row=><article key={row.ref} className={styles.campaignCard}>
+       <div className={styles.campaignCardTop}>
+        <div className={styles.campaignCardTitle}><strong>{row.title}</strong>
+         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · <span className={styles.statusPill} data-state={row.publicLive?"LIVE":row.status}>{row.status==="APPROVED"?(row.publicLive?"Live on Website":row.publicationEnabled?"Approved · Not currently live":"Approved · Not Published"):row.status.replaceAll("_"," ")}</span> · {row.category}{(row.steps?.basic as {organizer?:string}|undefined)?.organizer?" · "+(row.steps?.basic as {organizer?:string}).organizer:""}{row.goalMinor?" · Goal ₹"+minorToRupees(row.goalMinor):""}</p></div>
+        <div className={styles.campaignCardActions}>
+         <button type="button" className={styles.campaignAction} disabled={busy||!!pending.current||!!submitPending.current||!!lifecyclePending.current}
+          onClick={()=>void open(row)}><Eye size={14}/>{canManage?"Open campaign":"View details"}</button>
          {canManage&&(row.status==="APPROVED"||row.status==="PAUSED"||row.status==="DRAFT"||row.status==="RETURNED")&&
           <>{(row.status==="APPROVED"?[row.publicationEnabled?"UNPUBLISH":"PUBLISH","PAUSE","CLOSE","WITHDRAW"]:
             row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW",...(row.publicationEnabled?["UNPUBLISH"]:[])]:["WITHDRAW"]).map(action=>
-           <button key={action} type="button" className={action==="PUBLISH"?styles.launch:undefined} disabled={busy||!!pending.current||!!submitPending.current||
+           <button key={action} type="button" className={styles.campaignAction} data-action={action} disabled={busy||!!pending.current||!!submitPending.current||
              !!lifecyclePending.current&&(lifecyclePending.current.ref!==row.ref||lifecyclePending.current.action!==action)}
             onClick={()=>void lifecycle(row,action as "PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH")}>
             {lifecyclePending.current?.ref===row.ref&&lifecyclePending.current.action===action?"Retry ":""}
@@ -293,6 +293,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
            </button>)}</>}
         </div>
        </div>
+       <div className={styles.campaignMetrics}><div><small>Fundraising goal</small><strong>{row.goalMinor==null?"—":"₹"+minorToRupees(row.goalMinor)}</strong></div><div><small>Raised from verified donations</small><strong className={styles.raisedValue}>{row.raisedMinor==null?"—":"₹"+minorToRupees(row.raisedMinor)}</strong></div><div><small>Contributions</small><strong>{row.donationCount??"—"}</strong></div><div><small>Funding progress</small>{row.raisedMinor!=null&&row.goalMinor!=null&&BigInt(row.goalMinor)>0n?<progress max={100} value={Math.min(100,Number(BigInt(row.raisedMinor)*10000n/BigInt(row.goalMinor))/100)} aria-label={"Funding progress for "+row.title}/>:<strong>—</strong>}</div></div>
       </article>)}
      </div>
      <div style={{...actions,marginTop:12}}>
@@ -308,10 +309,10 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       <p>Awaiting verification: {summary?<button type="button" className={styles.inlineLink} onClick={()=>{setOffset(0);setStatusFilter("SUBMITTED");}}>View pending review</button>:"Not available"}</p>
       <p>Publish approved campaigns directly from their campaign card.</p></>}</section>
      <section className={styles.sideCard}><h3>Funding Overview (₹)</h3>
-      <p>Total goal: {summary?"₹"+minorToRupees(summary.goalMinor):"Not available"}</p>
-      <p>Raised so far (verified net): <strong>{summary?.raisedMinor!=null?"₹"+minorToRupees(summary.raisedMinor):"Unavailable in current finance scope"}</strong></p>
+      <div className={styles.fundingLine}><span>Total Goal</span><strong>{summary?"₹"+minorToRupees(summary.goalMinor):"—"}</strong></div>
+      <div className={styles.fundingLine}><span>Raised so far (verified net):</span><strong>{summary?.raisedMinor!=null?"₹"+minorToRupees(summary.raisedMinor):"—"}</strong></div>
       {summary?.raisedMinor!=null&&<><progress aria-label="Verified campaign funding progress" max={100} value={BigInt(summary.goalMinor)>0n?Math.min(100,Number(BigInt(summary.raisedMinor)*10000n/BigInt(summary.goalMinor))/100):0}/><p>Remaining to goal: <strong>₹{minorToRupees((BigInt(summary.goalMinor)>BigInt(summary.raisedMinor)?BigInt(summary.goalMinor)-BigInt(summary.raisedMinor):0n).toString())}</strong></p></>}
-      <p>Only verified net contributions to approved campaigns count. Pending requests are excluded.</p></section>
+      <p>Verified donations to approved campaigns, less confirmed refunds. Unverified payments are excluded.</p></section>
      <section className={styles.sideCard}><h3>Recent Activities</h3>
       {!activities.length?<p>No campaign activity yet.</p>:
        <div style={{display:"grid",gap:10}}>{activities.map((item,i)=>
@@ -326,12 +327,12 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
   </>}
   {editing&&<>
    <div className={styles.wizardIntro}>
-    <div><h2>{selected?"Campaign Details":"Create New Campaign"}</h2>
+    <div className={styles.wizardIntroIdentity}><span className={styles.wizardIntroIcon}><Megaphone size={24}/></span><div><h2>{selected?"Campaign Details":"Create New Campaign"}</h2>
      <p>Create and manage a campaign. Independent verification is required before it can appear publicly.</p>
-     {selected&&<p>Campaign code: {selected.code} · Revision {selected.revision}</p>}
-    </div>
-    <button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={reset}>
-     Back to Campaigns</button>
+     {selected&&<p>{selected.code}{selected.raisedMinor!=null?" · Raised ₹"+minorToRupees(selected.raisedMinor)+" · "+(selected.donationCount??"—")+" contributions":""}</p>}
+    </div></div>
+    <button type="button" disabled={busy||!!pending.current||!!submitPending.current} onClick={()=>{if(initialCreate){if(!hasUnsavedChanges||window.confirm("Discard unsaved campaign changes?"))window.location.assign("/admin/campaigns");}else reset();}}>
+     <ArrowLeft size={14}/> Back to Campaigns</button>
    </div>
    <nav aria-label="Campaign wizard steps" className={styles.stepsStrip}>
     {steps.map((name,i)=><button type="button" key={name} aria-current={i===step?"step":undefined}
@@ -441,13 +442,13 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       <div className={styles.previewThumb} aria-hidden={!(selected&&(draft.media.coverRef||draft.media.fileRef))}>
        {selected&&(draft.media.coverRef||draft.media.fileRef)?
         <img src={"/api/campaign-media/files/"+(draft.media.coverRef||draft.media.fileRef)} alt={draft.media.alt||draft.basic.title||"Campaign preview"} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:
-        "▧"}
+        <ImageIcon size={24}/>}
       </div>
       <strong>{draft.basic.title||"Campaign Title"}</strong>{draft.basic.organizer&&<p>{draft.basic.organizer}</p>}
       <p>{draft.basic.summary||"Short description will appear here when entered."}</p>
-      <p>Dates: {draft.budget.startAt||"Not set"} – {draft.budget.endAt||"Not set"}</p>
-      <p>Location: {draft.project.location||"Not set"}</p>
-      <p>Target: {draft.project.plannedBeneficiaries??"Not set"} beneficiaries (planned)</p>
+      <p><CalendarDays size={13}/> Dates: {draft.budget.startAt||"Not set"} – {draft.budget.endAt||"Not set"}</p>
+      <p><MapPin size={13}/> Location: {draft.project.location||"Not set"}</p>
+      <p><Users size={13}/> Target: {draft.project.plannedBeneficiaries??"Not set"} beneficiaries (planned)</p>
      </section>
      <section className={styles.wizardSideCard}><h3>Quick Actions</h3>
       <div className={styles.wizardQuick}>
