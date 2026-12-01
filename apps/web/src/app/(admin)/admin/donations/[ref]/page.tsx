@@ -37,7 +37,7 @@ export default async function DonationDetailPage({params}:{params:Promise<{ref:s
    canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace">
-    <DonationDetailWorkspace key={ref} donationRef={ref} canRecord={canRecord} canViewProof={actions.includes("documents.files.view")}/>
+    <DonationDetailWorkspace key={ref} donationRef={ref} canRecord={canRecord} canIssue={canRecord&&actions.includes("documents.files.manage")} canViewProof={actions.includes("documents.files.view")}/>
    </main></div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&
