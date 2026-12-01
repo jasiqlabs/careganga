@@ -6,12 +6,17 @@ const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,
  "Referrer-Policy":"no-referrer"}});
 export async function POST(req:NextRequest,ctx:Context){
  const parts=(await ctx.params).parts??[];
- const receipt=parts.length===2&&parts[0]==="receipt"&&(parts[1]==="download"||parts[1]==="correction-download"); // receipt/download
+ const resume=parts.length===1&&parts[0]==="resume";
+ const resumeReceipt=parts.length===1&&parts[0]==="resume-receipt";
+ const resumeClear=parts.length===1&&parts[0]==="resume-clear";
+ const cookieName="cg07_donation_resume";
+ const resumeToken=req.cookies.get(cookieName)?.value??"";
+ const receipt=resumeReceipt||parts.length===2&&parts[0]==="receipt"&&(parts[1]==="download"||parts[1]==="correction-download"); // receipt/download
  const correctionList=parts.length===2&&parts[0]==="receipt"&&parts[1]==="corrections";
  const receiptMessage=parts[0]==="receipt"&&(
   parts.length===2&&parts[1]==="message"||
   parts.length===3&&parts[1]==="message"&&parts[2]==="status");
- const path=receipt?"/api/public/donations/receipt/"+parts[1]:
+ const path=resumeReceipt?"/api/public/donations/receipt/download":resume||resumeClear?"/api/public/donations/status":receipt?"/api/public/donations/receipt/"+parts[1]:
   correctionList?"/api/public/donations/receipt/corrections":
   receiptMessage?"/api/public/donations/receipt/message"+
    (parts[2]==="status"?"/status":""):
@@ -25,7 +30,13 @@ export async function POST(req:NextRequest,ctx:Context){
   return reply({message:"Check the original donation form."},415);
  if(!process.env.BACKEND_URL)return reply({message:"Donation service unavailable."},503);
  let body:string;
- try{body=await req.text();if(body.length>5000)throw Error();JSON.parse(body);}
+ try{body=await req.text();if(body.length>5000)throw Error();const parsed=JSON.parse(body);
+  if(resume||resumeReceipt||resumeClear){
+   if(!/^[A-Za-z0-9_-]{43}$/.test(resumeToken))return reply({message:"No recent donation in this browser."},404);
+   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.keys(parsed).length)throw Error();
+   body=JSON.stringify({statusToken:resumeToken});
+  }
+ }
  catch{return reply({message:"Check donation amount and contact details."},400);}
  try{
   const response=await fetch(new URL(path,process.env.BACKEND_URL),{
@@ -42,7 +53,22 @@ export async function POST(req:NextRequest,ctx:Context){
     "Referrer-Policy":"no-referrer"}});
   }
   const value:unknown=await response.json().catch(()=>null);
-  if(response.ok&&value!==null)return reply(value,response.status);
+  if(response.ok&&value!==null){
+   if(resumeClear){
+    const v=value as {paymentVerified?:boolean;received?:boolean;status?:string};
+    if(v.paymentVerified!==true&&v.received!==true&&!["FAILED","EXPIRED"].includes(v.status??""))
+     return reply({message:"The original payment is not resolved. Check status before starting another donation."},409);
+    const cleared=reply({cleared:true});cleared.cookies.set(cookieName,"",{httpOnly:true,sameSite:"lax",secure:req.nextUrl.protocol==="https:",path:"/api/public/donations",maxAge:0});return cleared;
+   }
+   const result=reply(value,response.status);
+   if(parts.length===1&&parts[0]==="payment-link"){
+    const original=JSON.parse(body) as {webCheckout?:boolean;statusToken?:string};
+    const v=value as {status?:string;checkoutUrl?:string};
+    if(original.webCheckout===true&&typeof original.statusToken==="string"&&/^[A-Za-z0-9_-]{43}$/.test(original.statusToken)&&v.status==="LINK_READY"&&typeof v.checkoutUrl==="string")
+     result.cookies.set(cookieName,original.statusToken,{httpOnly:true,sameSite:"lax",secure:req.nextUrl.protocol==="https:",path:"/api/public/donations",maxAge:86400});
+   }
+   return result;
+  }
   const status=[400,401,403,404,409,429].includes(response.status)?response.status:503;
   return reply({message:status===409?"This donation request changed. Check original status before retrying.":
    status===429?"Too many requests. Try again shortly.":

@@ -23,6 +23,13 @@ const urlAllowed=(url:unknown):url is string=>{
   x.username===""&&x.password===""&&x.hash===""&&x.pathname.length>1;}
  catch{return false;}
 };
+function donationReturnUrl(){
+ const raw=process.env.PUBLIC_SITE_ORIGIN?.trim()||process.env.WEB_ORIGIN?.trim()||"";
+ try{const u=new URL(raw);if(u.username||u.password||u.search||u.hash||u.pathname!=="/"||
+  !(u.protocol==="https:"||(process.env.NODE_ENV!=="production"&&u.protocol==="http:"&&["localhost","127.0.0.1"].includes(u.hostname))))throw Error();
+  return new URL("/donate/success",u.origin).toString();
+ }catch{throw new ServiceUnavailableException("Public donation return address is unavailable.");}
+}
 function config():Settings{
  const id=process.env.CG07_RAZORPAY_KEY_ID??"",secret=process.env.CG07_RAZORPAY_KEY_SECRET??"",
   webhook=process.env.CG07_RAZORPAY_WEBHOOK_SECRET??"";
@@ -126,8 +133,10 @@ export class DonationOnlineService{
  async linkForStaff(raw:unknown,staff:StaffDonationContext){return this.linkInternal(raw,staff);}
  private async linkInternal(raw:unknown,staff?:StaffDonationContext){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>
-    !["statusToken","requestKey"].includes(k)))throw new BadRequestException("Check donation payment request.");
+    !["statusToken","requestKey","webCheckout"].includes(k)))throw new BadRequestException("Check donation payment request.");
   const v=raw as Record<string,unknown>,key=donationUuid(v.requestKey),proof=v.statusToken;
+  if(v.webCheckout!==undefined&&(v.webCheckout!==true||staff))throw new BadRequestException("Check donation checkout request.");
+  const returnUrl=v.webCheckout===true?donationReturnUrl():null;
   if(typeof proof!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(proof))
    throw new NotFoundException("Private donation proof unavailable.");
   await this.throttleLink(proof);
@@ -188,7 +197,8 @@ export class DonationOnlineService{
    link=await this.provider("","POST",{
     amount:Number(donation.amount_minor),currency:"INR",accept_partial:false,
     reference_id:reference,description:"CareGanga Foundation donation "+donation.donation_number,
-    expire_by:Math.floor(Date.now()/1000)+3600,notify:{sms:false,email:false}
+    expire_by:Math.floor(Date.now()/1000)+3600,notify:{sms:false,email:false},
+    ...(returnUrl?{callback_url:returnUrl,callback_method:"get"}:{})
    });
   }catch{
    await this.db.query("UPDATE donation_payment_attempt SET status='OUTCOME_UNKNOWN' "+

@@ -256,11 +256,11 @@ export class DonationAdminService{
   const rows=await this.db.query<{
    donationNumber:string;amountMinor:string;currency:string;status:string;
    method:string|null;campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:Date;
-   donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;posted:boolean;invalidRefund:boolean;supportType:string|null;donationSource:string|null;projectTitle:string|null}>(
+   donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;posted:boolean;invalidRefund:boolean;paymentVerified:boolean;supportType:string|null;donationSource:string|null;projectTitle:string|null}>(
     "SELECT d.id AS \"donationRef\",d.donation_number AS \"donationNumber\",d.amount_minor::text AS \"amountMinor\","+
     "d.currency,d.source_status AS status,m.method,c.title AS \"campaignTitle\","+
     "b.name AS \"branchName\",e.voucher_reference AS voucher,d.created_at AS \"createdAt\",support.support_type AS \"supportType\",support.donation_source AS \"donationSource\",project.title AS \"projectTitle\","+
-    `${postedProof("d")} AS posted,${refundAmount("d")}::text AS "refundMinor",${invalidRefund("d")} AS "invalidRefund",coalesce((SELECT CASE WHEN rec.status='ISSUED' AND NOT ${receiptProof("d","rec")} THEN 'RECONCILIATION_REQUIRED' ELSE rec.status END FROM cg19_donation_receipt_document rec WHERE rec.root_realm_id=d.root_realm_id AND rec.donation_id=d.id),'NOT_ISSUED') AS "receiptStatus",`+
+    `${postedProof("d")} AS posted,EXISTS(SELECT 1 FROM donation_payment_event p JOIN donation_payment_attempt pa ON pa.root_realm_id=p.root_realm_id AND pa.id=p.attempt_id AND pa.donation_id=p.donation_id WHERE p.root_realm_id=d.root_realm_id AND p.donation_id=d.id AND p.provider='razorpay' AND pa.provider=p.provider AND pa.method='ONLINE' AND pa.merchant_reference=p.merchant_reference AND p.outcome='SUCCESS' AND p.amount_minor=d.amount_minor AND p.currency=d.currency AND p.signed_verified_at IS NOT NULL AND p.provider_payment_id IS NOT NULL AND pa.status IN('VERIFIED_EXTERNAL','RECEIVED_POSTED')) AS "paymentVerified",${refundAmount("d")}::text AS "refundMinor",${invalidRefund("d")} AS "invalidRefund",coalesce((SELECT CASE WHEN rec.status='ISSUED' AND NOT ${receiptProof("d","rec")} THEN 'RECONCILIATION_REQUIRED' ELSE rec.status END FROM cg19_donation_receipt_document rec WHERE rec.root_realm_id=d.root_realm_id AND rec.donation_id=d.id),'NOT_ISSUED') AS "receiptStatus",`+
     "(SELECT corr.correction_number FROM cg19_donation_receipt_correction corr "+
     "WHERE corr.root_realm_id=d.root_realm_id AND corr.donation_id=d.id "+
     "AND corr.status='ISSUED' ORDER BY corr.issued_at DESC,corr.id DESC LIMIT 1) "+
@@ -327,7 +327,7 @@ export class DonationAdminService{
    const last=rows.rows.slice(0,25).at(-1);
    const nextCursor=rows.rows.length>25&&last?
     Buffer.from(JSON.stringify({t:last.createdAt.toISOString(),id:last.donationRef})).toString("base64url"):null;
-   return {items:rows.rows.slice(0,25).map(r=>{const invalid=r.currency!=="INR"||r.posted!==(r.status==="RECEIVED_POSTED")||r.invalidRefund||BigInt(r.refundMinor)>BigInt(r.amountMinor);return {...r,status:invalid?"RECONCILIATION_PENDING":r.status,refundMinor:invalid?"0":r.refundMinor,receiptStatus:invalid?"RECONCILIATION_REQUIRED":r.receiptStatus,latestCorrectionNumber:invalid?null:r.latestCorrectionNumber};}),hasMore:rows.rows.length>25,offset:f.offset,nextCursor,
+   return {items:rows.rows.slice(0,25).map(r=>{const invalid=r.currency!=="INR"||r.posted!==(r.status==="RECEIVED_POSTED")||r.invalidRefund||BigInt(r.refundMinor)>BigInt(r.amountMinor);return {...r,paymentVerified:!invalid&&r.paymentVerified,status:invalid?"RECONCILIATION_PENDING":r.status,refundMinor:invalid?"0":r.refundMinor,receiptStatus:invalid?"RECONCILIATION_REQUIRED":r.receiptStatus,latestCorrectionNumber:invalid?null:r.latestCorrectionNumber};}),hasMore:rows.rows.length>25,offset:f.offset,nextCursor,
    branchSelection:f.branchRef,branchOptions:[
       {value:"ALL",label:scope.all?"Foundation and all branches":"All permitted branches"},
       ...(scope.all?[{value:"FOUNDATION",label:"Foundation-wide only"}]:[]),
