@@ -59,6 +59,16 @@ export class DonationReceiptDocumentService{
     receiptNumber:doc?.status==="ISSUED"?doc.receipt_number:null};
   });
  }
+ /** Reuse the persisted request key after refresh, never create a second original. */
+ async ensureForStaff(token:string,donationInput:string){
+  const a=await this.actor(token,true),donation=ref(donationInput);
+  const key=await this.inTx(async tx=>{
+   await this.source.original(tx,a,donation);
+   const existing=(await tx.query<{issue_key:string}>("SELECT issue_key FROM cg19_donation_receipt_document WHERE root_realm_id=$1 AND donation_id=$2",[a.realmId,donation])).rows[0];
+   return existing?.issue_key??donation;
+  });
+  return this.issue(token,donation,key);
+ }
  async issue(token:string,donationInput:string,keyInput:string){
   const a=await this.actor(token,true),donation=ref(donationInput),key=ref(keyInput);
   const {source,receipt,created}=await this.inTx(async tx=>{
