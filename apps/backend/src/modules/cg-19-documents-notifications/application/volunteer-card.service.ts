@@ -349,8 +349,10 @@ export class VolunteerCardService{
  }
  async notificationPack(realm:string,caseId:string,email:string|null){
   const proof=()=>this.run(async tx=>{
-   const row=(await tx.query<Card&{email_verified:boolean}>(`SELECT card.*,COALESCE(a.email_verified_at IS NOT NULL AND lower(a.normalized_email)=lower($3),false) AS email_verified
+   const row=(await tx.query<Card&{recipient_matches:boolean}>(`SELECT card.*,COALESCE($3 IS NOT NULL AND lower(trim(app.contact_email))=lower(trim($3)) AND lower(trim(snap.source_snapshot->'record'->>'contact_email'))=lower(trim($3)) AND (a.email_verified_at IS NULL OR lower(trim(a.normalized_email))=lower(trim($3))),false) AS recipient_matches
     FROM volunteer_approval_effect e JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
+    JOIN volunteer_application app ON app.root_realm_id=c.realm_id AND app.id=c.volunteer_application_id AND app.applicant_account_ref=c.proposer_id AND app.submitted_digest=c.volunteer_review_digest
+    JOIN volunteer_review_snapshot snap ON snap.root_realm_id=c.realm_id AND snap.id=c.volunteer_review_ref AND snap.application_id=app.id AND snap.application_version=c.volunteer_application_version AND snap.source_digest=c.volunteer_review_digest AND snap.submitted_by=c.proposer_id
     JOIN volunteer v ON v.root_realm_id=e.root_realm_id AND v.id=e.volunteer_id AND v.account_ref=c.proposer_id
     JOIN account a ON a.realm_id=v.root_realm_id AND a.id=v.account_ref AND a.status='ACTIVE'
     JOIN cg19_volunteer_card card ON card.root_realm_id=v.root_realm_id AND card.volunteer_id=v.id AND card.state='ISSUED'
@@ -364,9 +366,10 @@ export class VolunteerCardService{
   });
   const first=await proof();if(!first)return null;
   const attachments:{filename:string;content:Buffer;contentType:string}[]=[];
-  if(first.row.email_verified&&email){
+  if(email&&!first.row.recipient_matches)throw new ForbiddenException("Document recipient does not match the original application email.");
+  if(email){
    for(const f of first.files){const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:10485760});if(hash(bytes)!==f.content_sha256)throw conflict();attachments.push({filename:"CareGanga-Volunteer-"+f.kind.toLowerCase()+".pdf",content:bytes,contentType:"application/pdf"});}
-   const after=await proof();if(!after?.row.email_verified||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw conflict();
+   const after=await proof();if(!after?.row.recipient_matches||after.row.id!==first.row.id||JSON.stringify(after.files)!==JSON.stringify(first.files))throw conflict();
   }
   const row=first.row;
   return {memberNumber:row.source_snapshot.volunteerNumber,issueDate:row.issued_at??row.created_at,startsOn:row.source_snapshot.joinedOn,expiresOn:row.source_snapshot.layoutVersion?volunteerValidity(row.created_at):null,attachments};
