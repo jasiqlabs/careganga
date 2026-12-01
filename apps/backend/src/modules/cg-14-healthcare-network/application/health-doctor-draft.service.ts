@@ -151,9 +151,10 @@ export class HealthDoctorDraftService{
     return this.sessions.requireAction(bearer,action);
   }
   async create(bearer:string,body:unknown){
+    const actor=await this.actor(bearer,"health.doctors.manage");
     const x=object(body,"doctor");
     fields(x,["requestKey","doctor"],"doctor");
-    const draft=parseDraft(x.doctor),actor=await this.actor(bearer,"health.doctors.manage");
+    const draft=parseDraft(x.doctor);
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.doctors.manage");
       const cmd=await this.command(tx,actor,"DOCTOR_DRAFT_CREATE",x.requestKey,draft);
@@ -177,10 +178,10 @@ export class HealthDoctorDraftService{
     });
   }
   async update(bearer:string,doctorRef:string,body:unknown){
+    const actor=await this.actor(bearer,"health.doctors.manage");
     const ref=validId(doctorRef,"doctorRef"),x=object(body,"doctor");
     fields(x,["requestKey","expectedVersion","doctor"],"doctor");
     const draft=parseDraft(x.doctor),v=expected(x.expectedVersion);
-    const actor=await this.actor(bearer,"health.doctors.manage");
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.doctors.manage");
       const cmd=await this.command(tx,actor,"DOCTOR_DRAFT_UPDATE",x.requestKey,
@@ -254,10 +255,10 @@ export class HealthDoctorDraftService{
         professionalLicenseValidThrough:d.professional_license_valid_through}};
   }
   async proposeCenter(bearer:string,doctorRef:string,body:unknown){
+    const actor=await this.actor(bearer,"health.doctors.manage");
     const ref=validId(doctorRef,"doctorRef"),x=object(body,"center");
     fields(x,["requestKey","centerRef"],"center");
     const centerRef=validId(x.centerRef,"centerRef");
-    const actor=await this.actor(bearer,"health.doctors.manage");
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.doctors.manage");
       const cmd=await this.command(tx,actor,"DOCTOR_CENTER_PROPOSE",x.requestKey,
@@ -341,10 +342,10 @@ export class HealthDoctorDraftService{
     });
   }
   async proposeOwnCenter(bearer:string,centerRef:string,body:unknown){
+    const actor=await this.actor(bearer,"health.centers.draft.edit");
     const center=validId(centerRef,"centerRef"),x=object(body,"center");
     fields(x,["requestKey","doctorRef"],"center");
     const doctor=validId(x.doctorRef,"doctorRef");
-    const actor=await this.actor(bearer,"health.centers.draft.edit");
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.centers.draft.edit");
       await this.assertOwnCenter(tx,actor,center);
@@ -369,12 +370,12 @@ export class HealthDoctorDraftService{
     });
   }
   async suspendDoctor(bearer:string,doctorRef:string,body:unknown){
+    const actor=await this.actor(bearer,"health.doctors.verify");
     const ref=validId(doctorRef,"doctorRef"),x=object(body,"doctor");
     fields(x,["requestKey","expectedVersion","currentPassword"],"doctor");
     const v=expected(x.expectedVersion);
     if(typeof x.currentPassword!=="string")
       throw new BadRequestException({code:"HEALTH_DOCTOR_FIELD_INVALID",field:"currentPassword"});
-    const actor=await this.actor(bearer,"health.doctors.verify");
     await this.sessions.limitFoundationRootProof(actor);
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.doctors.verify");
@@ -423,12 +424,12 @@ export class HealthDoctorDraftService{
       providerName:x.legal_name,pinCode:x.pin_code}))};
   }
   async approveCenter(bearer:string,doctorRef:string,associationRef:string,body:unknown){
+    const actor=await this.actor(bearer,"health.doctors.verify");
     const doctorId=validId(doctorRef,"doctorRef");
     const associationId=validId(associationRef,"associationRef");
     const x=object(body,"center");
     fields(x,["requestKey","expectedVersion"],"center");
     const v=expected(x.expectedVersion);
-    const actor=await this.actor(bearer,"health.doctors.verify");
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.doctors.verify");
       const cmd=await this.command(tx,actor,"DOCTOR_CENTER_APPROVE",x.requestKey,
@@ -479,12 +480,12 @@ export class HealthDoctorDraftService{
     });
   }
   async suspendCenter(bearer:string,doctorRef:string,associationRef:string,body:unknown){
+    const actor=await this.actor(bearer,"health.doctors.verify");
     const doctorId=validId(doctorRef,"doctorRef");
     const associationId=validId(associationRef,"associationRef");
     const x=object(body,"center");
     fields(x,["requestKey","expectedVersion"],"center");
     const v=expected(x.expectedVersion);
-    const actor=await this.actor(bearer,"health.doctors.verify");
     return this.transaction(async tx=>{
       await this.identity.assertCurrent(tx,actor,"health.doctors.verify");
       const cmd=await this.command(tx,actor,"DOCTOR_CENTER_SUSPEND",x.requestKey,

@@ -270,6 +270,7 @@ export class HealthNetworkService{
     return role.rows[0]?.allowed===true;
   }
   async createProvider(bearer:string,body:unknown){
+    const actor=await this.allowed(bearer,"health.providers.manage");
     const input=record(body,"provider");
     only(input,["requestKey","provider","centers"],"provider");
     const provider=parseProvider(input.provider);
@@ -278,7 +279,6 @@ export class HealthNetworkService{
     const centers=input.centers.map(parseCenter);
     if(new Set(centers.map(x=>x.centerCode)).size!==centers.length)
       throw new BadRequestException({code:"HEALTH_DUPLICATE",field:"centerCode"});
-    const actor=await this.allowed(bearer,"health.providers.manage");
     return this.transact(async client=>{
       await this.identity.assertCurrent(client,actor,"health.providers.manage");
       const payload={provider,centers};
@@ -351,11 +351,11 @@ export class HealthNetworkService{
       }))};
   }
   async updateProvider(bearer:string,providerRef:string,body:unknown){
+    const actor=await this.allowed(bearer,"health.providers.manage");
     const input=record(body,"provider");
     only(input,["requestKey","expectedVersion","provider"],"provider");
     const ref=uuid(providerRef,"providerRef"),expected=version(input.expectedVersion);
     const draft=parseProvider(input.provider);
-    const actor=await this.allowed(bearer,"health.providers.manage");
     return this.transact(async client=>{
       await this.identity.assertCurrent(client,actor,"health.providers.manage");
       const cmd=await this.command(client,actor,"PROVIDER_UPDATE",input.requestKey,
@@ -431,11 +431,11 @@ export class HealthNetworkService{
         capabilities:capabilities.rows.map(s=>s.capability_code)}};
   }
   async createCenter(bearer:string,providerRef:string,body:unknown){
+    const actor=await this.allowed(bearer,"health.providers.manage");
     const input=record(body,"center");
     only(input,["requestKey","expectedVersion","center"],"center");
     const ref=uuid(providerRef,"providerRef"),expected=version(input.expectedVersion);
     const center=parseCenter(input.center);
-    const actor=await this.allowed(bearer,"health.providers.manage");
     return this.transact(async client=>{
       await this.identity.assertCurrent(client,actor,"health.providers.manage");
       const cmd=await this.command(client,actor,"CENTER_CREATE",input.requestKey,{ref,expected,center});
@@ -475,12 +475,12 @@ export class HealthNetworkService{
     return center.rows[0];
   }
   async updateCenter(bearer:string,centerRef:string,body:unknown,own=false){
+    const capability=own?"health.centers.draft.edit":"health.providers.manage";
+    const actor=await this.allowed(bearer,capability);
     const input=record(body,"center");
     only(input,["requestKey","expectedVersion","center"],"center");
     const ref=uuid(centerRef,"centerRef"),expected=version(input.expectedVersion);
     const draft=parseCenter(input.center);
-    const capability=own?"health.centers.draft.edit":"health.providers.manage";
-    const actor=await this.allowed(bearer,capability);
     return this.transact(async client=>{
       await this.identity.assertCurrent(client,actor,capability);
       const cmd=await this.command(client,actor,"CENTER_UPDATE",input.requestKey,
@@ -622,6 +622,7 @@ export class HealthNetworkService{
     }:null};
   }
   async saveFinanceReference(bearer:string,providerRef:string,body:unknown){
+    const actor=await this.allowed(bearer,"health.providers.finance.manage");
     const input=record(body,"finance");
     only(input,["requestKey","expectedVersion","fileRef","maskedLabel"],"finance");
     const ref=uuid(providerRef,"providerRef");
@@ -631,7 +632,6 @@ export class HealthNetworkService{
     // is accepted: only a visible redacted label + verified CG-19 private file.
     if(!/^(?:[*•xX]{4,}|[A-Za-z ]{1,24}[*•xX]{4,})[0-9]{4}$/.test(masked))
       throw new BadRequestException({code:"HEALTH_FINANCE_MASK_INVALID",field:"maskedLabel"});
-    const actor=await this.allowed(bearer,"health.providers.finance.manage");
     return this.transact(async client=>{
       await this.identity.assertCurrent(client,actor,"health.providers.finance.manage");
       const cmd=await this.command(client,actor,"FINANCE_REF_SAVE",input.requestKey,
@@ -689,12 +689,12 @@ export class HealthNetworkService{
   }
   async revokeRepresentative(bearer:string,centerRef:string,
     affiliationRef:string,body:unknown){
+    const actor=await this.allowed(bearer,"health.providers.manage");
     const input=record(body,"representative");
     only(input,["requestKey","expectedVersion"],"representative");
     const ref=uuid(centerRef,"centerRef"),
       assignment=uuid(affiliationRef,"affiliationRef"),
       expected=version(input.expectedVersion);
-    const actor=await this.allowed(bearer,"health.providers.manage");
     return this.transact(async client=>{
       await this.identity.assertCurrent(client,actor,"health.providers.manage");
       const cmd=await this.command(client,actor,"CENTER_REVOKE",input.requestKey,
@@ -728,8 +728,6 @@ export class HealthNetworkService{
     return this.representativeIdentity.eligibleRepresentativeOptions(bearer,search??"");
   }
   async geo(bearer:string,level:string,parentRef?:string){
-    if(!["STATE","DISTRICT","SUBDIVISION","BLOCK"].includes(level))
-      throw new BadRequestException({code:"HEALTH_FIELD_INVALID",field:"level"});
     // An affiliated representative needs limited geography names for their
     // center draft, without CG-02 private Foundation branch information.
     let actor:Actor;
@@ -738,6 +736,8 @@ export class HealthNetworkService{
       if(!(e instanceof ForbiddenException))throw e;
       actor=await this.allowed(bearer,"health.centers.draft.edit");
     }
+    if(!["STATE","DISTRICT","SUBDIVISION","BLOCK"].includes(level))
+      throw new BadRequestException({code:"HEALTH_FIELD_INVALID",field:"level"});
     const rows=await this.db.query<{id:string;display_name:string;level:string}>(
       "SELECT area.id,area.display_name,area.level FROM geography_area area "+
       "WHERE area.root_realm_id=$1 AND area.status='ACTIVE' AND area.level=$2 AND "+
