@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -25,7 +26,7 @@ async function proxy(request:NextRequest,ctx:Context,method:Method){
   (!list&&params.size>0)||
   (list&&params.has("page")&&!/^[1-9][0-9]{0,3}$/.test(params.get("page")??"")))
   return json({message:"Invalid reward page."},400);
- if(method==="POST"&&request.headers.get("origin")!==request.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(request))
   return json({message:"Use the authenticated CareGanga rewards form."},403);
  const token=(await cookies()).get("cg_community_session")?.value;
  if(!token)return json({message:"Sign in to request a verified reward."},401);

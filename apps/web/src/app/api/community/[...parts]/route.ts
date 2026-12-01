@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -73,7 +74,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  let target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
  const route=parts.join("/");
- if(method!=="GET"&&request.headers.get("origin")!==request.nextUrl.origin)return reply({message:"Submit this form from the CareGanga website."},403);
+ if(method!=="GET"&&!isAllowedOrigin(request))return reply({message:"Submit this form from the CareGanga website."},403);
  const volunteerGuestStart=guestScoped&&route==="volunteers/applications/guest-registration";
  const publicRoute=["signup/start","signup","login","applications/guest-registration","applications/registration-options","applications/registration-postal-lookup"].includes(route)||volunteerGuestStart;
  const jar=await cookies();

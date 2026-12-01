@@ -273,6 +273,22 @@ async function grantCmsUpgradeRuntime(c,role){
  await c.query("GRANT SELECT,INSERT ON TABLE public.cms_release_install TO "+q);
  await c.query("GRANT SELECT,INSERT,DELETE ON TABLE public.cms_release_asset TO "+q);
 }
+const UPGRADE_RUNTIME_TABLES=new Map([
+ ["10002_cg09_membership_razorpay_checkout.sql",["membership_online_attempt","membership_online_event"]],
+ ["10003_cg04_guest_membership_session.sql",["membership_guest_session"]],
+ ["10004_cg04_volunteer_guest_intake.sql",["volunteer_guest_session"]],
+ ["10005_cg04_volunteer_document_review_notes.sql",["volunteer_document_review","volunteer_internal_note"]],
+ ["10006_cg04_volunteer_staff_registration.sql",["volunteer_staff_registration"]],
+ ["10007_cg19_volunteer_pack.sql",["cg19_volunteer_pack_document"]]
+]);
+async function grantUpgradeTablesRuntime(c,role,pending){
+ const q=ident(role);
+ for(const u of pending){
+  const tables=UPGRADE_RUNTIME_TABLES.get(u.filename);
+  if(!tables)continue;
+  for(const t of tables)await c.query("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public."+ident(t)+" TO "+q);
+ }
+}
 // The only normal startup DDL path. The build contract, database major, exact
 // historical checksums, blank check and release lock are mandatory. No reset,
 // guessed repair, historical replay, credential provisioning or destructive DDL.
@@ -311,10 +327,13 @@ async function prepareDeployment(){
     const pending=release.upgrades.slice(rows.length-release.manifest.migrations.length);
     await transaction(owner,async()=>{
      await applyUpgrades(owner,pending);
-     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
-      await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
-     if(roles.ownerRole!==roles.runtimeRole&&pending.some(x=>x.filename==="10007_cg19_application_notifications.sql"))
-      await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
+     if(roles.ownerRole!==roles.runtimeRole){
+      if(pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
+       await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
+      await grantUpgradeTablesRuntime(owner,roles.runtimeRole,pending);
+      if(pending.some(x=>x.filename==="10010_cg19_application_notifications.sql"))
+       await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
+     }
      requireLedger(await ledger(owner),release.current);
     });
     console.log("CareGanga database upgraded and verified.");

@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -77,7 +78,7 @@ function allowed(parts:string[],method:string){
 async function proxy(req:NextRequest,parts:string[],method:string){
  if(!allowed(parts,method))
   return NextResponse.json({message:"This employee action is unavailable."},{status:404});
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return NextResponse.json({message:"Please submit this form from CareGanga."},{status:403});
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return NextResponse.json({message:"Please sign in again."},{status:401});

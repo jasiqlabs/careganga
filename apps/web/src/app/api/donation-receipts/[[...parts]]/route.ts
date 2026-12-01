@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,7 +12,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
    !(parts[1]==="status"&&method==="GET"||
     ["issue","correction"].includes(parts[1])&&method==="POST"))
   return reply({message:"Original document action unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return reply({message:"Use the authorized Foundation documents panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return reply({message:"Sign in again to review original receipts."},401);

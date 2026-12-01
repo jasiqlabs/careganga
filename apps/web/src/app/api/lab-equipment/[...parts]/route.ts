@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -29,7 +30,7 @@ function allowed(parts:string[],method:string){
 async function request(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!allowed(parts,method))
   return fail(404,"This laboratory equipment action is unavailable.");
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return fail(403,"Submit equipment updates through the authorized CareGanga page.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in with your assigned laboratory account.");

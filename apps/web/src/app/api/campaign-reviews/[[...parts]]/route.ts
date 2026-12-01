@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,7 +12,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
     (method==="GET"||parts[0]==="policy"&&method==="POST")||
    parts.length===2&&UUID.test(parts[0])&&parts[1]==="decide"&&method==="POST";
  if(!valid)return respond({message:"Campaign review action unavailable."},404);
- if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method!=="GET"&&!isAllowedOrigin(req))
   return respond({message:"Only authorized Foundation staff requests are accepted."},403);
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return respond({message:"Sign in to review campaigns."},401);

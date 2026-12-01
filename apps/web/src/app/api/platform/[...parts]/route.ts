@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -36,7 +37,7 @@ function permitted(parts:string[],method:string):boolean{
 }
 async function proxy(req:NextRequest,parts:string[],method:"GET"|"POST"|"PATCH"){
   if(!permitted(parts,method))return reply("This action is not available.",404);
-  if(method!=="GET"&&req.headers.get("origin")!==req.nextUrl.origin)
+  if(method!=="GET"&&!isAllowedOrigin(req))
     return reply("Please retry from CareGanga.",403);
   const token=(await cookies()).get("cg_staff_session")?.value;
   if(!token)return reply("Sign in to view platform settings.",401);

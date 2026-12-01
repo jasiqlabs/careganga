@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -12,7 +13,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
   (parts.length===1&&UUID.test(parts[0])):
   parts.length===2&&UUID.test(parts[0])&&parts[1]==="decide";
  if(!valid)return fail(404,"This review action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Submit your decision from CareGanga.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in to review doctor leave.");

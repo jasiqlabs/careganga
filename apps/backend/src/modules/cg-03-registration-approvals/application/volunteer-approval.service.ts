@@ -11,6 +11,7 @@ import {VolunteerEvidenceService} from "../../cg-19-documents-notifications/appl
 import {recordCommittedReferralAttribution} from "../../cg-13-referrals-rewards/application/committed-referral.source";
 import {creditVerifiedCG04Qualification} from "../../cg-13-referrals-rewards/application/verified-qualification.source";
 import {int,object,pick,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-input";
+import {ensureApplicationReviewProcessInTx} from "./ensure-application-review-process";
 type Case={id:string;case_number:string;proposer_id:string;volunteer_review_ref:string;volunteer_application_id:string;volunteer_application_version:number;volunteer_review_digest:string;status:string;revision:number;process_id:string;current_step:number;submitted_at:Date};
 type Snapshot={id:string;source_digest:string;source_snapshot:Record<string,unknown>;application_version:number;submitted_by:string;request_key:string};
 const changed=()=>new ConflictException("The application or review changed. Refresh and review the current record.");
@@ -25,7 +26,7 @@ export class VolunteerApprovalService{
  private async reviewer(token:string){const a=await this.sessions.requireAction(token,"approvals.review");await this.sessions.requireAction(token,"volunteers.applications.review");return a;}
  private async authority(tx:PoolClient,a:Actor){await this.owner.verifyReviewer(tx,a,"approvals.review",true);await this.identity.assertCurrent(tx,a,"volunteers.applications.review");await this.identity.assertCurrent(tx,a,"documents.files.view");}
  private async process(tx:PoolClient,root:string){return (await tx.query<{id:string;version:number}>("SELECT p.id,p.version FROM cg03_volunteer_process_current cur JOIN cg03_process p ON p.id=cur.process_id AND p.realm_id=cur.realm_id WHERE cur.realm_id=$1 AND p.process_kind='VOLUNTEER_APPLICATION' FOR SHARE OF p",[root])).rows[0];}
- async policy(token:string){const a=await this.reviewer(token);return this.run(a,async tx=>{await this.authority(tx,a);const p=await this.process(tx,a.realmId);return {configured:!!p,version:p?.version??0};});}
+ async policy(token:string){const a=await this.reviewer(token);return this.run(a,async tx=>{await this.authority(tx,a);const p=await ensureApplicationReviewProcessInTx(tx,a.realmId,"VOLUNTEER_APPLICATION");return {configured:!!p,version:p?.version??0};});}
  async configure(token:string,raw:unknown){
   const x=object(raw,["currentPassword"]);if(typeof x.currentPassword!=="string"||x.currentPassword.length<8||Buffer.byteLength(x.currentPassword)>1024)throw new BadRequestException("Enter your current password to configure volunteer review.");
   const password=x.currentPassword,a=await this.sessions.requireAction(token,"approvals.process.manage");await this.sessions.limitFoundationRootProof(a);
@@ -54,7 +55,7 @@ export class VolunteerApprovalService{
     const duplicate=await tx.query("SELECT 1 FROM volunteer_application v JOIN volunteer_application current ON current.root_realm_id=v.root_realm_id AND current.id=$2 WHERE v.root_realm_id=$1 AND v.id<>current.id AND v.contact_mobile=current.contact_mobile AND lower(v.contact_email)=lower(current.contact_email) AND lower(v.first_name)=lower(current.first_name) AND lower(v.last_name)=lower(current.last_name) AND v.date_of_birth=current.date_of_birth AND v.status IN('SUBMITTED','RETURNED','APPROVED') LIMIT 1",[a.realmId,id]);
     if(duplicate.rowCount)throw new ConflictException("An application may already exist for these details. Contact the Foundation for assistance.");
    }
-   const process=await this.process(tx,a.realmId);if(!process)throw new ConflictException("Foundation volunteer review is not configured. Your draft is saved; please contact the Foundation.");
+   const process=await ensureApplicationReviewProcessInTx(tx,a.realmId,"VOLUNTEER_APPLICATION");if(!process)throw new ConflictException("Foundation volunteer review is not configured. Your draft is saved; please contact the Foundation.");
    await this.owner.requireDistinctFinalReviewer(tx,a.realmId,a.accountId);
    const files=await this.evidence.frozenProof(tx,a.realmId,id,expected),next=expected+1,source={record:row.source,files},digest=hash([id,next,source]);
    if(a.volunteerGuest&&!a.volunteerStaff&& !["VOLUNTEER_IDENTITY_PROOF","VOLUNTEER_PORTRAIT","VOLUNTEER_IDENTITY_BACK","VOLUNTEER_PAN_FRONT","VOLUNTEER_PAN_BACK"].every(kind=>files.some(f=>f.classification===kind)))throw new ConflictException("Upload all required volunteer documents before submitting.");

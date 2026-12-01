@@ -130,7 +130,7 @@ export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initial
  return <section className={`cg04-admin cg04-review ${styles.review}`}><header className="cg04-header"><div><small>REGISTRATION &amp; APPROVAL</small><h1>{selected?"Membership Application Details":"Membership Applications"}</h1></div></header>
  {!!error&&<p role="alert" className="cg04-error">{error}</p>}{!!note&&<p role="status" className="cg04-panel">{note}</p>}
  {policy&&!policy.configured&&<section className="cg04-panel"><h2>Membership review not configured</h2><p>Applications remain saved but cannot enter review until the protected Foundation approval workflow is configured.</p>
- {canConfigure&&<form onSubmit={e=>void configure(e)}><label>Confirm your current Foundation password<input type="password" required minLength={8} value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label><button className="cg04-primary" disabled={busy}>Configure original CG-03 approval</button></form>}
+ {canConfigure&&<form onSubmit={e=>void configure(e)}><label>Confirm your current Foundation password<input type="password" autoComplete="new-password" required minLength={8} value={configPassword} onChange={e=>setConfigPassword(e.target.value)}/></label><button className="cg04-primary" disabled={busy}>Configure original CG-03 approval</button></form>}
  {!canConfigure&&<p>Ask an authorized Foundation administrator to configure the review process.</p>}</section>}
  <section className="cg04-panel" hidden={!!selected||!!initialCaseRef}><h2>Advanced Filters</h2>
  <form className="cg04-review-filters" onSubmit={applySearch}>

@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -13,7 +14,7 @@ const reply=(status:number,message:string)=>NextResponse.json({message},{
  status,headers:{"Cache-Control":"no-store"}});
 async function forward(req:NextRequest,parts:string[],method:"GET"|"POST"){
  if(!allowed(parts,method))return reply(404,"This slip action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return reply(403,"Submit this request from CareGanga.");
  const isGrantedRead=parts.length===3&&parts[2]==="restricted-file";
  const grant=isGrantedRead?req.nextUrl.searchParams.get("grant"):null;

@@ -1,7 +1,7 @@
 import {PDFDocument,StandardFonts,rgb,type PDFFont,type PDFImage,type PDFPage} from "pdf-lib";
 import sharp from "sharp";
 import type {MemberDocumentKind,MemberPackSource,MembershipPaymentSlipSource,VerifiedMemberBrand} from "./member-pack-renderer";
-type Input={pdf:PDFDocument;font:PDFFont;logo:PDFImage;signature:PDFImage;seal:PDFImage;portrait?:PDFImage;kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;volunteer:boolean;issueDate:string;joinedDate:string;validity:string;cardValidity:string;drawQr:(p:PDFPage,x:number,y:number,size:number)=>void};
+type Input={revision?:3;pdf:PDFDocument;font:PDFFont;logo:PDFImage;signature:PDFImage;seal:PDFImage;portrait?:PDFImage;kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;volunteer:boolean;issueDate:string;joinedDate:string;validity:string;cardValidity:string;drawQr:(p:PDFPage,x:number,y:number,size:number)=>void};
 const N="#092c61",G="#18823c",B="#0869af",Ink="#172331",Grey="#535d69",Red="#e51d4d",Gold="#d7a132",Pale="#eef5fc",White="#ffffff";
 const c=(hex:string)=>rgb(parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255);
 const esc=(s:string)=>s.replace(/[\u0000-\u001f\u007f]/g," ").trim();
@@ -31,6 +31,7 @@ const iconPaths:Record<string,string>={
  megaphone:'<path d="M3 9h6l12-6v18L9 15H3Zm4 6 2 7h4l-2-6"/>',
 };
 const icons=(name:string,x:number,y:number,size:number,foreground="#ffffff")=>'<g transform="translate('+x+' '+y+') scale('+size/24+')" stroke="'+foreground+'" color="'+foreground+'" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(iconPaths[name]??iconPaths.file)+'</g>';
+const star=(x:number,y:number,r:number,color:string)=>{const points=Array.from({length:10},(_,n)=>{const a=n*Math.PI/5-Math.PI/2,z=n%2?r*.43:r;return (x+Math.cos(a)*z).toFixed(2)+","+(y+Math.sin(a)*z).toFixed(2)});return '<polygon points="'+points.join(" ")+'" fill="'+color+'"/>';};
 const circle=(x:number,y:number,r:number,color:string)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>';
 const round=(x:number,y:number,w:number,h:number,r:number,fill:string,stroke="none",sw=1)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
 const line=(x:number,y:number,x2:number,y2:number,color:string,sw=1)=>'<path d="M'+x+' '+y+'L'+x2+' '+y2+'" stroke="'+color+'" stroke-width="'+sw+'" fill="none"/>';
@@ -106,6 +107,11 @@ export async function drawClientReferencePack(i:Input){
   ["book","heart","leaf","users","leaf"].forEach((v,n)=>bg+=tile(v,309+n*91,425,45,[B,"#ce0643","#008a42","#f65a12","#7918c6"][n]));
   for(let k=0;k<4;k++)bg+=line(378+k*91,436,378+k*91,482,"#d9b252",1.2);
   bg+=line(331,318,665,318,"#c9bb88")+line(456,562,618,562,"#c7a14d",1.4)+line(625,57,625,127,"#657086")+line(725,57,725,127,"#657086");
+  if(i.revision===3){
+   // Curved gold corner ribbons, thin gilded inner keyline, and paired filigree ornaments from the reference composition.
+   bg+='<path d="M17 16H236L205 25H32Q24 25 17 41Z M801 16H1007V43Q989 25 973 25H823Z M17 634Q85 642 143 677H874Q958 650 1007 604V648Q977 674 943 677H32Q17 677 17 661Z" fill="url(#gold)"/><path d="M32 32H992V631H32Z" fill="none" stroke="#a97822" stroke-width="1.1"/><path d="M37 37H987V626H37Z" fill="none" stroke="#e9c66f" stroke-width=".7"/><path d="M187 199Q160 196 164 184Q170 175 175 184Q179 194 191 196M187 207Q157 207 158 193Q158 186 165 189M864 199Q891 196 887 184Q881 175 876 184Q872 194 860 196M864 207Q894 207 893 193Q893 186 886 189" fill="none" stroke="#d4a33e" stroke-width="2.8" stroke-linecap="round"/><path d="M747 126Q799 116 873 110" stroke="#1d7c43" stroke-width="2.2" fill="none"/><path d="M749 130Q798 120 852 118" stroke="#e7a52a" stroke-width="1.3" fill="none"/>';
+   for(const x of [103,117,131])bg+=star(x,342,4.5,"#fbe09b");
+  }
   // River artwork is static, contains no sample identity or signature.
   const bridge=await pdf.embedJpg(Uint8Array.from(Buffer.from(CERTIFICATE_RIVER,"base64")));
   const t=await canvas(pdf,font,W,H,bg);
@@ -113,14 +119,15 @@ export async function drawClientReferencePack(i:Input){
   t.img(logo,249,43,89,86);brandWord(t,brand.displayName,352,40,260,48,"serif");t.txt("F o u n d a t i o n",350,92,19,265,N,"center","serif");t.txt("PEOPLE | SERVICE | A BETTER TOMORROW",351,119,9,265,N,"center","bold");
   ["EDUCATION","HEALTH","LIVELIHOOD","ENVIRONMENT","COMMUNITY"].forEach((v,n)=>t.txt(v,636,57+n*15,9,88,N,"left","bold"));t.txt("Together",746,64,22,159,N,"center","italic");t.txt("for a",746,86,17,159,N,"center","italic");t.txt("Brighter Tomorrow",737,104,21,200,N,"center","italic");
   t.txt(title+" CERTIFICATE",207,167,29,642,White,"center","serif");t.txt("PROUD TO WELCOME YOU TO THE CAREGANGA FAMILY",279,215,12,468,N,"center","serif");
-  t.txt("ACTIVE",70,287,13,94,"#fbe09b","center","bold");t.txt(role.toUpperCase(),69,309,14,96,"#fbe09b","center","bold");t.txt("★ ★ ★",73,329,12,88,"#fbe09b","center");
-  t.txt("This is to certify that",307,247,15,385,Ink,"center","serif");t.txt(s.name,309,270,43,380,N,"center");t.txt("is a valued "+role.toLowerCase()+" of "+brand.displayName+" as a",289,329,12,418,N,"center","serif");t.txt(active,389,356,15,217,N,"center","bold");
+  t.txt("ACTIVE",70,287,13,94,"#fbe09b","center","bold");t.txt(role.toUpperCase(),69,309,14,96,"#fbe09b","center","bold");if(i.revision!==3)t.txt("★ ★ ★",73,329,12,88,"#fbe09b","center");
+  t.txt("This is to certify that",307,247,15,385,Ink,"center","serif");t.txt(s.name,309,270,43,380,N,"center",i.revision===3?"italic":"regular");t.txt("is a valued "+role.toLowerCase()+" of "+brand.displayName+" as a",289,329,12,418,N,"center","serif");t.txt(active,389,356,15,217,N,"center","bold");
   [[role+" ID",s.memberNumber],[role+" Name",s.name],[program+" Type",s.plan],["Date of Joining",i.joinedDate],["Validity",i.validity]].forEach(([a,b],n)=>{t.txt(a,752,260+n*28,9,80,Grey,"left","bold");t.txt(":",835,260+n*28,9,6);t.txt(b,845,260+n*28,9,110,Ink,"left","bold");});
   ["We appreciate your support and commitment to our mission of working for education, health,","livelihood, environment and community development. Together, we can create a better,","brighter and more compassionate society."].forEach((v,n)=>t.txt(v,290,384+n*11,9.6,423,Grey,"center","serif"));
   [["Education","For All"],["Better","Healthcare"],["Sustainable","Livelihood"],["Stronger","Communities"],["A Cleaner","Environment"]].forEach(([a,b],n)=>{t.txt(a,295+n*91,472,10,73,N,"center","bold");t.txt(b,295+n*91,484,10,73,N,"center","bold");});
   t.img(signature,470,507,105,45);t.img(seal,473,477,105,105);t.txt(brand.signatoryName,450,577,12,175,N,"center","bold");t.txt(brand.displayName,450,592,11,175,N,"center","bold");
   QR(t.p,835,431,79,H); // Decorative medallion uses the configured Foundation logo, never a copied seal.
-  const medal=await art(pdf,126,126,'<circle cx="63" cy="63" r="61" fill="url(#gold)"/><circle cx="63" cy="63" r="53" fill="none" stroke="#965b12" stroke-width="2"/><circle cx="63" cy="63" r="47" fill="none" stroke="#965b12" stroke-width="1"/>');t.p.drawImage(medal,{x:812,y:H-508-126,width:126,height:126});t.img(logo,835,532,79,79);
+  const rosette=Array.from({length:64},(_,n)=>{const a=n*Math.PI/32,r=n%2?57:62;return (63+Math.cos(a)*r).toFixed(2)+","+(63+Math.sin(a)*r).toFixed(2)}).join(" ");
+  const medal=await art(pdf,126,126,(i.revision===3?'<polygon points="'+rosette+'" fill="url(#gold)" stroke="#b27b17" stroke-width="1.5"/>':'<circle cx="63" cy="63" r="61" fill="url(#gold)"/>')+'<circle cx="63" cy="63" r="53" fill="none" stroke="#965b12" stroke-width="2"/><circle cx="63" cy="63" r="47" fill="none" stroke="#965b12" stroke-width="1"/>');t.p.drawImage(medal,{x:812,y:H-508-126,width:126,height:126});t.img(logo,835,532,79,79);
  }else{
   const W=768,H=1024;
   let bg=line(44,132,725,132,Gold,2.1)+'<path d="M48 145L109 157V206L48 185 62 167Z" fill="url(#gold)"/><path d="M720 145L659 157V206L720 185 706 167Z" fill="url(#gold)"/>'+round(107,157,555,50,3,"url(#navy)")+round(419,251,305,194,13,Pale,"#b8d0e9")+round(419,251,305,64,13,"url(#navy)")+round(419,302,305,13,0,N)+round(621,271,91,25,12,"#00a373")+round(419,414,305,31,0,"#1153a0")+round(419,457,305,81,12,"#eaf9f1","#d8eee3");

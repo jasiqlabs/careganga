@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -24,7 +25,7 @@ function allowed(parts:string[],method:"GET"|"POST"){
 async function handler(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  const parts=(await ctx.params).parts;
  if(!allowed(parts,method))return fail(404,"Private photo action is unavailable.");
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)
+ if(method==="POST"&&!isAllowedOrigin(req))
   return fail(403,"Use the original CareGanga center screen.");
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)return fail(401,"Sign in to manage private center photos.");

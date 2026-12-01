@@ -1,3 +1,4 @@
+import { isAllowedOrigin } from "../../../../../shared/request-origin";
 import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
@@ -11,6 +12,7 @@ function route(parts:string[],method:Method):{path:string;binary:boolean}|null{
  if(method==="POST"&&parts.length===3&&parts[0]==="volunteers"&&uuid.test(parts[1])&&parts[2]==="issue")return {path:route,binary:false};
  if(method==="GET"&&parts.length===2&&parts[0]==="cards"&&uuid.test(parts[1]))return {path:route,binary:false};
  if(method==="POST"&&parts.length===3&&parts[0]==="cards"&&uuid.test(parts[1])&&["reconcile","revoke","generate"].includes(parts[2]))return {path:route,binary:false};
+ if(method==="GET"&&parts.length===4&&parts[0]==="cards"&&uuid.test(parts[1])&&parts[2]==="sides"&&["front","back"].includes(parts[3]))return {path:route,binary:true};
  if(method==="GET"&&parts.length===3&&parts[0]==="cards"&&uuid.test(parts[1])&&parts[2]==="download")return {path:route,binary:true};
  if(method==="GET"&&parts.length===5&&parts[0]==="cards"&&uuid.test(parts[1])&&parts[2]==="documents"&&["CERTIFICATE","WELCOME"].includes(parts[3])&&parts[4]==="download")return {path:route,binary:true};
  return null;
@@ -18,7 +20,7 @@ function route(parts:string[],method:Method):{path:string;binary:boolean}|null{
 async function proxy(req:NextRequest,ctx:Ctx,method:Method){
  const p=route((await ctx.params).parts??[],method);
  if(!p)return reply({message:"Official volunteer card action is unavailable."},404);
- if(method==="POST"&&req.headers.get("origin")!==req.nextUrl.origin)return reply({message:"Submit this request through the Foundation admin panel."},403);
+ if(method==="POST"&&!isAllowedOrigin(req))return reply({message:"Submit this request through the Foundation admin panel."},403);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
  if(!base)return reply({message:"Official volunteer cards are unavailable."},503);
