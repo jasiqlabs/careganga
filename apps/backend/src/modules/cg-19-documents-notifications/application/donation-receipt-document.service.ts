@@ -343,6 +343,17 @@ export class DonationReceiptDocumentService{
   const proof=(raw as Record<string,unknown>).statusToken;
   if(typeof proof!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(proof))throw new NotFoundException("Original verified payment unavailable.");
   const x=await this.inTx(tx=>this.source.capturedWithProof(tx,createHash("sha256").update(proof).digest("hex")));
+  return this.renderAcknowledgment(x);
+ }
+ async downloadAcknowledgmentForStaff(token:string,donationInput:string){
+  const actor=await this.actor(token,false),donation=ref(donationInput);
+  const load=(a:typeof actor)=>this.inTx(tx=>this.source.capturedForStaff(tx,a,donation));
+  const x=await load(actor),bytes=await this.renderAcknowledgment(x);
+  const current=await load(await this.actor(token,false));
+  if(current.source_digest!==x.source_digest||current.payment_id!==x.payment_id)throw new ConflictException("Original verified payment changed.");
+  return bytes;
+ }
+ private async renderAcknowledgment(x:Awaited<ReturnType<DonationReceiptSourceFacade["capturedWithProof"]>>){
   return renderDonationReceipt({receiptNumber:"ACK-"+x.donation_number,donationNumber:x.donation_number,sourceDigest:x.source_digest,createdAt:x.verified_at,paymentDate:x.verified_at.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"long",year:"numeric"}),amountMinor:x.amount_minor,donor:x.donor,purpose:x.campaign_title||"General Fund & Community Support",method:"Razorpay (Online Payment)",transaction:x.payment_id,temporary:true,brand:await this.receiptBrand(x.root_realm_id,false)});
  }
  async downloadWithProof(raw:unknown){
