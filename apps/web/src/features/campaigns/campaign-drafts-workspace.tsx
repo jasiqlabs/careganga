@@ -64,7 +64,7 @@ async function api<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",body?:Record
 const field={display:"grid",gap:5,fontSize:12,fontWeight:600} as const;
 const entry={minHeight:36,borderRadius:8,border:"1px solid var(--cg-border)",padding:"8px 10px",width:"100%",background:"var(--cg-surface,#fff)",color:"inherit"} as const;
 const actions={display:"flex",gap:8,flexWrap:"wrap" as const,alignItems:"center" as const};
-export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canManage:boolean;initialCreate?:boolean}){
+export function CampaignDraftsWorkspace({canManage,initialCreate=false,canReview=false}:{canManage:boolean;initialCreate?:boolean;canReview?:boolean}){
  const [rows,setRows]=useState<Row[]>([]),[offset,setOffset]=useState(0),[hasMore,setHasMore]=useState(false),
   [q,setQ]=useState(""),[applied,setApplied]=useState(""),[selected,setSelected]=useState<Row|null>(null),
   [draft,setDraft]=useState<Draft>(blank),[step,setStep]=useState(0),[editing,setEditing]=useState(initialCreate&&canManage),
@@ -310,7 +310,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       {summary?.total===0?<p className={styles.emptyCampaign}>No data in this scope yet.</p>:<>
       <p>Approved campaigns: {summary?.active??"—"}</p>
       <p>Currently published campaigns: {summary?.publicCount??"—"}</p>
-      <p>Awaiting verification: {summary?<button type="button" className={styles.inlineLink} onClick={()=>{setOffset(0);setStatusFilter("SUBMITTED");}}>View pending review</button>:"Not available"}</p>
+      <p>Awaiting verification: {canReview?<a className={styles.inlineLink} href="/admin/campaigns/verification?status=SUBMITTED">View pending review</a>:summary?<button type="button" className={styles.inlineLink} onClick={()=>{setOffset(0);setStatusFilter("SUBMITTED");}}>View submitted campaigns</button>:"Not available"}</p>
       <p>Publish approved campaigns directly from their campaign card.</p></>}</section>
      <section className={styles.sideCard}><h3>Funding Overview (₹)</h3>
       <div className={styles.fundingLine}><span>Total Goal</span><strong>{summary?"₹"+minorToRupees(summary.goalMinor):"—"}</strong></div>
