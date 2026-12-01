@@ -87,8 +87,10 @@ export async function checkCommunicationReadiness(
        cache:"no-store",signal:AbortSignal.timeout(8000)});
       if(!result.ok)return {result:"CHECK_FAILED",reason:"UNAVAILABLE"};
       const body:unknown=await result.json();
-      if(!body||typeof body!=="object"||!("items" in body)||
-        !Array.isArray(body.items))
+      const validList=body!==null&&typeof body==="object"&&
+        (("payment_links" in body&&Array.isArray(body.payment_links))||
+         ("items" in body&&Array.isArray(body.items)));
+      if(!validList)
        return {result:"CHECK_FAILED",reason:"UNAVAILABLE"};
       return {result:"CHECK_ACCEPTED",reason:"MERCHANT_CONFIRMED"};
     }catch{return {result:"CHECK_FAILED",reason:"UNAVAILABLE"};}
