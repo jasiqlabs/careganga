@@ -3,6 +3,7 @@ import {ActivityIndicator,AppState,BackHandler,Image,Linking,Modal,Pressable,
  ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import {careGangaPublicTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {CmsPublicExtendedSection} from "./cms-extended-native-screen";
+import {NativePolicyPage} from "./native-policy-page";
 import {NativeMembershipPlans} from "../membership/native-membership-plans";
 import {NativeNewsletterForm} from "./native-newsletter-form";
 import {NativePublicCampaigns} from "./native-public-campaigns";
@@ -519,7 +520,7 @@ export function PublicCmsContent({onContact,onPartnerApplication,onMembershipApp
     <Text accessibilityRole="alert" style={styles.heading}>Website content is temporarily unavailable</Text>
     <Text style={styles.muted}>We could not verify the current approved content.</Text>
     <CmsButton title="Try again" onPress={()=>void load(slug)} secondary/>
-   </View>:page&&<View style={styles.sections}>
+   </View>:page?.kind==="POLICY"?<NativePolicyPage key={page.slug+":"+page.effectiveGeneration} page={page} onHome={()=>setSlug("home")}/>:page&&<View style={styles.sections}>
    {page.sections.map((section,i)=>{
     const fields=section.fields??{};
     if(section.kind==="HERO"){

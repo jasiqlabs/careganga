@@ -157,8 +157,7 @@ function parseContent(raw:unknown):Content{
  if(typeof canonicalPath!=="string"||canonicalPath!==expectedPath||
     !/^\/(?:[a-z0-9-]+\/?)*$/.test(canonicalPath))
   throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"canonicalPath"});
- if(!Array.isArray(v.sections)||v.sections.length<1||v.sections.length>24||
-  (kind==="POLICY"&&v.sections.length>12))
+ if(!Array.isArray(v.sections)||v.sections.length<1||v.sections.length>(kind==="POLICY"?32:24))
   throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"sections"});
  const sections=v.sections.map((raw,i)=>{
   const sec=input(raw,["kind","order","fields"]);
@@ -182,7 +181,7 @@ function parseContent(raw:unknown):Content{
    sec.kind==="JOIN_CARDS"?["volunteerTitle","volunteerBody","volunteerBenefits",
     "memberTitle","memberBody","memberBenefits"]:
    sec.kind==="SITE_FOOTER"?["mission","address","email","phone","whatsappNumber","newsletterText"]:
-   sec.kind==="RICH_TEXT"?["heading","body","eyebrow","variant","highlights","placement"]:
+   sec.kind==="RICH_TEXT"?["heading","body","eyebrow","variant","highlights","placement",...(kind==="POLICY"?["policyEffectiveDate","policyVersion","policyContactTitle","policyContactBody","policyContactEmail"]:[])]:
    sec.kind==="PROJECT_TEASER"||sec.kind==="CAMPAIGN_TEASER"?["heading","sourceRefs"]:["heading"]);
   const out:Record<string,unknown>={};
   const array=(raw:unknown,field:string,limit:number,max:number)=>{
@@ -237,6 +236,12 @@ function parseContent(raw:unknown):Content{
     out.variant=fields.variant;
    }
    out.highlights=array(fields.highlights??[],"highlights",kind==="ABOUT"?10:6,450);
+   if(kind==="POLICY"){
+    for(const [key,max] of [["policyEffectiveDate",40],["policyVersion",60],["policyContactTitle",100],["policyContactBody",500],["policyContactEmail",180]] as const){
+     if(fields[key]!==undefined)out[key]=text(fields[key],key,max);
+    }
+    if(out.policyContactEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(out.policyContactEmail)))throw new BadRequestException({code:"CMS_INPUT_INVALID",field:"policyContactEmail"});
+   }
    // Approved About revision can also own neutral introductory text for existing public owner routes.
    // No new operational master, URLs, personal information or permission/availability override.
    if(fields.placement!==undefined){
@@ -443,7 +448,7 @@ export class CmsEditorialService{
   // prebuilt artifacts; skip all content writes and parsing once installed.
   await verifyReleaseIllustrations();
   const done=await this.db.query("SELECT 1 FROM cms_release_install i JOIN access_realm r ON r.id=i.foundation_root_id WHERE r.realm_key='FOUNDATION_ROOT' AND i.release_key='CAREGANGA_INITIAL_EDITORIAL_V1'");
-  if(done.rowCount){console.log("CMS initial release already installed; no content changes.");return;}
+  if(done.rowCount){await this.initializeFooterPolicies();return;}
   await this.withTx(async tx=>{
    await tx.query("INSERT INTO access_realm(realm_key) VALUES('FOUNDATION_ROOT') ON CONFLICT(realm_key) DO NOTHING");
    const root=(await tx.query<{id:string}>("SELECT id FROM access_realm WHERE realm_key='FOUNDATION_ROOT' FOR UPDATE")).rows[0]?.id;
@@ -452,6 +457,7 @@ export class CmsEditorialService{
    // Validate every fixed entry before writing the first page.
    const entries=initialEditorialRelease.map(parseContent);
    for(const value of entries){
+    if(value.kind==="POLICY")continue;
     if((await tx.query("SELECT 1 FROM cms_page WHERE foundation_root_id=$1 AND slug=$2",[root,value.slug])).rowCount)continue;
     // Only fixed editorial copy, no private/operational data or uploaded asset
     // can be admitted to this release authorization.
@@ -465,8 +471,6 @@ export class CmsEditorialService{
     const rev=(await tx.query<{id:string}>("INSERT INTO cms_page_revision(foundation_root_id,page_id,revision_no,title,seo_title,seo_description,seo_canonical_path,content_digest,release_baseline) VALUES($1,$2,1,$3,$4,$5,$6,$7,true) RETURNING id",[root,page,value.title,value.seoTitle,value.seoDescription,value.canonicalPath,digest])).rows[0].id;
     for(const sec of value.sections)await tx.query("INSERT INTO cms_section_revision(foundation_root_id,page_revision_id,section_kind,order_no,structured_fields) VALUES($1,$2,$3,$4,$5::jsonb)",[root,rev,sec.kind,sec.order,JSON.stringify(sec.fields)]);
     await this.writeReleaseAssets(tx,root,rev,bundled);
-    // Legal shells require genuine client text and the normal CG03 workflow.
-    if(value.kind==="POLICY")continue;
     const publication=(await tx.query<{id:string}>("INSERT INTO cms_publication(foundation_root_id,page_id,page_revision_id,source_content_digest,publication_key,state,effective_at,release_baseline) VALUES($1,$2,$3,$4,$5,'EFFECTIVE',now(),true) RETURNING id",[root,page,rev,digest,randomUUID()])).rows[0].id;
     await tx.query("INSERT INTO cms_page_effective(foundation_root_id,page_id,publication_id) VALUES($1,$2,$3)",[root,page,publication]);
     if(value.navigation){
@@ -476,6 +480,36 @@ export class CmsEditorialService{
     }
    }
    await tx.query("INSERT INTO cms_release_install(foundation_root_id,release_key) VALUES($1,'CAREGANGA_INITIAL_EDITORIAL_V1')",[root]);
+  });
+  await this.initializeFooterPolicies();
+ }
+ /** Deployment-only release: never replaces a staff-authored revision or publication. */
+ private async initializeFooterPolicies():Promise<void>{
+  const entries=initialEditorialRelease.filter(v=>v.kind==="POLICY").map(parseContent);
+  for(const v of entries){
+   validateExtendedPage(v.kind,v.sections,[],true);
+   if(v.assets.length||v.sections.some(s=>s.kind!=="RICH_TEXT"||typeof s.fields.heading!=="string"||s.fields.heading.trim().length<3||typeof s.fields.body!=="string"||s.fields.body.trim().length<5))throw Error("Incomplete footer policy release");
+  }
+  await this.withTx(async tx=>{
+   const root=(await tx.query<{id:string}>("SELECT id FROM access_realm WHERE realm_key='FOUNDATION_ROOT' FOR UPDATE")).rows[0]?.id;
+   if(!root)throw Error("CMS Foundation root unavailable");
+   for(const v of entries){
+    const existing=(await tx.query<{id:string;eligible:boolean}>(
+     "SELECT p.id,(p.kind='POLICY' AND p.release_baseline AND p.archived_at IS NULL AND p.draft_revision_no=1 "+
+     "AND EXISTS(SELECT 1 FROM cms_page_revision r WHERE r.foundation_root_id=p.foundation_root_id AND r.page_id=p.id AND r.revision_no=1 AND r.release_baseline AND NOT r.policy_release_v1) "+
+     "AND NOT EXISTS(SELECT 1 FROM cms_page_revision r WHERE r.foundation_root_id=p.foundation_root_id AND r.page_id=p.id AND r.revision_no<>1) "+
+     "AND NOT EXISTS(SELECT 1 FROM cms_publication q WHERE q.foundation_root_id=p.foundation_root_id AND q.page_id=p.id)) AS eligible "+
+     "FROM cms_page p WHERE p.foundation_root_id=$1 AND p.slug=$2 FOR UPDATE OF p",[root,v.slug])).rows[0];
+    if(existing&&!existing.eligible)continue;
+    const revisionNo=existing?2:1;
+    const page=existing?.id??(await tx.query<{id:string}>("INSERT INTO cms_page(foundation_root_id,slug,kind,draft_revision_no,release_baseline) VALUES($1,$2,$3,1,true) RETURNING id",[root,v.slug,v.kind])).rows[0].id;
+    if(existing)await tx.query("UPDATE cms_page SET draft_revision_no=2,version=version+1 WHERE foundation_root_id=$1 AND id=$2",[root,page]);
+    const digest=sha(v);
+    const rev=(await tx.query<{id:string}>("INSERT INTO cms_page_revision(foundation_root_id,page_id,revision_no,title,seo_title,seo_description,seo_canonical_path,content_digest,release_baseline,policy_release_v1) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,true) RETURNING id",[root,page,revisionNo,v.title,v.seoTitle,v.seoDescription,v.canonicalPath,digest])).rows[0].id;
+    for(const sec of v.sections)await tx.query("INSERT INTO cms_section_revision(foundation_root_id,page_revision_id,section_kind,order_no,structured_fields) VALUES($1,$2,$3,$4,$5::jsonb)",[root,rev,sec.kind,sec.order,JSON.stringify(sec.fields)]);
+    const pub=(await tx.query<{id:string}>("INSERT INTO cms_publication(foundation_root_id,page_id,page_revision_id,source_content_digest,publication_key,state,effective_at,release_baseline) VALUES($1,$2,$3,$4,$5,'EFFECTIVE',now(),true) RETURNING id",[root,page,rev,digest,randomUUID()])).rows[0].id;
+    await tx.query("INSERT INTO cms_page_effective(foundation_root_id,page_id,publication_id) VALUES($1,$2,$3)",[root,page,pub]);
+   }
   });
  }
  private async releaseAssets(db:Pool|PoolClient,root:string,rev:string):Promise<ReleaseIllustration[]>{
@@ -811,7 +845,7 @@ export class CmsEditorialService{
      "SELECT section_kind,structured_fields FROM cms_section_revision "+
      "WHERE foundation_root_id=$1 AND page_revision_id=$2 ORDER BY order_no",
      [actor.realmId,rev.id]);
-    if(owned.rows.length<1||owned.rows.length>12||
+    if(owned.rows.length<1||owned.rows.length>32||
       owned.rows.some(row=>row.section_kind!=="RICH_TEXT"||
        typeof row.structured_fields.heading!=="string"||
        row.structured_fields.heading.trim().length<3||
