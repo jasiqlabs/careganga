@@ -262,7 +262,7 @@ async function grantFreshRuntime(c,role){
  for(const x of tables.rows){
   const name="public."+ident(x.relname);
   if(x.relkind==="S"){await c.query("GRANT USAGE,SELECT ON SEQUENCE "+name+" TO "+q);continue;}
-  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":"SELECT,INSERT,UPDATE,DELETE";
+  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":"SELECT,INSERT,UPDATE,DELETE";
   await c.query("GRANT "+access+" ON TABLE "+name+" TO "+q);
  }
  // The install marker is insert-once with an immutable database trigger.
@@ -331,6 +331,8 @@ async function prepareDeployment(){
       if(pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
        await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
       await grantUpgradeTablesRuntime(owner,roles.runtimeRole,pending);
+      if(pending.some(x=>x.filename==="10010_cg19_application_notifications.sql"))
+       await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
      }
      requireLedger(await ledger(owner),release.current);
     });

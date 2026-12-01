@@ -69,7 +69,7 @@ async function proxy(request:NextRequest,ctx:Ctx,method:"GET"|"POST"|"PATCH"){
  const incoming=(await ctx.params).parts;
  const guestScoped=incoming[0]==="volunteers"&&incoming[1]==="guest";
  const parts=guestScoped?["volunteers",...incoming.slice(2)]:incoming;
- if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files"].includes(parts[2])||parts[1]==="claim"&&["start","complete"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
+ if(guestScoped&&!(parts[1]==="applications"&&!parts.includes("activate")||parts[1]==="documents"&&["intents","applications","files","me","cards"].includes(parts[2])||parts[1]==="claim"&&["start","complete"].includes(parts[2])))return reply({message:"That volunteer application action is unavailable."},404);
  if(!guestScoped&&(parts.join("/")==="volunteers/applications/guest-registration"||parts[1]==="claim"&&parts[0]==="volunteers"))return reply({message:"That volunteer application action is unavailable."},404);
  let target=destination(parts,method);
  if(!target)return reply({message:"That membership action is unavailable."},404);
