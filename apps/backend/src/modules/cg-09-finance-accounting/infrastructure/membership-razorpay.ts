@@ -58,7 +58,7 @@ export async function readMembershipProvider(a:Attempt,m:Merchant,fresh=false,ca
    const id=v.payments[0]?.payment_id;
    if(typeof id==="string"&&/^pay_[A-Za-z0-9]+$/.test(id)){
     const payment=await provider(m,"payments/"+id);
-    if(payment.id===id&&payment.status==="captured"&&payment.currency==="INR"&&payment.amount===Number(a.amount_minor)&&payment.amount_refunded===0)return {status:"CAPTURED" as const,linkId:String(v.id),url:null,paymentId:id,orderId};
+    if(payment.id===id&&payment.status==="captured"&&payment.currency==="INR"&&payment.amount===Number(a.amount_minor)&&payment.amount_refunded===0&&(!orderId||payment.order_id===orderId))return {status:"CAPTURED" as const,linkId:String(v.id),url:null,paymentId:id,orderId};
    }
   }
   if(v.status==="created"&&v.amount_paid===0&&safeUrl(v.short_url)&&a.expires_at.getTime()>Date.now())return {status:"LINK_READY" as const,linkId:String(v.id),url:v.short_url,paymentId:null,orderId};
