@@ -137,17 +137,17 @@ export function TeamDirectoryClient({
               </div>
             </div>
           </div>
-          {heroSrc&&(
-            <div className={styles.heroRight}>
-              <img src={heroSrc} alt={heroAlt||"CareGanga Leadership Team"}/>
-              <div className={styles.heroFade} aria-hidden="true"/>
-              <p className={styles.heroTagline}>
-                <span>Together</span>
-                <span>for a Better Society</span>
-              </p>
-            </div>
-          )}
         </div>
+        {heroSrc&&(
+          <div className={styles.heroRight}>
+            <img src={heroSrc} alt={heroAlt||"CareGanga Leadership Team"}/>
+            <div className={styles.heroFade} aria-hidden="true"/>
+            <p className={styles.heroTagline}>
+              <span>Together</span>
+              <span>for a Better Society</span>
+            </p>
+          </div>
+        )}
       </section>
 
       {/* 2. Meet Our Core Team */}
