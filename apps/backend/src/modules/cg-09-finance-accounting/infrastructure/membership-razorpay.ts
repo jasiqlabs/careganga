@@ -61,7 +61,7 @@ async function readStandardOrder(a:Attempt,m:Merchant,fresh:boolean,cancel:boole
   if(a.provider_order_id)order=await provider(m,"orders/"+a.provider_order_id);
   else if(fresh)order=await provider(m,"orders","POST",{amount:Number(a.amount_minor),currency:"INR",receipt:refOf(a),partial_payment:false});
   else{const list=await provider(m,"orders?receipt="+encodeURIComponent(refOf(a)));if(Array.isArray(list.items)&&list.items.length===1)order=list.items[0] as Record<string,unknown>;}
-  if(!order||typeof order.id!=="string"||!/^order_[A-Za-z0-9]+$/.test(order.id)||(a.provider_order_id&&a.provider_order_id!==order.id)||order.receipt!==refOf(a)||order.currency!=="INR"||order.amount!==Number(a.amount_minor))return result("UNKNOWN",a.provider_order_id??null);
+  if(!order||typeof order.id!=="string"||!/^order_[A-Za-z0-9]+$/.test(order.id)||(a.provider_order_id&&a.provider_order_id!==order.id)||order.receipt!==refOf(a)||order.currency!=="INR"||order.amount!==Number(a.amount_minor)||order.partial_payment===true)return result("UNKNOWN",a.provider_order_id??null);
   const id=order.id;
   if(order.status==="paid"&&order.amount_paid===Number(a.amount_minor)){
    const list=await provider(m,"orders/"+id+"/payments");
@@ -99,6 +99,7 @@ export async function saveMembershipProvider(tx:PoolClient,realm:string,actor:st
  const current=await latest(tx,realm,id);if(!current||current.id!==a.id)throw changed();
  if(["CAPTURED","CLOSED"].includes(current.status))return summary(current);
  // Do not let a concurrent uncertain observation replace an already usable link.
+ if(current.checkout_kind==="ORDER"&&current.provider_order_id&&v.orderId&&current.provider_order_id!==v.orderId)throw changed();
  if(v.status==="UNKNOWN"&&current.status==="LINK_READY")return {...summary(current,false,false),status:"UNKNOWN" as const};
  const row=(await tx.query<Attempt>("UPDATE membership_online_attempt SET status=$3,provider_link_id=COALESCE(provider_link_id,$4),checkout_url=$5,provider_payment_id=$6,updated_by=$7,provider_order_id=COALESCE(provider_order_id,$8),updated_at=now() WHERE root_realm_id=$1 AND id=$2 RETURNING *,amount_minor::text",[realm,a.id,v.status,v.linkId,v.url,v.paymentId,actor,a.checkout_kind==="ORDER"?v.orderId:null])).rows[0];
  return summary(row,eligible,process.env.CG04_RAZORPAY_CHECKOUT==="1",v.orderId);
