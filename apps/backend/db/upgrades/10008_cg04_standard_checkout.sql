@@ -23,3 +23,13 @@ BEGIN
  END IF;
  RETURN NEW;
 END; $$;
+
+CREATE OR REPLACE FUNCTION cg09_membership_online_event_record() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+  INSERT INTO membership_online_event(root_realm_id,attempt_id,actor_ref,status) VALUES(NEW.root_realm_id,NEW.id,NEW.updated_by,NEW.status);
+ ELSIF (NEW.status,NEW.provider_link_id,NEW.provider_order_id,NEW.provider_payment_id) IS DISTINCT FROM (OLD.status,OLD.provider_link_id,OLD.provider_order_id,OLD.provider_payment_id) THEN
+  INSERT INTO membership_online_event(root_realm_id,attempt_id,actor_ref,status) VALUES(NEW.root_realm_id,NEW.id,NEW.updated_by,NEW.status);
+ END IF;
+ RETURN NULL;
+END; $$;
