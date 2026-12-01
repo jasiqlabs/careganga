@@ -1,6 +1,5 @@
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
-import Link from "next/link";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
 import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {DonationAdminEntry} from "../../../../../features/campaigns/donation-admin-entry";
@@ -33,7 +32,6 @@ export default async function NewDonationPage(){
    canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace">
-    {(actions.includes("campaigns.view")||(actions.includes("campaigns.review")&&actions.includes("approvals.review")))&&<p><Link href="/admin/campaigns">Campaign management</Link></p>}
     <DonationAdminEntry key="create" initialCreate={true} actor={{displayName:actor.displayName,roleName:actor.roleName}} canView={canView} canRecord={canRecord}
      canReview={canRecord&&actions.includes("approvals.review")}
      canIssue={canRecord&&actions.includes("documents.files.manage")}

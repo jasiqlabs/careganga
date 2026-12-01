@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec separate finance workflow: /admin/donations/verification is a dedicated permission-checked view of existing cash/bank/review/refund/receipt controls; All Donations no longer mounts those controls or requests its cash-review queue. Staff manual entry transitions to the separate finance workspace in memory (private donor proof never enters URL). Existing record-only roles retain entry and verification links. Removed unrelated campaign link from new donation. No backend contract/permission changes. Runtime and independent review pending.
+
 - 1 Dec public donation regression: the genuine CG07 readiness result no longer hides the entire reference donation form; the payment button and submit handler both fail closed when unavailable. Existing eligible campaign check, original provider contract, donor privacy and real payment confirmation retained. Removed unrelated support sidebar, aligned single-column cards and donor field order; documented four backend CG07 provider settings in .env.example. A real verified donation merchant is still required; no secret, verification record or provider result has been fabricated. Runtime/provider and independent review pending.
 
 - 1 Dec focused source follow-up: preserved Add Donation access for record-only roles, withheld misleading refund-record count from the donation-count tab, aligned dates/goal and budget summary to client campaign sections without changing draft fields. Current tests/build/client rendered parity remain NOT_RUN; main alignment pending.

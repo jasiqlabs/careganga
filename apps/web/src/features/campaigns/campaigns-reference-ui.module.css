@@ -134,3 +134,5 @@
 @media(max-width:540px){.headerSearch{width:100%}.donationTools{width:100%}}
 
 .campaignDateGrid,.budgetSummary{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.budgetSummary>div{display:grid;gap:7px;background:#f7f9fa;padding:12px;border-radius:8px}.budgetSummary small{font-size:11px;color:#64748b}.budgetSummary strong{font-size:13px;overflow-wrap:anywhere}@media(max-width:600px){.campaignDateGrid,.budgetSummary{grid-template-columns:1fr}}
+
+.financeLink{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#08734c;background:#edf9f3;border:1px solid #cce9d8;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:650;text-align:center}.financeWorkflows{background:transparent;border:0;padding:0}.financeWorkflows h2{font-size:17px;margin:0}.financeWorkflows p{font-size:13px;line-height:1.5}

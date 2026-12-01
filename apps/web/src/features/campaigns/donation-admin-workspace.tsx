@@ -39,13 +39,12 @@ const panel={border:"1px solid var(--cg-border)",borderRadius:12,
  padding:18,background:"var(--cg-surface)",display:"grid",gap:12} as const;
 const button={padding:"10px 14px",background:"#0a9f69",color:"white",
  border:0,borderRadius:8,minHeight:44,cursor:"pointer"} as const;
-export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof="",initialManualMethod="CASH"}:{
+export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof="",initialManualMethod="CASH",financeOnly=false}:{
  canView:boolean;canRecord:boolean;canReview:boolean;canIssue:boolean;canExport:boolean;
- canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod}){
+ canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod;financeOnly?:boolean}){
  const [data,setData]=useState<Report|null>(null),[queue,setQueue]=useState<QueueItem[]>([]);
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
- const financeWorkflows=useRef<HTMLDetailsElement>(null);
- const openFinance=()=>{if(financeWorkflows.current){financeWorkflows.current.open=true;financeWorkflows.current.scrollIntoView({behavior:"smooth",block:"start"});}};
+
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
  const [branchRef,setBranchRef]=useState("ALL");
  const [filtersVisible,setFiltersVisible]=useState(true);
@@ -70,13 +69,13 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
    const [report,work]=await Promise.all([
     canView?api<Report>("?"+new URLSearchParams({status:filter,q:search,offset:String(offset),cursor,
      method,minAmount,maxAmount,dateFrom,dateTo,campaign:campaign||"ALL",branchRef})):Promise.resolve(null),
-    canRecord?api<{items:QueueItem[]}>("/manual/queue"):Promise.resolve(null)]);
+    canRecord&&financeOnly?api<{items:QueueItem[]}>("/manual/queue"):Promise.resolve(null)]);
    if(id!==seq.current||!mounted.current)return;
    if(report)setData(report);
    if(work)setQueue(work.items);
    setError("");
   }catch(e){if(id===seq.current&&mounted.current){setError(e instanceof Error?e.message:"Donations unavailable.");setData(null);setQueue([]);}}
- },[canView,canRecord,filter,search,offset,cursor,method,minAmount,maxAmount,dateFrom,dateTo,campaign,branchRef]);
+ },[canView,canRecord,financeOnly,filter,search,offset,cursor,method,minAmount,maxAmount,dateFrom,dateTo,campaign,branchRef]);
  useEffect(()=>{mounted.current=true;void refresh();return()=>{mounted.current=false;seq.current++;};},[refresh]);
  const resetPage=()=>{setOffset(0);setCursor("");setCursorTrail([]);};
  const exportReport=async()=>{
@@ -232,12 +231,12 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     style={input} required><option value="">Choose {title.toLowerCase()}</option>
    {xs.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;
  return <section className={styles.workspace}>
-  <header className={styles.titleRow}><div><h1><span className={styles.donationHeart} aria-hidden="true">♥</span> Donations</h1>
+  {financeOnly?<header className={styles.titleRow}><div><h1>Donation payment verification, refunds and receipts</h1><p>Manage recorded payments, refunds and verified documents.</p></div><a className={styles.donationPrimary} href="/admin/donations">← All Donations</a></header>:<header className={styles.titleRow}><div><h1><span className={styles.donationHeart} aria-hidden="true">♥</span> Donations</h1>
    <p>Dashboard › Donations &amp; Finance › Donations</p></div>
-   {canView&&<label className={styles.headerSearch}><span className={styles.visuallyHidden}>Search donations</span><input style={input} value={search} placeholder="Search donations" maxLength={80} onChange={e=>{resetPage();setSearch(e.target.value);}}/></label>}{canRecord&&!canView&&<a className={styles.donationPrimary} href="/admin/donations/new">＋ Add Donation</a>}</header>
+   {canView&&<label className={styles.headerSearch}><span className={styles.visuallyHidden}>Search donations</span><input style={input} value={search} placeholder="Search donations" maxLength={80} onChange={e=>{resetPage();setSearch(e.target.value);}}/></label>}{canRecord&&!canView&&<a className={styles.donationPrimary} href="/admin/donations/new">＋ Add Donation</a>}</header>}
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
   {error&&<p role="alert" className={styles.note}>{error}</p>}
-  {canView&&<><div className={styles.statGrid+" "+styles.donationStats}>
+  {canView&&!financeOnly&&<><div className={styles.statGrid+" "+styles.donationStats}>
    {([{name:"Total requested",amount:data?.summary.requestedMinor,count:data?.summary.total,icon:"₹",color:styles.statBlue},
     {name:"Successful (gross)",amount:data?.summary.receivedMinor,count:data?.summary.received,icon:"✓",color:styles.statGreen},
     {name:"Pending donations",amount:data?.summary.pendingMinor,count:data?.summary.pending,icon:"◷",color:styles.statAmber},
@@ -313,11 +312,12 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <span>Location: {donor.location}</span>{donor.anonymousPublic&&<span>Public name visibility: Anonymous requested</span>}
      <button type="button" onClick={()=>setDonor(null)}>Close donor details</button>
     </section>}
-{canRecord&&<section className={styles.sideCard}><h3>Quick Actions</h3><div className={styles.quickDonation}>{donor&&data?.items.find(x=>x.donationNumber===donor.donationNumber&&x.receiptStatus==="ISSUED")&&canViewProof&&<button type="button" disabled={busy} onClick={()=>{const item=data?.items.find(x=>x.donationNumber===donor.donationNumber&&x.receiptStatus==="ISSUED");if(item)void downloadReceipt(item.donationRef);}}>Download Receipt</button>}<button type="button" onClick={openFinance}>Manage payments, refunds &amp; receipts</button></div></section>}
+{canRecord&&<section className={styles.sideCard}><h3>Quick Actions</h3><div className={styles.quickDonation}>{donor&&data?.items.find(x=>x.donationNumber===donor.donationNumber&&x.receiptStatus==="ISSUED")&&canViewProof&&<button type="button" disabled={busy} onClick={()=>{const item=data?.items.find(x=>x.donationNumber===donor.donationNumber&&x.receiptStatus==="ISSUED");if(item)void downloadReceipt(item.donationRef);}}>Download Receipt</button>}<a className={styles.financeLink} href="/admin/donations/verification">Manage payments, refunds &amp; receipts</a></div></section>}
 {data&&<section className={styles.sideCard}><h3>Recent Activities</h3>{data.items.length===0?<p>No donation activity yet.</p>:<><small>Current report page</small>{data.items.slice(0,5).map(x=><div className={styles.recentRecord} key={x.donationNumber}><span>{x.status.replaceAll("_"," ").toLowerCase()} · {rupees(x.amountMinor)}</span><small>{new Date(x.createdAt).toLocaleString("en-IN")}</small></div>)}</>}</section>}
 {data&&<section className={styles.sideCard}><h3>Largest Successful Donations</h3><small>Current report page · verified records</small>{data.items.filter(x=>x.status==="RECEIVED_POSTED").length===0?<p>No successful donations on this page.</p>:[...data.items].filter(x=>x.status==="RECEIVED_POSTED").sort((a,b)=>BigInt(a.amountMinor)>BigInt(b.amountMinor)?-1:BigInt(a.amountMinor)<BigInt(b.amountMinor)?1:0).slice(0,3).map(x=><div className={styles.recentRecord} key={x.donationNumber}><span>{x.campaignTitle??"General donation"} · <strong>{rupees(x.amountMinor)}</strong></span><small>{new Date(x.createdAt).toLocaleDateString("en-IN")}</small></div>)}</section>}
 <section className={styles.sideCard}><h3>Verified finance totals</h3><p>Gross received: {data?.summary.receivedMinor?rupees(data.summary.receivedMinor):"—"}</p><p>Confirmed refunds: {data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):"—"}</p><p>Net received: {data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):"—"}</p></section></aside></div></>}
-  {(canRecord||canBank||canIssue)&&<details ref={financeWorkflows} className={styles.financeWorkflows} open={initialProof?true:undefined}><summary>Donation payment verification, refunds and receipts</summary><div className={styles.donationReport}>
+  {!financeOnly&&canRecord&&!canView&&<a className={styles.financeLink} href="/admin/donations/verification">Donation payment verification, refunds and receipts</a>}
+  {financeOnly&&(canRecord||canBank||canIssue)&&<div className={styles.financeWorkflows}><div className={styles.donationReport}>
   {initialProof&&initialManualMethod!=="CASH"&&canBank&&<p role="status">Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
   {canRecord&&<div style={panel}><h2>Record physical cash</h2>
    <p>Use the donor's private status proof. An independent Foundation reviewer must confirm the cash voucher before accounting records it as received.</p>
@@ -390,6 +390,6 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   <DonationFinanceActions items={data?.items??[]} canRecord={canRecord} canReview={canReview}
    canIssue={canIssue} onChange={()=>void refresh()}/>
   <p className={styles.note}>Only verified collections are recorded as received. Refunds and receipts require genuine payment evidence.</p>
-  </div></details>}
+  </div></div>}
  </section>;
 }
