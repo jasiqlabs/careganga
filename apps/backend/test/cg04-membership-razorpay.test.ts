@@ -95,3 +95,33 @@ test("hosted membership return selects application without trusting callback pay
  assert.equal(url.searchParams.get("paymentReturn"),"1");
  assert.equal(url.searchParams.has("razorpay_payment_id"),false);
 });
+
+test("standard checkout creates an exact server order and reuses it on status checks",async t=>{
+ const order={id:"order_original",receipt:id.replaceAll("-",""),currency:"INR",amount:99900,amount_paid:0,amount_due:99900,status:"created"};
+ const a={...attempt,checkout_kind:"ORDER" as const};
+ let posted:unknown;
+ const m=t.mock.method(globalThis,"fetch",async(url:unknown,init?:RequestInit)=>{assert.match(String(url),/\/orders$/);posted=JSON.parse(String(init?.body));return response(order);});
+ const created=await readMembershipProvider(a,merchant,true);
+ assert.equal(created.status,"LINK_READY");assert.equal(created.orderId,order.id);assert.equal(created.url,null);
+ assert.deepEqual(posted,{amount:99900,currency:"INR",receipt:order.receipt,partial_payment:false});
+ m.mock.mockImplementation(async(url:unknown)=>{assert.match(String(url),/\/orders\/order_original$/);return response(order);});
+ const pinned={...a,provider_order_id:order.id,status:"LINK_READY" as const};
+ assert.equal((await readMembershipProvider(pinned,merchant)).orderId,order.id);
+ await assert.rejects(()=>readMembershipProvider(pinned,merchant,false,true));
+});
+test("standard order only captures an exact, unrefunded provider payment",async t=>{
+ const order={id:"order_original",receipt:id.replaceAll("-",""),currency:"INR",amount:99900,amount_paid:99900,amount_due:0,status:"paid"};
+ const a={...attempt,checkout_kind:"ORDER" as const,provider_order_id:order.id};
+ const payment={id:"pay_original",order_id:order.id,currency:"INR",amount:99900,status:"captured",amount_refunded:0};
+ const m=t.mock.method(globalThis,"fetch",async(url:unknown)=>response(String(url).endsWith("/payments")?{items:[payment]}:order));
+ assert.equal((await readMembershipProvider(a,merchant)).status,"CAPTURED");
+ m.mock.mockImplementation(async(url:unknown)=>response(String(url).endsWith("/payments")?{items:[{...payment,order_id:"order_other"}]}:order));
+ assert.equal((await readMembershipProvider(a,merchant)).status,"UNKNOWN");
+ m.mock.mockImplementation(async()=>response({...order,receipt:"other"}));
+ assert.equal((await readMembershipProvider(a,merchant)).status,"UNKNOWN");
+});
+test("signed standard order.paid webhook resolves immutable receipt",()=>{
+ const secret="test-only-webhook-secret";
+ const raw=Buffer.from(JSON.stringify({event:"order.paid",payload:{order:{entity:{id:"order_original",receipt:id.replaceAll("-","")}}}}));
+ assert.deepEqual(parseMembershipWebhook(raw,createHmac("sha256",secret).update(raw).digest("hex"),secret),{orderId:"order_original",attemptId:id});
+});
