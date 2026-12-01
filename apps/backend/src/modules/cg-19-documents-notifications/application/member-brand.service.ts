@@ -95,7 +95,9 @@ export class MemberBrandService{
   return this.run(a,async tx=>{
    const row=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[a.realmId])).rows[0];
    const qrConfigured=Buffer.from(process.env.CG19_MEMBER_QR_KEY??"","base64").length===32;
-   return row?{configured:true,qrConfigured,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name}:{configured:false,qrConfigured,version:0};
+   const assets=(await tx.query<BrandAsset>("SELECT * FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND status='VALIDATED' ORDER BY verified_at DESC,id DESC LIMIT 100",[a.realmId])).rows;
+   const availableAssets=assets.map(x=>({...this.info(x),verifiedAt:x.verified_at?.toISOString()??null}));
+   return row?{configured:true,qrConfigured,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name,logoAssetRef:row.logo_asset_id,signatureAssetRef:row.signature_asset_id,sealAssetRef:row.seal_asset_id,availableAssets}:{configured:false,qrConfigured,version:0,availableAssets};
   });
  }
  async approve(token:string,raw:unknown){
