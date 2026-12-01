@@ -1,6 +1,6 @@
 /**
  * Minimal ISO/IEC 18004 Model 2 QR encoder: Version 3, ECC L, mask 0.
- * Encodes ONLY a 28-character opaque status token (not patient identity).
+ * Encodes a validated opaque status token or the fixed Foundation website URL.
  * No remote QR generation or third-party data transfer.
  * Standalone scanner/device QA remains required before release.
  */
@@ -38,6 +38,10 @@ function remainder(data:number[],degree:number){
 export function opaqueAppointmentQr(token:string):boolean[][]{
  if(!/^CGV-[A-F0-9]{24}$/.test(token))
   throw Error("Invalid opaque QR format");
+ return encodeQr(token);
+}
+export function foundationWebsiteQr():boolean[][]{return encodeQr("https://www.careganga.com");}
+function encodeQr(token:string):boolean[][]{
  const size=29;
  const black=Array.from({length:size},()=>Array<boolean>(size).fill(false));
  const func=Array.from({length:size},()=>Array<boolean>(size).fill(false));
