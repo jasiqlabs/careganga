@@ -13,7 +13,7 @@ type Draft={
  budget:{goal:string;expectedCost:string;startAt:string;endAt:string};
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};review:Record<string,never>;
 };
-type Row={publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;status:string;category:string;version:number;revision:number;steps?:Record<string,unknown>};
+type Row={raisedMinor?:string|null;donationCount?:number|null;publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;status:string;category:string;version:number;revision:number;steps?:Record<string,unknown>};
 type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string;raisedMinor?:string|null};
 type Page={items:Row[];offset:number;hasMore:boolean;summary?:Summary};
 type LifecycleAction="PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH";
@@ -213,6 +213,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
   {!loading&&!rows.length&&<Text style={s.muted}>No permitted campaigns match the current search.</Text>}
   {rows.map(c=><View key={c.ref} style={s.card}><Text style={s.heading}>{c.title}</Text>
    <Text>{c.code} · {c.status==="APPROVED"?(c.publicLive?"Live on Website":c.publicationEnabled?"Approved · Not currently live":"Approved · Not Published"):c.status.replaceAll("_"," ")} · {c.category}</Text>
+    {c.raisedMinor!=null&&<Text style={s.muted}>Raised ₹{rupees(c.raisedMinor)} · {c.donationCount??"—"} contributions</Text>}
    {button(canManage?"Open draft":"View details",()=>void open(c),!!pending.current||!!lifecyclePending.current)}
    {canManage&&!editing&&(c.status==="APPROVED"||c.status==="PAUSED"||c.status==="DRAFT"||c.status==="RETURNED")&&
     <View style={s.row}>{(lifecyclePending.current?.ref===c.ref?[lifecyclePending.current.action]:campaignActions(c)).map(action=>
