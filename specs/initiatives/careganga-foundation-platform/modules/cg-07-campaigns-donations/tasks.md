@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec donation reference UI/session fix: verified paid/terminal browser checkout markers are retired on Back to Home and next donation entry; specific order receipt cookie retained. Unresolved requests retain same-order recovery only, with compact status feedback; public form has reference-style amount/donor/consent/total cards and no technical payment/history/proof controls. Existing protected history, receipt notices, corrections and manual proof recovery moved to dedicated /donate/history. Optional donor data and genuinely anonymous donations remain available; no fake simulation or unpublished legal links. Source checks and local isolated tests only; full runtime build/provider QA pending.
+
 - 1 Dec extracted exact Standard Checkout signature/order/capture predicates into a pure CG07 domain helper and added eight executable unit cases covering valid capture, forged signature, different order/payment, wrong currency/amount, partial/failed/authorized/unpaid states. Full application suite and live Razorpay still not run.
 
 - 1 Dec payment status parity: additive paid/unpaid pending scoped dashboard metrics and filters distinguish signed capture from original posted finance totals; native status label and retry guard recognize verified capture. Added Standard Checkout and payment acknowledgment source regression assertions. Existing finance report fields, cash/bank/refund workflows retained. Full build, executable test, live Razorpay and independent review NOT_RUN; do not claim release-ready.
