@@ -133,6 +133,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
     ++roleRead.current;
     ++historyRead.current;
     setList(null);
+    setCurrentPassword("");setNewPassword("");
     setRoles([]);
     setRolesLoading(false);
     setActions([]);
@@ -347,7 +348,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canCreate || busy || createLock.current || uncertain || rolesLoading || !roles.some(r=>r.value===roleRef)) return;
-    if (fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8) return;
+    if (fullName.trim().length < 2 || !/^[6-9][0-9]{9}$/.test(phone) || newPassword.length < 8 || (roles.find(r=>r.value===roleRef)?.protected&&currentPassword.length<8)) return;
     createLock.current = true;
     setBusy(true);
     setNotice(null);
@@ -691,7 +692,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         isOpen={editor === "edit"}
         onClose={() => setEditor(null)}
         account={target}
-        roles={roles}
+        roles={roles.filter(r=>!r.protected)}
         rolesLoading={rolesLoading}
         roleRef={roleRef}
         onRoleRefChange={setRoleRef}
@@ -710,7 +711,7 @@ export function AccountsPanel({ createOnly = false, roleAssignment = false, init
         isOpen={activeModal === "assignRole"}
         onClose={() => setActiveModal(null)}
         account={target}
-        roles={roles}
+        roles={roles.filter(r=>!r.protected)}
         rolesLoading={rolesLoading}
         selectedRoleRef={roleRef}
         onSelectRoleRef={setRoleRef}
