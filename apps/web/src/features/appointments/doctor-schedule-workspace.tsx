@@ -503,18 +503,18 @@ export function DoctorScheduleWorkspace({channel,centerRef,canManage=true}:{
   <style>{`
    @keyframes cg15-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
    .cg15-h07-skel{display:block;border-radius:6px;background:linear-gradient(90deg,#E5E7EB 25%,#F3F4F6 50%,#E5E7EB 75%);background-size:200% 100%;animation:cg15-shimmer 1.35s infinite linear}
-   .cg15-h07-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;margin-bottom:10px}
-   .cg15-h07-kpi{min-width:0;overflow:hidden;border-radius:12px !important;padding:12px 14px !important;border:1px solid #E2E8F0 !important;display:flex;align-items:center;gap:12px;box-shadow:0 1px 3px rgba(10,59,44,.04)}
+   .cg15-h07-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:10px}
+   .cg15-h07-kpi{min-width:0;overflow:hidden;border-radius:10px !important;padding:9px 10px !important;border:1px solid #E2E8F0 !important;display:flex;align-items:center;gap:7px;box-shadow:0 1px 3px rgba(10,59,44,.04)}
    .cg15-h07-kpi--emerald{background:linear-gradient(135deg,#F0FDF4 0%,#DCFCE7 100%) !important;border-color:#BBF7D0 !important;color:#16A34A}
    .cg15-h07-kpi--blue{background:linear-gradient(135deg,#EFF6FF 0%,#DBEAFE 100%) !important;border-color:#BFDBFE !important;color:#2563EB}
    .cg15-h07-kpi--purple{background:linear-gradient(135deg,#F5F3FF 0%,#EDE9FE 100%) !important;border-color:#DDD6FE !important;color:#7C3AED}
    .cg15-h07-kpi--indigo{background:linear-gradient(135deg,#EEF2FF 0%,#E0E7FF 100%) !important;border-color:#C7D2FE !important;color:#4F46E5}
    .cg15-h07-kpi--amber{background:linear-gradient(135deg,#FFFBEB 0%,#FEF3C7 100%) !important;border-color:#FDE68A !important;color:#D97706}
    .cg15-h07-kpi--red{background:linear-gradient(135deg,#FEF2F2 0%,#FEE2E2 100%) !important;border-color:#FECACA !important;color:#DC2626}
-   .cg15-h07-kpi-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex-shrink:0}
+   .cg15-h07-kpi-icon{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex-shrink:0}
    .cg15-h07-kpi-body{min-width:0;flex:1}
-   .cg15-h07-kpi p{font-size:.76rem;font-weight:600;margin:0;color:#4B5563;line-height:1.25;white-space:nowrap}
-   .cg15-h07-kpi strong{display:block;color:#111827;font-size:1.38rem;line-height:1.2;font-variant-numeric:tabular-nums;margin-top:2px}
+   .cg15-h07-kpi p{font-size:clamp(.63rem,.76vw,.73rem);font-weight:600;margin:0;color:#4B5563;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   .cg15-h07-kpi strong{display:block;color:#111827;font-size:1.18rem;line-height:1.2;font-variant-numeric:tabular-nums;margin-top:2px}
    .cg15-h07-info-strip{display:flex;align-items:flex-start;gap:8px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:7px 12px;font-size:.76rem;color:#14532D;margin:0;line-height:1.35}
    .cg15-h07-filter-card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;box-shadow:0 1px 4px rgba(10,59,44,.04);display:grid;gap:10px}
    .cg15-h07-filter-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end}
@@ -580,11 +580,12 @@ export function DoctorScheduleWorkspace({channel,centerRef,canManage=true}:{
    .cg-health-workspace button.primary:hover:not(:disabled){background:#0B532A !important;border-color:#0B532A !important}
    .cg-hbtn-sm{min-height:2.05rem;padding:.3rem .75rem;border-radius:.5rem;border:1px solid #D1D5DB;background:#FFFFFF;color:#1F2937;font-size:.79rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer}
    .cg-hbtn-sm:hover:not(:disabled){background:#F8FAFC;border-color:#9CA3AF}
-   @media(max-width:1240px){.cg15-h07-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+   @media(max-width:1180px){.cg15-h07-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+   @media(max-width:1023px){.cg15-h07-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.cg15-h07-kpi p{font-size:.73rem}}
    @media(max-width:960px){.cg15-h07-body,.cg15-h07-split{grid-template-columns:minmax(0,1fr)}.cg15-h07-roster-list{max-height:250px}.cg15-h07-cal-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-   @media(max-width:640px){.cg15-h07-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-rules-bar{grid-template-columns:minmax(0,1fr)}.cg15-h07-cal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-tabs [role=tab]{flex:1 1 calc(50% - 6px);justify-content:center;font-size:.76rem}.cg15-h07-save-bar{flex-direction:column;align-items:stretch}.cg15-h07-save-bar>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}}
-   @media(max-width:440px){.cg15-h07-kpis,.cg15-h07-filter-grid{grid-template-columns:minmax(0,1fr)}.cg15-h07-search-row button{width:100%}.cg15-h07-tabs [role=tab]{flex:1 1 100%}.cg15-h07-save-bar>div{grid-template-columns:1fr}}
-   @media(max-width:360px){.cg15-h07-cal-grid{grid-template-columns:minmax(0,1fr)}}
+   @media(max-width:640px){.cg15-h07-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-rules-bar{grid-template-columns:minmax(0,1fr)}.cg15-h07-cal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cg15-h07-tabs [role=tab]{flex:1 1 calc(50% - 6px);justify-content:center;font-size:.76rem}.cg15-h07-save-bar{flex-direction:column;align-items:stretch}.cg15-h07-save-bar>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}}
+   @media(max-width:440px){.cg15-h07-filter-grid{grid-template-columns:minmax(0,1fr)}.cg15-h07-search-row button{width:100%}.cg15-h07-tabs [role=tab]{flex:1 1 100%}.cg15-h07-save-bar>div{grid-template-columns:1fr}}
+   @media(max-width:360px){.cg15-h07-kpis,.cg15-h07-cal-grid{grid-template-columns:minmax(0,1fr)}}
   `}</style>
   <header className="topbar"><div>
    <p className="cg-health-eyebrow" style={{color:"#0F6E38"}}>Healthcare / Doctor scheduling</p>
@@ -609,7 +610,7 @@ export function DoctorScheduleWorkspace({channel,centerRef,canManage=true}:{
      const Icon=meta.icon;
      return <div className={`cg15-h07-kpi cg15-h07-kpi--${meta.tone}`} key={item.label}
       aria-label={item.label+": "+item.value}>
-      <div className="cg15-h07-kpi-icon"><Icon size={18} aria-hidden="true"/></div>
+      <div className="cg15-h07-kpi-icon"><Icon size={16} aria-hidden="true"/></div>
       <div className="cg15-h07-kpi-body">
        <p title={item.label}>{item.label}</p>
        {loading&&!metrics?<span className="cg15-h07-skel" style={{height:"22px",width:"48px",marginTop:"4px"}} aria-label="Loading"/>:<strong>{item.value}</strong>}

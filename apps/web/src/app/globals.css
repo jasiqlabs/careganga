@@ -14816,9 +14816,35 @@ button:disabled {
 }
 
 .cg-health-admin-workspace,
+.cg-health-workspace,
+.cg-health-workspace :is(h1, h2, h3, h4, h5, h6, p, span, a, button, input, select, textarea, label, table, th, td),
+.cg-hnav-pill,
 .cg-site.cg-health-public-chrome,
 .cg-site.cg-health-public-chrome :is(h1, h2, h3, h4, h5, h6, button, input, select, textarea) {
   font-family: var(--cg-font-primary);
+}
+.cg-health-workspace h1,
+.heading-main {
+  font-family: var(--cg-font-primary);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.cg-health-workspace h2,
+.cg-health-workspace h3,
+.section-title {
+  font-family: var(--cg-font-primary);
+  font-weight: 600;
+}
+.kpi-number {
+  font-family: var(--cg-font-primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.brand-subtitle {
+  font-family: var(--cg-font-brand);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
 }
 
 .cg-health-public-chrome .cg-public-section h1 {
@@ -19244,5 +19270,265 @@ button:disabled {
 .cg-health-partner-page button.primary:hover:not(:disabled),
 .cg-health-partner-page button[type="submit"]:hover:not(:disabled) {
   background: #0A3B2C;
+}
+
+/* CG-14 Provider & Center Registration (Forest Green Compact UI) */
+.cg14-reg-wrap {
+  display: grid;
+  gap: 14px;
+}
+.cg14-reg-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cg14-reg-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  overflow: visible;
+  box-shadow: 0 1px 4px rgba(10, 59, 44, .05);
+}
+.cg14-reg-head {
+  background: linear-gradient(90deg, #0D5C2E 0%, #0A4623 100%);
+  color: #FFFFFF;
+  padding: 9px 14px;
+  border-radius: 11px 11px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cg14-reg-head h3 {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: .88rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.cg14-reg-body {
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.cg14-center-form {
+  display: grid;
+  gap: 12px;
+}
+.cg14-form-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+.cg14-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.cg14-field > span {
+  font-size: .74rem;
+  font-weight: 600;
+  color: #374151;
+}
+.cg14-field input {
+  min-height: 2.05rem;
+  padding: .3rem .62rem;
+  font-size: .8rem;
+  border: 1px solid #D1D5DB;
+  border-radius: .5rem;
+  background: #FFFFFF;
+  color: #111827;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-family: var(--cg-font-primary);
+}
+.cg14-field input:focus {
+  outline: 2px solid #0F6E38;
+  outline-offset: 1px;
+  border-color: #0F6E38;
+}
+.cg14-subbox {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.cg14-subbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: .79rem;
+  font-weight: 700;
+  color: #0B3D24;
+}
+.cg14-subbox-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cg14-service-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.cg14-service-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #D1D5DB;
+  background: #FFFFFF;
+  color: #374151;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.cg14-service-pill input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.cg14-service-pill:hover {
+  border-color: #86EFAC;
+  background: #F0FDF4;
+}
+.cg14-service-pill.is-active {
+  background: #DCFCE7;
+  border-color: #0F6E38;
+  color: #0B3D24;
+  font-weight: 700;
+}
+.cg14-hours-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.1fr) minmax(110px, .9fr) minmax(110px, .9fr) minmax(130px, 1.1fr) auto;
+  gap: 8px;
+  align-items: end;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.cg14-add-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid #BBF7D0;
+  background: #DCFCE7;
+  color: #0B3D24;
+  font-size: .75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cg14-add-mini:hover:not(:disabled) {
+  background: #BBF7D0;
+}
+.cg14-del-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 33px;
+  height: 33px;
+  border-radius: 7px;
+  border: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #DC2626;
+  cursor: pointer;
+}
+.cg14-del-mini:hover:not(:disabled) {
+  background: #FEE2E2;
+}
+.cg14-del-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .35);
+  background: rgba(255, 255, 255, .14);
+  color: #FFFFFF;
+  font-size: .73rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cg14-reg-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-top: 2px solid #0F6E38;
+  border-radius: 11px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 -4px 12px rgba(10, 59, 44, .06);
+}
+.cg14-reg-savebar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cg14-btn-green {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 2.2rem;
+  padding: .42rem 1.05rem;
+  border-radius: 8px;
+  border: 1px solid #0F6E38;
+  background: #0F6E38;
+  color: #FFFFFF;
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cg14-btn-green:hover:not(:disabled) {
+  background: #0B532A;
+  border-color: #0B532A;
+}
+.cg14-btn-green:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+@media (max-width: 1120px) {
+  .cg14-form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cg14-hours-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .cg14-form-grid-4,
+  .cg14-hours-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cg14-reg-savebar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cg14-reg-savebar-actions > button {
+    flex: 1 1 100%;
+  }
 }
 
