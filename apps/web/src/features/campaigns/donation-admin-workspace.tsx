@@ -145,14 +145,14 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   }catch(e){setError(e instanceof Error?e.message:"Private proof was not verified.");}
   finally{setBusy(false);}
  };
- const downloadReceipt=async(donationRef:string)=>{
+ const downloadReceipt=async(donationRef:string,acknowledgment=false)=>{
   if(busy||!canRecord||!canViewProof)return;
   setBusy(true);setError("");
   try{
-   const r=await fetch("/api/donation-receipts/"+donationRef+"/download",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(19000)});
+   const r=await fetch("/api/donation-receipts/"+donationRef+(acknowledgment?"/acknowledgment":"/download"),{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(19000)});
    if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("The verified donation receipt is unavailable.");
    const b=await r.blob();if(b.size<100||b.size>10485760)throw Error("Receipt could not be verified.");
-   const url=URL.createObjectURL(b);const a=document.createElement("a");a.href=url;a.download="CareGanga-Donation-Receipt.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+   const url=URL.createObjectURL(b);const a=document.createElement("a");a.href=url;a.download=acknowledgment?"CareGanga-Payment-Acknowledgment.pdf":"CareGanga-Donation-Receipt.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
   }catch(e){setError(e instanceof Error?e.message:"Receipt download failed.");}finally{setBusy(false);}
  };
  const downloadDonorProof=async(proofRef:string,mime:string)=>{
@@ -293,7 +293,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
        <td style={{padding:10}}>{x.campaignTitle??"General donation"}{x.projectTitle&&<small style={{display:"block"}}>{x.projectTitle}</small>}{x.supportType&&<small style={{display:"block"}}>{x.supportType.replaceAll("_"," ").toLowerCase()}</small>}</td>
       <td style={{padding:10}}>{rupees(x.amountMinor)}</td><td style={{padding:10}}>{x.method??"Not selected"}</td><td style={{padding:10}}>{new Date(x.createdAt).toLocaleDateString("en-IN")}<small style={{display:"block",color:"#64748b"}}>{new Date(x.createdAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</small></td>
       <td style={{padding:10}}><span className={styles.statusPill} data-state={x.paymentVerified?"RECEIVED_POSTED":x.status}>{x.paymentVerified||x.status==="RECEIVED_POSTED"?"Paid":x.status.replaceAll("_"," ").toLowerCase()}</span>{x.paymentVerified&&x.status!=="RECEIVED_POSTED"&&<small style={{display:"block",color:"#64748b"}}>Accounting pending</small>}</td>
-      <td style={{padding:10}}><div className={styles.donationRowActions}><Link className={styles.donationViewIcon} href={"/admin/donations/"+x.donationRef} title="View Details" aria-label={"View Details for "+x.donationNumber}><Eye size={17}/></Link><span>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}</span></div>{x.receiptStatus==="ISSUED"&&canRecord&&canViewProof&&<button type="button" disabled={busy} onClick={()=>void downloadReceipt(x.donationRef)}>Download receipt</button>}
+      <td style={{padding:10}}><div className={styles.donationRowActions}><Link className={styles.donationViewIcon} href={"/admin/donations/"+x.donationRef} title="View Details" aria-label={"View Details for "+x.donationNumber}><Eye size={17}/></Link><span>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}</span></div>{(x.receiptStatus==="ISSUED"||x.paymentVerified)&&canRecord&&canViewProof&&<button type="button" disabled={busy} onClick={()=>void downloadReceipt(x.donationRef,x.receiptStatus!=="ISSUED")}>{x.receiptStatus==="ISSUED"?"Download receipt":"Download acknowledgment"}</button>}
        {x.latestCorrectionNumber&&<p>Latest correction: {x.latestCorrectionNumber}</p>}
        {x.refundMinor!=="0"&&!x.latestCorrectionNumber&&<p>Refund posted; correction pending or unavailable.</p>}
       </td>

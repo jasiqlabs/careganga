@@ -22,10 +22,17 @@ export class DonationReceiptDocumentController{
   const bytes=await this.source.downloadForStaff(token,id);
   return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Donation-Receipt.pdf"'});
  }
+ @Post(":donationRef/acknowledgment") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async acknowledgment(@Headers("authorization")token:string,@Param("donationRef")id:string){
+  const bytes=await this.source.downloadAcknowledgmentForStaff(token,id);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Payment-Acknowledgment.pdf"'});
+ }
  @Get(":donationRef/status") @Header("Cache-Control","private, no-store")
  status(@Headers("authorization")token:string,@Param("donationRef")id:string){
   return this.source.status(token,id);
  }
+ @Post(":donationRef/ensure") @Header("Cache-Control","private, no-store")
+ ensure(@Headers("authorization")token:string,@Param("donationRef")id:string){return this.source.ensureForStaff(token,id);}
  @Post(":donationRef/issue") @Header("Cache-Control","private, no-store")
  issue(@Headers("authorization")token:string,@Param("donationRef")id:string,@Body()body:unknown){
   if(!body||typeof body!=="object"||Array.isArray(body)||!("requestKey" in body))

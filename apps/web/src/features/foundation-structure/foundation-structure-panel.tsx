@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./foundation-structure.css";
+import {DocumentBrandingPanel} from "./document-branding-panel";
 import {
   Building2,
   MapPin,
@@ -33,6 +34,14 @@ type Profile = {
   registrationRef: string | null;
   registrationAuthority: string | null;
   registrationDate: string | null;
+  organizationType?: string | null;
+  organizationPan?: string | null;
+  organizationTan?: string | null;
+  organizationGstin?: string | null;
+  registration12ab?: string | null;
+  registration80g?: string | null;
+  taxDeductionStatus?: string | null;
+  organizationWebsite?: string | null;
   version: number;
   updatedAt: string;
 };
@@ -114,6 +123,14 @@ const initialProfile = {
   registrationRef: "",
   registrationAuthority: "",
   registrationDate: "",
+  organizationType: "",
+  organizationPan: "",
+  organizationTan: "",
+  organizationGstin: "",
+  registration12ab: "",
+  registration80g: "",
+  taxDeductionStatus: "",
+  organizationWebsite: "",
 };
 
 const levels = ["STATE", "DISTRICT", "SUBDIVISION", "BLOCK"];
@@ -214,6 +231,14 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                     registrationRef: x.profile.registrationRef ?? "",
                     registrationAuthority: x.profile.registrationAuthority ?? "",
                     registrationDate: x.profile.registrationDate ?? "",
+                    organizationType: x.profile.organizationType ?? "",
+                    organizationPan: x.profile.organizationPan ?? "",
+                    organizationTan: x.profile.organizationTan ?? "",
+                    organizationGstin: x.profile.organizationGstin ?? "",
+                    registration12ab: x.profile.registration12ab ?? "",
+                    registration80g: x.profile.registration80g ?? "",
+                    taxDeductionStatus: x.profile.taxDeductionStatus ?? "",
+                    organizationWebsite: x.profile.organizationWebsite ?? "",
                   }
                 : initialProfile
             );
@@ -797,6 +822,39 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
                   />
                 </div>
               </div>
+              <div className="cg-field-group full-width"><h3>Legal information for official documents</h3><p className="cg-f-card-subtitle">Optional. Enter only confirmed registration details. These values do not create tax-deduction certificates.</p></div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>Organization type</label>
+                <input className="cg-f-input" value={form.organizationType} maxLength={120} placeholder="Section 8 Company / Trust / Society" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("organizationType",e.target.value)}/>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>Organization PAN</label>
+                <input className="cg-f-input" value={form.organizationPan} maxLength={10} placeholder="Enter organization PAN" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("organizationPan",e.target.value)}/>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>Organization TAN</label>
+                <input className="cg-f-input" value={form.organizationTan} maxLength={10} placeholder="Enter organization TAN" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("organizationTan",e.target.value)}/>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>GSTIN (if applicable)</label>
+                <input className="cg-f-input" value={form.organizationGstin} maxLength={15} placeholder="Enter GSTIN" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("organizationGstin",e.target.value)}/>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>12A / 12AB registration</label>
+                <input className="cg-f-input" value={form.registration12ab} maxLength={120} placeholder="Enter registration reference" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("registration12ab",e.target.value)}/>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>80G registration reference</label>
+                <input className="cg-f-input" value={form.registration80g} maxLength={120} placeholder="Enter registration reference" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("registration80g",e.target.value)}/>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>80G registration status</label>
+                <select className="cg-f-input" value={form.taxDeductionStatus} disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("taxDeductionStatus",e.target.value)}><option value="">Not configured</option><option value="NOT_GRANTED">Not granted</option><option value="GRANTED">Granted (organization declared)</option></select>
+              </div>
+              <div className="cg-field-group">
+                <label className="cg-field-label field"><FileText size={14} color="#64748B"/>Official website</label>
+                <input className="cg-f-input" value={form.organizationWebsite} maxLength={180} placeholder="https://www.example.org" disabled={!can("foundation.profile.manage") || busy || Boolean(pending)} onChange={e=>setProfileField("organizationWebsite",e.target.value)}/>
+              </div>
             </div>
 
             <div className="cg-profile-actions">
@@ -833,6 +891,7 @@ export function FoundationStructurePanel({ actions }: { actions: string[] }) {
         </section>
       )}
 
+      {tab === "profile" && can("foundation.profile.view") && can("membership.documents.issue") && <DocumentBrandingPanel legalName={form.legalName}/>}
       {/* TAB 2: Geography */}
       {tab === "geography" && can("foundation.geography.view") && (
         <section className="cg-geo-layout role-workspace">

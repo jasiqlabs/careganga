@@ -10,7 +10,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
  const parts=(await ctx.params).parts??[];
  if(parts.length!==2||!UUID.test(parts[0])||
    !(parts[1]==="status"&&method==="GET"||
-    ["issue","correction","download"].includes(parts[1])&&method==="POST"))
+    ["issue","correction","download","acknowledgment","ensure"].includes(parts[1])&&method==="POST"))
   return reply({message:"Original document action unavailable."},404);
  if(method==="POST"&&!isAllowedOrigin(req))
   return reply({message:"Use the authorized Foundation documents panel."},403);
@@ -28,11 +28,11 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
   const result=await fetch(new URL("/api/documents/donation-receipts/"+parts.join("/"),
     process.env.BACKEND_URL),{method,body,cache:"no-store",signal:AbortSignal.timeout(17000),
      headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})}});
-  if(result.ok&&parts[1]==="download"){
+  if(result.ok&&["download","acknowledgment"].includes(parts[1])){
    if(result.headers.get("content-type")?.split(";")[0]!=="application/pdf")return reply({message:"Verified receipt unavailable."},503);
    const bytes=await result.arrayBuffer();
    if(bytes.byteLength<100||bytes.byteLength>10485760)return reply({message:"Verified receipt unavailable."},503);
-   return new NextResponse(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="CareGanga-Donation-Receipt.pdf"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+   return new NextResponse(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":parts[1]==="acknowledgment"?'attachment; filename="CareGanga-Payment-Acknowledgment.pdf"':'attachment; filename="CareGanga-Donation-Receipt.pdf"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
   const value:unknown=await result.json().catch(()=>null);
   if(result.ok&&value!==null)return reply(value,result.status);

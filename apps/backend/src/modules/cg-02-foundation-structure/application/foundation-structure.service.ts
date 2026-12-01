@@ -34,6 +34,22 @@ const date=(v:unknown):string|null=>{
     throw new BadRequestException("Enter a valid date");
   return v;
 };
+const documentLegalDetails=(input:Profile)=>{
+  const data:Record<string,string|null>={};
+  const put=(key:keyof Profile,max:number,format?:RegExp)=>{
+    if(input[key]===undefined)return;
+    const value=optional(input[key],max);
+    if(value&&format&&!format.test(value.toUpperCase()))throw new BadRequestException("Check the organization registration details.");
+    data[key]=value&&format?value.toUpperCase():value;
+  };
+  put("organizationType",120);put("organizationPan",10,/^[A-Z]{5}[0-9]{4}[A-Z]$/);put("organizationTan",10,/^[A-Z]{4}[0-9]{5}[A-Z]$/);
+  put("organizationGstin",15,/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/);
+  put("registration12ab",120);put("registration80g",120);put("taxDeductionStatus",30);put("organizationWebsite",180);
+  if(data.taxDeductionStatus&&!["NOT_GRANTED","GRANTED","NOT_CONFIGURED"].includes(data.taxDeductionStatus))throw new BadRequestException("Choose a valid tax registration status.");
+  if(data.organizationWebsite){let u:URL;try{u=new URL(data.organizationWebsite);}catch{throw new BadRequestException("Enter a valid HTTPS website.");}
+    if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw new BadRequestException("Enter a valid HTTPS website.");}
+  return data;
+};
 const normal=(v:string)=>v.toLowerCase();
 const levelParent:Record<string,readonly string[]>={
   STATE:[],DISTRICT:["STATE"],SUBDIVISION:["DISTRICT"],BLOCK:["DISTRICT","SUBDIVISION"]
@@ -42,7 +58,9 @@ type Outcome={recordRef:string;version:number;status:"CONFIRMED";message:string}
 type CommandResult={id:string|null;replay:Outcome|null};
 type Base={requestKey:string;expectedVersion?:number};
 type Profile=Base&{legalName:string;officialContact?:string;postalAddress?:string;
-  registrationRef?:string|null;registrationAuthority?:string|null;registrationDate?:string|null};
+  registrationRef?:string|null;registrationAuthority?:string|null;registrationDate?:string|null;
+  organizationType?:string|null;organizationPan?:string|null;organizationTan?:string|null;
+  organizationGstin?:string|null;registration12ab?:string|null;registration80g?:string|null;taxDeductionStatus?:string|null;organizationWebsite?:string|null};
 type Area=Base&{level:string;name:string;parentRef?:string|null;code?:string|null;status?:string};
 type Department=Base&{kind:string;name:string;description?:string;openingDate?:string|null;
   geographyRef?:string|null;parentRef?:string|null;headAccountRef?:string|null;active?:boolean};
@@ -116,22 +134,28 @@ export class FoundationStructureService {
     const result=await this.db.query<{
       legal_name:string;official_contact:string;postal_address:string;
       legal_registration_ref:string|null;registration_authority:string|null;registration_date:string|null;
-      version:number;updated_at:Date;
+      version:number;updated_at:Date;document_legal_details:Record<string,string|null>;
     }>(`SELECT legal_name,official_contact,postal_address,legal_registration_ref,registration_authority,
-         registration_date::text,version,updated_at FROM foundation_profile WHERE root_realm_id=$1`,[actor.realmId]);
+         registration_date::text,version,updated_at,document_legal_details FROM foundation_profile WHERE root_realm_id=$1`,[actor.realmId]);
     const row=result.rows[0];
     return {profile:row?{
       legalName:row.legal_name,officialContact:row.official_contact,postalAddress:row.postal_address,
       registrationRef:row.legal_registration_ref,registrationAuthority:row.registration_authority,
-      registrationDate:row.registration_date,version:row.version,updatedAt:row.updated_at.toISOString()
+      registrationDate:row.registration_date,
+      organizationType:row.document_legal_details.organizationType??null,organizationPan:row.document_legal_details.organizationPan??null,
+      organizationTan:row.document_legal_details.organizationTan??null,organizationGstin:row.document_legal_details.organizationGstin??null,
+      registration12ab:row.document_legal_details.registration12ab??null,registration80g:row.document_legal_details.registration80g??null,
+      taxDeductionStatus:row.document_legal_details.taxDeductionStatus??null,organizationWebsite:row.document_legal_details.organizationWebsite??null,
+      version:row.version,updatedAt:row.updated_at.toISOString()
     }:null};
   }
   async saveProfile(bearer:string,input:Profile){
     if(!input||typeof input!=="object")throw new BadRequestException();
+    const legal=documentLegalDetails(input);
     const x={legalName:text(input.legalName,2,180),officialContact:optional(input.officialContact,180)??"",
       postalAddress:optional(input.postalAddress,700)??"",registrationRef:optional(input.registrationRef,120),
       registrationAuthority:optional(input.registrationAuthority,180),registrationDate:date(input.registrationDate),
-      expectedVersion:positive(input.expectedVersion,true)};
+      expectedVersion:positive(input.expectedVersion,true),...(Object.keys(legal).length?{documentLegalDetails:legal}:{})};
     return this.perform(bearer,"foundation.profile.manage","PROFILE_SAVE",input.requestKey,x,"PROFILE",
       async(client,actor)=>{
         const existing=await client.query<{version:number}>(`
@@ -142,19 +166,20 @@ export class FoundationStructureService {
         if(!old){
           await client.query(`INSERT INTO foundation_profile
             (root_realm_id,legal_name,official_contact,postal_address,legal_registration_ref,
-              registration_authority,registration_date,updated_by)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+              registration_authority,registration_date,updated_by,document_legal_details)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,jsonb_strip_nulls($9::jsonb))`,
             [actor.realmId,x.legalName,x.officialContact,x.postalAddress,
-              x.registrationRef,x.registrationAuthority,x.registrationDate,actor.accountId]);
+              x.registrationRef,x.registrationAuthority,x.registrationDate,actor.accountId,JSON.stringify(legal)]);
           return {id:actor.realmId,version:1};
         }
         const updated=await client.query<{version:number}>(`
           UPDATE foundation_profile SET legal_name=$2,official_contact=$3,postal_address=$4,
             legal_registration_ref=$5,registration_authority=$6,registration_date=$7,
-            updated_by=$8,version=version+1,updated_at=now()
+            updated_by=$8,version=version+1,updated_at=now(),
+            document_legal_details=jsonb_strip_nulls(document_legal_details || $9::jsonb)
           WHERE root_realm_id=$1 RETURNING version`,
           [actor.realmId,x.legalName,x.officialContact,x.postalAddress,
-            x.registrationRef,x.registrationAuthority,x.registrationDate,actor.accountId]);
+            x.registrationRef,x.registrationAuthority,x.registrationDate,actor.accountId,JSON.stringify(legal)]);
         return {id:actor.realmId,version:updated.rows[0].version};
       });
   }

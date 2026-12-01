@@ -1,3 +1,4 @@
+import {readVerifiedBrandAsset} from "./verified-brand-asset";
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from "@nestjs/common";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {PDFDocument} from "pdf-lib";
@@ -96,6 +97,7 @@ export class VolunteerCardService{
  private async brand(tx:PoolClient,root:string):Promise<Brand>{
   const config=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[root])).rows[0];
   if(!config)throw new ConflictException("A genuine Foundation logo, signature and seal must be approved before issuing volunteer cards.");
+  if(!config.signature_asset_id||!config.seal_asset_id||!config.logo_asset_id)throw new ConflictException("Complete the official logo, signature and seal before issuing credentials.");
   const items=(await tx.query<BrandAsset>("SELECT * FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND id=ANY($2::uuid[]) AND status='VALIDATED' FOR SHARE",[root,[config.logo_asset_id,config.signature_asset_id,config.seal_asset_id]])).rows;
   const lookup=new Map(items.map(v=>[v.id,v]));
   const logo=lookup.get(config.logo_asset_id),signature=lookup.get(config.signature_asset_id),seal=lookup.get(config.seal_asset_id);
@@ -128,10 +130,7 @@ export class VolunteerCardService{
  }
  private async asset(row:BrandAsset){
   if(row.status!=="VALIDATED"||!row.object_version)throw conflict();
-  const bytes=await this.objects.readVerifiedPrivateObject({objectKey:row.object_key,objectVersion:row.object_version,maxBytes:2097152});
-  if(bytes.length!==Number(row.size_bytes)||hash(bytes)!==row.expected_sha256)
-   throw new ServiceUnavailableException("Original approved Foundation brand bytes could not be verified.");
-  return {bytes,mime:row.mime};
+  return readVerifiedBrandAsset(this.objects,row);
  }
  async issue(token:string,ref:string,raw:unknown){
   const a=await this.issuer(token),volunteerId=uuid(ref),x=object(raw,["requestKey","currentPassword","replaceCardRef"]),requestKey=uuid(x.requestKey),replaceCardRef=x.replaceCardRef===undefined?null:uuid(x.replaceCardRef);
@@ -178,7 +177,7 @@ export class VolunteerCardService{
   return (await this.db.query<{realmId:string;accountId:string;volunteerId:string}>(`SELECT e.root_realm_id AS "realmId",e.actor_ref AS "accountId",e.volunteer_id AS "volunteerId"
    FROM volunteer_approval_effect e JOIN volunteer v ON v.root_realm_id=e.root_realm_id AND v.id=e.volunteer_id AND v.status='ACTIVE' AND v.account_ref=e.actor_ref
    JOIN cg03_case c ON c.realm_id=e.root_realm_id AND c.id=e.case_id AND c.status='OWNER_COMPLETED'
-   JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED'
+   JOIN cg19_member_brand_config b ON b.root_realm_id=e.root_realm_id AND b.status='APPROVED' AND b.logo_asset_id IS NOT NULL AND b.signature_asset_id IS NOT NULL AND b.seal_asset_id IS NOT NULL
    LEFT JOIN LATERAL(SELECT p.*,COALESCE((SELECT max(ev.occurred_at) FROM cg19_volunteer_card_event ev WHERE ev.root_realm_id=p.root_realm_id AND ev.card_id=p.id),p.created_at) AS updated_at FROM cg19_volunteer_card p WHERE p.root_realm_id=e.root_realm_id AND p.volunteer_id=e.volunteer_id ORDER BY issue_revision DESC LIMIT 1) p ON true
    WHERE p.id IS NULL OR (p.issued_by=e.actor_ref AND p.attempt_count<5 AND (p.state='PENDING' OR p.state='UNKNOWN' AND p.updated_at<=now()-interval '2 minutes' OR p.state='VERIFYING' AND p.claim_expires_at<=now()))
    ORDER BY COALESCE(p.attempt_count,0),e.volunteer_id LIMIT 20`)).rows;

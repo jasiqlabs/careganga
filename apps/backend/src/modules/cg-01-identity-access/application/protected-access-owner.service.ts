@@ -67,6 +67,17 @@ export class ProtectedAccessOwnerService{
     if(!rows.rowCount||!rows.rows.some(row=>(rootRequired?row.is_protected:(row.is_protected||row.has_capability))))
       throw new ForbiddenException("Your reviewer authority is no longer current");
   }
+  /** Only used by the explicitly approved CG07 posting policy. No fake session,
+   * reusable password or delegated grant. Revoked account/role/version stops automation. */
+  async assertDonationPostingPolicyOwner(client:PoolClient,realm:string,account:string,version:string){
+    const rows=await client.query(`SELECT 1 FROM account a
+      JOIN access_realm root ON root.id=a.realm_id AND root.realm_key='FOUNDATION_ROOT'
+      JOIN account_role ar ON ar.account_id=a.id AND ar.realm_id=a.realm_id AND ar.revoked_at IS NULL
+      JOIN role r ON r.id=ar.role_id AND r.realm_id=a.realm_id AND r.active AND r.is_protected
+      WHERE a.realm_id=$1 AND a.id=$2 AND a.status='ACTIVE' AND a.access_version::text=$3
+      FOR SHARE OF a,ar,r`,[realm,account,version]);
+    if(!rows.rowCount)throw new ForbiddenException("Automatic donation posting authorization has changed.");
+  }
   async requireDistinctFinalReviewer(client:PoolClient,realm:string,proposer:string){
     const reviewers=await client.query(`
       SELECT 1 FROM account a JOIN account_role ar ON ar.account_id=a.id AND
