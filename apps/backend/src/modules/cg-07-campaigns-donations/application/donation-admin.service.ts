@@ -396,6 +396,48 @@ export class DonationAdminService{
   await this.ensureReportScopeStillCurrent(bearer,f.branchRef,scope,true);
   return Buffer.from(lines.join("\r\n")+"\r\n","utf8");
  }
+
+ /** Direct record lookup, independent of list filters and pagination. */
+ async detail(bearer:string,ref:string){
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(ref))throw new NotFoundException("Donation unavailable.");
+  const actor=await this.sessions.requireAction(bearer,"finance.reports.view");
+  const scope=await this.branches.financeReportScope(bearer,"finance.reports.view");
+  const rows=await this.db.query<{
+   donationNumber:string;amountMinor:string;currency:string;status:string;
+   method:string|null;campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:Date;
+   donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;posted:boolean;invalidRefund:boolean;paymentVerified:boolean;supportType:string|null;donationSource:string|null;projectTitle:string|null}>(
+    "SELECT d.id AS \"donationRef\",d.donation_number AS \"donationNumber\",d.amount_minor::text AS \"amountMinor\","+
+    "d.currency,d.source_status AS status,m.method,c.title AS \"campaignTitle\","+
+    "b.name AS \"branchName\",e.voucher_reference AS voucher,d.created_at AS \"createdAt\",support.support_type AS \"supportType\",support.donation_source AS \"donationSource\",project.title AS \"projectTitle\","+
+    `${postedProof("d")} AS posted,${captureProof("d")} AS "paymentVerified",${refundAmount("d")}::text AS "refundMinor",${invalidRefund("d")} AS "invalidRefund",coalesce((SELECT CASE WHEN rec.status='ISSUED' AND NOT ${receiptProof("d","rec")} THEN 'RECONCILIATION_REQUIRED' ELSE rec.status END FROM cg19_donation_receipt_document rec WHERE rec.root_realm_id=d.root_realm_id AND rec.donation_id=d.id),'NOT_ISSUED') AS "receiptStatus",`+
+    "(SELECT corr.correction_number FROM cg19_donation_receipt_correction corr "+
+    "WHERE corr.root_realm_id=d.root_realm_id AND corr.donation_id=d.id "+
+    "AND corr.status='ISSUED' ORDER BY corr.issued_at DESC,corr.id DESC LIMIT 1) "+
+    "AS \"latestCorrectionNumber\" "+
+    "FROM donation d LEFT JOIN branch b ON b.root_realm_id=d.root_realm_id AND b.id=d.branch_ref "+
+    "LEFT JOIN campaign c ON c.root_realm_id=d.root_realm_id AND c.id=d.campaign_id "+
+    "LEFT JOIN cg07_donation_support_context support ON support.root_realm_id=d.root_realm_id AND support.donation_id=d.id "+
+    "LEFT JOIN project ON project.root_realm_id=support.root_realm_id AND project.id=support.project_ref "+
+    "LEFT JOIN donation_manual_evidence e ON e.root_realm_id=d.root_realm_id AND e.donation_id=d.id "+
+    "LEFT JOIN LATERAL (SELECT a.method FROM donation_payment_attempt a WHERE a.root_realm_id=d.root_realm_id AND a.donation_id=d.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1) m ON true "+
+    "WHERE d.root_realm_id=$1 AND d.id=$2 AND ($3::boolean OR d.branch_ref=ANY($4::uuid[])) LIMIT 1",[actor.realmId,ref,scope.all,scope.branchRefs]);
+  const r=rows.rows[0];if(!r)throw new NotFoundException("Donation unavailable to your Foundation branch.");
+  const invalid=r.currency!=="INR"||r.posted!==(r.status==="RECEIVED_POSTED")||r.invalidRefund||BigInt(r.refundMinor)>BigInt(r.amountMinor);
+  let donor:Awaited<ReturnType<DonationAdminService["donorDetail"]>>|null=null;
+  let communications:{channel:string;state:string;requestedAt:Date;updatedAt:Date}[]|null=null;
+  let issuedAt:Date|null=null;
+  try{
+   await this.sessions.requireAction(bearer,"documents.files.view");
+   donor=await this.donorDetail(bearer,{donationNumber:r.donationNumber});
+   communications=(await this.db.query<{channel:string;state:string;requestedAt:Date;updatedAt:Date}>(`SELECT m.channel,m.state,m.requested_at AS "requestedAt",m.updated_at AS "updatedAt" FROM cg19_donation_receipt_message m JOIN donation d ON d.root_realm_id=m.root_realm_id AND d.id=m.donation_id WHERE d.root_realm_id=$1 AND d.id=$2 AND ($3::boolean OR d.branch_ref=ANY($4::uuid[])) ORDER BY m.requested_at DESC`,[actor.realmId,ref,scope.all,scope.branchRefs])).rows;
+   if(!invalid&&r.receiptStatus==="ISSUED")issuedAt=(await this.db.query<{issued_at:Date}>(`SELECT rec.issued_at FROM cg19_donation_receipt_document rec JOIN donation d ON d.root_realm_id=rec.root_realm_id AND d.id=rec.donation_id WHERE d.root_realm_id=$1 AND d.id=$2 AND ($3::boolean OR d.branch_ref=ANY($4::uuid[])) AND rec.status='ISSUED' AND ${receiptProof("d","rec")}`,[actor.realmId,ref,scope.all,scope.branchRefs])).rows[0]?.issued_at??null;
+   await this.sessions.requireAction(bearer,"documents.files.view");
+  }catch(e){if(!(e instanceof ForbiddenException))throw e;donor=null;communications=null;issuedAt=null;}
+  const latest=await this.branches.financeReportScope(bearer,"finance.reports.view");
+  if(scope.all&&!latest.all||!latest.all&&scope.branchRefs.some(b=>!latest.branchRefs.includes(b)))throw new ForbiddenException("Your donation access changed. Refresh this record.");
+  return {...r,paymentVerified:!invalid&&r.paymentVerified,status:invalid?"RECONCILIATION_PENDING":r.status,refundMinor:invalid?"0":r.refundMinor,receiptStatus:invalid?"RECONCILIATION_REQUIRED":r.receiptStatus,latestCorrectionNumber:invalid?null:r.latestCorrectionNumber,donor,communications,issuedAt};
+ }
+
  async donorDetail(bearer:string,raw:unknown){
   const actor=await this.sessions.requireAction(bearer,"finance.reports.view");
   await this.sessions.requireAction(bearer,"documents.files.view");

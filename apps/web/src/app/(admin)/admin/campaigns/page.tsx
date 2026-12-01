@@ -3,7 +3,6 @@ import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 import {CampaignDraftsWorkspace} from "../../../../features/campaigns/campaign-drafts-workspace";
-import {CampaignReviewWorkspace} from "../../../../features/campaigns/campaign-review-workspace";
 export const dynamic="force-dynamic";
 export const metadata={title:"Campaigns | CareGanga Foundation",robots:{index:false,follow:false}};
 export default async function CampaignsPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
@@ -25,13 +24,13 @@ export default async function CampaignsPage({searchParams}:{searchParams:Promise
   const canCreate=actions.includes("campaigns.view")&&actions.includes("campaigns.manage");
   if(createRequested&&!canCreate)return <UnavailablePage title="Create campaign unavailable" description="Your current role cannot create campaigns." linkLabel="Return to dashboard"/>;
   if(!actions.includes("campaigns.view")&&!canReview)return <UnavailablePage title="Campaigns unavailable" description="Your current role cannot access Foundation campaigns." linkLabel="Return to dashboard"/>;
+  if(!actions.includes("campaigns.view")&&canReview)redirect("/admin/campaigns/verification");
   return <div className="shell"><FoundationAdminNav active={createRequested?"campaignCreate":"campaigns"} initialActions={actions}
    displayName={actor.displayName} roleName={actor.roleName} canViewRoles={actions.includes("roles.view")}
    canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace" style={{display:"grid",gap:16}}>
-   {actions.includes("campaigns.view")&&<CampaignDraftsWorkspace key={createRequested?"create":"list"} initialCreate={createRequested} canManage={actions.includes("campaigns.manage")}/>}
-   {canReview&&<CampaignReviewWorkspace canConfigure={actions.includes("approvals.process.manage")}/>}
+   {actions.includes("campaigns.view")&&<CampaignDraftsWorkspace key={createRequested?"create":"list"} initialCreate={createRequested} canManage={actions.includes("campaigns.manage")} canReview={canReview}/>}
    </main></div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;

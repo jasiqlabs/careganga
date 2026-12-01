@@ -10,6 +10,7 @@ async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
  const parts=(await ctx.params).parts??[];
  const route=parts.join("/");
  const path=parts.length===0&&method==="GET"?"/api/v1/donations":
+  parts.length===2&&parts[0]==="detail"&&UUID.test(parts[1])&&method==="GET"?"/api/v1/donations/detail/"+parts[1]:
   route==="export"&&method==="GET"?"/api/v1/donations/export":
   parts.length===3&&parts[0]==="proofs"&&parts[1]==="donation"&&
     /^CG-DON-[0-9]{8}$/.test(parts[2])&&method==="GET"?
