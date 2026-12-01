@@ -60,34 +60,42 @@ export class DonationReceiptDocumentService{
     receiptNumber:doc?.status==="ISSUED"?doc.receipt_number:null};
   });
  }
- /** Reuse the persisted request key after refresh, never create a second original. */
+ /** A single reservation/render/storage path serves staff and worker callers. */
  async ensureForStaff(token:string,donationInput:string){
   const a=await this.actor(token,true),donation=ref(donationInput);
-  const key=await this.inTx(async tx=>{
-   await this.source.original(tx,a,donation);
-   const existing=(await tx.query<{issue_key:string}>("SELECT issue_key FROM cg19_donation_receipt_document WHERE root_realm_id=$1 AND donation_id=$2",[a.realmId,donation])).rows[0];
-   return existing?.issue_key??donation;
-  });
-  return this.issue(token,donation,key);
+  return this.issueOriginal(a.realmId,a.accountId,donation,null,async tx=>this.source.original(tx,await this.actor(token,true),donation));
  }
  async issue(token:string,donationInput:string,keyInput:string){
   const a=await this.actor(token,true),donation=ref(donationInput),key=ref(keyInput);
+  return this.issueOriginal(a.realmId,a.accountId,donation,key,async tx=>this.source.original(tx,await this.actor(token,true),donation));
+ }
+ /** Internal worker only. Receipt attribution comes from the original posted journal,
+  * not a user-provided identity or a fabricated authenticated session. */
+ async ensurePostedOnline(realm:string,donationInput:string){
+  const donation=ref(donationInput),proof=await this.inTx(tx=>this.source.originalForAutomation(tx,realm,donation));
+  return this.issueOriginal(realm,proof.accountId,donation,null,async tx=>{
+   const current=await this.source.originalForAutomation(tx,realm,donation);
+   if(current.accountId!==proof.accountId)throw new ConflictException("Original receipt attribution changed.");
+   return current.source;
+  });
+ }
+ private async issueOriginal(root:string,accountId:string,donation:string,key:string|null,load:(tx:PoolClient)=>Promise<Original>){
   const {source,receipt,created}=await this.inTx(async tx=>{
-   const original=await this.source.original(tx,a,donation);
+   const original=await load(tx);
    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
-    ["CG19:DONATION:ISSUE:"+a.realmId+":"+donation]);
+    ["CG19:DONATION:ISSUE:"+root+":"+donation]);
    let doc=(await tx.query<Receipt>(
     "SELECT * FROM cg19_donation_receipt_document WHERE root_realm_id=$1 AND donation_id=$2 FOR UPDATE",
-    [a.realmId,donation])).rows[0],first=false;
+    [root,donation])).rows[0],first=false;
    if(doc){
-    if(doc.issue_key!==key||doc.source_digest!==original.sourceDigest)
+    if((key!==null&&doc.issue_key!==key&&doc.status!=="ISSUED")||doc.source_digest!==original.sourceDigest)
      throw new ConflictException("The original donation receipt request changed.");
    }else{
     doc=(await tx.query<Receipt>(
      "INSERT INTO cg19_donation_receipt_document(root_realm_id,donation_id,source_digest,"+
      "issue_key,issued_by,object_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
-     [a.realmId,donation,original.sourceDigest,key,a.accountId,
-      "careganga/private/cg19/"+a.realmId+"/donations/"+randomUUID()])).rows[0];
+     [root,donation,original.sourceDigest,key??donation,accountId,
+      "careganga/private/cg19/"+root+"/donations/"+randomUUID()])).rows[0];
     first=true;
    }
    return {source:original,receipt:doc,created:first};
@@ -103,20 +111,22 @@ export class DonationReceiptDocumentService{
      throw Error();
     const pdf=await PDFDocument.load(bytes,{updateMetadata:false});
     if(pdf.getSubject()!=="CG07-DONATION:"+source.sourceDigest)throw Error();
-    await this.actor(token,true);
-    return await this.finalize(a.realmId,donation,receipt,source,found.objectVersion,found.sha256,found.sizeBytes);
+    const current=await this.inTx(load);
+    if(current.sourceDigest!==source.sourceDigest)throw new ConflictException("Original donation source changed.");
+    return await this.finalize(root,donation,receipt,source,found.objectVersion,found.sha256,found.sizeBytes);
    }catch{/* Original private object not recoverable; never label it issued. */}
   }
   try{
-   const bytes=await renderDonationReceipt({receiptNumber:receipt.receipt_number,donationNumber:source.donationNumber,sourceDigest:source.sourceDigest,createdAt:receipt.created_at,paymentDate:source.postingDate,amountMinor:source.amountMinor,donor:source.donor,purpose:source.campaignTitle||"General Fund & Community Support",method:source.paymentMethod==="ONLINE"?"Razorpay (Online Payment)":source.paymentMethod||"Verified Foundation payment",transaction:source.paymentId||source.voucher||source.donationNumber,temporary:false,brand:await this.receiptBrand(a.realmId,true)}),sha=createHash("sha256").update(bytes).digest("hex");
+   const bytes=await renderDonationReceipt({receiptNumber:receipt.receipt_number,donationNumber:source.donationNumber,sourceDigest:source.sourceDigest,createdAt:receipt.created_at,paymentDate:source.postingDate,amountMinor:source.amountMinor,donor:source.donor,purpose:source.campaignTitle||"General Fund & Community Support",method:source.paymentMethod==="ONLINE"?"Razorpay (Online Payment)":source.paymentMethod||"Verified Foundation payment",transaction:source.paymentId||source.voucher||source.donationNumber,temporary:false,brand:await this.receiptBrand(root,true)}),sha=createHash("sha256").update(bytes).digest("hex");
    const object=await this.storage.writeVerifiedPrivateDocument({objectKey:receipt.object_key,bytes,sha256:sha});
    if(!object.objectVersion||object.sha256!==sha)throw Error();
-   await this.actor(token,true);
-   return await this.finalize(a.realmId,donation,receipt,source,object.objectVersion,sha,bytes.length);
+   const current=await this.inTx(load);
+    if(current.sourceDigest!==source.sourceDigest)throw new ConflictException("Original donation source changed.");
+   return await this.finalize(root,donation,receipt,source,object.objectVersion,sha,bytes.length);
   }catch{
    await this.db.query(
     "UPDATE cg19_donation_receipt_document SET status='UNKNOWN',updated_at=now() "+
-    "WHERE id=$1 AND root_realm_id=$2 AND status='PENDING'",[receipt.id,a.realmId]).catch(()=>undefined);
+    "WHERE id=$1 AND root_realm_id=$2 AND status='PENDING'",[receipt.id,root]).catch(()=>undefined);
    return {status:"UNKNOWN",receiptNumber:null,confirmed:false};
   }
  }
