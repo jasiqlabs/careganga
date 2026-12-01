@@ -91,7 +91,7 @@ export function CampaignReviewWorkspace({canConfigure,canViewCampaigns=false,ini
     <label>Confirm your password<input type="password" autoComplete="current-password" required minLength={8} disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></label>
     <button type="submit" className={styles.primary} data-decision={action} disabled={busy||password.length<8||(action!=="APPROVE"&&remarks.trim().length<3)}>{busy?"Saving decision…":pending.current?"Retry original decision":action==="APPROVE"?"Approve Campaign":action==="RETURN"?"Return for Correction":"Reject Campaign"}</button>
    </form></section>}
-   <section className={styles.info}><ShieldCheck size={20}/><div><strong>Independent verification</strong><p>A different authorized reviewer must confirm the decision. Approval alone does not publish the campaign.</p></div></section></aside>
+   <section className={styles.info}><ShieldCheck size={20}/><div><strong>Independent verification</strong><p>An independent, authorized reviewer must confirm the decision. Approval alone does not publish the campaign.</p></div></section></aside>
   </div>
  </section>;
  return <section className={styles.workspace} aria-label="Campaign verification">
