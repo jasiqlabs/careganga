@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
+import {isDonationCheckoutOrder,openDonationCheckout} from "./donation-checkout-sdk";
 type Outcome={status:string;amountMinor:string;currency:string;statusToken:string;expiresAt:string;replayed:boolean};
 type Payment={status:string;checkoutUrl:string|null;message?:string};
 type CorrectionRow={correctionNumber:string;originalNumber:string;amountMinor:string;issuedAt:string};
@@ -79,14 +80,18 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
   if(!linkKey.current)linkKey.current=crypto.randomUUID();
   setError("");
   try{
-   const out=await api<Payment>("/payment-link",{statusToken:token,requestKey:linkKey.current,webCheckout:true});
+   const out=await api<Payment>("/payment-link",{statusToken:token,requestKey:linkKey.current,standardCheckout:true});
    setCheckout("");setLinkState(out.status);
-   if(out.status==="LINK_READY"&&out.checkoutUrl){
+   if(out.status==="LINK_READY"&&isDonationCheckoutOrder(out)){
+    if(out.amountMinor!==amountInMinor(amount))throw Error("Original order amount does not match your donation.");
+    setStatus("LINK_READY");await openDonationCheckout(out,{name,email,contact:mobile});
+   }else if(out.status==="LINK_READY"&&out.checkoutUrl){
     const u=new URL(out.checkoutUrl);
     if(u.protocol!=="https:"||u.hostname!=="rzp.io"||u.username||u.password||u.port)throw Error("The secure payment link could not be verified.");
     setCheckout(u.toString());setStatus("LINK_READY");
     window.location.assign(u.toString());
-   }else setError(out.message??"Payment link is not confirmed. Check status before trying again.");
+   }else if(["VERIFIED_EXTERNAL","RECEIVED_POSTED","RECONCILIATION_PENDING"].includes(out.status)){window.location.assign("/donate/success");}
+   else setError(out.message??"Payment link is not confirmed. Check status before trying again.");
   }catch(e){setError(e instanceof Error?e.message:"Payment outcome uncertain.");}
  };
  const payment=async()=>{
@@ -234,7 +239,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
      onChange={e=>setConsent(e.target.checked)}/>
     I confirm that I am voluntarily making this donation and agree to the Foundation's processing of supplied payment-contact information.{policies.length>0&&" I have read and agree to the published policies linked below."}</label>{policies.length>0&&<nav className="cg-donate-policies" aria-label="Published donation policies">{policies.map(p=><a key={p.href} href={p.href} target="_blank" rel="noopener noreferrer">{p.label}</a>)}</nav>}</section>
    <section className="cg-donate-card cg-donate-total"><div><small>Total contribution</small><strong>{amountInMinor(amount)?Number(amount).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:0}):"—"}</strong><p>Payment confirmed only after verification.</p></div><button type="submit" style={button} disabled={busy||!consent||!!proof||recentPayment||checkingRecent||!paymentAvailable}>
-    {busy?"Checking donation…":"♥ Pay Securely"}</button>{!paymentAvailable&&<p className="cg-donate-unavailable" role="status">Online payment is temporarily unavailable. No payment will be taken. <a href="/contact">Contact the Foundation</a> or <button type="button" className="cg-donate-retry" onClick={()=>window.location.reload()}>try again</button>.</p>}</section>
+    {busy?"Processing payment…":"♥ Pay Securely"}</button>{!paymentAvailable&&<p className="cg-donate-unavailable" role="status">Online payment is temporarily unavailable. No payment will be taken. <a href="/contact">Contact the Foundation</a> or <button type="button" className="cg-donate-retry" onClick={()=>window.location.reload()}>try again</button>.</p>}</section>
   </form>
   {error&&<p role="alert" style={{color:"#9e3030"}}>{error}</p>}
   {proof&&<div style={{display:"grid",gap:12}}>

@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec Standard Checkout web: Pay Securely opens the real Razorpay SDK modal with server-owned order ID/key/amount; callback submits original signed facts to backend, dismissal returns to pending and can resume the same order, no second payment is created by the result screen. Browser session is tied to original order and prior completed proof retained short-term for receipt access. Legacy hosted links and native/staff API paths preserved. Source-level only; runtime/payment QA pending.
+
 - 1 Dec Standard Checkout backend: public web can select a separate server-created Razorpay order with durable original attempt and request digest; hosted link clients remain unchanged. Server verifies original order HMAC plus authenticated order/captured-payment facts, or signed order.paid/payment.captured webhook, before immutable capture event/status; payment ID deduplication protects retries. CG09 accepts original order reference without changing account/year/independent posting rules. Runtime, executable test and independent finance/security review pending.
 
 - 1 Dec return/result UI: /donate/success uses the original browser-bound private proof and actual server status; malformed callback link rejected, bounded status polling, no frontend success assertion. Paid capture shown separately from accounting status in the admin list/detail. Receipt download remains gated by verified CG19 issuance; Pay Again requires confirmed paid or terminal unpaid. No new provider checkout order or automatic posting. Runtime and independent review remain pending.
