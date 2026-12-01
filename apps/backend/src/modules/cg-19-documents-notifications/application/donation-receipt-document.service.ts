@@ -22,11 +22,11 @@ export class DonationReceiptDocumentService{
   private readonly source:DonationReceiptSourceFacade,
   private readonly storage:PrivateObjectStorage){}
  private async receiptBrand(root:string,official:boolean):Promise<ReceiptBrand>{
-  const p=(await this.db.query<{legal_name:string|null;postal_address:string|null;official_contact:string|null;legal_registration_ref:string|null;registration_authority:string|null}>(
-   "SELECT legal_name,postal_address,official_contact,legal_registration_ref,registration_authority FROM foundation_profile WHERE root_realm_id=$1",[root])).rows[0];
+  const p=(await this.db.query<{legal_name:string|null;postal_address:string|null;official_contact:string|null;legal_registration_ref:string|null;registration_authority:string|null;document_legal_details:Record<string,string|null>}>(
+   "SELECT legal_name,postal_address,official_contact,legal_registration_ref,registration_authority,document_legal_details FROM foundation_profile WHERE root_realm_id=$1",[root])).rows[0];
   const config=(await this.db.query<{display_name:string;signatory_name:string;logo_asset_id:string;signature_asset_id:string;seal_asset_id:string}>(
    "SELECT display_name,signatory_name,logo_asset_id,signature_asset_id,seal_asset_id FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED' ORDER BY version DESC LIMIT 1",[root])).rows[0];
-  const brand:ReceiptBrand={name:config?.display_name||p?.legal_name||"CareGanga Foundation",address:p?.postal_address||"",contact:p?.official_contact||"www.careganga.com",registration:p?.legal_registration_ref||"",authority:p?.registration_authority||"",signatory:config?.signatory_name||""};
+  const brand:ReceiptBrand={name:config?.display_name||p?.legal_name||"CareGanga Foundation",address:p?.postal_address||"",contact:p?.official_contact||"www.careganga.com",registration:p?.legal_registration_ref||"",authority:p?.registration_authority||"",signatory:config?.signatory_name||"",legalDetails:p?.document_legal_details??{}};
   if(!config)return brand;
   const read=async(id:string,kind:string)=>{
    const asset=(await this.db.query<{status:string;mime:string;size_bytes:string;expected_sha256:string;object_key:string;object_version:string|null}>(
