@@ -106,3 +106,29 @@
 @media(max-width:1260px){.filterGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wizardGrid{grid-template-columns:minmax(0,2fr) minmax(210px,1fr)}.wizardAside:last-child{grid-column:2;grid-row:2}.wizardMain{grid-row:span 2}}
 @media(max-width:900px){.wizardGrid,.overviewColumns{grid-template-columns:1fr}.wizardMain,.wizardAside:last-child{grid-row:auto;grid-column:auto}.filterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.filterGrid{grid-template-columns:1fr}.filterActions{grid-column:1/-1}.formPanel{padding:12px}}
+
+/* Donation listing: reference palette, compact filters, toolbar and protected actions. */
+.donationHeart{color:#e93665}
+.headerSearch{min-width:220px;max-width:100%}
+.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.donationStats .statIcon{border-radius:9px;background:#e9f1ff;color:#2563eb}
+.donationStats .statGreen .statIcon{background:#e9f9f2;color:#099c68}
+.donationStats .statAmber .statIcon{background:#fff6e2;color:#c98700}
+.donationStats .statRed .statIcon{background:#fff0f2;color:#d52a4b}
+.donationStats .statPurple .statIcon{background:#f2eaff;color:#8b36d6}
+.donationTools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.donationTools button,.pagination button,.quickDonation button,.filterGrid>button{border:1px solid #e5e7eb;background:white;border-radius:7px;padding:8px 10px;color:#334155;font-size:12px;cursor:pointer}
+.donationPrimary{display:inline-flex;align-items:center;background:#5036ef;color:white!important;padding:9px 12px;border-radius:7px;text-decoration:none;font-size:12px;font-weight:650}
+.tabCount{background:#f0edff;color:#5036ef;padding:2px 5px;border-radius:5px;margin-left:5px}
+.pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;color:#64748b;font-size:12px}
+.pagination>div{display:flex;gap:7px}
+.quickDonation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.quickDonation button{background:#edf9f3;color:#08734c;white-space:normal;min-width:0}
+.recentRecord{display:grid;gap:4px;border-bottom:1px solid #eef1f4;padding:10px 0;font-size:12px}
+.recentRecord:last-child{border:0}
+.recentRecord small,.sideCard>small{color:#64748b;font-size:11px}
+.financeWorkflows{padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;scroll-margin-top:88px}
+.financeWorkflows>summary{cursor:pointer;font-weight:650;font-size:13px}
+.financeWorkflows[open]>summary{margin-bottom:14px}
+.recordTable td button{border:0;background:#f1efff;color:#5036ef;border-radius:5px;font-size:11px;padding:5px 8px;cursor:pointer}
+@media(max-width:540px){.headerSearch{width:100%}.donationTools{width:100%}}
