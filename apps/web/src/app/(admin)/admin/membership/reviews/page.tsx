@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
@@ -24,7 +25,7 @@ export default async function MembershipReviewsPage({searchParams}:{searchParams
   return <div className="shell"><FoundationAdminNav active="membership" initialActions={actions} displayName={actor.displayName} roleName={actor.roleName}
     canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")} canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
-    <main className="workspace"><MemberReviewPanel initialCaseRef={initialCaseRef} canIssueDocs={actions.includes("membership.documents.issue")} canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
+    <main className="workspace">{initialCaseRef&&<Link href="/admin/approvals">← Registration &amp; Approval</Link>}<MemberReviewPanel initialCaseRef={initialCaseRef} canIssueDocs={actions.includes("membership.documents.issue")} canConfigure={actions.includes("approvals.process.manage")}/></main></div>;
  }catch(e){if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&e.digest.startsWith("NEXT_REDIRECT"))throw e;
   return <UnavailablePage title="Membership reviews unavailable" description="We cannot confirm your current protected reviewer permissions." linkLabel="Return to dashboard"/>;}
 }
