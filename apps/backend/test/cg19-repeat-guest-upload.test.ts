@@ -11,6 +11,11 @@ test("Guest repeat applications detach only the corresponding browser cookie",()
  assert.match(source("apps/web/src/features/membership/member-self-service.tsx"),/Register Another Member/);
  assert.match(source("apps/web/src/features/volunteers/volunteer-registration.tsx"),/applications\/session\/new/);
 });
+test("Membership plan selection opens fresh application form unless tracking or payment return",()=>{
+ const member=source("apps/web/src/features/membership/member-self-service.tsx");
+ assert.match(member,/freshPlanStart=!preferredRef&&!chosenRef\.current&&query\.has\("plan"\)&&!query\.has\("applicationRef"\)&&query\.get\("track"\)!=="1"&&query\.get\("paymentReturn"\)!=="1"/);
+ assert.match(member,/q\.set\("applicationRef",record\.ref\)/);
+});
 test("Both evidence services resume only the current applicant's identical pending upload",()=>{
  for(const name of ["membership","volunteer"]){
   const s=source("apps/backend/src/modules/cg-19-documents-notifications/application/"+name+"-evidence.service.ts");
