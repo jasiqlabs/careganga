@@ -348,6 +348,26 @@ export class DonationReceiptDocumentService{
    throw new ConflictException("The original receipt has changed.");
   return bytes;
  }
+ async downloadPaymentAcknowledgment(raw:unknown){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>k!=="statusToken"))throw new BadRequestException("Original payment reference required.");
+  const proof=(raw as Record<string,unknown>).statusToken;
+  if(typeof proof!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(proof))throw new NotFoundException("Original verified payment unavailable.");
+  const x=await this.inTx(tx=>this.source.capturedWithProof(tx,createHash("sha256").update(proof).digest("hex")));
+  const doc=await PDFDocument.create();doc.setTitle("CareGanga Foundation - Razorpay Payment Acknowledgment");doc.setSubject("CG07-CAPTURE:"+x.source_digest);doc.setCreationDate(x.verified_at);
+  const page=doc.addPage([595,842]),font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
+  const line=(v:string,y:number,size=12,strong=false)=>page.drawText(v,{x:55,y,size,font:strong?bold:font,color:rgb(.08,.24,.19)});
+  page.drawRectangle({x:34,y:38,width:527,height:766,borderColor:rgb(.09,.32,.24),borderWidth:1.2});
+  line("CAREGANGA FOUNDATION",748,20,true);line("Verified Razorpay payment acknowledgment",707,16,true);
+  line("PAYMENT CAPTURE CONFIRMED",666,12,true);
+  const n=BigInt(x.amount_minor);line("INR "+(n/100n).toString()+"."+(n%100n).toString().padStart(2,"0"),620,25,true);
+  line("Donation reference: "+x.donation_number,562);line("Razorpay payment: "+x.payment_id,534);
+  line("Verified at: "+x.verified_at.toISOString(),506);
+  line("This confirms the original captured payment, not its current net balance.",454,10);
+  line("Accounting reconciliation and the official donation receipt are separate.",432,10);
+  line("Not a tax deduction or 80G certificate.",408,11,true);
+  line("Thank you for supporting CareGanga Foundation.",345,13,true);
+  return Buffer.from(await doc.save());
+ }
  async downloadWithProof(raw:unknown){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||
     Object.keys(raw).some(x=>x!=="statusToken"))throw new BadRequestException("Enter your original private donation proof.");

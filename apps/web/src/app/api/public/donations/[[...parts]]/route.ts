@@ -8,6 +8,7 @@ export async function POST(req:NextRequest,ctx:Context){
  const parts=(await ctx.params).parts??[];
  const resume=parts.length===1&&parts[0]==="resume";
  const resumeReceipt=parts.length===1&&parts[0]==="resume-receipt";
+ const resumeAcknowledgment=parts.length===1&&parts[0]==="resume-acknowledgment";
  const resumeClear=parts.length===1&&parts[0]==="resume-clear";
  const cookieName="cg07_donation_resume";
  const resumeCheckout=parts.length===1&&parts[0]==="resume-checkout";
@@ -15,12 +16,12 @@ export async function POST(req:NextRequest,ctx:Context){
  const activeCookie=req.cookies.get(cookieName)?.value??"";
  const referencePattern=/^(?:plink|order)_[A-Za-z0-9]{8,}$/
  let [resumeLink="",resumeToken="",resumeKey=""]=activeCookie.split(".");
- const receipt=resumeReceipt||parts.length===2&&parts[0]==="receipt"&&(parts[1]==="download"||parts[1]==="correction-download"); // receipt/download
+ const receipt=resumeAcknowledgment||resumeReceipt||parts.length===2&&parts[0]==="receipt"&&(parts[1]==="download"||parts[1]==="correction-download"); // receipt/download
  const correctionList=parts.length===2&&parts[0]==="receipt"&&parts[1]==="corrections";
  const receiptMessage=parts[0]==="receipt"&&(
   parts.length===2&&parts[1]==="message"||
   parts.length===3&&parts[1]==="message"&&parts[2]==="status");
- const path=verifyCheckout?"/api/public/donations/verify-checkout":resumeCheckout?"/api/public/donations/payment-link":resumeReceipt?"/api/public/donations/receipt/download":resume||resumeClear?"/api/public/donations/status":receipt?"/api/public/donations/receipt/"+parts[1]:
+ const path=verifyCheckout?"/api/public/donations/verify-checkout":resumeCheckout?"/api/public/donations/payment-link":resumeAcknowledgment?"/api/public/donations/receipt/payment-acknowledgment":resumeReceipt?"/api/public/donations/receipt/download":resume||resumeClear?"/api/public/donations/status":receipt?"/api/public/donations/receipt/"+parts[1]:
   correctionList?"/api/public/donations/receipt/corrections":
   receiptMessage?"/api/public/donations/receipt/message"+
    (parts[2]==="status"?"/status":""):
@@ -35,7 +36,7 @@ export async function POST(req:NextRequest,ctx:Context){
  if(!process.env.BACKEND_URL)return reply({message:"Donation service unavailable."},503);
  let body:string;
  try{body=await req.text();if(body.length>5000)throw Error();const parsed=JSON.parse(body);
-  if(resume||resumeReceipt||resumeClear||resumeCheckout||verifyCheckout){
+  if(resume||resumeReceipt||resumeAcknowledgment||resumeClear||resumeCheckout||verifyCheckout){
    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.keys(parsed).some(k=>!(verifyCheckout?["orderId","paymentId","signature"]:["linkId"]).includes(k)))throw Error();
    const requested=verifyCheckout?parsed.orderId:parsed.linkId;
    if(requested!==undefined){
@@ -64,10 +65,10 @@ export async function POST(req:NextRequest,ctx:Context){
   if(receipt){
    if(!response.ok)return reply({message:"An issued private receipt is not available."},response.status===404?404:503);
    const bytes=await response.arrayBuffer();
-   if(bytes.byteLength<100||bytes.byteLength>10485760)
+   if(response.headers.get("content-type")?.split(";")[0]!=="application/pdf"||bytes.byteLength<100||bytes.byteLength>10485760)
     return reply({message:"Original private receipt is unavailable."},503);
    return new NextResponse(bytes,{status:200,headers:{"Content-Type":"application/pdf",
-    "Content-Disposition":parts[1]==="correction-download"?'attachment; filename="CareGanga-Donation-Correction.pdf"':'attachment; filename="CareGanga-Donation-Receipt.pdf"',
+    "Content-Disposition":resumeAcknowledgment?'attachment; filename="CareGanga-Payment-Acknowledgment.pdf"':parts[1]==="correction-download"?'attachment; filename="CareGanga-Donation-Correction.pdf"':'attachment; filename="CareGanga-Donation-Receipt.pdf"',
     "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
     "Referrer-Policy":"no-referrer"}});
   }

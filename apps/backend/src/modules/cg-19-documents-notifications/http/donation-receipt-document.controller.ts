@@ -69,6 +69,15 @@ export class DonorOwnReceiptController{
   await this.requests.throttlePrivateDocumentRead(req);
   return this.messages.current(body);
  }
+ @Post("payment-acknowledgment")
+ @Header("Cache-Control","private, no-store")
+ @Header("X-Content-Type-Options","nosniff")
+ async paymentAcknowledgment(@Req()req:object,@Body()proof:unknown){
+  assertDonationPublicIngress(req,"donor");
+  await this.requests.throttlePrivateDocumentRead(req);
+  const bytes=await this.source.downloadPaymentAcknowledgment(proof);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Payment-Acknowledgment.pdf"'});
+ }
  @Post("download")
  @Header("Cache-Control","private, no-store")
  @Header("X-Content-Type-Options","nosniff")

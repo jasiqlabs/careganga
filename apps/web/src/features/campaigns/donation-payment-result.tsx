@@ -31,10 +31,11 @@ export function DonationPaymentResult({linkId,invalidReturn=false}:{linkId?:stri
   if(data&&v.amountMinor!==data.amountMinor)throw Error("Original payment amount changed.");
   await openDonationCheckout(v);
  }catch(e){setMessage(e instanceof Error?e.message:"Checkout cannot be resumed.");}finally{locked.current=false;setBusy(false);}};
- const download=async()=>{if(locked.current||!data||data.receiptStatus!=="ISSUED"||!data.received)return;locked.current=true;setBusy(true);setMessage("");try{
-  const r=await request("resume-receipt");if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("The verified receipt is not yet available.");
+ const download=async()=>{if(locked.current||!data||!paid)return;locked.current=true;setBusy(true);setMessage("");try{
+  const official=data.received&&data.receiptStatus==="ISSUED";
+  const r=await request(official?"resume-receipt":"resume-acknowledgment");if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("The verified receipt is not yet available.");
   const b=await r.blob();if(b.size<100||b.size>10485760)throw Error("Receipt file could not be verified.");
-  const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download="CareGanga-Donation-Receipt.pdf";a.click();window.setTimeout(()=>URL.revokeObjectURL(u),10000);
+  const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=official?"CareGanga-Donation-Receipt.pdf":"CareGanga-Payment-Acknowledgment.pdf";a.click();window.setTimeout(()=>URL.revokeObjectURL(u),10000);
  }catch(e){setMessage(e instanceof Error?e.message:"Receipt download unavailable.");}finally{locked.current=false;setBusy(false);}};
  const again=async()=>{if(locked.current||(!paid&&!terminal))return;locked.current=true;setBusy(true);setMessage("");try{
   const r=await request("resume-clear");if(!r.ok)throw Error("Please confirm the original payment status before making another donation.");window.location.assign("/donate");
@@ -48,8 +49,8 @@ export function DonationPaymentResult({linkId,invalidReturn=false}:{linkId?:stri
  </>:terminal?<p>This payment was cancelled or expired without confirmed payment. You may start another donation.</p>:missing?<p>Open your original donation on the same browser, or contact the Foundation for assistance.</p>:<p>We are checking the original transaction with Razorpay. Please do not pay again while verification is pending.</p>}
  {message&&<p role="alert">{message}</p>}
  <div className="cg-donate-result-actions">
- {paid&&<button type="button" disabled={busy||!data?.received||data.receiptStatus!=="ISSUED"} onClick={()=>void download()}>Download Receipt</button>}
- {paid&&data?.receiptStatus!=="ISSUED"&&<small>Official receipt will be available once issued.</small>}
+ {paid&&<button type="button" disabled={busy||(!data?.paymentVerified&&!(data?.received&&data.receiptStatus==="ISSUED"))} onClick={()=>void download()}>Download Receipt</button>}
+ {paid&&data?.receiptStatus!=="ISSUED"&&<small>Download the verified payment acknowledgment now. The official donation receipt will be available once issued.</small>}
  {!paid&&!terminal&&!missing&&data?.status==="LINK_READY"&&<button type="button" disabled={busy} onClick={()=>void resumePayment()}>Resume Payment</button>}
  {(!terminal&&!missing)&&<button type="button" className="cg-donate-result-secondary" disabled={busy} onClick={()=>void check()}>{busy?"Checking…":"Refresh payment status"}</button>}
  {(paid||terminal)&&<button type="button" className="cg-donate-result-secondary" disabled={busy} onClick={()=>void again()}>Pay Again</button>}
