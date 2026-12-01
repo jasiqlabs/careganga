@@ -434,3 +434,23 @@ test("Direct campaign publication has matching web and internal Android actions 
  assert.match(native,/No separate CMS publication is required/);
  assert.match(proxy,/parts\[1\]==="publication"/);
 });
+
+test("CG07 verification has a standalone permission-gated workspace and protected review actions",()=>{
+ const list=root("apps/web/src/app/(admin)/admin/campaigns/page.tsx");
+ const create=root("apps/web/src/app/(admin)/admin/campaigns/new/page.tsx");
+ const review=root("apps/web/src/app/(admin)/admin/campaigns/verification/page.tsx");
+ const ui=root("apps/web/src/features/campaigns/campaign-review-workspace.tsx");
+ const nav=root("apps/web/src/shared/foundation-admin-nav.tsx");
+ const menu=root("apps/web/src/shared/foundation-admin-menu-groups.tsx");
+ const drafts=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
+ assert.doesNotMatch(list,/CampaignReviewWorkspace/);assert.doesNotMatch(create,/CampaignReviewWorkspace/);
+ assert.match(review,/actions.includes\("approvals.review"\)&&actions.includes\("campaigns.review"\)/);
+ assert.match(review,/if\(!canReview\)/);assert.match(review,/active="campaignReview"/);
+ assert.match(review,/initialStatus=\{initialStatus\}/);
+ assert.match(nav,/label:"Campaign Verification",href:"\/admin\/campaigns\/verification"/);
+ assert.match(menu,/extra: \["campaignCreate","campaignReview"\]/);
+ assert.match(drafts,/\/admin\/campaigns\/verification\?status=SUBMITTED/);
+ assert.match(ui,/if\(caseData\)return/);assert.match(ui,/OWNER_COMPLETED:"Approved"/);
+ assert.match(ui,/currentPassword:password/);assert.match(ui,/expectedRevision:cmd.revision/);
+ assert.match(ui,/requestKey:cmd.key/);
+});
