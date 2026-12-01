@@ -90,24 +90,25 @@ test("payment slip and approved document attachments, intermediate suppression, 
  const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
  Object.assign(process.env,{CG19_APPLICATION_NOTIFICATIONS_ENABLED:"1",CG19_APPLICATION_EMAIL_PROVIDER:"SMTP",CG19_APPLICATION_PUBLIC_URL:"https://example.org"});
  try{
-  const runCase=async(event:"PAYMENT_CONFIRMED"|"APPROVED"|"DOCUMENTS_READY",caseStatus:string)=>{
+  const runCase=async(event:"PAYMENT_CONFIRMED"|"APPROVED"|"DOCUMENTS_READY",caseStatus:string,kind:"MEMBER"|"VOLUNTEER"="MEMBER",missing=false)=>{
    let state="QUEUED",sentAttachments:string[]=[];
    const q={id:"q2",realm_id:"realm",case_id:"case",event,channel:"EMAIL",whatsapp_opt_in:false};
-   const row={kind:"MEMBER",case_status:caseStatus,application_status:caseStatus==="OWNER_COMPLETED"?"APPROVED":caseStatus,name:"Member",application_number:"CG/MAPP/2026/2",plan:"Annual",submitted_at:new Date("2026-11-30"),email:"member@example.org",mobile:"+919876543210",account_active:true,approval_date:new Date("2026-11-30"),amount_minor:"50000",payment_reference:"pay_abc",payment_date:new Date("2026-11-30")};
+   const row={kind,case_status:caseStatus,application_status:caseStatus==="OWNER_COMPLETED"?"APPROVED":caseStatus,name:"Member",application_number:"CG/MAPP/2026/2",plan:"Annual",submitted_at:new Date("2026-11-30"),email:"member@example.org",mobile:"+919876543210",account_active:true,approval_date:new Date("2026-11-30"),amount_minor:"50000",payment_reference:"pay_abc",payment_date:new Date("2026-11-30")};
    const db={query:async(sql:string,params?:unknown[])=>{
     if(sql.startsWith("UPDATE")&&sql.includes("Interrupted provider"))return {rows:[],rowCount:0};
     if(sql.startsWith("SELECT id,realm_id"))return {rows:state==="QUEUED"?[q]:[]};
     if(sql.startsWith("SELECT CASE"))return {rows:[row]};
     if(sql.includes("SET state='RESERVED'")){state="RESERVED";return {rowCount:1};}
     if(sql.includes("SET state=$2")){state=String(params?.[1]);return {rowCount:1};}
+    if(sql.includes("SET due_at="))return {rowCount:1};
     throw Error("Unexpected query");
    }};
    const smtp={isConfigured:()=>true,send:async(_to:string,_sub:string,_txt:string,opts?:{attachments?:{filename:string}[]})=>{sentAttachments=(opts?.attachments??[]).map(a=>a.filename);return "PROVIDER_ACCEPTED" as const;}};
    const members={
-    notificationPaymentSlip:async()=>Buffer.from("%PDF-1.4"),
-    notificationPack:async()=>({memberNumber:"CG/MEM/2026/1",issueDate:new Date("2026-11-30"),startsOn:"2026-11-30",expiresOn:"2027-11-30",attachments:[{filename:"CareGanga-Membership-card.pdf",content:Buffer.from("%PDF"),contentType:"application/pdf"},{filename:"CareGanga-Membership-certificate.pdf",content:Buffer.from("%PDF"),contentType:"application/pdf"},{filename:"CareGanga-Membership-welcome.pdf",content:Buffer.from("%PDF"),contentType:"application/pdf"}]})
+    notificationPaymentSlip:async()=>missing?null:Buffer.from("%PDF-1.4"),
+    notificationPack:async()=>({memberNumber:"CG/MEM/2026/1",issueDate:new Date("2026-11-30"),startsOn:"2026-11-30",expiresOn:"2027-11-30",attachments:missing?[]:[{filename:"CareGanga-Membership-card.pdf",content:Buffer.from("%PDF"),contentType:"application/pdf"},{filename:"CareGanga-Membership-certificate.pdf",content:Buffer.from("%PDF"),contentType:"application/pdf"},{filename:"CareGanga-Membership-welcome.pdf",content:Buffer.from("%PDF"),contentType:"application/pdf"}]})
    };
-   const service=new ApplicationNotificationService(db as unknown as Pool,smtp as unknown as RecoveryDelivery,{} as CommunicationProviders,members as unknown as MemberPackService,{} as VolunteerCardService);
+   const service=new ApplicationNotificationService(db as unknown as Pool,smtp as unknown as RecoveryDelivery,{} as CommunicationProviders,members as unknown as MemberPackService,members as unknown as VolunteerCardService);
    await service.tick();
    return {state,sentAttachments};
   };
@@ -115,6 +116,9 @@ test("payment slip and approved document attachments, intermediate suppression, 
   assert.deepEqual(await runCase("PAYMENT_CONFIRMED","RETURNED"),{state:"SKIPPED",sentAttachments:[]});
   assert.deepEqual(await runCase("APPROVED","OWNER_COMPLETED"),{state:"SKIPPED",sentAttachments:[]});
   assert.deepEqual(await runCase("DOCUMENTS_READY","OWNER_COMPLETED"),{state:"ACCEPTED",sentAttachments:["CareGanga-Membership-card.pdf","CareGanga-Membership-certificate.pdf","CareGanga-Membership-welcome.pdf"]});
+  assert.equal((await runCase("DOCUMENTS_READY","OWNER_COMPLETED","VOLUNTEER")).sentAttachments.length,3);
+  assert.deepEqual(await runCase("DOCUMENTS_READY","OWNER_COMPLETED","VOLUNTEER",true),{state:"QUEUED",sentAttachments:[]});
+  assert.deepEqual(await runCase("PAYMENT_CONFIRMED","SUBMITTED","MEMBER",true),{state:"QUEUED",sentAttachments:[]});
  }finally{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}}
 });
 
@@ -122,4 +126,15 @@ test("guest volunteers remain eligible for issued packs and notifications",()=>{
  const volunteerCard=readFileSync(resolve(__dirname,"../src/modules/cg-19-documents-notifications/application/volunteer-card.service.ts"),"utf8");
  assert.match(volunteerCard,/actor\.volunteer_guest/);
  assert.match(volunteerCard,/volunteer_guest_session/);
+});
+
+test("application attachment delivery binds recipient to immutable submitted snapshot",()=>{
+ for(const file of ["member-pack.service.ts","volunteer-card.service.ts"]){
+  const source=readFileSync(resolve(__dirname,"../src/modules/cg-19-documents-notifications/application/"+file),"utf8");
+  const fn=source.slice(source.indexOf("async notificationPack("),source.indexOf(" async download(",source.indexOf("async notificationPack(")));
+  assert.match(fn,/source_snapshot->'record'->>'contact_email'/);
+  assert.match(fn,/a.email_verified_at IS NULL OR/);
+  assert.match(fn,/if\(email&&!first.row.recipient_matches\)/);
+  assert.match(fn,/after\?\.row.recipient_matches/);
+ }
 });
