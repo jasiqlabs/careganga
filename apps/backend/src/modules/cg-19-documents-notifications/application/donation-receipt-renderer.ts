@@ -8,7 +8,7 @@ import {PDFDocument,rgb,type PDFFont,type PDFImage} from "pdf-lib";
 import {foundationWebsiteQr} from "./cg19-appointment-qr";
 import type {PrivateDonor} from "../../cg-07-campaigns-donations/application/donation-receipt-source.facade";
 type Asset={bytes:Buffer;mime:string};
-export type ReceiptBrand={name:string;address:string;contact:string;registration:string;authority:string;signatory:string;logo?:Asset;seal?:Asset;signature?:Asset};
+export type ReceiptBrand={name:string;address:string;contact:string;registration:string;authority:string;signatory:string;legalDetails?:Record<string,string|null>;logo?:Asset;seal?:Asset;signature?:Asset};
 export type ReceiptInput={receiptNumber:string;donationNumber:string;sourceDigest:string;createdAt:Date;paymentDate:string;amountMinor:string;donor:PrivateDonor;purpose:string;method:string;transaction:string;temporary:boolean;brand:ReceiptBrand};
 export function amountInWords(minor:string):string{
  const n=BigInt(minor),units=n/100n,paise=n%100n;
@@ -39,7 +39,7 @@ export async function renderDonationReceipt(i:ReceiptInput):Promise<Buffer>{
  for(const path of configuredBold?[configuredBold]:["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf","/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"]){
   try{const bytes=await readFile(path);if(bytes.length<1000||bytes.length>10485760)continue;bold=await doc.embedFont(bytes,{subset:true});break;}catch{/* use the configured regular font if no bold variant is available */}
  }
- const unicode=regular.getCharacterSet().includes(0x20b9);
+ const unicode=bold.getCharacterSet().includes(0x20b9);
  const navy=rgb(.05,.18,.48),green=rgb(.08,.51,.25),red=rgb(.78,.15,.28),pink=rgb(.91,.66,.71),cream=rgb(.99,.97,.91),ink=rgb(.08,.09,.12),muted=rgb(.35,.38,.42),white=rgb(1,1,1);
  const clean=(v:string)=>String(v||"N/A").replace(/[\u0000-\u001f\u007f]/g," ").trim()||"N/A";
  const line=(value:string,x:number,top:number,width:number,size=10,font:PDFFont=regular,color=ink,align:"left"|"center"|"right"="left")=>{
@@ -75,7 +75,7 @@ export async function renderDonationReceipt(i:ReceiptInput):Promise<Buffer>{
  for(const word of addressWords){const next=current?current+" "+word:word;if(current&&regular.widthOfTextAtSize(next,9)>354){addressLines.push(current);current=word;}else current=next;}if(current)addressLines.push(current);
  if(addressLines.length>3){const overflow=addressLines.splice(2);addressLines.push(overflow.join(" "));}
  addressLines.forEach((s,j)=>line(s,238,102+j*9,366,9,regular,ink,"center"));
- line(i.brand.contact,238,132,366,8.5,regular,ink,"center");
+ line([i.brand.contact,i.brand.legalDetails?.organizationWebsite].filter(Boolean).join(" | "),238,132,366,8.5,regular,ink,"center");
  line(i.temporary?"Payment Acknowledgment No.":"Donation Receipt No.",629,31,180,10,bold,red,"center");box(629,45,180,25);line(i.receiptNumber,635,51,168,11,bold,ink,"center");
  box(629,76,180,25);line("Date",637,83,45,10,bold,navy);line(i.paymentDate,680,83,121,10,bold,ink,"right");
  titled("Donation Amount",32,176,778,34);
@@ -86,11 +86,17 @@ export async function renderDonationReceipt(i:ReceiptInput):Promise<Buffer>{
  titled(i.temporary?"Temporary Receipt Details":"Receipt Details",428,238,382,30);line("Transaction ID: "+i.transaction,438,248,362,10,bold,ink,"center");
  titled("Purpose of Donation",428,277,382,30);line(i.purpose,438,287,362,10,bold,ink,"center");
  titled("Payment Details",428,316,382,30);line(i.method,438,326,362,10,bold,ink,"center");
- titled("Company Registration Details",32,383,280,54);line(i.brand.authority,42,399,260,9,bold,navy,"center");line(i.brand.registration,42,415,260,10,bold,ink,"center");
+ const legal=i.brand.legalDetails??{};
+ const taxIds=[legal.organizationPan?"PAN: "+legal.organizationPan:null,legal.organizationTan?"TAN: "+legal.organizationTan:null,legal.organizationGstin?"GSTIN: "+legal.organizationGstin:null].filter(Boolean).join(" | ");
+ titled("Organization Registration Details",32,383,280,54);
+ line([legal.organizationType,i.brand.authority].filter(Boolean).join(" · "),42,393,260,8.5,bold,navy,"center");
+ line(i.brand.registration?(/section 8|company/i.test(legal.organizationType??"")?"CIN / Registration: ":"Registration: ")+i.brand.registration:"Registration not configured",42,405,260,9,bold,ink,"center");
+ if(taxIds)line(taxIds,42,419,260,8.5,bold,ink,"center");
  titled("Mode of Payment",324,383,210,54);line(/razorpay|online/i.test(i.method)?"Online":i.method,334,404,190,11,bold,ink,"center");
  box(546,383,264,54);image(seal,579,363,108,70);image(signature,660,382,128,40);if(signature)page.drawLine({start:{x:571,y:H-419},end:{x:795,y:H-419},thickness:.45,color:navy});line(i.temporary?"Verified payment acknowledgment":signature?i.brand.signatory||"Authorized Signatory":"Computer-generated receipt",554,427,248,8.5,bold,ink,"center");
  box(32,459,778,36,cream,rgb(.90,.84,.72));line(i.temporary?"Payment capture confirmed. Accounting reconciliation and official receipt issuance are pending.":"This receipt records a verified and posted donation to "+i.brand.name+".",41,469,760,9,regular,ink,"center");
- line("Donation: "+i.donationNumber+"  |  Not an 80G or tax deduction certificate.",41,484,760,9,bold,navy,"center");
+ const taxInfo=[legal.registration12ab?"12A / 12AB: "+legal.registration12ab:null,legal.taxDeductionStatus==="NOT_GRANTED"?"80G: Not granted":legal.taxDeductionStatus==="GRANTED"&&legal.registration80g?"80G registration (declared): "+legal.registration80g:null].filter(Boolean).join(" | ");
+ line([ "Donation: "+i.donationNumber,taxInfo,"Not an 80G or tax deduction certificate."].filter(Boolean).join(" | "),41,484,760,8.5,bold,navy,"center");
  line("Please note:",35,518,565,10,bold,navy);
  ["1. This document confirms the original payment, not the current balance after refunds.","2. Donations support Foundation charitable activities.","3. This is a computer-generated document.","4. For discrepancies, contact the Foundation with your donation reference."].forEach((v,j)=>line(v,39,532+j*10,565,7.5));
  box(624,512,186,57);const matrix=foundationWebsiteQr(),m=1.45,side=(matrix.length+8)*m,x=629,t=512;
