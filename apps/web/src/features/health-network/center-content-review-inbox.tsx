@@ -129,8 +129,12 @@ export function CenterContentReviewInbox({canPublish}:{canPublish:boolean}){
     onClick={()=>void select(c.caseRef)}>
     {c.reference} · {c.title} · {c.status.replaceAll("_"," ")}</button>)}
   </div>
-  {detail&&<article className="form-section">
-   <h2>{detail.title}</h2>
+  {detail&&<article className="cg-hcard">
+   <div className="cg-hcard-header">
+    <h2>{detail.title}</h2>
+    <span className="cg-hbadge cg-hbadge--submitted">{detail.status.replaceAll("_"," ")}</span>
+   </div>
+   <div className="cg-hcard-body">
    <p>Review: {detail.reference} · {detail.status.replaceAll("_"," ")}</p>
    {!detail.content&&<p>This review is not awaiting another decision.
     Refresh the original center status to check its outcome.</p>}
@@ -200,6 +204,7 @@ export function CenterContentReviewInbox({canPublish}:{canPublish:boolean}){
    </>}
    {uncertain&&<p role="alert">Your last decision could have succeeded.
     Reopen the original review to check before retrying.</p>}
+   </div>
   </article>}
  </section>;
 }

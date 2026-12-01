@@ -4,6 +4,7 @@ import Link from "next/link";
 import {blankCenter,CenterEditor,type CenterDraft} from "./center-editor";
 import {HealthEvidenceUploader} from "./health-evidence-uploader";
 import {CenterRepresentatives} from "./center-representatives";
+import {HealthSelect} from "./health-select";
 type ProviderDraft={providerCode:string;legalName:string;providerType:string;
  contactName:string;contactPhone:string;contactEmail:string;registrationRef:string};
 type Row={providerRef:string;code:string;name:string;type:string;
@@ -507,17 +508,19 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
                 onChange={e=>setListSearch(e.target.value)}
                 placeholder="Search registered organizations"/>
             </label>
-            <label className="field">Registration status
-              <select value={listStatus} disabled={busy||uncertain||detailLoading} onChange={e=>setListStatus(e.target.value)}>
-                <option value="ALL">All statuses</option>
-                <option value="PENDING">Pending draft</option>
-                <option value="SUBMITTED">Submitted for review</option>
-                <option value="RETURNED">Returned for corrections</option>
-                <option value="REJECTED">Rejected</option>
-                <option value="VERIFIED">Verified</option>
-                <option value="SUSPENDED">Suspended</option>
-              </select>
-            </label>
+            <div className="field">Registration status
+              <HealthSelect ariaLabel="Registration status" value={listStatus}
+                disabled={busy||uncertain||detailLoading} onChange={setListStatus}
+                options={[
+                  {value:"ALL",label:"All statuses"},
+                  {value:"PENDING",label:"Pending draft"},
+                  {value:"SUBMITTED",label:"Submitted for review"},
+                  {value:"RETURNED",label:"Returned for corrections"},
+                  {value:"REJECTED",label:"Rejected"},
+                  {value:"VERIFIED",label:"Verified"},
+                  {value:"SUSPENDED",label:"Suspended"}
+                ]}/>
+            </div>
           </div>
           <div className="toolbar">
             <button type="submit" className="primary" disabled={busy||uncertain||detailLoading}>Apply search</button>

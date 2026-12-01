@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {HealthSelect} from "./health-select";
 type Case={caseRef:string;reference:string;title:string;kind:string;status:string;revision:number};
 type Detail={caseRef:string;reference:string;status:string;revision:number;
  kind:"HEALTH_PROVIDER_VERIFICATION"|"HEALTH_CENTER_VERIFICATION"|"HEALTH_DOCTOR_VERIFICATION";
@@ -143,36 +144,74 @@ export function HealthReviewInbox({canManageProviders=false,canManageDoctors=fal
   }catch(e){setError(e instanceof Error?e.message:"Return could not be confirmed.");if(!(e&&typeof e==="object"&&"status" in e&&typeof e.status==="number"&&e.status<500))setUncertain(true);}
   finally{setBusy(false);}
  }
+function reviewBadgeClass(status:string){
+  if(["OWNER_COMPLETED","FINAL_APPROVED"].includes(status))return "cg-hbadge cg-hbadge--verified";
+  if(["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(status))return "cg-hbadge cg-hbadge--submitted";
+  if(["REJECTED"].includes(status))return "cg-hbadge cg-hbadge--suspended";
+  return "cg-hbadge cg-hbadge--pending";
+}
  return <div className="role-workspace">
   <header className="topbar"><div><h1>Healthcare verification queue</h1>
    <p>Each registration requires an independent authorized reviewer and verified private evidence.</p>
   </div><button type="button" disabled={loading||busy||uncertain||pageLoading||detailLoading} onClick={()=>setRefreshVersion(v=>v+1)}>Refresh queue</button></header>
-  <form className="form-section" onSubmit={e=>{e.preventDefault();if(!busy&&!uncertain&&!detailLoading&&!pageLoading)setAppliedSearch(searchText.trim());}}>
-    <h2>Find registrations</h2>
+  {!loading&&<div className="cg-hstats-grid" aria-label="Loaded verification queue summary">
+    <div className="cg-hstat-card cg-hstat-card--green">
+      <div className="cg-hstat-icon cg-hstat-icon--green">Q</div>
+      <div className="cg-hstat-meta">
+        <span className="cg-hstat-label">Loaded Cases</span>
+        <strong className="cg-hstat-value">{cases.length}</strong>
+      </div>
+    </div>
+    <div className="cg-hstat-card cg-hstat-card--blue">
+      <div className="cg-hstat-icon cg-hstat-icon--blue">⏳</div>
+      <div className="cg-hstat-meta">
+        <span className="cg-hstat-label">Awaiting Review</span>
+        <strong className="cg-hstat-value">{cases.filter(c=>["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(c.status)).length}</strong>
+      </div>
+    </div>
+    <div className="cg-hstat-card cg-hstat-card--purple">
+      <div className="cg-hstat-icon cg-hstat-icon--purple">✓</div>
+      <div className="cg-hstat-meta">
+        <span className="cg-hstat-label">Verified &amp; Applied</span>
+        <strong className="cg-hstat-value">{cases.filter(c=>c.status==="OWNER_COMPLETED").length}</strong>
+      </div>
+    </div>
+  </div>}
+  <form className="cg-hcard" onSubmit={e=>{e.preventDefault();if(!busy&&!uncertain&&!detailLoading&&!pageLoading)setAppliedSearch(searchText.trim());}}>
+    <div className="cg-hcard-header">
+      <h2>Find registrations</h2>
+    </div>
+    <div className="cg-hcard-body">
     <div className="form-grid">
       <label className="field">Search case number or organization
         <input type="search" maxLength={80} value={searchText}
           onChange={e=>setSearchText(e.target.value)} placeholder="Search current registrations"/>
       </label>
-      <label className="field">Approval status
-        <select value={statusFilter} disabled={busy||uncertain||loading||detailLoading||pageLoading} onChange={e=>setStatusFilter(e.target.value)}>
-          <option value="ALL">All statuses</option>
-          <option value="SUBMITTED">Submitted</option>
-          <option value="IN_REVIEW">In review</option>
-          <option value="PENDING_OWNER">Approved — awaiting application</option>
-          <option value="OWNER_COMPLETED">Verified and applied</option>
-          <option value="RETURNED">Returned for corrections</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
-      </label>
-      <label className="field">Registration type
-        <select value={kindFilter} disabled={busy||uncertain||loading||detailLoading||pageLoading} onChange={e=>setKindFilter(e.target.value)}>
-          <option value="ALL">All healthcare registrations</option>
-          <option value="HEALTH_PROVIDER_VERIFICATION">Provider</option>
-          <option value="HEALTH_CENTER_VERIFICATION">Center</option>
-           <option value="HEALTH_DOCTOR_VERIFICATION">Doctor</option>
-        </select>
-      </label>
+      <div className="field">Approval status
+        <HealthSelect ariaLabel="Approval status" value={statusFilter}
+          disabled={busy||uncertain||loading||detailLoading||pageLoading}
+          onChange={setStatusFilter}
+          options={[
+            {value:"ALL",label:"All statuses"},
+            {value:"SUBMITTED",label:"Submitted"},
+            {value:"IN_REVIEW",label:"In review"},
+            {value:"PENDING_OWNER",label:"Approved — awaiting application"},
+            {value:"OWNER_COMPLETED",label:"Verified and applied"},
+            {value:"RETURNED",label:"Returned for corrections"},
+            {value:"REJECTED",label:"Rejected"}
+          ]}/>
+      </div>
+      <div className="field">Registration type
+        <HealthSelect ariaLabel="Registration type" value={kindFilter}
+          disabled={busy||uncertain||loading||detailLoading||pageLoading}
+          onChange={setKindFilter}
+          options={[
+            {value:"ALL",label:"All healthcare registrations"},
+            {value:"HEALTH_PROVIDER_VERIFICATION",label:"Provider"},
+            {value:"HEALTH_CENTER_VERIFICATION",label:"Center"},
+            {value:"HEALTH_DOCTOR_VERIFICATION",label:"Doctor"}
+          ]}/>
+      </div>
     </div>
     <div className="toolbar">
       <button type="submit" className="primary" disabled={busy||uncertain||loading||detailLoading||pageLoading}>Apply search</button>
@@ -183,6 +222,7 @@ export function HealthReviewInbox({canManageProviders=false,canManageDoctors=fal
     {!loading&&<p className="muted" role="status">
       {cases.length} matching cases loaded{nextOffset!==null?" — more available":""}.
       These are current original review records, not sample counts.</p>}
+    </div>
   </form>
   {loading&&<p role="status">Checking submitted registrations…</p>}
   {!!error&&<p className="notice error" role="alert">{error}</p>}
@@ -192,15 +232,23 @@ export function HealthReviewInbox({canManageProviders=false,canManageDoctors=fal
     <button type="button" disabled={busy||detailLoading||!selectedCase.current} onClick={()=>{if(selectedCase.current)void open(selectedCase.current);}}>Check current case</button>
   </div>}
   {!loading&&!error&&cases.length===0&&<p>No healthcare registrations are awaiting review.</p>}
-  <div className="table-wrap"><table><thead><tr><th>Case</th>
-   <th>Registration</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>
-   {!loading&&cases.map(c=><tr key={c.caseRef}>
-    <td>{c.reference}</td><td>{c.title}</td>
-    <td>{c.kind==="HEALTH_PROVIDER_VERIFICATION"?"Provider":c.kind==="HEALTH_DOCTOR_VERIFICATION"?"Doctor":"Center"}</td>
-    <td>{statusText(c.status)}</td><td><button type="button"
-     disabled={busy||uncertain||detailLoading||pageLoading} aria-pressed={detail?.caseRef===c.caseRef} onClick={()=>void open(c.caseRef)}>Review</button></td>
-   </tr>)}
-  </tbody></table></div>
+  <div className="cg-hcard">
+    <div className="cg-hcard-header">
+      <h2>Verification Cases ({cases.length})</h2>
+      <div className="cg-hcard-actions">
+        <button type="button" className="cg-hpill-btn" disabled={loading||busy||uncertain||pageLoading||detailLoading} onClick={()=>setRefreshVersion(v=>v+1)}>Refresh queue</button>
+      </div>
+    </div>
+    <div className="table-wrap"><table><thead><tr><th>Case</th>
+     <th>Registration</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>
+     {!loading&&cases.map(c=><tr key={c.caseRef}>
+      <td><strong>{c.reference}</strong></td><td>{c.title}</td>
+      <td>{c.kind==="HEALTH_PROVIDER_VERIFICATION"?"Provider":c.kind==="HEALTH_DOCTOR_VERIFICATION"?"Doctor":"Center"}</td>
+      <td><span className={reviewBadgeClass(c.status)}>{statusText(c.status)}</span></td><td><button type="button"
+       disabled={busy||uncertain||detailLoading||pageLoading} aria-pressed={detail?.caseRef===c.caseRef} onClick={()=>void open(c.caseRef)}>Review</button></td>
+     </tr>)}
+    </tbody></table></div>
+  </div>
   {nextOffset!==null&&<div className="toolbar">
     <button type="button" disabled={pageLoading||loading||busy||uncertain||detailLoading} onClick={()=>void loadMore()}>
       {pageLoading?"Loading more…":"Load more matching reviews"}</button>

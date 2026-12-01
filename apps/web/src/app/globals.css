@@ -18735,11 +18735,15 @@ button:disabled {
   align-items: center;
   gap: .85rem;
   padding: .95rem 1.05rem;
-  background: #FFFFFF;
+  background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFC 100%);
   border: 1px solid #E2E8F0;
   border-radius: .95rem;
   box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
 }
+.cg-hstat-card--green { background: linear-gradient(135deg, #F0FDF4 0%, rgba(220,252,231,.45) 100%); border-color: #BBF7D0; }
+.cg-hstat-card--blue { background: linear-gradient(135deg, #EFF6FF 0%, rgba(219,234,254,.45) 100%); border-color: #BFDBFE; }
+.cg-hstat-card--amber { background: linear-gradient(135deg, #FFFBEB 0%, rgba(254,243,199,.5) 100%); border-color: #FDE68A; }
+.cg-hstat-card--purple { background: linear-gradient(135deg, #F5F3FF 0%, rgba(237,233,254,.45) 100%); border-color: #DDD6FE; }
 .cg-hstat-icon {
   width: 2.55rem;
   height: 2.55rem;
@@ -18779,10 +18783,14 @@ button:disabled {
   overflow: hidden;
   margin-bottom: 1rem;
 }
+.cg-hcard:has(.cg-hselect-menu) {
+  overflow: visible;
+}
 .cg-hcard-header {
-  background: #0D5C3A;
+  background: linear-gradient(90deg, #0D5C2E 0%, #0A4623 100%);
   color: #FFFFFF;
   padding: .8rem 1.15rem;
+  border-radius: 1rem 1rem 0 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -18829,6 +18837,213 @@ button:disabled {
 .cg-hcard-body {
   padding: 1.15rem;
 }
+.cg-hcard-body .form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .9rem;
+  align-items: end;
+}
+.cg-hcard-body .field {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+}
+.cg-hcard-body .field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.55rem;
+  border-radius: .6rem;
+  border: 1px solid #D1D5DB;
+  padding: .48rem .75rem;
+  font-size: .86rem;
+  background: #FFFFFF;
+}
+.cg-hcard-body .field :is(input, select, textarea):focus-visible {
+  outline: 2px solid #0F6E38;
+  outline-offset: 1px;
+  border-color: #0F6E38;
+}
+.cg-hcard-body .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  margin-top: .95rem;
+  margin-bottom: .5rem;
+}
+.cg-hcard-body button.primary,
+.cg-hcard-body .button.primary {
+  background: #0F6E38 !important;
+  border-color: #0F6E38 !important;
+  color: #FFFFFF !important;
+  border-radius: .6rem;
+  padding: .55rem 1.15rem;
+  font-weight: 700;
+}
+.cg-hcard-body button.primary:hover:not(:disabled),
+.cg-hcard-body .button.primary:hover:not(:disabled) {
+  background: #0B532A !important;
+  border-color: #0B532A !important;
+}
+@media (max-width: 520px) {
+  .cg-hcard-body {
+    padding: .9rem;
+  }
+  .cg-hcard-body .toolbar > button,
+  .cg-hcard-body .toolbar > a {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
+/* Custom CareGanga Forest Green Dropdown */
+.cg-hselect {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.cg-hselect--compact {
+  width: auto;
+  min-width: 9.5rem;
+}
+.cg-hselect-trigger {
+  width: 100%;
+  min-height: 2.55rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  border-radius: .6rem;
+  border: 1px solid #D1D5DB;
+  padding: .48rem .75rem;
+  font-size: .86rem;
+  font-weight: 550;
+  color: #111827;
+  background: #FFFFFF;
+  cursor: pointer;
+  text-align: left;
+}
+.cg-hselect--compact .cg-hselect-trigger {
+  min-height: 2rem;
+  border-radius: 999px;
+  border-color: rgba(255,255,255,.35);
+  padding: .3rem .8rem;
+  font-size: .78rem;
+  font-weight: 700;
+  color: #0B3D24;
+  background: rgba(255,255,255,.95);
+}
+.cg-hselect-trigger:focus-visible {
+  outline: 2px solid #0F6E38;
+  outline-offset: 1px;
+  border-color: #0F6E38;
+}
+.cg-hselect-trigger:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.cg-hselect-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-hselect-chevron {
+  color: #0F6E38;
+  font-size: .8rem;
+  flex-shrink: 0;
+}
+.cg-hselect-menu {
+  position: absolute;
+  top: calc(100% + .3rem);
+  left: 0;
+  right: 0;
+  min-width: 100%;
+  z-index: 40;
+  list-style: none;
+  margin: 0;
+  padding: .3rem;
+  background: #FFFFFF;
+  border: 1px solid #BBF7D0;
+  border-radius: .75rem;
+  box-shadow: 0 10px 25px rgba(10, 59, 44, .16);
+  max-height: 16rem;
+  overflow-y: auto;
+  display: grid;
+  gap: .15rem;
+}
+.cg-hselect-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .48rem .68rem;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: #1F2937;
+  font-size: .84rem;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+.cg-hselect-option:hover {
+  background: #DCFCE7;
+  color: #0B3D24;
+}
+.cg-hselect-option.is-selected {
+  background: #0F6E38;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+.cg-hbento-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.cg-hquick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .65rem;
+}
+.cg-hquick-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  padding: .85rem .65rem;
+  border-radius: .75rem;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #111827;
+  font-size: .78rem;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cg-hquick-tile:hover:not(:disabled) {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+  color: #0B3D24;
+}
+.cg-hsummary-rows {
+  display: grid;
+  gap: .65rem;
+}
+.cg-hsummary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .5rem .75rem;
+  border-radius: .6rem;
+  background: #F8FAFC;
+  border: 1px solid #F1F5F9;
+  font-size: .84rem;
+  font-weight: 600;
+}
 .cg-hcard .table-wrap {
   border: 0;
   border-radius: 0;
@@ -18869,9 +19084,9 @@ button:disabled {
   color: #FFFFFF;
   background: #6B7280;
 }
-.cg-hbadge--verified { background: #0D5C3A; color: #FFFFFF; }
-.cg-hbadge--pending { background: #F59E0B; color: #FFFFFF; }
-.cg-hbadge--submitted { background: #2563EB; color: #FFFFFF; }
+.cg-hbadge--verified { background: #16A34A; color: #FFFFFF; }
+.cg-hbadge--pending { background: #EAB308; color: #FFFFFF; }
+.cg-hbadge--submitted { background: #0284C7; color: #FFFFFF; }
 .cg-hbadge--suspended { background: #DC2626; color: #FFFFFF; }
 .cg-hbadge--purple { background: #7C3AED; color: #FFFFFF; }
 .cg-hempty-card {

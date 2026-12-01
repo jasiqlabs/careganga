@@ -117,14 +117,19 @@ export function CenterErpGrantReviews({canReview,canPublish}:{
    "This capability change is uncertain. Recheck original state.");}
   finally{setBusy(false);}
  }
- return <section className="form-section" aria-labelledby="erp-grants-heading">
-  <h1 id="erp-grants-heading">Optional healthcare capability approvals</h1>
+ return <section className="cg-hcard" aria-labelledby="erp-grants-heading">
+  <div className="cg-hcard-header">
+   <h1 id="erp-grants-heading" style={{margin:0,color:"#fff",fontSize:"1rem"}}>Optional healthcare capability approvals</h1>
+   <div className="cg-hcard-actions">
+    <button type="button" className="cg-hpill-btn" disabled={busy} onClick={()=>void load()}>Refresh original queue</button>
+   </div>
+  </div>
+  <div className="cg-hcard-body">
   <p>Partner operations are separately installed and disabled by default.
    This page authorizes a center only; it does not create pharmacy stock,
    laboratory orders, nursing tasks or operation theatre appointments.</p>
   {!!error&&<p className="notice error" role="alert">{error}</p>}
   {!!notice&&<p className="notice" role="status">{notice}</p>}
-  <button type="button" disabled={busy} onClick={()=>void load()}>Refresh original queue</button>
   {uncertain&&<p role="alert">A recent change may already be recorded. Refresh
    the original case before retrying.</p>}
   {canReview&&<>
@@ -195,5 +200,6 @@ export function CenterErpGrantReviews({canReview,canPublish}:{
     </div>}</td>
    </tr>)}</tbody>
   </table></div>
+  </div>
  </section>;
 }
