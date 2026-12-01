@@ -119,6 +119,8 @@ Dependencies: US-002 actual CG-09 confirmed posting and original CG-19 issued re
 
 ## Execution progress
 
+- 1 Dec follow-up: seven isolated Node session-state unit cases passed (local copy of domain helper matched committed Git blob 5852984569583c842a13c21295edd6e431f31e4b). Source trace checked active marker retirement, retained per-order and recent receipt cookies, same-order retry, no legacy controls on public checkout, browser-back recovery and separate protected history. Existing CG07 test command includes the two new focused suites. Full application compile, live Razorpay, DB and rendered UI regression NOT_RUN.
+
 - 1 Dec donation reference UI/session fix: verified paid/terminal browser checkout markers are retired on Back to Home and next donation entry; specific order receipt cookie retained. Unresolved requests retain same-order recovery only, with compact status feedback; public form has reference-style amount/donor/consent/total cards and no technical payment/history/proof controls. Existing protected history, receipt notices, corrections and manual proof recovery moved to dedicated /donate/history. Optional donor data and genuinely anonymous donations remain available; no fake simulation or unpublished legal links. Source checks and local isolated tests only; full runtime build/provider QA pending.
 
 - 1 Dec extracted exact Standard Checkout signature/order/capture predicates into a pure CG07 domain helper and added eight executable unit cases covering valid capture, forged signature, different order/payment, wrong currency/amount, partial/failed/authorized/unpaid states. Full application suite and live Razorpay still not run.

@@ -34,7 +34,7 @@ export function PublicDonationForm({campaignSlug=null,policies=[],paymentAvailab
    else setRecent("UNKNOWN");
   }catch{if(seq===sessionSequence.current)setRecent("UNKNOWN");}
  },[]);
- useEffect(()=>{void checkSession();const onShow=(e:PageTransitionEvent)=>{if(e.persisted&&!running.current)void checkSession();};window.addEventListener("pageshow",onShow);return()=>{sessionSequence.current++;window.removeEventListener("pageshow",onShow);};},[checkSession]);
+ useEffect(()=>{void checkSession();const onShow=(e:PageTransitionEvent)=>{if(!e.persisted)return;if(running.current){window.location.reload();return;}void checkSession();};window.addEventListener("pageshow",onShow);return()=>{sessionSequence.current++;window.removeEventListener("pageshow",onShow);};},[checkSession]);
  const requestLink=async(token:string)=>{
   if(!linkKey.current)linkKey.current=crypto.randomUUID();
   const out=await api<Payment>("/payment-link",{statusToken:token,requestKey:linkKey.current,standardCheckout:true});
