@@ -2616,6 +2616,12 @@
 .cg-team-together-puzzle { margin-left: auto; color: #16a34a; background: #ffffff; width: 40px; height: 40px; border-radius: 10px; display: inline-grid; place-items: center; flex: 0 0 40px; }
 
 @media (max-width: 900px) {
+  .cg-mv-hero { display: block; padding: 2rem 1.25rem 3.5rem; min-height: 0; }
+  .cg-mv-hero-media { position: relative; width: 100%; height: 230px; border-radius: 16px; margin-bottom: 1.5rem; }
+  .cg-mv-hero-fade { display: none; }
+  .cg-mv-commitment { flex-direction: column; text-align: center; padding: 1.5rem 1.25rem; }
+  .cg-mv-commitment-bar { margin-inline: auto; }
+  .cg-mv-commitment-watermark { display: none; }
   .cg-about-hero { display: block; padding: 2rem 1.25rem 4.5rem; min-height: 0; }
   .cg-about-hero-bg-grid,
   .cg-mv-hero-grid,

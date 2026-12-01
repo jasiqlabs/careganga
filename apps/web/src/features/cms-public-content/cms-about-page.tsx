@@ -504,7 +504,9 @@ export function CmsMissionVisionView({
   const sections = [...page.sections].sort((a, b) => a.order - b.order);
   const assets = page.assets ?? [];
   const bannerAsset =
-    assets.find((a) => a.role === "ABOUT") || assets.find((a) => a.role === "HERO");
+    assets.find((a) => a.role === "ABOUT" && a.order === 20) ||
+    assets.find((a) => a.role === "ABOUT" && a.order !== 71) ||
+    assets.find((a) => a.role === "HERO");
   const missionSec = findSection(sections, /^our mission$/i);
   const visionSec = findSection(sections, /^our vision$/i);
   const valuesSec = findSection(sections, /guiding principles/i) || findSection(sections, /^our values$/i);

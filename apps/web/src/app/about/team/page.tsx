@@ -54,7 +54,10 @@ export default async function TeamPage() {
   const incomplete = results.some((r) => r.state === "UNAVAILABLE");
   const aboutAssets = aboutRes.state === "PUBLISHED" ? aboutRes.page.assets ?? [] : [];
   const heroAsset =
-    aboutAssets.find((a) => a.role === "HERO") || aboutAssets.find((a) => a.role === "ABOUT");
+    aboutAssets.find((a) => a.role === "ABOUT" && a.order === 71) ||
+    aboutAssets.find((a) => a.role === "TEAM") ||
+    aboutAssets.find((a) => a.role === "ABOUT") ||
+    aboutAssets.find((a) => a.role === "HERO");
   const aboutCta =
     aboutRes.state === "PUBLISHED"
       ? aboutRes.page.sections.find((s) => s.kind === "CTA")
