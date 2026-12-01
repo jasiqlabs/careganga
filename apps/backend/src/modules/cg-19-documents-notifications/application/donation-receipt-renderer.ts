@@ -1,3 +1,6 @@
+import {readFile} from "node:fs/promises";
+import {isAbsolute} from "node:path";
+import fontkit from "@pdf-lib/fontkit";
 import {PDFDocument,StandardFonts,rgb,type PDFFont,type PDFImage} from "pdf-lib";
 import {foundationWebsiteQr} from "./cg19-appointment-qr";
 import type {PrivateDonor} from "../../cg-07-campaigns-donations/application/donation-receipt-source.facade";
@@ -24,9 +27,14 @@ export async function renderDonationReceipt(i:ReceiptInput):Promise<Buffer>{
  doc.setTitle(i.temporary?"CareGanga Payment Acknowledgment":"CareGanga Donation Receipt");
  doc.setSubject((i.temporary?"CG07-CAPTURE:":"CG07-DONATION:")+i.sourceDigest);
  doc.setCreator("CareGanga Foundation");doc.setCreationDate(i.createdAt);doc.setModificationDate(i.createdAt);
- const regular=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
+ let regular=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold),unicode=false;
+ const configured=process.env.CG19_PDF_FONT_PATH?.trim();
+ doc.registerFontkit(fontkit);
+ for(const path of [...(configured&&isAbsolute(configured)?[configured]:[]),"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"]){
+  try{const bytes=await readFile(path);if(bytes.length<1000||bytes.length>10485760)continue;regular=await doc.embedFont(bytes,{subset:true});bold=regular;unicode=true;break;}catch{/* fall back to safe built-in PDF font */}
+ }
  const navy=rgb(.05,.18,.48),green=rgb(.08,.51,.25),red=rgb(.78,.15,.28),pink=rgb(.91,.66,.71),cream=rgb(.99,.97,.91),ink=rgb(.08,.09,.12),muted=rgb(.35,.38,.42),white=rgb(1,1,1);
- const clean=(v:string)=>String(v||"N/A").replace(/[\u0000-\u001f\u007f]/g," ").replace(/[^\x20-\x7e\u00a0-\u00ff]/g,"?").trim()||"N/A";
+ const clean=(v:string)=>{const raw=String(v||"N/A").replace(/[\u0000-\u001f\u007f]/g," ").trim()||"N/A";return unicode?raw:raw.replace(/[^\x20-\x7e\u00a0-\u00ff]/g,"?");};
  const line=(value:string,x:number,top:number,width:number,size=10,font:PDFFont=regular,color=ink,align:"left"|"center"|"right"="left")=>{
   const v=clean(value),s=Math.min(size,width/Math.max(1,font.widthOfTextAtSize(v,1))),w=font.widthOfTextAtSize(v,s);
   page.drawText(v,{x:x+(align==="right"?width-w:align==="center"?(width-w)/2:0),y:H-top-s,size:s,font,color});
@@ -44,7 +52,7 @@ export async function renderDonationReceipt(i:ReceiptInput):Promise<Buffer>{
  line(i.temporary?"Payment Acknowledgment No.":"Donation Receipt No.",629,31,180,10,bold,red,"center");box(629,45,180,25);line(i.receiptNumber,635,51,168,11,bold,ink,"center");
  box(629,76,180,25);line("Date",637,83,45,10,bold,navy);line(i.paymentDate,680,83,121,10,bold,ink,"right");
  titled("Donation Amount",32,174,778,37);
- const n=BigInt(i.amountMinor);line("Rupees",44,185,48,11,bold,navy);line(amountInWords(i.amountMinor),98,185,490,11,bold);line("INR "+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0"),596,181,202,17,bold,ink,"right");
+ const n=BigInt(i.amountMinor);line("Rupees",44,185,48,11,bold,navy);line(amountInWords(i.amountMinor),98,185,490,11,bold);line((unicode?"₹ ":"INR ")+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0"),596,181,202,17,bold,ink,"right");
  titled("Donor Details",32,238,380,123);
  const entries=[["Name",i.donor.name],["Address",i.donor.address],["Mobile",i.donor.mobile],["Email",i.donor.email],["PAN",i.donor.pan],["Location",i.donor.geography]];
  entries.forEach(([label,value],idx)=>{const t=250+idx*16;line(label,44,t,60,9,bold);line(":",105,t,8,9);line(value,116,t,283,9);page.drawLine({start:{x:116,y:H-t-12},end:{x:399,y:H-t-12},thickness:.35,color:navy});});
