@@ -13,9 +13,11 @@ type Draft={
  budget:{goal:string;expectedCost:string;startAt:string;endAt:string};
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};review:Record<string,never>;
 };
-type Row={ref:string;code:string;title:string;status:string;category:string;version:number;revision:number;steps?:Record<string,unknown>};
+type Row={publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;status:string;category:string;version:number;revision:number;steps?:Record<string,unknown>};
 type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string;raisedMinor?:string|null};
 type Page={items:Row[];offset:number;hasMore:boolean;summary?:Summary};
+type LifecycleAction="PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH";
+const campaignActions=(row:Row):LifecycleAction[]=>row.status==="APPROVED"?[row.publicationEnabled?"UNPUBLISH":"PUBLISH","PAUSE","CLOSE","WITHDRAW"]:row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW",...(row.publicationEnabled?["UNPUBLISH" as const]:[])]:["DRAFT","RETURNED"].includes(row.status)?["WITHDRAW"]:[];
 type Saved={ref:string;version:number;code:string;replayed:boolean;status:string};
 type Choice={value:string;label:string};
 type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];employees?:Choice[];members?:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
@@ -53,7 +55,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
  const choiceSeq=useRef(0);
  const pending=useRef<{key:string;body:Record<string,unknown>;path:string;method:"POST"|"PATCH"}|null>(null);
  const submitPending=useRef<{key:string;ref:string;version:number}|null>(null);
- const lifecyclePending=useRef<{key:string;ref:string;version:number;action:"PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"}|null>(null);
+ const lifecyclePending=useRef<{key:string;ref:string;version:number;publicationVersion:string;action:LifecycleAction}|null>(null);
  const seq=useRef(0),active=useRef(true);
  async function api<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",body?:Record<string,unknown>){
   const r=await identityRequest("/api/v1/campaigns"+(path.startsWith("?")?path:path?"/"+path:""),{
@@ -153,28 +155,25 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
    setError(e instanceof Error?e.message:"Review submission outcome uncertain. Retry the same request.");
   }finally{setBusy(false);}
  };
- const lifecycle=async(row:Row,action:"PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW")=>{
+ const lifecycle=async(row:Row,action:LifecycleAction)=>{
   if(!canManage||busy||pending.current||submitPending.current||!active.current)return;
   const old=lifecyclePending.current;
   if(old&&(old.ref!==row.ref||old.version!==row.version||old.action!==action)){
    setError("Reconcile the previous campaign status request before changing another campaign.");return;
   }
-  const allowed=row.status==="APPROVED"?["PAUSE","CLOSE","WITHDRAW"]:
-   row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW"]:
-   ["DRAFT","RETURNED"].includes(row.status)?["WITHDRAW"]:[];
-  if(!allowed.includes(action))return;
+  if(!old&&!campaignActions(row).includes(action))return;
   if(!lifecyclePending.current)lifecyclePending.current={key:Crypto.randomUUID(),ref:row.ref,
-   version:row.version,action};
+   version:row.version,publicationVersion:row.publicationVersion??"0",action};
   const command=lifecyclePending.current;
   setBusy(true);setError("");setNotice("");
   const activeId=seq.current;
   try{
-   const result=await api<{status:string;version:number;replayed:boolean}>(command.ref+"/lifecycle","POST",
-    {requestKey:command.key,expectedVersion:command.version,action:command.action});
+   const publication=command.action==="PUBLISH"||command.action==="UNPUBLISH";
+   const result=await api<{status:string;version:number;replayed:boolean;publicLive?:boolean}>(command.ref+(publication?"/publication":"/lifecycle"),"POST",
+    {requestKey:command.key,expectedVersion:command.version,action:command.action,...(publication?{expectedPublicationVersion:command.publicationVersion}:{})});
    if(!active.current||activeId!==seq.current)return;
    lifecyclePending.current=null;
-   setNotice("Campaign "+row.code+" is now "+result.status.replaceAll("_"," ").toLowerCase()+
-    ". Public publication is separately protected.");
+   setNotice(publication?(result.publicLive?"Campaign is live on the website.":command.action==="UNPUBLISH"?"Campaign unpublished.":"Publication saved; campaign is not currently eligible for public visibility."):"Campaign "+row.code+" is now "+result.status.replaceAll("_"," ").toLowerCase()+".");
    setEditing(false);setSelected(null);setForm(blank());setSavedForm(blank());void refresh();
   }catch(e){
    if(!active.current||activeId!==seq.current)return;
@@ -205,7 +204,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
    {canManage&&button("Launch New Campaign",()=>{reset();setEditing(true);},!!pending.current)}
    {field("Search campaign or code",search,setSearch)}
    <View style={s.row}>{button("Search",()=>{setOffset(0);setApplied(search.trim());})}{button("Refresh",()=>void refresh())}</View>
-   {summary&&<Text style={s.muted}>Total {summary.total} · Approved {summary.active} · Draft {summary.draft} · Completed {summary.completed} · Cancelled {summary.cancelled}{summary.raisedMinor!=null?" · Verified net ₹"+rupees(summary.raisedMinor):""}</Text>}
+   {summary&&<Text style={s.muted}>Total {summary.total} · Approved {summary.active} · Live {summary.publicCount} · Draft {summary.draft} · Completed {summary.completed} · Cancelled {summary.cancelled}{summary.raisedMinor!=null?" · Verified net ₹"+rupees(summary.raisedMinor):""}</Text>}
    <ScrollView horizontal contentContainerStyle={s.row}>
     {[["ALL","All"],["APPROVED","Approved"],["DRAFT","Drafts"],["SUBMITTED","Pending"],["CLOSED","Completed"],["WITHDRAWN","Cancelled"]].map(([k,lbl])=><View key={k}>{button((statusFilter===k?"✓ ":"")+lbl,()=>{setOffset(0);setStatusFilter(k);})}</View>)}
    </ScrollView>
@@ -213,14 +212,13 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
   {loading&&<ActivityIndicator accessibilityLabel="Checking original Foundation campaigns"/>}
   {!loading&&!rows.length&&<Text style={s.muted}>No permitted campaigns match the current search.</Text>}
   {rows.map(c=><View key={c.ref} style={s.card}><Text style={s.heading}>{c.title}</Text>
-   <Text>{c.code} · {c.status.replaceAll("_"," ")} · {c.category}</Text>
+   <Text>{c.code} · {c.status==="APPROVED"?(c.publicLive?"Live on Website":c.publicationEnabled?"Approved · Not currently live":"Approved · Not Published"):c.status.replaceAll("_"," ")} · {c.category}</Text>
    {button(canManage?"Open draft":"View details",()=>void open(c),!!pending.current||!!lifecyclePending.current)}
    {canManage&&!editing&&(c.status==="APPROVED"||c.status==="PAUSED"||c.status==="DRAFT"||c.status==="RETURNED")&&
-    <View style={s.row}>{(c.status==="APPROVED"?["PAUSE","CLOSE","WITHDRAW"]:
-      c.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW"]:["WITHDRAW"]).map(action=>
+    <View style={s.row}>{(lifecyclePending.current?.ref===c.ref?[lifecyclePending.current.action]:campaignActions(c)).map(action=>
      <View key={action}>{button((lifecyclePending.current?.ref===c.ref&&lifecyclePending.current.action===action?"Retry ":"")+
-       (action==="WITHDRAW"?"Cancel / withdraw":action==="PAUSE"?"Pause":action==="RESUME"?"Resume":"Complete"),
-       ()=>void lifecycle(c,action as "PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"),
+       (action==="PUBLISH"?"Publish Live":action==="UNPUBLISH"?"Unpublish":action==="WITHDRAW"?"Cancel / withdraw":action==="PAUSE"?"Pause":action==="RESUME"?"Resume":"Complete"),
+       ()=>void lifecycle(c,action),
        !!pending.current||!!submitPending.current||!!lifecyclePending.current&&
         (lifecyclePending.current.ref!==c.ref||lifecyclePending.current.action!==action))}</View>)}</View>}
   </View>)}
@@ -302,7 +300,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
     <Text>Title: {form.basic.title||"Not entered"}</Text><Text>Category: {form.project.category}</Text>
     <Text>Target: {form.budget.goal||"Not entered"} INR</Text>
     <Text>Dates: {form.budget.startAt||"Not entered"} to {form.budget.endAt||"Not entered"}</Text>
-    <Text style={s.muted}>Submitting requires genuine CG-03 review followed by independently approved CG-18 publication. Draft does not enable donation.</Text>
+    <Text style={s.muted}>After independent campaign verification, select Publish Live from Campaigns. No separate CMS publication is required. Draft does not enable donation.</Text>
     {canManage&&button(submitPending.current?"Retry original verification request":"Submit for Verification",
       ()=>void submitForReview(),!selected||selected.status!=="DRAFT"||!!pending.current||unsaved)}
    </View>}
