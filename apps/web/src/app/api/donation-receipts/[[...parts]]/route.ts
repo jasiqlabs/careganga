@@ -3,7 +3,7 @@ import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
 type Context={params:Promise<{parts?:string[]}>};
-const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,
  headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){

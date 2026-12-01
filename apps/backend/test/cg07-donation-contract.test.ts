@@ -397,7 +397,7 @@ test("US003-QA08/14: true posted refund gets separate immutable CG19 correction 
  assert.match(native,/downloadCorrection/);
  assert.match(native,/file\.delete\(\)/);
  assert.match(proxy,/correction-download/);
- assert.match(staff,/\["issue","correction"\]/);
+ assert.match(staff,/\["issue","correction","download"\]/);
 });
 
 test("US003-QA05: original verified gross/net, correction numbers and scoped report match donor channels",()=>{

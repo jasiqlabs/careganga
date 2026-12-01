@@ -232,7 +232,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
  return <section className={styles.workspace}>
   <header className={styles.titleRow}><div><h1>Donations</h1>
    <p>Original CareGanga donation records. A request or voucher is not received money.</p></div>
-   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canRecord&&<a href="/admin/donations/new" style={button}>Add Donation &amp; Payment Link</a>}<button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></div></header>
+   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canRecord&&<a href="/admin/donations/new" style={{...button,display:"inline-flex",alignItems:"center",textDecoration:"none",fontWeight:650}}>Add Donation &amp; Payment Link</a>}<button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></div></header>
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
   {error&&<p role="alert" className={styles.note}>{error}</p>}
   {canView&&<><div className={styles.statGrid}>

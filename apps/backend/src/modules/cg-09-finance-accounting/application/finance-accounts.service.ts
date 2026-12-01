@@ -12,7 +12,7 @@ type CommandKind="YEAR_CREATE"|"YEAR_STATUS"|"GROUP_CREATE"|"ACCOUNT_CREATE"|"AC
 type CommandResult={recordRef:string;confirmed:true;replayed:boolean};
 type AccountFilters={kind?:string;groupRef?:string;branchRef?:string;status?:string;yearRef?:string};
 type Normalized=Record<string,string|null>;
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codePattern=/^[A-Z0-9][A-Z0-9_-]{1,19}$/;
 const fieldError=(code:string,field:string):never=>{throw new BadRequestException({code,field});};
 const asForm=(input:unknown):Record<string,unknown>=>{

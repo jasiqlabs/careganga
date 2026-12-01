@@ -280,7 +280,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
       {rows.map(row=><article key={row.ref} style={{...panel,padding:12}}>
        <div style={{...actions,justifyContent:"space-between"}}>
         <div><strong>{row.title}</strong>
-         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · {row.status.replaceAll("_"," ")} · {row.category}</p></div>
+         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · <span className={styles.statusPill}>{row.status.replaceAll("_"," ")}</span> · {row.category}{(row.steps?.basic as {organizer?:string}|undefined)?.organizer?" · "+(row.steps?.basic as {organizer?:string}).organizer:""}{row.goalMinor?" · Goal ₹"+minorToRupees(row.goalMinor):""}</p></div>
         <div style={actions}>
          <button type="button" disabled={busy||!!pending.current||!!submitPending.current||!!lifecyclePending.current}
           onClick={()=>void open(row)}>{canManage?"Open campaign":"View details"}</button>
@@ -306,7 +306,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
      <section className={styles.sideCard}><h3>Campaign Overview</h3>
       <p>CG03-approved campaigns: {summary?.active??"—"}</p>
       <p>Currently published campaigns: {summary?.publicCount??"—"}</p>
-      <p>Awaiting verification: {summary?"View status filters":"Not available"}</p>
+      <p>Awaiting verification: {summary?<button type="button" className={styles.inlineLink} onClick={()=>{setOffset(0);setStatusFilter("SUBMITTED");}}>View pending review</button>:"Not available"}</p>
       <p>Approved means original CG03 operational approval, not public CG18 publication. Public visibility is checked separately.</p></section>
      <section className={styles.sideCard}><h3>Funding Overview (₹)</h3>
       <p>CG03-approved planned campaign goals: {summary?"₹"+minorToRupees(summary.goalMinor):"Not available"}</p>
@@ -374,7 +374,9 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
      {select("Current scheduled or ongoing event (optional)",draft.project.eventRef,
        (choices?.events??[]).filter(e=>e.projectRef===draft.project.projectRef),
        v=>update("project","eventRef",v),"No linked event")}
-     {input("Campaign category",draft.project.category,v=>update("project","category",v))}
+     {select("Campaign category",draft.project.category,
+       Array.from(new Set(["GENERAL","Education","Healthcare","Environment","Poverty","Disaster-Relief","Animal-Welfare","Other",draft.project.category].filter(Boolean))).map(c=>({value:c,label:c==="GENERAL"?"General":c})),
+       v=>update("project","category",v||"GENERAL"),"General")}
      {input("Location description",draft.project.location,v=>update("project","location",v))}
      {input("Target group (planned, not verified)",draft.project.targetGroup,v=>update("project","targetGroup",v))}
      <label style={field}>Planned beneficiaries (estimate only)
@@ -393,9 +395,9 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     {step===3&&<>
      {input("Fundraising goal (INR, planned)",draft.budget.goal,v=>update("budget","goal",v))}
      {input("Expected cost (INR, planned)",draft.budget.expectedCost,v=>update("budget","expectedCost",v))}
-     <label style={field}>Campaign start date<input type="date" style={entry} value={draft.budget.startAt} disabled={busy||!!pending.current}
+     <label style={field}>Campaign start date<input type="date" style={entry} value={draft.budget.startAt} disabled={busy||!editable||!!pending.current||!!submitPending.current}
       onChange={e=>update("budget","startAt",e.target.value)}/></label>
-     <label style={field}>Campaign end date<input type="date" style={entry} value={draft.budget.endAt} disabled={busy||!!pending.current}
+     <label style={field}>Campaign end date<input type="date" style={entry} value={draft.budget.endAt} disabled={busy||!editable||!!pending.current||!!submitPending.current}
       onChange={e=>update("budget","endAt",e.target.value)}/></label>
      <p>Goal and expected cost are estimates—not finance budget approval, donations received or available funds.</p>
     </>}
@@ -441,7 +443,11 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false}:{canMana
     <aside className={styles.wizardAside} aria-label="Campaign preview and actions">
      <section className={styles.wizardSideCard}>
       <h3>Campaign Preview</h3>
-      <div className={styles.previewThumb} aria-hidden="true">▧</div>
+      <div className={styles.previewThumb} aria-hidden={!(selected&&(draft.media.coverRef||draft.media.fileRef))}>
+       {selected&&(draft.media.coverRef||draft.media.fileRef)?
+        <img src={"/api/campaign-media/files/"+(draft.media.coverRef||draft.media.fileRef)} alt={draft.media.alt||draft.basic.title||"Campaign preview"} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:
+        "▧"}
+      </div>
       <strong>{draft.basic.title||"Campaign Title"}</strong>{draft.basic.organizer&&<p>{draft.basic.organizer}</p>}
       <p>{draft.basic.summary||"Short description will appear here when entered."}</p>
       <p>Dates: {draft.budget.startAt||"Not set"} – {draft.budget.endAt||"Not set"}</p>

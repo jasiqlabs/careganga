@@ -180,7 +180,7 @@ test("US001-QA06/14/18: direct A12-A15 client image review maps to responsive We
  for(const key of ["styles.statGrid","styles.overviewColumns","styles.filterPanel",
   "styles.stepsStrip","styles.wizardGrid","styles.wizardAside","styles.previewThumb",
   "styles.miniStep","Campaign Preview","Steps Overview","Save as Draft",
-  "Submit for Verification","Not yet verified by finance"])assert.ok(web.includes(key),key);
+  "Submit for Verification","Raised so far (verified net):","Unavailable in current finance scope"])assert.ok(web.includes(key),key);
  assert.match(style,/@media\(max-width:820px\)/);
  assert.match(style,/@media\(max-width:540px\)/);
  assert.match(api,/count\(\*\) FILTER \(WHERE source_status='DRAFT'\)/);

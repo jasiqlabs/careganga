@@ -14,7 +14,8 @@ type Draft={
  media:{coverRef:string|null;fileRef:string|null;supportingFileRefs:string[];alt:string};review:Record<string,never>;
 };
 type Row={ref:string;code:string;title:string;status:string;category:string;version:number;revision:number;steps?:Record<string,unknown>};
-type Page={items:Row[];offset:number;hasMore:boolean};
+type Summary={total:number;active:number;publicCount:number;draft:number;completed:number;cancelled:number;goalMinor:string;raisedMinor?:string|null};
+type Page={items:Row[];offset:number;hasMore:boolean;summary?:Summary};
 type Saved={ref:string;version:number;code:string;replayed:boolean;status:string};
 type Choice={value:string;label:string};
 type Choices={canFoundation:boolean;branches:Choice[];states:Choice[];districts:Choice[];coordinators:Choice[];volunteers:Choice[];employees?:Choice[];members?:Choice[];projects:Choice[];events:(Choice&{projectRef:string|null})[]};
@@ -46,7 +47,7 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<Row|null>(null);
  const [form,setForm]=useState<Draft>(blank),[savedForm,setSavedForm]=useState<Draft>(blank),
   [step,setStep]=useState(0),[editing,setEditing]=useState(false);
- const [offset,setOffset]=useState(0),[hasMore,setHasMore]=useState(false),[search,setSearch]=useState("");
+ const [offset,setOffset]=useState(0),[hasMore,setHasMore]=useState(false),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("ALL"),[summary,setSummary]=useState<Summary|null>(null);
  const [applied,setApplied]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
  const [notice,setNotice]=useState(""),[error,setError]=useState(""),[choices,setChoices]=useState<Choices|null>(null);
  const choiceSeq=useRef(0);
@@ -69,12 +70,12 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
  const refresh=async()=>{
   const id=++seq.current;setLoading(true);setError("");
   try{
-   const p=await api<Page>("?"+new URLSearchParams({offset:String(offset),q:applied}).toString());
-   if(id===seq.current&&active.current){setRows(p.items);setHasMore(p.hasMore);}
-  }catch(e){if(id===seq.current&&active.current){setRows([]);setError(e instanceof Error?e.message:"Campaigns unavailable.");}}
+   const p=await api<Page>("?"+new URLSearchParams({offset:String(offset),q:applied,status:statusFilter}).toString());
+   if(id===seq.current&&active.current){setRows(p.items);setHasMore(p.hasMore);setSummary(p.summary??null);}
+  }catch(e){if(id===seq.current&&active.current){setRows([]);setSummary(null);setError(e instanceof Error?e.message:"Campaigns unavailable.");}}
   finally{if(id===seq.current&&active.current)setLoading(false);}
  };
- useEffect(()=>{void refresh();return()=>{seq.current++;};},[token,offset,applied]);
+ useEffect(()=>{void refresh();return()=>{seq.current++;};},[token,offset,applied,statusFilter]);
  useEffect(()=>{
   if(!editing||!active.current){setChoices(null);return;}
   const id=++choiceSeq.current;
@@ -204,6 +205,10 @@ export function NativeCampaignDrafts({token,canManage,onExpired}:{
    {canManage&&button("Launch New Campaign",()=>{reset();setEditing(true);},!!pending.current)}
    {field("Search campaign or code",search,setSearch)}
    <View style={s.row}>{button("Search",()=>{setOffset(0);setApplied(search.trim());})}{button("Refresh",()=>void refresh())}</View>
+   {summary&&<Text style={s.muted}>Total {summary.total} · Approved {summary.active} · Draft {summary.draft} · Completed {summary.completed} · Cancelled {summary.cancelled}{summary.raisedMinor!=null?" · Verified net ₹"+rupees(summary.raisedMinor):""}</Text>}
+   <ScrollView horizontal contentContainerStyle={s.row}>
+    {[["ALL","All"],["APPROVED","Approved"],["DRAFT","Drafts"],["SUBMITTED","Pending"],["CLOSED","Completed"],["WITHDRAWN","Cancelled"]].map(([k,lbl])=><View key={k}>{button((statusFilter===k?"✓ ":"")+lbl,()=>{setOffset(0);setStatusFilter(k);})}</View>)}
+   </ScrollView>
   </View>
   {loading&&<ActivityIndicator accessibilityLabel="Checking original Foundation campaigns"/>}
   {!loading&&!rows.length&&<Text style={s.muted}>No permitted campaigns match the current search.</Text>}

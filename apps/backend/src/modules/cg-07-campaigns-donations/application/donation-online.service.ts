@@ -7,7 +7,7 @@ import {donationUuid} from "../domain/donation-input";
 import {publicCampaignSources} from "./campaign-public-source";
 import {DonationProviderRefundService} from "./donation-provider-refund.service";
 import type {StaffDonationContext} from "./staff-donation-context";
-const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const fail=()=>new ConflictException("This payment request changed. Keep the same reference and check status.");
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 type Donation={id:string;root_realm_id:string;amount_minor:string;source_status:string;

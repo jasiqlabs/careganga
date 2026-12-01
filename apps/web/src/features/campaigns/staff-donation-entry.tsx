@@ -161,6 +161,18 @@ export function StaffDonationEntry({onManual,canBank=false,canAttachProof=false,
  const projectOptions=(options?.projects??[]).filter(p=>p.branchRef===branch&&(kind!=="CAMPAIGN"||!!campaign));
  const supportLabels={GENERAL:"General Donation",SPECIFIC_CAMPAIGN:"Specific Campaign",PROJECT_SUPPORT:"Project Support",CSR_INSTITUTIONAL:"CSR / Institutional",OTHER:"Other"};
  const manualAllowed=draft?.status==="REQUESTED"&&!linkAttempted&&(!panFile||panVerified);
+ const validationHint=!options||draft||valid?"":
+  !donor.name.trim()?"Enter donor full name.":
+  !/^[+]?[0-9]{8,15}$/.test(donor.mobile.trim())?"Enter an 8 to 15 digit donor mobile number.":
+  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donor.email.trim())?"Enter a valid donor email address.":
+  !donor.address.trim()?"Enter donor address.":
+  donor.pan&&!/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(donor.pan.trim())?"Enter PAN in ABCDE1234F format.":
+  donor.panName.trim()&&!donor.pan.trim()?"Enter PAN number when Name as per PAN Card is supplied.":
+  donor.pin&&!/^[0-9]{6}$/.test(donor.pin)?"Enter a 6-digit PIN code.":
+  kind==="CAMPAIGN"&&!options.campaigns.some(c=>c.value===campaign)?"Select an eligible approved campaign.":
+  supportType==="PROJECT_SUPPORT"&&!project?"Select an active project matching the donation branch.":
+  staffDonationMinor(amount)===null?"Enter a valid rupee amount (₹1 or more, up to 2 decimals).":
+  !consent?"Confirm donor authorization checkbox before saving.":"";
  return <section className={styles.workspace}>
   <header className={styles.heading}><div><h1>Add Donation</h1><p>Donor details, donation request and payment information</p></div><a href="/admin/donations" onClick={cancel}>All Donations</a></header>
   {optionError&&<p role="alert">{optionError} <button type="button" onClick={()=>void load()}>Retry</button></p>}
@@ -216,6 +228,7 @@ export function StaffDonationEntry({onManual,canBank=false,canAttachProof=false,
      {!options?.onlineReady&&<p className={styles.hint}>Online payment provider is not confirmed ready for this Foundation.</p>}
     </section>
     <div id="donation-stage-4" className={styles.actions}>
+     {validationHint&&<p className={styles.hint} style={{flexBasis:"100%",margin:0}}>{validationHint}</p>}
      {draft&&panFile&&!panVerified&&!linkAttempted&&<button type="button" disabled={busy} onClick={()=>{setPanFile(null);panCommand.current=null;setPanStatus("Optional file removed from this form. Any reserved private evidence remains subject to scanner controls.");}}>Continue without optional file</button>}
      <button type="submit" disabled={busy||!!draft&&(!panFile||panVerified)||(!valid&&!pending.current)}>{busy?"Processing…":draft?"Retry Private Document":"Save as Draft"}</button>
      {draft&&manualAllowed&&method==="OFFLINE"&&<button type="button" className={styles.primary} disabled={manualMethod!=="CASH"&&!canBank} onClick={()=>onManual(draft.statusToken,manualMethod)}>Continue to {methodLabels[manualMethod]} Verification</button>}

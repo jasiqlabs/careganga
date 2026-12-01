@@ -4,7 +4,7 @@ import type {PoolClient} from "pg";
 import {FinanceJournalPostingService} from "./finance-journal-posting.service";
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
-const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const sha=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 type Source=Readonly<{
  donationRef:string;method:"BANK"|"CHEQUE"|"NEFT";amountMinor:string;

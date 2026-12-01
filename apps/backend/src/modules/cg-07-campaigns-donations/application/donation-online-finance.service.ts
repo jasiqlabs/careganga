@@ -9,7 +9,7 @@ import {ProtectedAccessOwnerService} from "../../cg-01-identity-access/applicati
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {DonationFinancePostingFacade} from "../../cg-09-finance-accounting/application/donation-finance-posting.facade";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
-const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const NUMBER=/^CG-DON-[0-9]{8}$/;
 const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const bad=()=>new ConflictException("The verified payment or finance posting changed. Refresh before retrying.");

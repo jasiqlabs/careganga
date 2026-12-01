@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,AppState,BackHandler,Image,Pressable,StyleSheet,Text,View} from "react-native";
+import {ActivityIndicator,AppState,BackHandler,Image,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import {NativePublicDonation} from "./native-public-donation";
 import {careGangaPublicTheme as t} from "../../../../../packages/design-tokens/src/index";
 type Campaign={slug:string;title:string;category:string;summary:string;description:string;organizer?:string;
@@ -39,7 +39,13 @@ const clean=(v:unknown):v is Campaign=>{
 export function NativePublicCampaigns(){
  const [items,setItems]=useState<Campaign[]>([]),[selected,setSelected]=useState<string|null>(null),
   [loading,setLoading]=useState(true),[unavailable,setUnavailable]=useState(false),
-  [donationsEnabled,setDonationsEnabled]=useState(false);
+  [donationsEnabled,setDonationsEnabled]=useState(false),
+  [query,setQuery]=useState(""),[category,setCategory]=useState("All");
+ const normalize=(v:string)=>v.trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+ const categories=["Education","Healthcare","Environment","Poverty","Disaster-Relief","Animal-Welfare","Other"];
+ const extra=Array.from(new Set(items.map(c=>c.category).filter(c=>c&&!categories.some(k=>normalize(k)===normalize(c)))));
+ const visible=items.filter(c=>(category==="All"||normalize(c.category)===normalize(category))&&
+  (!query.trim()||[c.title,c.summary,c.category,c.area].some(v=>v.toLowerCase().includes(query.trim().toLowerCase()))));
  const latest=useRef(0);
  const load=useCallback(async()=>{
   const nonce=++latest.current;setLoading(true);setUnavailable(false);setDonationsEnabled(false);
@@ -93,8 +99,15 @@ export function NativePublicCampaigns(){
     {!!money(campaign.goalMinor)&&<Text>Planned fundraising goal: {money(campaign.goalMinor)}. This is not money received.</Text>}
     <Text>Verified net contributions: {money(campaign.raisedMinor)}. Pending payments are not included.</Text>
     {donationsEnabled?<NativePublicDonation campaignSlug={campaign.slug}/>:<Text style={styles.note}>Online donations are unavailable until the Foundation verifies its merchant.</Text>}
-   </View>:items.length===0?<Text>No currently published campaigns are available.</Text>:
-   items.map(c=><View key={c.slug} style={styles.card}>
+   </View>:<>
+   <View style={styles.card}>
+    <TextInput accessibilityLabel="Search campaigns" placeholder="Search campaigns..." value={query} onChangeText={setQuery} style={styles.search}/>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+     {["All",...categories,...extra.filter(k=>normalize(k)!=="all")].map(k=><Pressable key={k} accessibilityRole="button" accessibilityState={{selected:category===k}} onPress={()=>setCategory(k)} style={[styles.chip,category===k&&styles.chipActive]}><Text style={[styles.chipText,category===k&&styles.chipTextActive]}>{k}</Text></Pressable>)}
+    </ScrollView>
+   </View>
+   {visible.length===0?<Text>{items.length===0?"No currently published campaigns are available.":"No campaigns found matching your search or filter."}</Text>:
+   visible.map(c=><View key={c.slug} style={styles.card}>
     {!!safeImage(c.coverSrc||c.heroSrc)&&<Image source={{uri:safeImage(c.coverSrc||c.heroSrc)!}}
      accessibilityLabel={c.heroAlt||c.title} resizeMode="cover" style={styles.image}/>}
     <Text style={styles.label}>{c.category}{c.organizer?" · "+c.organizer:""}</Text>
@@ -104,6 +117,7 @@ export function NativePublicCampaigns(){
     <Text style={styles.note}>Verified net contributions: {money(c.raisedMinor)}</Text>
     {button("Read campaign details",()=>{setSelected(c.slug);void load();})}
    </View>)}
+   </>}
   {!loading&&button("Refresh published campaigns",()=>void load())}
  </View>;
 }
@@ -113,5 +127,11 @@ const styles=StyleSheet.create({
  label:{fontSize:12,fontWeight:"700",color:t.primary},note:{fontSize:13,color:t.mutedText},
  body:{fontSize:15,color:t.text,lineHeight:22},image:{width:"100%",height:220,borderRadius:9},
  button:{backgroundColor:t.amber,padding:13,borderRadius:8,minHeight:48,justifyContent:"center"},
- buttonText:{fontWeight:"700",color:"#17263c",textAlign:"center",flexShrink:1}
+ buttonText:{fontWeight:"700",color:"#17263c",textAlign:"center",flexShrink:1},
+ search:{minHeight:44,borderWidth:1,borderColor:t.border,borderRadius:8,paddingHorizontal:12,color:t.text,backgroundColor:"#fff"},
+ chips:{gap:8,paddingVertical:4},
+ chip:{borderWidth:1,borderColor:"#5daac3",borderRadius:7,paddingHorizontal:12,paddingVertical:8,minHeight:36,justifyContent:"center"},
+ chipActive:{backgroundColor:"#2783a1",borderColor:"#2783a1"},
+ chipText:{fontSize:13,fontWeight:"600",color:"#2783a1"},
+ chipTextActive:{color:"#fff"}
 });

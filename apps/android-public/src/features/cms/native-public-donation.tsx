@@ -19,7 +19,7 @@ async function request<T>(path:string,value:object):Promise<T>{
 }
 /** True Public Android self-service, never a synthetic receipt or paid claim. */
 export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|null}){
- const [enabled,setEnabled]=useState(false),[amount,setAmount]=useState(""),
+ const [enabled,setEnabled]=useState(false),[amount,setAmount]=useState("1000"),
   [name,setName]=useState(""),[anonymousPublic,setAnonymousPublic]=useState(false),[mobile,setMobile]=useState(""),[email,setEmail]=useState(""),
   [pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
@@ -148,7 +148,11 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   <Text accessibilityRole="header" style={{fontSize:18,fontWeight:"700",color:t.text}}>
    {campaignSlug?"Support this campaign":"Make a general donation"}</Text>
   <Text>Payment links are not confirmed funds or tax receipts.</Text>
-  {!token?<><Text>Donation amount in rupees</Text>
+  {!token?<><Text>Choose Donation Amount (₹)</Text>
+   <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+    {["500","1000","2500","5000"].map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:amount===v}} disabled={!!key.current} onPress={()=>setAmount(v)} style={{paddingVertical:10,paddingHorizontal:14,borderRadius:10,borderWidth:1,borderColor:amount===v?"#144b3b":t.border,backgroundColor:amount===v?"#144b3b":"#f9f6ed",minHeight:44,justifyContent:"center"}}><Text style={{fontWeight:"700",color:amount===v?"#fff":t.text}}>₹{Number(v).toLocaleString("en-IN")}</Text></Pressable>)}
+   </View>
+   <Text>Donation amount in rupees</Text>
    <TextInput accessibilityLabel="Donation amount" keyboardType="decimal-pad"
     style={{minHeight:46,borderWidth:1,borderColor:t.border,padding:11}}
     editable={!key.current} value={amount} onChangeText={setAmount}/>
@@ -192,6 +196,7 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent}}
     onPress={()=>{if(!key.current)setConsent(x=>!x);}}>
     <Text>{consent?"☑":"☐"} I consent to the Foundation processing the supplied donation information.</Text></Pressable>
+   <Text style={{fontWeight:"700",color:t.text}}>Total contribution: {/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(amount)&&Number(amount)>=1?"₹"+Number(amount).toLocaleString("en-IN"):"—"}</Text>
    {consent&&!!amount&&button("Create donation request",create)}</>:
   <><Text accessibilityRole="header">Status: {status.replaceAll("_"," ")}</Text>
    <Text selectable>Private status proof (keep safe): {token}</Text>
