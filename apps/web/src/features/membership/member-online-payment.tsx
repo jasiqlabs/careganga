@@ -59,7 +59,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
   let retry=false;
   try{
    const method=caseRef||create?"POST":"GET";
-   const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(32000),...(method==="POST"?{headers:{"Content-Type":"application/json"},body:JSON.stringify(caseRef?{cancelUnpaid:cancel,...(cancel?{currentPassword:password}:{checkoutKind:"ORDER"})}:{checkoutKind:"ORDER"})}:{})});
+   const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(32000),...(method==="POST"?{headers:{"Content-Type":"application/json"},body:JSON.stringify(caseRef?{cancelUnpaid:cancel,...(cancel?{currentPassword:password}:{})}:{checkoutKind:"ORDER"})}:{})});
    const v=await r.json() as CG04MembershipCheckout&{message?:string};
    if(!r.ok||!v||typeof v.status!=="string")throw Error(r.status===429?"Payment verification is temporarily busy. We will check again. Do not pay twice.":v?.message??"Payment status unavailable. Do not pay twice.");
    if(n!==seq.current||!active.current||document.visibilityState!=="visible")return;
@@ -83,6 +83,7 @@ export function MemberOnlinePayment({applicationRef,caseRef,autoStart=false,onAu
   return <div className="cg04-panel"><h3>Razorpay payment</h3>
   {error&&<p role="alert">{error}</p>}
   {state&&<p role="status">{state.status==="CAPTURED"?"Payment received. Bank reconciliation and membership approval are separate.":state.status==="LINK_READY"?"Secure checkout is ready.":state.status==="CLOSED"?"Original unpaid checkout is closed.":state.status==="NOT_STARTED"?"No online payment attempt yet.":"Original payment outcome is not confirmed. Do not start another payment."}</p>}
+  {state?.checkoutKind==="ORDER"&&["LINK_READY","RESERVED","UNKNOWN"].includes(state.status)&&<p>Standard Razorpay orders cannot be cancelled from this screen. Resolve the original order with Finance before rejecting or changing the application.</p>}
   {state?.paymentReference&&<p>Gateway payment reference: {state.paymentReference}</p>}
   <div className="cg04-buttons">
    <button type="button" disabled={busy} onClick={()=>void check()}>{busy?"Checking…":"Refresh payment status"}</button>
