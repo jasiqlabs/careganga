@@ -12,7 +12,8 @@ import type {PublicCampaign} from "../campaigns/campaign-public-source";
 import {CmsImpactGroup,CmsImpactPage,CmsCompliance,CmsGallery,CmsArticle,CmsHealthcare,CmsContactInfo} from "./cms-public-extended";
 import {CheckCircle2,ShieldCheck} from "lucide-react";
 import {CmsAboutView} from "./cms-about-page";
-import {CmsPolicyPage,isFooterPolicy} from "./cms-policy-page";
+import {CmsPolicyPage} from "./cms-policy-page";
+const isFooterPolicy=(slug:string)=>["terms-and-conditions","privacy-policy","cookie-policy","disclaimer","refund-and-cancellation","grievance-redressal","copyright-and-intellectual-property"].includes(slug);
 
 export type PublicCmsSection={kind:string;order:number;fields:Record<string,unknown>};
 export type PublicCmsPage={schemaVersion:number;effectiveGeneration:string;
