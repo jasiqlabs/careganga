@@ -1,10 +1,10 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,useRef} from "react";
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Branch={branchRef:string;name:string;version:number};
 type Budget={budgetRef:string;budgetNumber:string;name:string;category:string;status:string;
- ceilingMinor:string;version:number;periodStart:string;periodEnd:string};
+ ceilingMinor:string;version:number;periodStart:string;periodEnd:string;projectLabel?:string|null};
 type Detail={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
  category:string;ceilingMinor:string;financialYearRef:string;branchRef:string|null;projectRef?:string|null;projectLabel?:string|null;
  start:string;end:string;allocatedMinor:string;committedOutstandingMinor:string;
@@ -48,6 +48,9 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  const [form,setForm]=useState<Form>(clean());
  const [stage,setStage]=useState(0);
  const [offset,setOffset]=useState(0);
+ const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
+ const listGeneration=useRef(0);
+ const [statusFilter,setStatusFilter]=useState("ALL");
  const [next,setNext]=useState<number|null>(null);
  const [eventKind,setEventKind]=useState("ALLOCATE");
  const [eventAmount,setEventAmount]=useState("");
@@ -57,15 +60,16 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  const [notice,setNotice]=useState("");
  const [pending,setPending]=useState<{key:string;path:string;method:string;body:Record<string,unknown>}|null>(null);
  const list=useCallback(async()=>{
+  const generation=++listGeneration.current;setError("");
   setRefreshTick(v=>v+1);
   try{
-   const response=await fetch("/api/finance/budgets/list?offset="+offset,{cache:"no-store"});
+   const response=await fetch("/api/finance/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}),{cache:"no-store"});
    if(!response.ok)throw Error(await failure(response));
    const value=await response.json() as {budgets?:Budget[];nextOffset?:number|null};
    if(!Array.isArray(value.budgets))throw Error("The original budget list is unavailable.");
-   setBudgets(value.budgets);setNext(value.nextOffset??null);
-  }catch(e){setError(e instanceof Error?e.message:"Budget list is unavailable.");}
- },[offset]);
+   if(generation===listGeneration.current){setBudgets(value.budgets);setNext(value.nextOffset??null);}
+  }catch(e){if(generation===listGeneration.current)setError(e instanceof Error?e.message:"Budget list is unavailable.");}
+ },[offset,statusFilter,appliedQuery]);
  useEffect(()=>{void list();},[list]);
  useEffect(()=>{
   let live=true;
@@ -194,15 +198,16 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
    ]:[]).map(([title,value])=><article className="cg-fin-voucher-tile" key={title}>
     <div><p>{title}</p><strong>{currency(value)}</strong></div></article>)}
   </div>
-  <div className="cg-fin-table-wrap"><h3>Original budgets</h3>
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}>Reset</button></div></form>
+  <div className="cg-fin-table-wrap"><h3>Budget Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Budget</th><th>Category</th>
-    <th>Period</th><th>Ceiling</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    <th>Project</th><th>Period</th><th>Ceiling</th><th>Status</th><th>Action</th></tr></thead><tbody>
     {budgets.map(b=><tr key={b.budgetRef}><td>{b.budgetNumber} · {b.name}</td>
-     <td>{categories.find(c=>c.code===b.category)?.name??b.category}</td><td>{b.periodStart} to {b.periodEnd}</td>
+     <td>{categories.find(c=>c.code===b.category)?.name??b.category}</td><td>{b.projectLabel??"General budget"}</td><td>{b.periodStart} to {b.periodEnd}</td>
      <td>{currency(b.ceilingMinor)}</td><td>{b.status}</td>
      <td><button type="button" onClick={()=>void open(b.budgetRef)}>Open</button></td></tr>)}
    </tbody></table>
-   {!budgets.length&&<p className="cg-fin-empty">No Foundation budgets recorded.</p>}
+   {!budgets.length&&<p className="cg-fin-empty">No budgets match the selected filters.</p>}
    <div className="cg-fin-paging">
     <button disabled={offset===0} type="button" onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
     <button disabled={next===null} type="button" onClick={()=>setOffset(next??0)}>Next</button>

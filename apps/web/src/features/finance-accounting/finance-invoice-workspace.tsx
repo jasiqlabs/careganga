@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,useRef} from "react";
 import {FinanceInvoiceReceiptTools} from "./finance-invoice-receipt-tools";
 import {FinanceInvoiceAdjustmentTools} from "./finance-invoice-adjustment-tools";
 type Stage="INFO"|"ITEMS"|"PAYMENT"|"REVIEW";
@@ -59,6 +59,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const [offset,setOffset]=useState(0);
+ const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
+ const listGeneration=useRef(0);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [pending,setPending]=useState<{key:string;url:string;method:string;body:unknown}|null>(null);
  const [protectedEligible,setProtectedEligible]=useState(false);
@@ -86,15 +88,16 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
  const load=useCallback(async()=>{
   setError("");
   setRefreshVersion(n=>n+1);
+  const generation=++listGeneration.current;setError("");
   try{
    const req=await fetch("/api/finance/invoices/drafts?offset="+offset+
-    "&status="+filter,{cache:"no-store"});
+    "&status="+encodeURIComponent(filter)+"&q="+encodeURIComponent(appliedQuery),{cache:"no-store"});
    if(!req.ok)throw Error(await errorFor(req));
    const value=await req.json() as {invoices?:Invoice[];nextOffset?:number|null};
    if(!Array.isArray(value.invoices))throw Error("Original invoices could not be verified.");
-   setRows(value.invoices);setNextOffset(value.nextOffset??null);
-  }catch(e){setError(errorMessage(e));setRows([]);}
- },[offset,filter]);
+   if(generation===listGeneration.current){setRows(value.invoices);setNextOffset(value.nextOffset??null);}
+  }catch(e){if(generation===listGeneration.current){setError(errorMessage(e));setRows([]);}}
+ },[offset,filter,appliedQuery]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{
   let live=true;
@@ -468,7 +471,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
      aria-current={filter===key?"page":undefined}
      onClick={()=>{setFilter(key);setOffset(0);}}>{label}</button>)}
   </div>
-  <div className="cg-fin-table-wrap"><h3>Original invoices</h3>
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");}}>Reset</button></div></form>
+  <div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Counterparty</th>
     <th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>
     {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td>
@@ -476,7 +480,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
      <td>{format(v.totalMinor)}</td><td>{v.status==="ISSUED"?"Issued — not proof of payment":v.status==="CREDITED"?"Credited — history kept":v.status}</td>
      <td><button type="button" onClick={()=>void openInvoice(v)}>Open</button></td></tr>)}
    </tbody></table>
-   {!rows.length&&!error&&<p className="cg-fin-empty">No invoices yet.</p>}
+   {!rows.length&&!error&&<p className="cg-fin-empty">No invoices match the selected filters.</p>}
    <div className="cg-fin-paging">
     <button type="button" disabled={offset===0} onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
     <button type="button" disabled={nextOffset===null} onClick={()=>setOffset(nextOffset??0)}>Next</button>

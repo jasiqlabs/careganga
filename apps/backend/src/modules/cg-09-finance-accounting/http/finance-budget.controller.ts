@@ -9,8 +9,8 @@ export class FinanceBudgetController{
  @Get("dashboard") dashboard(@Headers("authorization")a:string){
   return this.budgets.dashboard(a);
  }
- @Get("list") list(@Headers("authorization")a:string,@Query("offset")offset?:string){
-  return this.budgets.list(a,offset);
+ @Get("list") list(@Headers("authorization")a:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string){
+  return this.budgets.list(a,offset,status,q);
  }
  @Post("drafts") create(@Headers("authorization")a:string,@Body()b:unknown){
   return this.budgets.save(a,b);

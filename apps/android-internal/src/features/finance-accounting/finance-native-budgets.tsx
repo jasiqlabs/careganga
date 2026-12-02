@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,useRef} from "react";
 import {BackHandler,Pressable,ScrollView,Text,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
@@ -41,16 +41,20 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
  const [pending,setPending]=useState<Pending|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null);
+ const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
+ const listGeneration=useRef(0);
+ const [statusFilter,setStatusFilter]=useState("ALL");
  const fail=(e:unknown)=>{setError(problem(e));
   if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
  const load=useCallback(async()=>{
+  const generation=++listGeneration.current;setError("");
   try{
    const x=await request<{budgets:Budget[];nextOffset:number|null}>(token,
-    "/api/finance-accounting/budgets/list?offset="+offset);
+    "/api/finance-accounting/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}).toString());
    if(!Array.isArray(x.budgets))throw Error("UNKNOWN");
-   setList(x.budgets);setNext(x.nextOffset);
-  }catch(e){fail(e);}
- },[token,offset,onExpired]);
+   if(generation===listGeneration.current){setList(x.budgets);setNext(x.nextOffset);}
+  }catch(e){if(generation===listGeneration.current)fail(e);}
+ },[token,offset,statusFilter,appliedQuery,onExpired]);
  useEffect(()=>{void load();},[load]);
  const loadOverview=useCallback(async()=>{
   try{
@@ -167,7 +171,8 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
      <Text key={label} style={s.text}>{label}: {value}</Text>)}
    </Card>}
    <Card title="Existing budgets">
-    <Action label="Refresh budgets" secondary onPress={()=>void load()}/>
+    <Action label="Refresh budgets" secondary onPress={()=>{void load();void loadOverview();}}/>
+    <Field label="Search budgets" value={query} onChange={setQuery} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}/>
     {list.map(x=><Pressable accessibilityRole="button" key={x.budgetRef} style={s.card}
       onPress={()=>void open(x.budgetRef)}>
      <Text style={s.heading}>{x.budgetNumber} · {x.name}</Text>

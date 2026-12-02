@@ -453,11 +453,12 @@ export class FinanceBudgetService{
    overBudgetMinor:available<0n?(-available).toString():"0",events:events.rows,
    explanation:"Allocation is earmarked, not spent. Utilized totals are exclusively matched original posted expenses."};
  }
- async list(bearer:string,offsetInput?:string){
+ async list(bearer:string,offsetInput?:string,statusInput="ALL",q=""){
   const actor=await this.actor(bearer);
   const scope=await this.branches.financeReportScope(bearer,"finance.budgets.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"offset"});
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].includes(statusInput)||typeof q!=="string"||q.length>80)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"status"});
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{budgetRef:string;budgetNumber:string;
    name:string;status:string;version:number;category:string;ceilingMinor:string;
@@ -468,8 +469,10 @@ export class FinanceBudgetService{
    "period_start::text AS \"periodStart\",period_end::text AS \"periodEnd\",project_ref AS \"projectRef\",project_label AS \"projectLabel\" "+
    "FROM finance_budget WHERE root_realm_id=$1 "+
    "AND ($3::boolean OR branch_id=ANY($4::uuid[])) "+
+   "AND ($5::text='ALL' OR status::text=$5) "+
+   "AND ($6::text='' OR strpos(lower(budget_number),lower($6))>0 OR strpos(lower(budget_name),lower($6))>0 OR strpos(lower(COALESCE(project_label,'')),lower($6))>0) "+
    "ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET $2",
-   [actor.realmId,offset,scope.all,scope.branchRefs]);
+   [actor.realmId,offset,scope.all,scope.branchRefs,statusInput,q.trim()]);
   return {budgets:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null};
  }
  /** B01 overview is one root-scoped projection over the ONLY budget event store.

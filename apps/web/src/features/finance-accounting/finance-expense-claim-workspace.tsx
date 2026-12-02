@@ -63,7 +63,7 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
   if(!canView){setClaims([]);setEligible(false);setNextOffset(null);setLoading(false);return;}
   setLoading(true);setNotice("");
   try{
-   const res=await fetch("/api/finance/claims/mine?offset="+offset+(allowanceMode?"&source=HR_ALLOWANCE&status="+encodeURIComponent(filter)+"&q="+encodeURIComponent(appliedSearch):""),{cache:"no-store"});
+   const res=await fetch("/api/finance/claims/mine?offset="+offset+"&source="+(allowanceMode?"HR_ALLOWANCE":"GENERAL")+"&status="+encodeURIComponent(filter)+"&q="+encodeURIComponent(appliedSearch),{cache:"no-store"});
    if(!res.ok)throw Error((await problem(res)).message);
    const raw:unknown=await res.json();
    if(!raw||typeof raw!=="object"||!("claims" in raw)||
@@ -99,7 +99,7 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
    if(!result||typeof result!=="object"||!("confirmed" in result)||
       result.confirmed!==true||!("status" in result)||result.status!=="DRAFT")
     throw Error("The claim save could not be verified. Check its status before retrying.");
-   setForm(empty());setUncertain(false);setPendingKey(null);setCorrection(null);setOffset(0);
+   setForm(empty());setUncertain(false);setPendingKey(null);setCorrection(null);setOffset(0);setDrawer(false);
    if(allowanceMode&&"claimRef" in result&&typeof result.claimRef==="string"&&canUploadBill){setOpenClaim(result.claimRef);setDrawer(false);setFilter("DRAFT");setSearch("");setAppliedSearch("");}
    setFeedback(correction?"Returned claim corrected as a new original revision. Upload a fresh scanned bill before resubmitting.":"Expense claim draft saved. A verified bill and separate review are required before any payment or posting.");
    void refresh();
@@ -128,8 +128,8 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
   {feedback&&<p role="status" className="cg-fin-notice">{feedback}</p>}
   {notice&&<p role="alert" className="cg-fin-notice">{notice}</p>}
   {allowanceMode&&overview&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,145px),1fr))",gap:10,marginBottom:12}}>{[{label:"Total requested",amount:overview.requestedMinor},{label:"Pending review",amount:overview.pendingMinor},{label:"Payment received (verified)",amount:overview.paidMinor},{label:"Rejected",amount:overview.rejectedMinor}].map(x=><article key={x.label} style={{padding:14,border:"1px solid var(--cg-border)",borderRadius:10,background:"#fff"}}><small>{x.label}</small><h3 style={{margin:"6px 0"}}>{money(x.amount)}</h3></article>)}</div>}
-  {allowanceMode&&allowCreate&&<button type="button" className="primary" disabled={saving||uncertain} onClick={()=>setDrawer(v=>!v)}>{drawer?"Close request form":"Request Allowance"}</button>}
-  {allowCreate&&(!allowanceMode||drawer)&&<div className="cg-fin-drawer">
+  {allowCreate&&<button type="button" className="primary" disabled={saving||uncertain} onClick={()=>setDrawer(v=>!v)}>{drawer?"Close request form":allowanceMode?"Request Allowance":"+ Submit Expense Claim"}</button>}
+  {allowCreate&&drawer&&<div className="cg-fin-drawer">
    <h3>{correction?"Correct "+correction.number+" (new revision)":allowanceMode?"Request Allowance":"New expense claim draft"}</h3>
    <form className="cg-fin-form" onSubmit={e=>void save(e)}>
     <label className="cg-fin-field">Expense category *
@@ -158,7 +158,7 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
   </div>}
   {canView&&<div className="cg-fin-table-wrap">
    <h3>{allowanceMode?"My allowance requests":"My expense claims"}</h3>
-   {allowanceMode&&eligible&&<div className="cg-fin-form"><p>Totals cover all allowance records for your current employment; drafts are excluded from requested amounts.</p><label className="cg-fin-field">Search allowance requests<input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Claim, category or purpose"/></label><button type="button" disabled={saving||uncertain} onClick={()=>{setOffset(0);setAppliedSearch(search);}}>Search</button><label className="cg-fin-field">Status<select value={filter} disabled={saving||uncertain} onChange={e=>{setOffset(0);setFilter(e.target.value);}}>{filters.map(v=><option key={v} value={v}>{filterLabel(v)}</option>)}</select></label></div>}
+   {(!allowanceMode||eligible)&&<div className="cg-fin-form">{allowanceMode&&<p>Totals cover all allowance records for your current employment; drafts are excluded from requested amounts.</p>}<label className="cg-fin-field">Search claims<input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Claim, category or purpose"/></label><button type="button" disabled={saving||uncertain} onClick={()=>{setOffset(0);setAppliedSearch(search);}}>Search</button><label className="cg-fin-field">Status<select value={filter} disabled={saving||uncertain} onChange={e=>{setOffset(0);setFilter(e.target.value);}}>{filters.map(v=><option key={v} value={v}>{filterLabel(v)}</option>)}</select></label></div>}
    {loading&&<p className="cg-module-loading" role="status">Loading current claim records…</p>}
    {!loading&&<table className="cg-fin-table"><thead><tr>
     <th>Claim No.</th><th>Expense date</th><th>Category</th><th>Purpose</th>

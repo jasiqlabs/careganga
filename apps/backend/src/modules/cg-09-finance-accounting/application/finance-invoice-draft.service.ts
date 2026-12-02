@@ -387,7 +387,7 @@ export class FinanceInvoiceDraftService{
   return {cards:rows.rows[0],monthly:monthly.rows,
    explanation:"Invoice face value is not paid income. Verified receipts are separately linked to original reconciled bank journals."};
  }
- async list(bearer:string,offsetInput?:string,statusInput?:string){
+ async list(bearer:string,offsetInput?:string,statusInput?:string,q=""){
   const actor=await this.owner(bearer);
   const scope=await this.branches.financeReportScope(bearer,"finance.invoices.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
@@ -396,6 +396,7 @@ export class FinanceInvoiceDraftService{
    "APPROVED","POSTED","ISSUED","REVERSED","CREDITED"]);
   if(statusInput!==undefined&&!validStatus.has(statusInput))
    return reject("FINANCE_INVOICE_FILTER_INVALID","status");
+  if(typeof q!=="string"||q.length>80)return reject("FINANCE_INVOICE_FILTER_INVALID","q");
   const chosen=statusInput&&statusInput!=="ALL"?statusInput:null;
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{invoiceRef:string;invoiceNumber:string;
@@ -420,8 +421,9 @@ export class FinanceInvoiceDraftService{
    "($3='CREDITED' AND n.invoice_id IS NOT NULL) OR "+
    "($3 NOT IN('REVERSED','CREDITED') AND i.status=$3 "+
    "AND c.invoice_id IS NULL AND n.invoice_id IS NULL)) "+
+   "AND ($6::text='' OR strpos(lower(i.invoice_number),lower($6))>0 OR strpos(lower(COALESCE(i.counterparty_name,'')),lower($6))>0 OR strpos(lower(COALESCE(i.category_label,'')),lower($6))>0) "+
    "ORDER BY i.created_at DESC,i.id DESC LIMIT 41 OFFSET $2",
-   [actor.realmId,offset,chosen,scope.all,scope.branchRefs]);
+   [actor.realmId,offset,chosen,scope.all,scope.branchRefs,q.trim()]);
   return {invoices:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null};
  }
  async detail(bearer:string,invoiceInput:string){

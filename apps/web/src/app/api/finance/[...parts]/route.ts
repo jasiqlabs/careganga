@@ -170,12 +170,16 @@ async function handler(request:NextRequest,parts:string[],method:string){
   if(!/^(0|[1-9][0-9]{0,4})$/.test(offset))
    return NextResponse.json({message:"Choose a valid budget list page."},{status:400});
   target.searchParams.set("offset",offset);
+  const status=request.nextUrl.searchParams.get("status")??"ALL",q=request.nextUrl.searchParams.get("q")??"";
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].includes(status)||q.length>80)return NextResponse.json({message:"Choose a valid budget status or shorter search."},{status:400});
+  target.searchParams.set("status",status);target.searchParams.set("q",q);
  }
  if(method==="GET"&&parts[0]==="invoices"&&parts[1]==="drafts"){
   const filter=request.nextUrl.searchParams.get("status")??"ALL";
   if(!["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].includes(filter))
    return NextResponse.json({message:"Choose a supported invoice status tab."},{status:400});
   target.searchParams.set("status",filter);
+  const q=request.nextUrl.searchParams.get("q")??"";if(q.length>80)return NextResponse.json({message:"Use a shorter invoice search."},{status:400});target.searchParams.set("q",q);
   const offset=request.nextUrl.searchParams.get("offset")??"0";
   if(!/^(0|[1-9][0-9]{0,4})$/.test(offset))
    return NextResponse.json({message:"Choose a valid invoice list page."},{status:400});
@@ -200,7 +204,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
    const source=request.nextUrl.searchParams.get("source")??"GENERAL";
    if(source!=="GENERAL"&&source!=="HR_ALLOWANCE")return NextResponse.json({message:"Choose a valid claim source."},{status:400});
    target.searchParams.set("source",source);
-   if(source==="HR_ALLOWANCE"){const status=request.nextUrl.searchParams.get("status")??"ALL",q=request.nextUrl.searchParams.get("q")??"";
+   {const status=request.nextUrl.searchParams.get("status")??"ALL",q=request.nextUrl.searchParams.get("q")??"";
     if(!["ALL","DRAFT","SUBMITTED","APPROVED","PAYABLE","PAYMENT_REQUESTED","PAYMENT_VERIFIED_UNPOSTED","PAID_VERIFIED","RETURNED","REJECTED"].includes(status)||q.length>80)return NextResponse.json({message:"Choose an allowance status or shorter search."},{status:400});
     target.searchParams.set("status",status);target.searchParams.set("q",q);}
   }

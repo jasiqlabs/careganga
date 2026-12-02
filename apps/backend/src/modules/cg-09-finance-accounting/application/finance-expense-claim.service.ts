@@ -188,7 +188,10 @@ export class FinanceExpenseClaimService{
     "AND ($4='GENERAL' OR (hr_employee_id=$5::uuid AND hr_assignment_id=$6::uuid AND hr_branch_id=$7::uuid)) ";
    const params=[actor.realmId,actor.accountId,offset,source,origin?.hr_employee_id??null,origin?.hr_assignment_id??null,origin?.hr_branch_id??null];
    if(source==="GENERAL"){
-    const result=await client.query<ClaimRow>(scopedSql+"ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET $3",params);
+    const result=await client.query<ClaimRow>(`WITH scoped AS (${scopedSql}) SELECT * FROM scoped
+     WHERE ($8='ALL' OR (CASE WHEN status='APPROVED' AND "paymentState" IN('PAYABLE','PAID_VERIFIED','PAYMENT_REQUESTED','PAYMENT_VERIFIED_UNPOSTED') THEN "paymentState" ELSE status END)=$8)
+     AND ($9='' OR strpos(lower("claimNumber"||' '||category||' '||purpose),$9)>0)
+     ORDER BY "createdAt" DESC,"claimRef" DESC LIMIT 31 OFFSET $3`,[...params,status,search.trim().toLowerCase()]);
     await client.query("COMMIT");
     return {claims:result.rows.slice(0,30),nextOffset:result.rows.length>30?offset+30:null};
    }

@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,useRef} from "react";
 import {BackHandler,Pressable,ScrollView,Text,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
@@ -86,16 +86,20 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),
   [notice,setNotice]=useState("");
  const [offset,setOffset]=useState(0);
+ const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
+ const listGeneration=useRef(0);
+ const [statusFilter,setStatusFilter]=useState("ALL");
  const [next,setNext]=useState<number|null>(null);
  const expire=(e:unknown)=>{if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
  const load=useCallback(async()=>{
+  const generation=++listGeneration.current;setError("");
   try{
    const result=await request<{invoices:Invoice[];nextOffset:number|null}>(token,
-    "/api/finance-accounting/invoices/drafts?offset="+offset);
+    "/api/finance-accounting/invoices/drafts?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}).toString());
    if(!Array.isArray(result.invoices))throw Error("UNKNOWN");
-   setList(result.invoices);setNext(result.nextOffset);
-  }catch(e){setError(problem(e));expire(e);}
- },[token,offset,onExpired]);
+   if(generation===listGeneration.current){setList(result.invoices);setNext(result.nextOffset);}
+  }catch(e){if(generation===listGeneration.current){setError(problem(e));expire(e);}}
+ },[token,offset,statusFilter,appliedQuery,onExpired]);
  useEffect(()=>{void load();},[load]);
  const loadDashboard=useCallback(async()=>{
   try{
@@ -320,7 +324,8 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
     <Text style={s.muted}>{dashboard.explanation}</Text>
    </Card>}
    <Card title="Invoice register">
-    <Action label="Refresh invoices" secondary onPress={()=>void load()}/>
+    <Action label="Refresh invoices" secondary onPress={()=>{void load();void loadDashboard();}}/>
+    <Field label="Search invoices" value={query} onChange={setQuery} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}/>
     {list.map(v=><Pressable key={v.invoiceRef} accessibilityRole="button"
      onPress={()=>void open(v)} style={s.card}>
      <Text style={s.heading}>{v.invoiceNumber}</Text>
