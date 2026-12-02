@@ -122,6 +122,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     const q=new URLSearchParams();
     if(year)q.set("yearRef",year);
     if(branch)q.set("branchRef",branch);
+    if(from)q.set("from",from);if(to)q.set("to",to);
     const res=await fetch("/api/finance/reports/summary?"+q,{cache:"no-store"});
     if(!res.ok)throw Error(await message(res));
     const data=await res.json() as Record<string,string>;
@@ -264,8 +265,8 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    if(branch)q.set("branchRef",branch);
    if(account&&["general-ledger","bank-book","cash-book","day-book","receivables"].includes(view))
     q.set("accountRef",account);
-   if(from&&!["summary","trial-balance"].includes(view))q.set("from",from);
-   if(to&&!["summary","trial-balance"].includes(view))q.set("to",to);
+   if(from&&view!=="trial-balance")q.set("from",from);
+   if(to&&view!=="trial-balance")q.set("to",to);
    const res=await fetch("/api/finance/reports/export/csv?"+q,{cache:"no-store"});
    if(!res.ok)throw Error(await message(res));
    if(!res.headers.get("content-type")?.startsWith("text/csv"))
@@ -327,17 +328,19 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      <option value="">All permitted accounts</option>
      {accounts.map(a=><option key={a.ref} value={a.ref}>{a.code} · {a.name}</option>)}
     </select></label>}
-   {!["summary","trial-balance"].includes(view)&&(["from","to"] as const).map(k=>
+   {view!=="trial-balance"&&(["from","to"] as const).map(k=>
     <label className="cg-fin-field" key={k}>{k==="from"?"From":"To"}
      <input type="date" value={k==="from"?from:to}
       onChange={e=>{if(k==="from")setFrom(e.target.value);else setTo(e.target.value);setOffset(0);}}/>
     </label>)}
+   <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
   </div>}
+  {view==="summary"&&summary&&<p className="cg-fin-help">All amounts reflect the selected period and branch. Net movements are not opening or closing balances.</p>}
   {view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}
   {view==="summary"&&summary&&<div className="cg-fin-voucher-tiles">
    {([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
     ["Recognized surplus",summary.surplusMinor],["Fund balances",summary.fundsMinor],
-    ["Cash + Bank net",summary.cashBankMinor]] as [string,string][]).map(([name,amt])=>
+    ["Cash + Bank net",summary.cashBankMinor],["Assets (net movement)",summary.assetMinor],["Liabilities (net movement)",summary.liabilityMinor],["Cash (net movement)",summary.cashMinor],["Bank (net movement)",summary.bankMinor]] as [string,string][]).map(([name,amt])=>
     <article className="cg-fin-voucher-tile" key={name}>
      <div><p>{name}</p><strong>{format(amt)}</strong></div></article>)}
   </div>}

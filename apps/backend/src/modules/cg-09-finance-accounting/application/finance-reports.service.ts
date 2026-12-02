@@ -193,7 +193,9 @@ export class FinanceReportsService{
   return {kind,lines:rows.rows.slice(0,50),nextOffset:rows.rows.length>50?v.offset+50:null};
  }
  /** Posted monthly dashboard projection; same scope and accounting signs as summary. */
- async dashboardTrends(bearer:string,yearInput?:string,branchInput?:string){
+ async dashboardTrends(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string){
+  const from=validDate(fromInput),to=validDate(toInput);
+  if(from&&to&&from>to)throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   const actor=await this.actor(bearer),year=yearInput?uuid(yearInput,"yearRef"):null,
    branch=branchInput?uuid(branchInput,"branchRef"):null;
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
@@ -209,18 +211,21 @@ export class FinanceReportsService{
    WHERE j.root_realm_id=$1 AND j.status='POSTED'
      AND ($2::uuid IS NULL OR j.financial_year_id=$2)
      AND ($3::uuid IS NULL OR l.branch_id=$3)
+     AND ($4::date IS NULL OR j.posting_date >= $4) AND ($5::date IS NULL OR j.posting_date <= $5)
    GROUP BY date_trunc('month',j.posting_date) ORDER BY date_trunc('month',j.posting_date) DESC LIMIT 12
-   `,[actor.realmId,year,branch]);
+   `,[actor.realmId,year,branch,from,to]);
   await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
   return {months:result.rows.reverse(),explanation:"Latest 12 months with posted entries. Cash and bank movements include internal transfers; they are not external receipts and payments."};
  }
- async summary(bearer:string,yearInput?:string,branchInput?:string){
+ async summary(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string){
+  const from=validDate(fromInput),to=validDate(toInput);
+  if(from&&to&&from>to)throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   const actor=await this.actor(bearer),
    year=yearInput?uuid(yearInput,"yearRef"):null,
    branch=branchInput?uuid(branchInput,"branchRef"):null;
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
-  const result=await this.readPostedSummary(actor.realmId,year,branch);
+  const result=await this.readPostedSummary(actor.realmId,year,branch,null,from,to);
   await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
   return result;
@@ -229,7 +234,7 @@ export class FinanceReportsService{
   * CG20 scheduled readers. Never a second CG20 finance SQL/projection.
   */
  private async readPostedSummary(realm:string,year:string|null,branch:string|null,
-  permittedBranches:readonly string[]|null=null){
+  permittedBranches:readonly string[]|null=null,from:string|null=null,to:string|null=null){
   // Keep both source totals in the same actual PostgreSQL read snapshot.
   // Snapshot time is per CG-09; it is NOT a cross-owner/global watermark.
   const tx=await this.db.connect();let open=false;
@@ -247,28 +252,35 @@ export class FinanceReportsService{
     "WHERE j.root_realm_id=$1 AND j.status='POSTED' "+
     "AND ($2::uuid IS NULL OR j.financial_year_id=$2) "+
     "AND ($3::uuid IS NULL OR l.branch_id=$3) "+
-    "AND ($4::uuid[] IS NULL OR l.branch_id=ANY($4::uuid[])) GROUP BY g.category",
-    [realm,year,branch,permittedBranches]);
+    "AND ($4::uuid[] IS NULL OR l.branch_id=ANY($4::uuid[])) "+
+    "AND ($5::date IS NULL OR j.posting_date >= $5) AND ($6::date IS NULL OR j.posting_date <= $6) GROUP BY g.category",
+    [realm,year,branch,permittedBranches,from,to]);
    const k=Object.fromEntries(result.rows.map(x=>[x.category,x]));
    const get=(cat:string,side:"amountDebit"|"amountCredit")=>BigInt(k[cat]?.[side]??"0");
    const income=get("INCOME","amountCredit")-get("INCOME","amountDebit");
    const expense=get("EXPENSE","amountDebit")-get("EXPENSE","amountCredit");
    const funds=get("FUND","amountCredit")-get("FUND","amountDebit");
-   const cash=await tx.query<{balance:string}>(
+   const cash=await tx.query<{balance:string;cashMinor:string;bankMinor:string}>(
     "SELECT COALESCE(SUM(CASE WHEN a.normal_side='DEBIT' "+
-    "THEN l.debit_minor-l.credit_minor ELSE l.credit_minor-l.debit_minor END),0)::text AS balance "+
+    "THEN l.debit_minor-l.credit_minor ELSE l.credit_minor-l.debit_minor END),0)::text AS balance,"+
+    "COALESCE(SUM(l.debit_minor-l.credit_minor) FILTER(WHERE a.account_kind='CASH'),0)::text AS \"cashMinor\","+
+    "COALESCE(SUM(l.debit_minor-l.credit_minor) FILTER(WHERE a.account_kind='BANK'),0)::text AS \"bankMinor\" "+
     "FROM journal_line l JOIN journal j ON j.id=l.journal_id AND j.root_realm_id=l.root_realm_id "+
     "JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id "+
     "WHERE j.root_realm_id=$1 AND j.status='POSTED' "+
     "AND ($2::uuid IS NULL OR j.financial_year_id=$2) "+
     "AND a.account_kind IN('CASH','BANK') "+
     "AND ($3::uuid IS NULL OR l.branch_id=$3) "+
-    "AND ($4::uuid[] IS NULL OR l.branch_id=ANY($4::uuid[]))",
-    [realm,year,branch,permittedBranches]);
+    "AND ($4::uuid[] IS NULL OR l.branch_id=ANY($4::uuid[])) "+
+    "AND ($5::date IS NULL OR j.posting_date >= $5) AND ($6::date IS NULL OR j.posting_date <= $6)",
+    [realm,year,branch,permittedBranches,from,to]);
    await tx.query("COMMIT");open=false;
    return {incomeMinor:income.toString(),expenseMinor:expense.toString(),
     surplusMinor:(income-expense).toString(),fundsMinor:funds.toString(),
     cashBankMinor:cash.rows[0]?.balance??"0",
+    assetMinor:(get("ASSET","amountDebit")-get("ASSET","amountCredit")).toString(),
+    liabilityMinor:(get("LIABILITY","amountCredit")-get("LIABILITY","amountDebit")).toString(),
+    cashMinor:cash.rows[0]?.cashMinor??"0",bankMinor:cash.rows[0]?.bankMinor??"0",
     sourceRecordState:result.rows.length===0?"NO_ROWS":"HAS_ROWS",
     sourceAsOf:cutoff.rows[0].asOf.toISOString(),sourceCutoffKind:"POSTGRES_READ_SNAPSHOT",
     explanation:"Recognized income/expense from posted GL only. Cash/bank is not approved claims or invoices."};
@@ -705,9 +717,9 @@ export class FinanceReportsService{
   let columns:string[]=[];
   let records:CsvRecord[]=[];
   if(view==="summary"){
-   const result=await this.summary(bearer,filters.yearRef,filters.branchRef);
+   const result=await this.summary(bearer,filters.yearRef,filters.branchRef,filters.from,filters.to);
    columns=["metric","amountMinor"];
-   records=["incomeMinor","expenseMinor","surplusMinor","fundsMinor","cashBankMinor"]
+   records=["incomeMinor","expenseMinor","surplusMinor","fundsMinor","cashBankMinor","assetMinor","liabilityMinor","cashMinor","bankMinor"]
     .map(metric=>({metric,amountMinor:(result as unknown as CsvRecord)[metric]??"0"}));
   }else if(view==="trial-balance"){
    if(!filters.yearRef)

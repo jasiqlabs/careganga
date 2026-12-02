@@ -53,7 +53,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const [offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null);
  const [rows,setRows]=useState<Ledger[]>([]);
  const [summary,setSummary]=useState<{incomeMinor:string;expenseMinor:string;
-  surplusMinor:string;fundsMinor:string;cashBankMinor:string}|null>(null);
+  surplusMinor:string;fundsMinor:string;cashBankMinor:string;assetMinor:string;liabilityMinor:string;cashMinor:string;bankMinor:string}|null>(null);
  const [trends,setTrends]=useState<Trend[]|null>(null);
  const [trendIssue,setTrendIssue]=useState(false);
  const [recent,setRecent]=useState<Ledger[]|null>(null),[recentIssue,setRecentIssue]=useState(false);
@@ -92,11 +92,11 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    }else if(view==="summary"){
     const value=await request<typeof summary>(token,
      "/api/finance-accounting/reports/summary?"+new URLSearchParams({
-      ...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());
+      ...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{})}).toString());
     if(!current())return;
     setSummary(value);setRows([]);setNext(null);
-    try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
-    try{const raw=await request<{lines:Ledger[]}>(token,"/api/finance-accounting/reports/general-ledger?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());if(!Array.isArray(raw.lines))throw Error("UNKNOWN");if(current())setRecent(raw.lines.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
+    try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{})}).toString());const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
+    try{const raw=await request<{lines:Ledger[]}>(token,"/api/finance-accounting/reports/general-ledger?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{})}).toString());if(!Array.isArray(raw.lines))throw Error("UNKNOWN");if(current())setRecent(raw.lines.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
    }else{
     if(view==="trial-balance"&&!year){setRows([]);setTrial(null);
      setError("Select the financial year before calculating a trial balance.");return;}
@@ -281,8 +281,8 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    if(branch)params.set("branchRef",branch);
    if(account&&["general-ledger","day-book","cash-book","bank-book","receivables"].includes(view))
     params.set("accountRef",account);
-   if(from&&!["summary","trial-balance"].includes(view))params.set("from",from);
-   if(to&&!["summary","trial-balance"].includes(view))params.set("to",to);
+   if(from&&view!=="trial-balance")params.set("from",from);
+   if(to&&view!=="trial-balance")params.set("to",to);
    const res=await identityRequest("/api/finance-accounting/reports/export/csv?"+params,{
     headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(res.status===401){onExpired();return;}
@@ -347,7 +347,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
      options={[{ref:"",label:"All accounts"},...accounts.map(a=>({
       ref:a.ref,label:a.code+" · "+a.name}))]}
      onChange={v=>{setAccount(v);setOffset(0);}}/>}
-    {view!=="summary"&&view!=="trial-balance"&&<>
+    {view!=="trial-balance"&&<>
      <Field label="Date from (YYYY-MM-DD)" value={from} onChange={setFrom}/>
      <Field label="Date to (YYYY-MM-DD)" value={to} onChange={setTo}/>
     </>}
@@ -356,9 +356,10 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    {view==="summary"&&summary&&<Card title="Posted finance dashboard">
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
      ["Surplus",summary.surplusMinor],["Fund balances",summary.fundsMinor],
-     ["Cash & bank net",summary.cashBankMinor]] as [string,string][])
+     ["Cash & bank net",summary.cashBankMinor],["Assets (net movement)",summary.assetMinor],["Liabilities (net movement)",summary.liabilityMinor],["Cash (net movement)",summary.cashMinor],["Bank (net movement)",summary.bankMinor]] as [string,string][])
      .map(([k,v])=><View key={k} style={[s.card,{flexBasis:"46%",flexGrow:1,padding:10}]}><Text style={s.muted}>{k}</Text><Text style={s.heading}>{money(v)}</Text></View>)}
     </View>
+    <Text style={s.muted}>Net movements reflect the selected period, not opening or closing balances.</Text>
     <Text style={s.muted}>Drafts, claim approvals and invoice issuance are not cash receipts.</Text>
     <Action label="Export financial summary (CSV)" secondary disabled={busy}
      onPress={()=>void exportFull()}/>
