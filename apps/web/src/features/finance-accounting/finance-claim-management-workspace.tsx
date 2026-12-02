@@ -77,6 +77,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
 
  async function open(c:Claim){
   setFocused(c);setVouchers([]);setSelection("");setFeedback("");
+  if(c.status!=="APPROVED")return;
   try{
    const res=await fetch("/api/finance/claims/"+c.claimRef+"/eligible-vouchers",{cache:"no-store"});
    if(!res.ok)throw Error(await failure(res));
@@ -145,7 +146,8 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
      {label:"Awaiting approval",value:String(dashboard.cards.pending)},
      {label:"Approved requests",value:String(dashboard.cards.approved)},
      {label:"Returned / Rejected",value:String(dashboard.cards.returned+dashboard.cards.rejected)},
-     {label:"Requested amount (not posted)",value:money(dashboard.cards.claimedMinor)}
+     {label:"Requested amount (not posted)",value:money(dashboard.cards.claimedMinor)},
+     {label:"Approved claim amount",value:money(dashboard.cards.approvedMinor)}
     ].map(card=><article className="cg-fin-voucher-tile" key={card.label}>
       <h4>{card.label}</h4><strong>{card.value}</strong></article>)}
    </div>
@@ -174,13 +176,13 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
   {loading&&<p role="status">Checking current reimbursement records…</p>}
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
-   <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Purpose</th>
+   <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Category</th><th>Purpose</th>
     <th>Amount</th><th>Review</th><th>Payable</th><th>Payout</th><th>Action</th></tr></thead>
    <tbody>{claims.map(c=><tr key={c.claimRef}>
-    <td>{c.claimNumber}</td><td>{c.expenseDate}</td><td>{c.purpose}</td>
+    <td>{c.claimNumber}</td><td>{c.expenseDate}</td><td>{c.category}</td><td>{c.purpose}</td>
     <td className="cg-fin-money">{money(c.amountMinor)}</td>
     <td>{c.status==="APPROVED"?"Approved — financial posting separate":
-     c.status==="SUBMITTED"?"Awaiting CG03 reviewer":c.status==="DRAFT"?"Draft — no effect":
+     c.status==="SUBMITTED"?"Pending approval":c.status==="DRAFT"?"Draft — no effect":
      c.status==="REJECTED"?"Rejected":c.status==="RETURNED"?"Returned":"Check status"}</td>
     <td>{c.payableVoucherNumber??"Not posted"}</td>
     <td>{c.payoutVoucherNumber??"Not verified or linked"}</td>

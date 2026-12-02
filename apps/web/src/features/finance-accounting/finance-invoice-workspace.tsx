@@ -304,7 +304,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    </div>
    <p className="cg-fin-help">{dashboard.explanation}</p>
   </div>}
-  {canManage&&editorOpen&&<section className="cg-fin-card">
+  {canManage&&editorOpen&&<section className="cg-fin-card cg-fin-invoice-editor">
    <div className="cg-fin-toolbar"><h3>{active?active.number:"Create invoice"}</h3>
     <button type="button" disabled={busy||Boolean(pending)} onClick={()=>{
      setActive(null);setForm(empty());setStage("INFO");setNotice("");setError("");}}>
@@ -314,7 +314,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      type="button" aria-current={s===stage?"step":undefined} onClick={()=>setStage(s)}>
      {i+1}. {s==="INFO"?"Invoice Information":s==="ITEMS"?"Items & Amount":s==="PAYMENT"?"Payment & Tax":"Review & Submit"}</button>)}
    </div>
-   <div className="cg-fin-form">
+   <div className="cg-fin-form cg-fin-invoice-form" data-stage={stage}>
     {stage==="INFO"&&<>
      <label className="cg-fin-field">Financial year<select value={form.financialYearRef}
       onChange={e=>setForm(v=>({...v,financialYearRef:e.target.value}))}>
@@ -481,7 +481,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      aria-current={filter===key?"page":undefined}
      onClick={()=>{setFilter(key);setOffset(0);}}>{label}</button>)}
   </div>
-  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");}}>Reset</button></div></form>
+  {(!editorOpen||!canManage)&&<form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");}}>Reset</button></div></form>}
   {(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Counterparty</th>
     <th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>
