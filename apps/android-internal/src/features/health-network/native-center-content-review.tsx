@@ -1,10 +1,15 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View}
+import {Alert,Pressable,StyleSheet,Text,TextInput,View}
  from "react-native";
 import {File,Paths} from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import {identityRequest} from "../identity-access/http-client";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
+import {IconApprovals,IconRefresh} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthLoadingSkeleton,
+ HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles
+} from "./native-health-theme";
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 type Case={caseRef:string;reference:string;title:string;status:string;revision:number};
 type Original={description:string;services:string[];facilities:string[];
@@ -38,11 +43,6 @@ async function read<T>(token:string,path:string,body?:object):Promise<T>{
 }
 const title=(s:string)=>s.replaceAll("_"," ").toLowerCase()
  .replace(/\b\w/g,c=>c.toUpperCase());
-const button=(label:string,fn:()=>void,disabled=false)=>
- <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-  disabled={disabled} onPress={fn}
-  style={[styles.button,disabled&&styles.disabled]}>
-  <Text style={styles.buttonText}>{label}</Text></Pressable>;
 /** Original CG03 immutable center-content case: exact reviewer Web parity.
  * Foundation publisher uses the separate existing CG14 native publisher.
  */
@@ -144,90 +144,89 @@ export function NativeCenterContentReview({token,onExpired}:Props){
  function begin(){
   setOpen(true);void load();
  }
- if(!open)return button("Review original submitted center presentations",begin);
- return <View style={styles.panel}>
-  <Text accessibilityRole="header" style={styles.heading}>
-   Independent center-content review</Text>
-  <Text style={styles.note}>Same CG03 original case as Foundation Web.
-   A verified decision does not publish a center or verify its registration.</Text>
-  {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-  {loading&&<ActivityIndicator accessibilityLabel="Checking center-content reviews"/>}
-  {uncertain&&<View style={styles.group}>
-   <Text accessibilityRole="alert" style={styles.error}>
-    Original reviewer outcome unknown. Never create another request key.</Text>
-   {pending&&<Text style={styles.note}>
-    Re-enter current password to retry the SAME original decision.</Text>}
-   {pending&&button("Refresh original center-content queue",()=>void load(),busy)}
-   {pending&&button("Retry exact original reviewer request",()=>void decide(pending),
-    busy||password.length<8||!detail)}
+ if(!open)return <HealthButton label="Review original submitted center presentations" variant="mint"
+  icon={<IconApprovals size={15} color={CG_HEALTH_COLORS.greenDark}/>} onPress={begin}/>;
+ return <HealthSectionCard title="Independent center-content review"
+  icon={<IconApprovals size={16} color="#FFFFFF"/>}
+  rightSlot={<HealthButton label="Refresh" variant="mint" disabled={busy||uncertain}
+   icon={<IconRefresh size={13} color={CG_HEALTH_COLORS.greenDark}/>} onPress={()=>void load()}/>}>
+  <Text style={cgHealthSharedStyles.itemMeta}>Same CG03 original case as Foundation Web. A verified decision does not publish a center or verify its registration.</Text>
+  <HealthNotice text={notice}/>
+  {loading&&<HealthLoadingSkeleton rows={2}/>}
+  {uncertain&&<View style={[cgHealthSharedStyles.itemCard,{borderColor:CG_HEALTH_COLORS.dangerBorder,backgroundColor:CG_HEALTH_COLORS.dangerBg}]}>
+   <Text accessibilityRole="alert" style={styles.error}>Original reviewer outcome unknown. Never create another request key.</Text>
+   {pending&&<Text style={cgHealthSharedStyles.itemMeta}>Re-enter current password to retry the SAME original decision.</Text>}
+   <View style={cgHealthSharedStyles.rowWrap}>
+    {pending&&<HealthButton label="Refresh queue" variant="outline" disabled={busy} onPress={()=>void load()}/>}
+    {pending&&<HealthButton label="Retry exact original reviewer request" variant="primary"
+     disabled={busy||password.length<8||!detail} onPress={()=>void decide(pending)}/>}
+   </View>
   </View>}
-  {button("Refresh center-content review queue",()=>void load(),busy||uncertain)}
-  {!cases.length&&!loading&&<Text style={styles.note}>
-   No independently reviewable center presentations currently recorded.</Text>}
-  {cases.map(item=><View key={item.caseRef} style={styles.group}>
-   <Text style={styles.label}>{item.title}</Text>
-   <Text style={styles.note}>{title(item.status)}</Text>
-   {button("Inspect original submitted center revision",()=>void select(item.caseRef),
-    busy||uncertain)}
+  {!cases.length&&!loading&&<Text style={cgHealthSharedStyles.itemMeta}>No independently reviewable center presentations currently recorded.</Text>}
+  {cases.map(item=><View key={item.caseRef} style={[cgHealthSharedStyles.itemCard,detail?.caseRef===item.caseRef&&cgHealthSharedStyles.itemCardSelected]}>
+   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+    <Text style={cgHealthSharedStyles.itemTitle}>{item.title}</Text>
+    <HealthStatusBadge status={item.status}/>
+   </View>
+   <HealthButton label="Inspect original submitted center revision" variant="mint"
+    disabled={busy||uncertain} onPress={()=>void select(item.caseRef)}/>
   </View>)}
-  {detail&&<View style={styles.group}>
-   <Text style={styles.heading}>{detail.title}</Text>
-   <Text style={styles.note}>Original decision: {title(detail.status)}</Text>
+  {detail&&<View style={[cgHealthSharedStyles.itemCard,{borderColor:CG_HEALTH_COLORS.borderMint}]}>
+   <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+    <Text style={cgHealthSharedStyles.itemTitle}>{detail.title}</Text>
+    <HealthStatusBadge status={detail.status}/>
+   </View>
    {detail.content&&<>
     <Text style={styles.note}>Presentation: {detail.content.description}</Text>
-    {detail.content.services.map((x,i)=>
-     <Text key={"s"+i} style={styles.note}>Service: {x}</Text>)}
-    {detail.content.facilities.map((x,i)=>
-     <Text key={"f"+i} style={styles.note}>Facility: {x}</Text>)}
+    {detail.content.services.map((x,i)=><Text key={"s"+i} style={styles.note}>Service: {x}</Text>)}
+    {detail.content.facilities.map((x,i)=><Text key={"f"+i} style={styles.note}>Facility: {x}</Text>)}
     <Text style={styles.note}>Opening hours: {detail.content.hoursNote}</Text>
     <Text style={styles.note}>Public email: {detail.content.publicEmail}</Text>
     {detail.content.faqs.map((x,i)=><View key={"q"+i}>
-     <Text style={styles.label}>{x.question}</Text>
+     <Text style={cgHealthSharedStyles.fieldLabel}>{x.question}</Text>
      <Text style={styles.note}>{x.answer}</Text>
     </View>)}
     {detail.content.media.map((ref,i)=><View key={ref}>
-     {button("Preview verified center photo "+(i+1),
-      ()=>void preview(ref),busy||previewBusy)}
+     <HealthButton label={"Preview verified center photo "+(i+1)} variant="outline"
+      disabled={busy||previewBusy} onPress={()=>void preview(ref)}/>
     </View>)}
    </>}
    {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&<>
-    <Text style={styles.label}>Independent reviewer decision</Text>
-    {(["APPROVE","RETURN","REJECT"] as const).map(x=>
-     button((action===x?"Selected: ":"")+title(x),()=>{
-      setAction(x);setPending(null);setUncertain(false);
-     },busy||uncertain))}
-    <Text style={styles.label}>Reviewer note</Text>
-    <TextInput accessibilityLabel="Original center-content review notes"
-     multiline maxLength={500} value={remarks} editable={!busy&&!uncertain}
-     onChangeText={setRemarks} style={styles.input}/>
-    <Text style={styles.label}>Current Foundation reviewer password</Text>
-    <TextInput accessibilityLabel="Confirm independent reviewer password"
-     secureTextEntry value={password} editable={!busy} onChangeText={setPassword}
-     style={styles.input}/>
-    {button("Confirm original independent decision",()=>Alert.alert(
-     "Confirm "+title(action)+" original center content",
-     "The original CG03 review will be recorded; this does not publish a center.",[
-      {text:"Cancel",style:"cancel"},
-      {text:"Confirm",onPress:()=>void decide()}
-     ]),busy||uncertain||password.length<8)}
+    <Text style={cgHealthSharedStyles.fieldLabel}>Independent reviewer decision</Text>
+    <View style={cgHealthSharedStyles.rowWrap}>{(["APPROVE","RETURN","REJECT"] as const).map(x=>
+     <Pressable key={x} accessibilityRole="button" disabled={busy||uncertain}
+      onPress={()=>{setAction(x);setPending(null);setUncertain(false);}}
+      style={[cgHealthSharedStyles.pillTab,action===x&&cgHealthSharedStyles.pillTabActive]}>
+      <Text style={[cgHealthSharedStyles.pillTabText,action===x&&cgHealthSharedStyles.pillTabTextActive]}>{title(x)}</Text>
+     </Pressable>)}</View>
+    <View style={cgHealthSharedStyles.fieldWrap}>
+     <Text style={cgHealthSharedStyles.fieldLabel}>Reviewer note</Text>
+     <TextInput accessibilityLabel="Original center-content review notes"
+      multiline maxLength={500} value={remarks} editable={!busy&&!uncertain}
+      onChangeText={setRemarks} style={[cgHealthSharedStyles.input,{minHeight:56,textAlignVertical:"top"}]}/>
+    </View>
+    <View style={cgHealthSharedStyles.fieldWrap}>
+     <Text style={cgHealthSharedStyles.fieldLabel}>Current Foundation reviewer password</Text>
+     <TextInput accessibilityLabel="Confirm independent reviewer password"
+      secureTextEntry value={password} editable={!busy} onChangeText={setPassword}
+      style={cgHealthSharedStyles.input}/>
+    </View>
+    <HealthButton label="Confirm original independent decision" variant="primary"
+     disabled={busy||uncertain||password.length<8}
+     onPress={()=>Alert.alert(
+      "Confirm "+title(action)+" original center content",
+      "The original CG03 review will be recorded; this does not publish a center.",[
+       {text:"Cancel",style:"cancel"},
+       {text:"Confirm",onPress:()=>void decide()}
+      ])}/>
    </>}
   </View>}
-  {button("Close center-content reviews",()=>{setOpen(false);setDetail(null);
-   setUncertain(false);setPending(null);setPassword("");},busy||uncertain)}
- </View>;
+  <HealthButton label="Close center-content reviews" variant="outline"
+   disabled={busy||uncertain} onPress={()=>{setOpen(false);setDetail(null);
+    setUncertain(false);setPending(null);setPassword("");}}/>
+ </HealthSectionCard>;
 }
 const styles=StyleSheet.create({
- panel:{backgroundColor:t.surface,borderRadius:12,borderColor:t.border,
-  borderWidth:1,padding:12,gap:10},
- group:{borderWidth:1,borderColor:t.border,padding:10,borderRadius:10,gap:8},
- heading:{fontWeight:"700",fontSize:16,color:t.text},
- label:{fontWeight:"600",fontSize:13,color:t.text},
- note:{color:t.mutedText,fontSize:13,lineHeight:19},
- error:{color:t.error,fontSize:13},
- input:{minHeight:46,borderColor:t.border,borderWidth:1,borderRadius:9,
-  color:t.text,padding:10,textAlignVertical:"top"},
- button:{borderColor:t.border,borderWidth:1,borderRadius:9,
-  minHeight:44,justifyContent:"center",padding:10},
- buttonText:{color:t.text,fontSize:13,fontWeight:"600"},
- disabled:{opacity:0.45}
+ note:{fontFamily:CG_HEALTH_FONT,color:t.mutedText,fontSize:12.5,lineHeight:18},
+ error:{fontFamily:CG_HEALTH_FONT,color:t.error,fontSize:12.5,fontWeight:"600"}
 });

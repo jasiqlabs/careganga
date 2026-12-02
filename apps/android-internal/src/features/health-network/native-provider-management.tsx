@@ -1,10 +1,16 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View}
+import {Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View}
  from "react-native";
 import * as Crypto from "expo-crypto";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {IconBuilding,IconCheckCircle,IconClock,IconFileText,IconMapPin,IconPlusCircle,IconRefresh,IconSearch} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthHeroHeader,HealthKpiGrid,
+ HealthLoadingSkeleton,HealthNotice,HealthSectionCard,HealthStatusBadge,
+ cgHealthSharedStyles,useHealthResponsive
+} from "./native-health-theme";
 import {NativeHealthCenterEditor,blankCenter,type CenterDraft}
  from "./native-health-center-editor";
 import {NativeHealthEvidenceUploader} from "./native-health-evidence-uploader";
@@ -326,56 +332,84 @@ export function NativeProviderManagement({token,onExpired,onExit,canManage,
    });
  }
  const selectedProvider=selected?.provider;
+ const {pad}=useHealthResponsive();
  if(partnerApplicationsOpen)return <NativePartnerApplicationInbox token={token}
   canManage={canManage} onExpired={onExpired}
   onExit={()=>setPartnerApplicationsOpen(false)}/>;
- return <SafeAreaView style={styles.page}>
-  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-   <Text accessibilityRole="header" style={styles.title}>
-    Verified healthcare providers & centers</Text>
-   <Text style={styles.note}>Foundation provider registration, genuine center
-    geography, private evidence and separate independent verification.</Text>
-   {button("Back to dashboard",onExit)}
-   {button("Review public partner applications",()=>setPartnerApplicationsOpen(true),busy)}
-   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-   {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-   {uncertain&&<Text style={styles.error}>The last request may have committed.
-    Refresh the original provider before retrying.</Text>}
-   {loading&&<ActivityIndicator accessibilityLabel="Loading Foundation providers"/>}
+ return <SafeAreaView style={cgHealthSharedStyles.screen}>
+  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[cgHealthSharedStyles.content,{padding:pad}]}>
+   <HealthHeroHeader
+    eyebrow="Healthcare / Providers"
+    title="Verified healthcare providers & centers"
+    subtitle="Foundation provider registration, genuine center geography, private evidence and separate independent verification."
+    onBack={onExit}
+    rightAction={<HealthButton label="Refresh" variant="mint" disabled={busy}
+     icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenDark}/>}
+     onPress={()=>{setUncertain(false);command.current=null;setLoading(true);
+      void load().catch(failure).finally(()=>setLoading(false));}}/>}
+   />
+   <HealthKpiGrid items={[
+    {label:"Loaded Providers",value:rows.length,tone:"emerald",icon:<IconBuilding size={16} color="#16A34A"/>},
+    {label:"Total Centers",value:rows.reduce((s,x)=>s+x.centerCount,0),tone:"blue",icon:<IconMapPin size={16} color="#2563EB"/>},
+    {label:"Verified",value:rows.filter(x=>x.status==="VERIFIED").length,tone:"emerald",icon:<IconCheckCircle size={16} color="#16A34A"/>},
+    {label:"Pending / Review",value:rows.filter(x=>["PENDING","SUBMITTED","RETURNED"].includes(x.status)).length,tone:"amber",icon:<IconClock size={16} color="#D97706"/>}
+   ]}/>
+   <View style={cgHealthSharedStyles.rowWrap}>
+    <HealthButton label="Review public partner applications" variant="outline"
+     icon={<IconFileText size={14} color={CG_HEALTH_COLORS.greenPrimary}/>}
+     disabled={busy} onPress={()=>setPartnerApplicationsOpen(true)}/>
+    {canManage&&editing==="none"&&<HealthButton label="Register provider" variant="primary"
+     icon={<IconPlusCircle size={14} color="#FFFFFF"/>}
+     disabled={busy||loading||detailLoading||uncertain}
+     onPress={()=>{detailTurn.current++;activeProvider.current="";setSelected(null);setProvider(blank());setCenters([blankCenter()]);setEditing("create");command.current=null;}}/>}
+   </View>
+   <HealthNotice text={error} error/>
+   <HealthNotice text={notice}/>
+   {uncertain&&<HealthNotice text="The last request may have committed. Refresh the original provider before retrying." error/>}
+   {loading&&<HealthLoadingSkeleton rows={3}/>}
    {canPublish&&editing==="none"&&
     <NativeCenterContentPublisher token={token} onExpired={onExpired}/>}
-   {editing==="none"&&<View style={styles.panel}>
-    <Text style={styles.heading}>Search original providers</Text>
+   {editing==="none"&&<HealthSectionCard title={`Provider Directory (${rows.length})`}
+    icon={<IconBuilding size={16} color="#FFFFFF"/>}>
     {input("Search by provider name or code",search,setSearch,80)}
-    {button("Apply search",()=>setAppliedSearch(search.trim()),busy||loading||detailLoading||uncertain)}
     {choice("Status",statuses,status,x=>{if(!loading&&!detailLoading)setStatus(x)})}
-    {button("Refresh original providers",()=>{
-     setUncertain(false);command.current=null;setLoading(true);
-     void load().catch(failure).finally(()=>setLoading(false));},busy)}
-    {canManage&&button("Register a pending provider and center",()=>{
-     detailTurn.current++;activeProvider.current="";setSelected(null);setProvider(blank());setCenters([blankCenter()]);
-     setEditing("create");command.current=null;},busy||loading||detailLoading||uncertain)}
-    {rows.map(row=><View key={row.providerRef}>
-     {button(row.name+" · "+row.code+" · "+label(row.status)+
-      " · "+row.centerCount+" centers",()=>void open(row.providerRef),busy||loading||detailLoading||uncertain)}
-    </View>)}
-    {next!==null&&button("More original providers",()=>{
-     setLoading(true);void load(next).catch(failure).finally(()=>setLoading(false));
-    },busy)}
-   </View>}
-   {editing==="create"&&canManage&&<>
-    <Text accessibilityRole="header" style={styles.heading}>Register healthcare provider</Text>
-    <Text style={styles.note}>Enter organization details, then add each operating center. Verification comes after saving.</Text>
+    <View style={cgHealthSharedStyles.rowWrap}>
+     <HealthButton label="Apply search" variant="primary"
+      icon={<IconSearch size={14} color="#FFFFFF"/>}
+      disabled={busy||loading||detailLoading||uncertain}
+      onPress={()=>setAppliedSearch(search.trim())}/>
+    </View>
+    {!loading&&rows.map(row=><Pressable key={row.providerRef} accessibilityRole="button"
+     disabled={busy||loading||detailLoading||uncertain}
+     onPress={()=>void open(row.providerRef)}
+     style={[cgHealthSharedStyles.itemCard,selectedProvider?.providerRef===row.providerRef&&cgHealthSharedStyles.itemCardSelected]}>
+     <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <Text style={cgHealthSharedStyles.itemTitle}>{row.name}</Text>
+      <HealthStatusBadge status={row.status}/>
+     </View>
+     <Text style={cgHealthSharedStyles.itemMeta}>{row.code} · {label(row.type)} · {row.centerCount} center(s)</Text>
+    </Pressable>)}
+    {next!==null&&<HealthButton label="More original providers" variant="outline" disabled={busy}
+     onPress={()=>{setLoading(true);void load(next).catch(failure).finally(()=>setLoading(false));}}/>}
+   </HealthSectionCard>}
+   {editing==="create"&&canManage&&<HealthSectionCard title="Register healthcare provider"
+    icon={<IconPlusCircle size={16} color="#FFFFFF"/>}>
+    <Text style={cgHealthSharedStyles.itemMeta}>Enter organization details, then add each operating center. Verification comes after saving.</Text>
     {fields()}
     <Text accessibilityRole="header" style={styles.heading}>Operating centers ({centers.length})</Text>
     {editor()}
-    {button("Save original pending provider and centers",()=>
-     Alert.alert("Save pending provider?", "Approval and activation remain separate.",[
-      {text:"Cancel",style:"cancel"},{text:"Save",onPress:()=>void saveProvider()}
-     ]),busy||uncertain)}
-    {button("Cancel registration",()=>Alert.alert("Discard unsaved registration?","Saved records will not change.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{setEditing("none");command.current=null;}}]),busy||uncertain)}
-   </>}
-   {detailLoading&&<ActivityIndicator accessibilityLabel="Loading provider details"/>}
+    <View style={cgHealthSharedStyles.rowWrap}>
+     <HealthButton label="Save original pending provider and centers" variant="primary" disabled={busy||uncertain}
+      onPress={()=>Alert.alert("Save pending provider?","Approval and activation remain separate.",[
+       {text:"Cancel",style:"cancel"},{text:"Save",onPress:()=>void saveProvider()}
+      ])}/>
+     <HealthButton label="Cancel registration" variant="outline" disabled={busy||uncertain}
+      onPress={()=>Alert.alert("Discard unsaved registration?","Saved records will not change.",[
+       {text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{setEditing("none");command.current=null;}}
+      ])}/>
+    </View>
+   </HealthSectionCard>}
+   {detailLoading&&<HealthLoadingSkeleton rows={2}/>}
     {selectedProvider&&!detailLoading&&editing!=="create"&&<View key={selectedProvider.providerRef} style={styles.panel}>
     <Text style={styles.heading}>{selectedProvider.name}</Text>
     <Text style={styles.note}>Code: {selectedProvider.code} · Type: {

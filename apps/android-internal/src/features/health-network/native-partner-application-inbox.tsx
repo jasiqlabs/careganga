@@ -1,8 +1,14 @@
 import {useEffect,useState} from "react";
-import {ActivityIndicator,Alert,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
+import {Alert,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {IconCheckCircle,IconClock,IconFileText,IconRefresh} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthHeroHeader,HealthKpiGrid,
+ HealthLoadingSkeleton,HealthNotice,HealthSectionCard,HealthStatusBadge,
+ cgHealthSharedStyles,useHealthResponsive
+} from "./native-health-theme";
 
 type Item={applicationRef:string;reference:string;type:string;name:string;
  contactName:string;phone:string;email:string|null;registrationNumber:string|null;
@@ -111,86 +117,89 @@ export function NativePartnerApplicationInbox({token,canManage,onExit,onExpired}
    setBusy(false);await load(filter,0);
   }catch(e){failure(e)}finally{setBusy(false)}
  }
- const button=(title:string,onPress:()=>void,disabled=false)=>(
-  <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-   style={[styles.button,disabled&&{opacity:.5}]}>
-   <Text style={styles.buttonText}>{title}</Text></Pressable>
- );
- return <SafeAreaView style={styles.page}>
-  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-   <Text accessibilityRole="header" style={styles.title}>Partner applications</Text>
-   <Text style={styles.note}>Public healthcare partner intake.
-    An application is not a license, verified provider or approved discount.</Text>
-   {button("Back to healthcare providers",onExit,busy)}
-   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-   {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.note}>{notice}</Text>}
-   <Text style={styles.label}>Status filter</Text>
-   <View style={styles.row}>{["ALL","PENDING","IN_REVIEW","RETURNED","DECLINED","LINKED"]
-     .map(v=>button((filter===v?"● ":"")+nice(v),()=>{
-      setFilter(v);void load(v,0);},busy))}</View>
-   {button("Refresh original application list",()=>void load(filter,0),busy)}
-   {busy&&<ActivityIndicator accessibilityLabel="Checking original applications"/>}
-   {items.map(app=><View key={app.applicationRef} style={styles.card}>
-    <Text style={styles.heading}>{app.name}</Text>
-    <Text style={styles.note}>{app.reference} · {nice(app.type)} · {nice(app.status)}</Text>
-    {button("Review application",()=>void open(app),busy)}
-   </View>)}
-   {items.length===0&&!busy&&<Text>No current applications match these filters.</Text>}
-   {next!==null&&button("More applications",()=>void load(filter,next),busy)}
-   {selected&&<View style={styles.card}>
-    <Text accessibilityRole="header" style={styles.heading}>{selected.reference}</Text>
-    <Text>{nice(selected.type)} · {nice(selected.status)}</Text>
-    <Text>Contact: {selected.contactName}, {selected.phone}</Text>
-    {!!selected.email&&<Text>Email: {selected.email}</Text>}
-    <Text>Registration: {selected.registrationNumber??"Pending evidence review"}</Text>
-    <Text>Location: {selected.address}, {selected.district},
-     {selected.state} {selected.pinCode}</Text>
-    {!!selected.reviewNote&&<Text>Review note: {selected.reviewNote}</Text>}
+ const {pad}=useHealthResponsive();
+ return <SafeAreaView style={cgHealthSharedStyles.screen}>
+  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[cgHealthSharedStyles.content,{padding:pad}]}>
+   <HealthHeroHeader
+    eyebrow="Healthcare / Partner intake"
+    title="Partner applications"
+    subtitle="Public healthcare partner intake. An application is not a license, verified provider or approved discount."
+    onBack={onExit}
+    rightAction={<HealthButton label="Refresh" variant="mint" disabled={busy}
+     icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenDark}/>}
+     onPress={()=>void load(filter,0)}/>}
+   />
+   <HealthKpiGrid items={[
+    {label:"Loaded",value:items.length,tone:"emerald",icon:<IconFileText size={16} color="#16A34A"/>},
+    {label:"Pending / Review",value:items.filter(a=>["PENDING","IN_REVIEW"].includes(a.status)).length,tone:"amber",icon:<IconClock size={16} color="#D97706"/>},
+    {label:"Linked",value:items.filter(a=>a.status==="LINKED").length,tone:"blue",icon:<IconCheckCircle size={16} color="#2563EB"/>}
+   ]}/>
+   <HealthNotice text={error} error/>
+   <HealthNotice text={notice}/>
+   <HealthSectionCard title="Filter by status">
+    <View style={cgHealthSharedStyles.rowWrap}>{["ALL","PENDING","IN_REVIEW","RETURNED","DECLINED","LINKED"]
+      .map(v=><Pressable key={v} accessibilityRole="button" disabled={busy}
+       onPress={()=>{setFilter(v);void load(v,0);}}
+       style={[cgHealthSharedStyles.pillTab,filter===v&&cgHealthSharedStyles.pillTabActive]}>
+       <Text style={[cgHealthSharedStyles.pillTabText,filter===v&&cgHealthSharedStyles.pillTabTextActive]}>{nice(v)}</Text>
+      </Pressable>)}</View>
+   </HealthSectionCard>
+   <HealthSectionCard title={`Applications (${items.length})`} icon={<IconFileText size={16} color="#FFFFFF"/>}>
+    {busy&&<HealthLoadingSkeleton rows={3}/>}
+    {!busy&&items.map(app=><View key={app.applicationRef} style={[cgHealthSharedStyles.itemCard,selected?.applicationRef===app.applicationRef&&cgHealthSharedStyles.itemCardSelected]}>
+     <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <Text style={cgHealthSharedStyles.itemTitle}>{app.name}</Text>
+      <HealthStatusBadge status={app.status}/>
+     </View>
+     <Text style={cgHealthSharedStyles.itemMeta}>{app.reference} · {nice(app.type)}</Text>
+     <HealthButton label="Review application" variant="mint" disabled={busy} onPress={()=>void open(app)}/>
+    </View>)}
+    {items.length===0&&!busy&&<Text style={cgHealthSharedStyles.itemMeta}>No current applications match these filters.</Text>}
+    {next!==null&&<HealthButton label="More applications" variant="outline" disabled={busy} onPress={()=>void load(filter,next)}/>}
+   </HealthSectionCard>
+   {selected&&<HealthSectionCard title={selected.reference}
+    rightSlot={<HealthStatusBadge status={selected.status}/>}>
+    <Text style={cgHealthSharedStyles.itemMeta}>{nice(selected.type)} · {nice(selected.status)}</Text>
+    <Text style={styles.detailLine}>Contact: {selected.contactName}, {selected.phone}</Text>
+    {!!selected.email&&<Text style={styles.detailLine}>Email: {selected.email}</Text>}
+    <Text style={styles.detailLine}>Registration: {selected.registrationNumber??"Pending evidence review"}</Text>
+    <Text style={styles.detailLine}>Location: {selected.address}, {selected.district}, {selected.state} {selected.pinCode}</Text>
+    {!!selected.reviewNote&&<Text style={styles.detailLine}>Review note: {selected.reviewNote}</Text>}
     {canManage&&!["LINKED","DECLINED"].includes(selected.status)&&<>
-     <Text style={styles.label}>Review note (at least five characters)</Text>
-     <TextInput accessibilityLabel="Application review note" value={reason}
-      editable={!busy} multiline maxLength={500} onChangeText={setReason}
-      style={styles.input}/>
-     {button("Mark under review",()=>void decide("IN_REVIEW"),
-      busy||reason.trim().length<5)}
-     {button("Request corrections",()=>void decide("RETURNED"),
-      busy||reason.trim().length<5)}
-     {button("Decline application",()=>Alert.alert("Decline application?",
-      "A declined application is closed. This is not a change to existing approved providers.",
-      [{text:"Cancel",style:"cancel"},{text:"Decline",style:"destructive",
-       onPress:()=>void decide("DECLINED")}]),
-      busy||reason.trim().length<5)}
-     <Text style={styles.note}>Create the matching original pending provider or
-      professional and obtain verified license proof before linking.
-      Linking does not approve or publish a partner.</Text>
-     <Text style={styles.label}>Matching original source</Text>
-     <View style={styles.row}>{options.map(o=>
+     <View style={cgHealthSharedStyles.fieldWrap}>
+      <Text style={cgHealthSharedStyles.fieldLabel}>Review note (at least five characters)</Text>
+      <TextInput accessibilityLabel="Application review note" value={reason}
+       editable={!busy} multiline maxLength={500} onChangeText={setReason}
+       placeholder="Enter review remarks..."
+       style={[cgHealthSharedStyles.input,{minHeight:64,textAlignVertical:"top"}]}/>
+     </View>
+     <View style={cgHealthSharedStyles.rowWrap}>
+      <HealthButton label="Mark under review" variant="primary" disabled={busy||reason.trim().length<5}
+       onPress={()=>void decide("IN_REVIEW")}/>
+      <HealthButton label="Request corrections" variant="outline" disabled={busy||reason.trim().length<5}
+       onPress={()=>void decide("RETURNED")}/>
+      <HealthButton label="Decline application" variant="danger" disabled={busy||reason.trim().length<5}
+       onPress={()=>Alert.alert("Decline application?",
+        "A declined application is closed. This is not a change to existing approved providers.",
+        [{text:"Cancel",style:"cancel"},{text:"Decline",style:"destructive",
+         onPress:()=>void decide("DECLINED")}])}/>
+     </View>
+     <Text style={cgHealthSharedStyles.itemMeta}>Create the matching original pending provider or professional and obtain verified license proof before linking. Linking does not approve or publish a partner.</Text>
+     <Text style={cgHealthSharedStyles.fieldLabel}>Matching original source</Text>
+     <View style={cgHealthSharedStyles.rowWrap}>{options.map(o=>
       <Pressable accessibilityRole="radio" key={o.id}
        accessibilityState={{checked:source===o.id}} disabled={busy}
-       style={[styles.button,source===o.id&&styles.selected]}
-       onPress={()=>setSource(o.id)}><Text>{o.label}</Text></Pressable>)}</View>
-     {button("Link original record",()=>void linkOriginal(),busy||!source)}
+       style={[cgHealthSharedStyles.pillTab,source===o.id&&cgHealthSharedStyles.pillTabActive]}
+       onPress={()=>setSource(o.id)}>
+       <Text style={[cgHealthSharedStyles.pillTabText,source===o.id&&cgHealthSharedStyles.pillTabTextActive]}>{o.label}</Text>
+      </Pressable>)}</View>
+     <HealthButton label="Link original record" variant="primary" disabled={busy||!source} onPress={()=>void linkOriginal()}/>
     </>}
-    {button("Close details",()=>setSelected(null),busy)}
-   </View>}
+    <HealthButton label="Close details" variant="outline" disabled={busy} onPress={()=>setSelected(null)}/>
+   </HealthSectionCard>}
   </ScrollView>
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
- content:{padding:16,paddingBottom:85,gap:12},
- title:{fontSize:22,fontWeight:"700",color:t.text},
- heading:{fontSize:17,fontWeight:"700",color:t.text},
- note:{fontSize:13,lineHeight:19,color:t.mutedText},
- label:{fontSize:13,fontWeight:"600",color:t.text},
- error:{fontSize:13,color:"#A52626"},
- row:{flexDirection:"row",gap:8,flexWrap:"wrap"},
- card:{borderWidth:1,borderColor:t.border,borderRadius:12,
-  backgroundColor:t.surface,padding:13,gap:10},
- button:{minHeight:44,borderWidth:1,borderColor:t.border,borderRadius:8,
-  padding:12,justifyContent:"center"},
- buttonText:{color:t.text,fontSize:13,fontWeight:"600"},
- selected:{borderWidth:2,borderColor:t.primary},
- input:{minHeight:70,borderWidth:1,borderColor:t.border,
-  borderRadius:8,padding:10,color:t.text}
+ detailLine:{fontFamily:CG_HEALTH_FONT,fontSize:13,color:t.text,lineHeight:19}
 });
