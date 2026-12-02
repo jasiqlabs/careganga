@@ -12,9 +12,10 @@ function normalize(kind:Kind,v:unknown):Result{
  if(kind==="Activities"){const x=v as CG05ActivityList;return {count:x.counts.total,rows:x.items.map(t=>({ref:t.ref,title:t.title,status:t.status})),hasMore:x.hasMore};}
  const x=v as Beneficiaries;return {count:x.summary.total,rows:x.items.map(t=>({ref:t.ref,title:t.reference+" · "+t.name,status:t.verification})),hasMore:x.hasMore};
 }
-export function ProjectRelatedRecords({projectRef,actions}:{projectRef:string;actions:string[]}){
+export function ProjectRelatedRecords({projectRef,actions,requested}:{projectRef:string;actions:string[];requested?:{kind:Kind;sequence:number}|null}){
  const available=sources.filter(s=>actions.includes(s.permission));
  const [selected,setSelected]=useState<Kind|null>(null),[result,setResult]=useState<Result|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(""),[revision,setRevision]=useState(0);
+ useEffect(()=>{if(requested&&sources.some(s=>s.kind===requested.kind&&actions.includes(s.permission))){setResult(null);setError("");setSelected(requested.kind);setRevision(v=>v+1);}},[requested,actions]);
  const current=available.find(s=>s.kind===selected);
  useEffect(()=>{setResult(null);setError("");if(!current){setLoading(false);return;}const ac=new AbortController();setLoading(true);const q=new URLSearchParams({projectRef});void fetch(current.path+"?"+q,{cache:"no-store",signal:ac.signal}).then(async r=>{if(!r.ok)throw Error("Current related records unavailable.");return normalize(current.kind,await r.json());}).then(v=>{if(!ac.signal.aborted)setResult(v);}).catch(()=>{if(!ac.signal.aborted)setError("Current related records unavailable.");}).finally(()=>{if(!ac.signal.aborted)setLoading(false);});return()=>ac.abort();},[current,projectRef,revision]);
  if(!available.length)return null;
