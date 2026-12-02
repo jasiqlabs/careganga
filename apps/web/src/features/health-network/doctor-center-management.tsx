@@ -90,12 +90,22 @@ export function DoctorCenterManagement({doctorRef,verified,canManage,canVerify}:
     void load().catch(e=>setError(failed(e))).finally(()=>setLoading(false));
   },[load]);
   async function findCenters(){
-    setError("");
+    setError("");setNotice("");
     try{
       const result=await call<{centers:Center[]}>("/eligible-centers?q="+
         encodeURIComponent(query.trim()));
-      setOptions(Array.isArray(result.centers)?result.centers:[]);
-      setChosen("");
+      const list=Array.isArray(result.centers)?result.centers:[];
+      setOptions(list);
+      if(list.length===1){
+        setChosen(list[0].centerRef);
+        setNotice(`1 verified center found: ${list[0].name}. Click "Propose center association" to link.`);
+      }else if(list.length>1){
+        setChosen("");
+        setNotice(`${list.length} verified centers found. Select one from the Healthcare center dropdown.`);
+      }else{
+        setChosen("");
+        setNotice("No verified & enabled centers matched. Check that the provider & center are Verified and Center Access is Enabled.");
+      }
     }catch(e){setError(failed(e));}
   }
   async function change(action:string,endpoint:string,body:object,after:()=>Promise<void>){
