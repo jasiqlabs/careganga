@@ -64,6 +64,7 @@ const FinanceNativeInvoices = lazy(() => import("../finance-accounting/finance-n
 const FinanceNativeBudgets = lazy(() => import("../finance-accounting/finance-native-budgets").then(m => ({ default: m.FinanceNativeBudgets })));
 const FinanceNativeReports = lazy(() => import("../finance-accounting/finance-native-reports").then(m => ({ default: m.FinanceNativeReports })));
 const NativeMisWorkspaceScreen = lazy(() => import("../mis-reporting/native-mis-workspace-screen").then(m => ({default:m.NativeMisWorkspaceScreen})));
+const NativeVisitReviewSettings = lazy(() => import("../projects/native-visit-review-policy").then(m=>({default:m.NativeVisitReviewPolicy})));
 const NativeOperationsSummary = lazy(() => import("../projects/native-operations-summary").then(m=>({default:m.NativeOperationsSummary})));
 const NativeFieldVisitsWorkspace = lazy(() => import("../projects/native-field-visits-workspace").then(m=>({default:m.NativeFieldVisitsWorkspace})));
 const NativeActivitiesWorkspace = lazy(() => import("../projects/native-activities-workspace").then(m=>({default:m.NativeActivitiesWorkspace})));
@@ -205,6 +206,8 @@ export function StaffAuthenticationScreen() {
   const [payrollOpen,setPayrollOpen]=useState(false);
   const [fieldVisitsOpen,setFieldVisitsOpen]=useState(false);
   const [operationsSummaryOpen,setOperationsSummaryOpen]=useState(false);
+  const [visitSettingsOpen,setVisitSettingsOpen]=useState(false);
+  const summaryParent=useRef<"projects"|"fieldVisits"|"tasks"|"activities"|null>(null);
   const [activitiesOpen,setActivitiesOpen]=useState(false);
   const [tasksOpen,setTasksOpen]=useState(false);
   const [projectsOpen,setProjectsOpen]=useState(false);
@@ -263,7 +266,7 @@ export function StaffAuthenticationScreen() {
     hideToast();
     setMessage("");
     setActor(null); setToken(null); setRoleActions([]); setAccountOpen(false); setRolesOpen(false); setAccountsOpen(false); setPolicyOpen(false); setApprovalsOpen(false); setOwnCenterOpen(false); setWebsiteCmsOpen(false); setPlatformConfigOpen(false); setHealthDoctorOpen(false); setCenterPublisherOpen(false); setHealthProviderOpen(false); setHealthReviewsOpen(false); setDoctorLeaveReviewsOpen(false); setPatientAdminOpen(false); setPatientQueueOpen(false); setLabOrdersOpen(false); setLabEquipmentOpen(false); setHealthcarePoliciesOpen(false); setCenterMerchantOpen(false); setFoundationLiabilitiesOpen(false); setMonthlyProviderSettlementsOpen(false); setPartnerSettlementsOpen(false); setLabTestMasterOpen(false); setMyLabPricingOpen(false); setPatientBookingOpen(false); setDocumentsOpen(false); setCommunicationsOpen(false); setNotificationsOpen(false); setSupportOpen(false); setNoticeAdminOpen(false); setBranchesOpen(false); setFinanceOpen(false); setVoucherOnlyOpen(false); setFinanceReviewOpen(false); setFinanceClaimsOpen(false); setFinanceClaimReviewsOpen(false); setInvoiceOpen(false); setInvoiceReviewOpen(false);
-    setBudgetOpen(false); setBudgetReviewOpen(false); setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setRewardsOpen(false); setMembershipOpen(false); setVolunteersOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setCsrOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false);
+    setBudgetOpen(false); setBudgetReviewOpen(false); setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setRewardsOpen(false); setMembershipOpen(false); setVolunteersOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setCsrOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false); setVisitSettingsOpen(false);
     void SecureStore.deleteItemAsync(STORE_KEY).catch(() => undefined);
   }, [hideToast]);
 
@@ -309,7 +312,7 @@ export function StaffAuthenticationScreen() {
       budgetReviewOpen ||
       reportsOpen ||
       misOpen ||
-      operationsSummaryOpen || fieldVisitsOpen || activitiesOpen || tasksOpen || projectsOpen || beneficiariesOpen || campaignsOpen ||
+      visitSettingsOpen || operationsSummaryOpen || fieldVisitsOpen || activitiesOpen || tasksOpen || projectsOpen || beneficiariesOpen || campaignsOpen ||
       inventoryOpen || rewardsOpen || membershipOpen || volunteersOpen ||
       hrOpen || payrollOpen ||
       financeOpen ||
@@ -320,6 +323,8 @@ export function StaffAuthenticationScreen() {
     if (!isAnySubScreenOpen) return;
 
     const onBackPress = () => {
+      if(visitSettingsOpen){setVisitSettingsOpen(false);setFieldVisitsOpen(true);return true;}
+      if(operationsSummaryOpen&&summaryParent.current){const parent=summaryParent.current;summaryParent.current=null;setOperationsSummaryOpen(false);if(parent==="projects")setProjectsOpen(true);else if(parent==="tasks")setTasksOpen(true);else if(parent==="activities")setActivitiesOpen(true);else setFieldVisitsOpen(true);return true;}
       setAccountOpen(false);
       setAccountsOpen(false);
       setRolesOpen(false);
@@ -342,7 +347,7 @@ export function StaffAuthenticationScreen() {
       setInvoiceReviewOpen(false);
       setBudgetOpen(false);
       setBudgetReviewOpen(false);
-      setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setRewardsOpen(false); setMembershipOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false);
+      setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setRewardsOpen(false); setMembershipOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false); setVisitSettingsOpen(false);
       setFinanceOpen(false);
       setBranchesOpen(false);
       setFoundationOpen(false);
@@ -392,7 +397,7 @@ export function StaffAuthenticationScreen() {
     budgetReviewOpen,
     reportsOpen,
     misOpen,
-    operationsSummaryOpen, fieldVisitsOpen, activitiesOpen, tasksOpen, projectsOpen, beneficiariesOpen, campaignsOpen,
+    visitSettingsOpen, operationsSummaryOpen, fieldVisitsOpen, activitiesOpen, tasksOpen, projectsOpen, beneficiariesOpen, campaignsOpen,
     inventoryOpen,
     rewardsOpen,
     membershipOpen,
@@ -641,7 +646,7 @@ export function StaffAuthenticationScreen() {
       // Backend revocation is authoritative. The UI must not continue showing an
       // authenticated actor if on-device deletion fails afterward.
       setActor(null); setToken(null); setRoleActions([]); setRolesOpen(false); setAccountsOpen(false); setPolicyOpen(false); setApprovalsOpen(false); setOwnCenterOpen(false); setWebsiteCmsOpen(false); setPlatformConfigOpen(false); setHealthDoctorOpen(false); setCenterPublisherOpen(false); setHealthProviderOpen(false); setHealthReviewsOpen(false); setDoctorLeaveReviewsOpen(false); setPatientAdminOpen(false); setPatientQueueOpen(false); setLabOrdersOpen(false); setLabEquipmentOpen(false); setHealthcarePoliciesOpen(false); setCenterMerchantOpen(false); setFoundationLiabilitiesOpen(false); setMonthlyProviderSettlementsOpen(false); setLabTestMasterOpen(false); setMyLabPricingOpen(false); setPatientBookingOpen(false); setDocumentsOpen(false); setCommunicationsOpen(false); setNotificationsOpen(false); setSupportOpen(false); setNoticeAdminOpen(false); setBranchesOpen(false); setFinanceOpen(false); setVoucherOnlyOpen(false);
-      setFinanceReviewOpen(false); setFinanceClaimsOpen(false); setFinanceClaimReviewsOpen(false); setInvoiceOpen(false); setInvoiceReviewOpen(false); setBudgetOpen(false); setBudgetReviewOpen(false); setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setRewardsOpen(false); setMembershipOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false);
+      setFinanceReviewOpen(false); setFinanceClaimsOpen(false); setFinanceClaimReviewsOpen(false); setInvoiceOpen(false); setInvoiceReviewOpen(false); setBudgetOpen(false); setBudgetReviewOpen(false); setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setRewardsOpen(false); setMembershipOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false); setVisitSettingsOpen(false);
       try {
         await SecureStore.deleteItemAsync(STORE_KEY);
       } catch {
@@ -677,7 +682,7 @@ export function StaffAuthenticationScreen() {
         setInvoiceReviewOpen(false);
         setBudgetOpen(false);
         setBudgetReviewOpen(false);
-        setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setMembershipOpen(false); setVolunteersOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false);
+        setReportsOpen(false); setMisOpen(false); setHrOpen(false); setPayrollOpen(false); setInventoryOpen(false); setMembershipOpen(false); setVolunteersOpen(false); setProjectsOpen(false); setBeneficiariesOpen(false); setCampaignsOpen(false); setTasksOpen(false); setActivitiesOpen(false); setFieldVisitsOpen(false); setOperationsSummaryOpen(false); setVisitSettingsOpen(false);
         setFinanceOpen(false);
         setBranchesOpen(false);
         setFoundationOpen(false);
@@ -748,7 +753,7 @@ export function StaffAuthenticationScreen() {
       openCsr: () => openOnly(setCsrOpen),
       openActivities: () => openOnly(setActivitiesOpen),
       openFieldVisits: () => openOnly(setFieldVisitsOpen),
-      openOperationsSummary: () => openOnly(setOperationsSummaryOpen),
+      openOperationsSummary: () => {summaryParent.current=null;openOnly(setOperationsSummaryOpen);},
       openTasks: () => openOnly(setTasksOpen),
       openInventory: () => openOnly(setInventoryOpen),
       openRewards: () => openOnly(setRewardsOpen),
@@ -764,6 +769,9 @@ export function StaffAuthenticationScreen() {
 
   // Reuse the latest CG-01 shell for source-integrated business screens.
   // Existing form logic, permissions and screen-specific back actions remain in place.
+  const openSummaryFrom=(parent:"projects"|"fieldVisits"|"tasks"|"activities")=>{summaryParent.current=parent;openOnly(setOperationsSummaryOpen);};
+  const closeSummary=()=>{const parent=summaryParent.current;summaryParent.current=null;if(parent)openOnly(parent==="projects"?setProjectsOpen:parent==="tasks"?setTasksOpen:parent==="activities"?setActivitiesOpen:setFieldVisitsOpen);else setOperationsSummaryOpen(false);};
+  const closeVisitSettings=()=>openOnly(setFieldVisitsOpen);
   const renderInShell = (
     screen: React.ReactElement, activeTabId: string, onClose: () => void
   ): React.ReactElement => (
@@ -776,17 +784,27 @@ export function StaffAuthenticationScreen() {
       onOpenDashboard={onClose}
       hideWelcome={true}
     >
-      <View style={{ flex: 1, paddingBottom: 100 }}>{screen}</View>
+      <View style={{ flex: 1, paddingBottom: 100 }}>
+        {(activeTabId==="projects"||activeTabId==="fieldVisits"||activeTabId==="tasks"||activeTabId==="activities")&&(
+          roleActions.includes("projects.operations.view")||activeTabId==="fieldVisits"&&roleActions.includes("approvals.process.manage")
+        )&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:8,paddingHorizontal:16,paddingVertical:8,backgroundColor:"#F8FAFC"}}>
+          {roleActions.includes("projects.operations.view")&&<Pressable accessibilityRole="button" onPress={()=>openSummaryFrom(activeTabId)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:8,borderWidth:1,borderColor:"#DDD6FE",backgroundColor:"#fff"}}><Text style={{fontSize:12,fontWeight:"600",color:"#4338CA"}}>Operational Work Summary</Text></Pressable>}
+          {activeTabId==="fieldVisits"&&roleActions.includes("approvals.process.manage")&&<Pressable accessibilityRole="button" onPress={()=>openOnly(setVisitSettingsOpen)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:12,borderRadius:8,borderWidth:1,borderColor:"#DDD6FE",backgroundColor:"#fff"}}><Text style={{fontSize:12,fontWeight:"600",color:"#4338CA"}}>Visit Approval Settings</Text></Pressable>}
+        </View>}{screen}</View>
     </AuthenticatedAppShell>
   );
 
+  if(visitSettingsOpen&&token&&actor){
+    if(!roleActions.includes("projects.visits.view")||!roleActions.includes("approvals.process.manage"))return <AccessDeniedScreen reason="Your current role cannot configure visit approval settings." onMyAccount={closeVisitSettings}/>;
+    return renderInShell(<ScreenErrorBoundary onExit={closeVisitSettings}><Suspense fallback={<ActivityIndicator style={{marginTop:40}}/>}><ScrollView contentContainerStyle={{padding:16,gap:14,backgroundColor:"#F8FAFC"}}><Pressable accessibilityRole="button" onPress={closeVisitSettings} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:"#4338CA",fontWeight:"600"}}>← Back to Field Visits</Text></Pressable><Text style={{fontSize:23,fontWeight:"700",color:"#0F172A"}}>Visit Approval Settings</Text><Text style={{fontSize:13,color:"#64748B"}}>Configure the review route for newly submitted visits.</Text><NativeVisitReviewSettings key={token} token={token} onExpired={expireSession} dedicated/></ScrollView></Suspense></ScreenErrorBoundary>,"visitApprovalSettings",closeVisitSettings);
+  }
   if(operationsSummaryOpen&&token&&actor){
-    if(!roleActions.includes("projects.operations.view"))return <AccessDeniedScreen reason="You cannot view the operational summary." onMyAccount={()=>setOperationsSummaryOpen(false)}/>;
-    return renderInShell(<ScreenErrorBoundary onExit={()=>setOperationsSummaryOpen(false)}><Suspense fallback={<ActivityIndicator style={{marginTop:40}}/>}><NativeOperationsSummary key={token} token={token} canExport={roleActions.includes("projects.operations.export")} onExpired={expireSession}/></Suspense></ScreenErrorBoundary>,"operationsSummary",()=>setOperationsSummaryOpen(false));
+    if(!roleActions.includes("projects.operations.view"))return <AccessDeniedScreen reason="You cannot view the operational summary." onMyAccount={closeSummary}/>;
+    return renderInShell(<ScreenErrorBoundary onExit={closeSummary}><Suspense fallback={<ActivityIndicator style={{marginTop:40}}/>}><NativeOperationsSummary key={token} token={token} canExport={roleActions.includes("projects.operations.export")} onExpired={expireSession} onBack={closeSummary}/></Suspense></ScreenErrorBoundary>,"operationsSummary",closeSummary);
   }
   if(fieldVisitsOpen&&token&&actor){
     if(!roleActions.includes("projects.visits.view"))return <AccessDeniedScreen reason="You cannot view field visits." onMyAccount={()=>setFieldVisitsOpen(false)}/>;
-    return renderInShell(<ScreenErrorBoundary onExit={()=>setFieldVisitsOpen(false)}><Suspense fallback={<ActivityIndicator style={{marginTop:40}}/>}><NativeFieldVisitsWorkspace canConfigureReview={roleActions.includes("approvals.process.manage")} key={token} token={token} canManage={roleActions.includes("projects.visits.manage")} canExport={roleActions.includes("projects.visits.export")} canReadEvidence={roleActions.includes("documents.files.view")} canUploadEvidence={roleActions.includes("documents.files.view")&&roleActions.includes("documents.files.manage")} onExpired={expireSession}/></Suspense></ScreenErrorBoundary>,"fieldVisits",()=>setFieldVisitsOpen(false));
+    return renderInShell(<ScreenErrorBoundary onExit={()=>setFieldVisitsOpen(false)}><Suspense fallback={<ActivityIndicator style={{marginTop:40}}/>}><NativeFieldVisitsWorkspace key={token} token={token} canManage={roleActions.includes("projects.visits.manage")} canExport={roleActions.includes("projects.visits.export")} canReadEvidence={roleActions.includes("documents.files.view")} canUploadEvidence={roleActions.includes("documents.files.view")&&roleActions.includes("documents.files.manage")} onExpired={expireSession}/></Suspense></ScreenErrorBoundary>,"fieldVisits",()=>setFieldVisitsOpen(false));
   }
   if(activitiesOpen&&token&&actor){
     if(!roleActions.includes("projects.activities.view"))return <AccessDeniedScreen reason="You cannot view activities." onMyAccount={()=>setActivitiesOpen(false)}/>;

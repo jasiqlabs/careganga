@@ -19857,3 +19857,19 @@ button:disabled {
 @media(max-width:1000px){.cg-ops-workspace :is(.cg05-grid,.cg05-task-grid,.cg06-reference-dashboard,.cg05-visit-list-grid){grid-template-columns:minmax(0,1fr)}.cg-ops-workspace :is(.cg05-kpis,.cg05-task-kpis,.cg06-reference-kpis){grid-template-columns:repeat(3,minmax(0,1fr))}.cg-ops-workspace .cg05-filters,.cg-ops-workspace .cg05-task-main>section>.cg05-task-filters,.cg-ops-workspace .cg05-visit-page .cg05-task-main>section>.cg05-task-filters,.cg-ops-workspace .cg06-reference-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.cg-ops-workspace :is(.cg05-kpis,.cg05-task-kpis,.cg06-reference-kpis){grid-template-columns:repeat(2,minmax(0,1fr))}.cg-ops-workspace .cg05-filters,.cg-ops-workspace .cg05-task-main>section>.cg05-task-filters,.cg-ops-workspace .cg05-visit-page .cg05-task-main>section>.cg05-task-filters,.cg-ops-workspace .cg06-reference-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.cg-ops-workspace .cg05-visit-list-grid>.cg05-task-aside:last-child{grid-template-columns:minmax(0,1fr)}.cg-ops-navigation{justify-content:flex-start}.cg-ops-workspace :is(.cg05-drawer,.cg05-task-drawer){width:100%!important}.cg-ops-workspace .cg05-visit-modal{max-height:calc(100dvh - 20px)}.cg-ops-workspace .cg05-visit-modal-overlay{padding:10px}.cg-ops-page-title h1{font-size:20px}}
 @media(max-width:420px){.cg-ops-workspace :is(.cg05-form,.cg05-visit-form,.cg05-reference-geo){grid-template-columns:minmax(0,1fr)}.cg-ops-workspace .cg05-filters,.cg-ops-workspace .cg05-task-main>section>.cg05-task-filters,.cg-ops-workspace .cg05-visit-page .cg05-task-main>section>.cg05-task-filters,.cg-ops-workspace .cg06-reference-filters{grid-template-columns:minmax(0,1fr)}.cg-ops-project-picker{grid-column:1/-1}}
+
+/* Project workspace renders legacy local style after global CSS; higher specificity keeps
+   the reference spacing and responsive breakpoints authoritative for this page only. */
+.cg-ops-workspace .cg05-project-workspace .cg05-kpis{gap:10px}
+.cg-ops-workspace .cg05-project-workspace .cg05-kpi{gap:10px}
+.cg-ops-workspace .cg05-project-workspace .cg05-grid{gap:14px;grid-template-columns:minmax(0,3.15fr) minmax(210px,1fr)}
+.cg-ops-workspace .cg05-project-workspace .cg05-filters{gap:10px 12px}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer label{margin:0}
+.cg-ops-workspace .cg05-project-workspace .cg05-form{gap:10px 12px}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer>form{display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:0}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer>form>fieldset{min-height:0;overflow-y:auto;flex:1;padding:16px!important;overscroll-behavior:contain}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer>form>.cg05-footer{flex:none;padding:12px 16px!important;margin:0!important}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer>form>p{padding:0 16px;margin:0}
+@media(max-width:1000px){.cg-ops-workspace .cg05-project-workspace .cg05-grid{grid-template-columns:minmax(0,1fr)}.cg-ops-workspace .cg05-project-workspace .cg05-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.cg-ops-workspace .cg05-project-workspace .cg05-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.cg-ops-workspace .cg05-project-workspace .cg05-filters,.cg-ops-workspace .cg05-project-workspace .cg05-form{grid-template-columns:minmax(0,1fr)}}
