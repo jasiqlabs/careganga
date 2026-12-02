@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
@@ -8,7 +8,6 @@ import {
   Network,
   Phone,
   Mail,
-  Compass,
   UploadCloud,
   CheckCircle2,
   Clock,
@@ -49,8 +48,8 @@ type Detail = Draft & {
 };
 
 type Option = { value: string; label: string; kind?: string };
-type Area = { areaRef: string; name: string; level: string; status: string };
-type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string };
+type Area = { areaRef: string; name: string; level: string; status: string; parentRef:string|null };
+type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string; path:string;method:"POST"|"PATCH";body:Record<string,unknown>;nextStep:number };
 type RegistrationStatus = {
   status: string;
   branch: { branchCode: string; status: string } | null;
@@ -134,9 +133,8 @@ export function BranchDraftPanel({
   const [openingDate, setOpeningDate] = useState("");
   const [officialPhone, setOfficialPhone] = useState("");
   const [officialEmail, setOfficialEmail] = useState("");
-  const [selectedState, setSelectedState] = useState("Jharkhand");
-  const [selectedDistrict, setSelectedDistrict] = useState("Ranchi");
-  const [selectedRegion, setSelectedRegion] = useState("East Zone");
+  const [selectedState,setSelectedState]=useState("");
+  const [selectedDistrict,setSelectedDistrict]=useState("");
   const [address, setAddress] = useState("");
   const [pin, setPin] = useState("");
   const [latitude, setLatitude] = useState("");
@@ -157,36 +155,14 @@ export function BranchDraftPanel({
   // Step 7 Review
   const [ack, setAck] = useState(false);
 
-  // Photo / Logo file input + drag & drop state
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
-  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string>("");
-  const [logoFileName, setLogoFileName] = useState<string>("");
-  const [isDraggingLogo, setIsDraggingLogo] = useState<boolean>(false);
-
-  function handleLogoFileSelect(file: File | null | undefined) {
-    if (!file) return;
-    const validTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
-    if (!validTypes.has(file.type)) {
-      setError("Please select a valid JPG, PNG, or WebP image file.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setError("File size must be under 5 MB.");
-      return;
-    }
-    setError("");
-    if (logoPreviewUrl) {
-      URL.revokeObjectURL(logoPreviewUrl);
-    }
-    const preview = URL.createObjectURL(file);
-    setLogoPreviewUrl(preview);
-    setLogoFileName(file.name);
-    setMessage(`Selected "${file.name}" (${Math.round(file.size / 1024)} KB)`);
-  }
-
   // Metadata options
   const [areas, setAreas] = useState<Area[]>([]);
   const [managerOptions, setManagerOptions] = useState<Option[]>([]);
+  const areaById=useMemo(()=>new Map(areas.map(a=>[a.areaRef,a])),[areas]);
+  function ancestor(ref:string,level:string){let current=areaById.get(ref);for(let i=0;i<8&&current;i++){if(current.level===level)return current;current=current.parentRef?areaById.get(current.parentRef):undefined;}return undefined;}
+  const effectiveState=selectedState||ancestor(geographyRef,"STATE")?.areaRef||"";
+  const effectiveDistrict=selectedDistrict||ancestor(geographyRef,"DISTRICT")?.areaRef||"";
+  const blocks=areas.filter(a=>a.level==="BLOCK"&&(!effectiveState||ancestor(a.areaRef,"STATE")?.areaRef===effectiveState)&&(!effectiveDistrict||ancestor(a.areaRef,"DISTRICT")?.areaRef===effectiveDistrict));
   const [departmentOptions, setDepartmentOptions] = useState<Option[]>([]);
 
   // Operations
@@ -227,9 +203,7 @@ export function BranchDraftPanel({
     if (!canManage) return;
     let alive = true;
     void Promise.allSettled([
-      api<{ areas: Area[] }>("/geography?level=BLOCK").then((x) => {
-        if (alive) setAreas(x.areas.filter((a) => a.status === "ACTIVE"));
-      }),
+      (async()=>{let offset:number|null=0;const records:Area[]=[];do{const page:{areas:Area[];nextOffset:number|null}=await api("/geography?offset="+offset);records.push(...page.areas.filter(a=>a.status==="ACTIVE"));offset=page.nextOffset;}while(alive&&offset!==null&&offset<=50000);if(alive)setAreas(records);})(),
       api<{ options: Option[] }>("/branches/managers/options").then((x) => {
         if (alive) setManagerOptions(x.options);
       }),
@@ -270,7 +244,7 @@ export function BranchDraftPanel({
     setPin(string(s2.pinCode));
     setLatitude(s2.latitude === null || s2.latitude === undefined ? "" : String(s2.latitude));
     setLongitude(s2.longitude === null || s2.longitude === undefined ? "" : String(s2.longitude));
-    setGeographyRef(data.geographyRef || string(s2.geographyRef));
+    setGeographyRef(data.geographyRef || string(s2.geographyRef));setSelectedState("");setSelectedDistrict("");
     setManager(string(s5.managerRef));
     setDepartments(ids(s6.departmentRefs));
     setAck(s7.reviewAcknowledged === true);
@@ -336,81 +310,45 @@ export function BranchDraftPanel({
     if (ref) await open(ref);
   }
 
-  // Save current step draft
-  async function handleSaveStep(advanceToNext = false) {
-    if (!canManage || pending || busy) return;
-    const requestKey = fresh();
-    setBusy(true);
-    setError("");
-    setMessage("");
-
-    try {
-      if (!selected) {
-        // Create draft if not yet created
-        setPending({ action: "BRANCH_DRAFT_CREATE", requestKey });
-        const result = await api<{ recordRef: string; version: number }>("/branches/drafts", "POST", {
-          requestKey,
-          stage: {
-            branchName: draftName || "Untitled branch",
-            branchType,
-            openingDate: openingDate || null,
-            officialPhone,
-            officialEmail,
-            photoFiles: stagePhotos,
-            logoFiles: stageLogos
-          }
-        });
-        // If user already filled Step 2 location fields on Step 1, persist Stage 2 immediately
-        if (address.trim() || pin.trim() || latitude.trim() || longitude.trim() || geographyRef) {
-          await api("/branches/drafts/" + encodeURIComponent(result.recordRef), "PATCH", {
-            requestKey: fresh(),
-            expectedVersion: result.version ?? 1,
-            step: 2,
-            stage: {
-              geographyRef: geographyRef || null,
-              postalAddress: address,
-              pinCode: pin,
-              latitude: latitude.trim() ? Number(latitude) : null,
-              longitude: longitude.trim() ? Number(longitude) : null
-            }
-          });
-        }
-        setPending(null);
-        await refreshAfterWrite(result.recordRef);
-        setMessage("Draft saved successfully.");
-        if (advanceToNext) setStep((s) => Math.min(7, s + 1));
-      } else {
-        // Patch current step
-        setPending({ action: "BRANCH_DRAFT_SAVE", requestKey });
-        await api("/branches/drafts/" + encodeURIComponent(selected.recordRef), "PATCH", {
-          requestKey,
-          expectedVersion: selected.version,
-          step,
-          stage: currentStage()
-        });
-        setPending(null);
-        await refreshAfterWrite(selected.recordRef);
-        setMessage("Draft updated successfully.");
-        if (advanceToNext) setStep((s) => Math.min(7, s + 1));
-      }
-    } catch (e) {
-      if (
-        e &&
-        typeof e === "object" &&
-        "status" in e &&
-        typeof e.status === "number" &&
-        [400, 401, 403, 404, 409, 429].includes(e.status)
-      ) {
-        setPending(null);
-      }
-      setError(e instanceof Error ? e.message : "The save result is unknown.");
-    } finally {
-      setBusy(false);
-    }
+  const editable=canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status));
+  async function performDraft(command:Pending){
+    if(busy)return null;setBusy(true);setError("");setMessage("");setPending(command);
+    try{
+      const result=await api<{recordRef:string;version:number}>(command.path,command.method,command.body);
+      setPending(null);await refreshAfterWrite(result.recordRef);setStep(command.nextStep);
+      setMessage("The registration revision was saved.");return result;
+    }catch(e){
+      if(e&&typeof e==="object"&&"status" in e&&typeof e.status==="number"&&[400,401,403,404,409,429].includes(e.status))setPending(null);
+      setError(e instanceof Error?e.message:"Save unconfirmed. Check the original request.");return null;
+    }finally{setBusy(false);}
   }
-
+  async function handleSaveStep(advanceToNext=false){
+    if(!editable||pending||busy)return null;
+    if(!selected&&step!==1){setError("Save basic information first.");return null;}
+    if(step===2&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setError("Enter valid coordinates.");return null;}
+    const requestKey=fresh(),action=selected?"BRANCH_DRAFT_SAVE":"BRANCH_DRAFT_CREATE";
+    return performDraft({action,requestKey,path:selected?"/branches/drafts/"+encodeURIComponent(selected.recordRef):"/branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:currentStage()},nextStep:advanceToNext?Math.min(7,step+1):step});
+  }
+  async function checkOriginal(){
+    if(!pending||busy)return;
+    const command=pending;setBusy(true);setError("");
+    try{const result=await api<{status:string;recordRef:string|null}>("/branches/changes/"+command.action+"/"+encodeURIComponent(command.requestKey));
+      if(result.status==="CONFIRMED"&&result.recordRef){setPending(null);await refreshAfterWrite(result.recordRef);setStep(command.nextStep);setMessage("Original draft save confirmed.");}
+      else setError("Original save has not been confirmed. Retry the same request.");
+    }catch{setError("Original save status is unavailable.");}finally{setBusy(false);}
+  }
+  function resetDraft(){
+    if(busy||pending||submitKey)return;
+    setSelected(null);setStep(1);setDraftName("");setBranchType("Branch Office");setOpeningDate("");setOfficialPhone("");setOfficialEmail("");setAddress("");setPin("");setLatitude("");setLongitude("");setGeographyRef("");setSelectedState("");setSelectedDistrict("");setStagePhotos([]);setStageLogos([]);setRegistrationFiles([]);setAgreementFiles([]);setDocumentPhotos([]);setManager("");setDepartments([]);setAck(false);setRegistrationStatus(null);setError("");setMessage("");
+  }
+  function captureLocation(){
+    if(!navigator.geolocation){setError("Location access is unavailable; enter coordinates manually.");return;}
+    navigator.geolocation.getCurrentPosition(p=>{setLatitude(p.coords.latitude.toFixed(6));setLongitude(p.coords.longitude.toFixed(6));setMessage("Device location captured. Confirm it represents the branch.");},()=>setError("Location permission or GPS is unavailable. Enter coordinates manually."),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  }
   async function submit() {
-    if (!selected || !canManage || submissionBusy || pending) return;
+    if (!selected || !editable || !ack || submissionBusy || pending || busy) return;
+    const saved=!submitKey&&selected.stages?.["7"]?.reviewAcknowledged!==true?await handleSaveStep(false):{recordRef:selected.recordRef,version:selected.version};
+    if(!saved)return;
     const key = submitKey || fresh();
     setSubmitKey(key);
     setSubmissionBusy(true);
@@ -418,15 +356,15 @@ export function BranchDraftPanel({
     setSubmissionNotice("");
     try {
       const outcome = await api<{ status: string; message?: string }>(
-        "/branch-workflow/registrations/" + encodeURIComponent(selected.recordRef) + "/submit",
+        "/branch-workflow/registrations/" + encodeURIComponent(saved.recordRef) + "/submit",
         "POST",
-        { requestKey: key, expectedVersion: selected.version }
+        { requestKey: key, expectedVersion: saved.version }
       );
       setSubmissionNotice(outcome.message ?? "The original submission state needs confirmation.");
       if (outcome.status !== "SUBMISSION_UNCONFIRMED") setSubmitKey("");
       await loadStatus(selected.recordRef);
       await load();
-      setMessage("Branch submitted for Super Admin approval.");
+      setMessage(outcome.status==="SUBMISSION_UNCONFIRMED"?"Submission is unconfirmed. Check or retry the original request.":outcome.message??"Branch submission status updated.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Submission is unconfirmed.");
     } finally {
@@ -435,18 +373,7 @@ export function BranchDraftPanel({
   }
 
   // Calculate dynamic completion percentage
-  const completionPercentage = useMemo(() => {
-    let score = 0;
-    if (draftName.trim().length > 2) score += 20;
-    if (branchType) score += 10;
-    if (openingDate) score += 10;
-    if (address.trim().length > 5) score += 15;
-    if (officialPhone.trim() || officialEmail.trim()) score += 15;
-    if (registrationFiles.length > 0) score += 10;
-    if (agreementFiles.length > 0) score += 10;
-    if (manager) score += 10;
-    return Math.min(100, Math.max(6, score));
-  }, [draftName, branchType, openingDate, address, officialPhone, officialEmail, registrationFiles, agreementFiles, manager]);
+  const completionPercentage=Math.round(100*Object.keys(selected?.stages??{}).filter(k=>/^[1-7]$/.test(k)).length/7);
 
   const activeStepMeta = WIZARD_STEPS.find((s) => s.id === step) || WIZARD_STEPS[0];
 
@@ -457,7 +384,10 @@ export function BranchDraftPanel({
 
       {/* Notices */}
       {loading && <p role="status" className="cg-module-loading">Checking permitted Foundation branches...</p>}
-      {drafts.length === 0 && <p className="cg-module-empty" role="status" style={{ display: "none" }}>No verified branch drafts are available.</p>}
+      {pending&&<div role="alert"><p>Original save is unconfirmed.</p><button type="button" disabled={busy} onClick={()=>void checkOriginal()}>Check original save</button><button type="button" disabled={busy} onClick={()=>void performDraft(pending)}>Retry same request</button></div>}
+      <section className="cg-wizard-form-card"><h2>Branch registrations</h2><button type="button" className="cg-btn-draft" disabled={busy||!!pending||!!submitKey||!canManage} onClick={resetDraft}>New draft</button>{drafts.length===0?<p>No saved registrations.</p>:drafts.map(d=><button type="button" className="cg-btn-draft" key={d.recordRef} disabled={busy||!!pending||!!submitKey} onClick={()=>void open(d.recordRef)}>{d.branchName} · {d.status.replaceAll("_"," ")} · Step {d.currentStep}</button>)}{nextOffset!==null&&<button type="button" disabled={busy} onClick={()=>void load(nextOffset)}>Load more registrations</button>}</section>
+      {selected&&<section className="cg-wizard-form-card"><h2>Application status</h2><p>{registrationStatus?.status??selected.status}</p>{registrationStatus?.branch&&<p>Branch code: {registrationStatus.branch.branchCode}</p>}{registrationStatus?.approval&&<><p>Approval: {registrationStatus.approval.reference} · {registrationStatus.approval.status}</p>{registrationStatus.approval.history.map((v,i)=><p key={i}>{v.action} — {v.remarks}</p>)}</>}<button type="button" disabled={busy||!!pending} onClick={()=>void loadStatus(selected.recordRef).catch(()=>setError("Approval status unavailable."))}>Refresh status</button><BranchEvidenceHistory registrationRef={selected.recordRef} canRevoke={canReview&&!busy&&!pending}/></section>}
+      {canReview&&<BranchApprovalInbox/>}
       {!!error && (
         <div style={{ background: "#FEE2E2", color: "#B91C1C", padding: "0.75rem 1rem", borderRadius: "8px" }}>
           {error}
@@ -478,14 +408,14 @@ export function BranchDraftPanel({
             <div className="cg-stepper-track">
               {WIZARD_STEPS.map((s, idx) => {
                 const isActive = step === s.id;
-                const isDone = step > s.id;
+                const isDone = !!selected?.stages?.[String(s.id)];
                 return (
                   <button
                     key={s.id}
                     type="button"
                     className={`cg-step-item ${isActive ? "active" : ""} ${isDone ? "done" : ""}`}
                     onClick={() => setStep(s.id)}
-                    disabled={busy || (!selected && s.id > 1)}
+                    disabled={busy || !!pending || !!submitKey || (!selected && s.id > 1) || (!!selected&&s.id>selected.currentStep+1)}
                   >
                     <div className="cg-step-circle">{isDone ? <Check size={16} /> : s.id}</div>
                     <span className="cg-step-label">{s.label}</span>
@@ -554,83 +484,7 @@ export function BranchDraftPanel({
                     </div>
                   </div>
 
-                  <div className="cg-field-group">
-                    <label className="cg-field-label">
-                      State <span className="req">*</span>
-                    </label>
-                    <CustomDropdown
-                      options={[
-                        { value: "Jharkhand", label: "Jharkhand" },
-                        { value: "Bihar", label: "Bihar" },
-                        { value: "West Bengal", label: "West Bengal" },
-                        { value: "Uttar Pradesh", label: "Uttar Pradesh" }
-                      ]}
-                      value={selectedState}
-                      onChange={(val) => setSelectedState(val)}
-                    />
-                  </div>
-
-                  <div className="cg-field-group">
-                    <label className="cg-field-label">
-                      District <span className="req">*</span>
-                    </label>
-                    <CustomDropdown
-                      options={[
-                        { value: "Ranchi", label: "Ranchi" },
-                        { value: "Dhanbad", label: "Dhanbad" },
-                        { value: "Bokaro", label: "Bokaro" },
-                        { value: "Bankura", label: "Bankura" }
-                      ]}
-                      value={selectedDistrict}
-                      onChange={(val) => setSelectedDistrict(val)}
-                    />
-                  </div>
                 </div>
-
-                <div className="cg-form-grid-2">
-                  <div className="cg-field-group">
-                    <label className="cg-field-label">
-                      Region <span className="req">*</span>
-                    </label>
-                    <CustomDropdown
-                      options={[
-                        { value: "East Zone", label: "East Zone" },
-                        { value: "North Zone", label: "North Zone" },
-                        { value: "Central Zone", label: "Central Zone" }
-                      ]}
-                      value={selectedRegion}
-                      onChange={(val) => setSelectedRegion(val)}
-                    />
-                  </div>
-
-                  <div className="cg-field-group">
-                    <label className="cg-field-label">
-                      PIN Code <span className="req">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      className="cg-form-input no-icon"
-                      placeholder="834001"
-                      value={pin}
-                      maxLength={6}
-                      onChange={(e) => setPin(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="cg-field-group">
-                  <label className="cg-field-label">
-                    Full Address <span className="req">*</span>
-                  </label>
-                  <textarea
-                    className="cg-form-textarea"
-                    placeholder="Near ITI Road, Ranchi, Jharkhand-834001"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                  />
-                  <span className="cg-field-helper">Complete address of the branch location</span>
-                </div>
-
                 <div className="cg-form-grid-2">
                   <div className="cg-field-group">
                     <label className="cg-field-label">
@@ -665,147 +519,7 @@ export function BranchDraftPanel({
                   </div>
                 </div>
 
-                {/* GPS / Map Location Section matching Image 2 */}
-                <div className="cg-field-group">
-                  <label className="cg-field-label">
-                    GPS / Map Location <span className="req">*</span>
-                  </label>
-                  <div className="cg-map-pick-box">
-                    <button
-                      type="button"
-                      className="cg-btn-map-pick"
-                      onClick={() => {
-                        setLatitude("23.3441");
-                        setLongitude("85.3096");
-                        setMessage("GPS coordinates pinned: 23.3441° N, 85.3096° E");
-                      }}
-                    >
-                      <MapPin size={14} /> Pick Location on Map
-                    </button>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "#64748B", fontSize: "0.75rem" }}>
-                      <Compass size={16} color="#94A3B8" />
-                      <span>
-                        {latitude && longitude
-                          ? `Lat: ${latitude}, Lng: ${longitude}`
-                          : "Pick a location to preview the map"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Branch Photo / Logo Upload Section matching Image 2 */}
-                <div className="cg-field-group">
-                  <label className="cg-field-label">
-                    Branch Photo / Logo <span className="req">*</span>
-                  </label>
-                  <span className="cg-field-helper" style={{ marginBottom: "0.5rem" }}>
-                    Upload official branch photo or logo (JPG, PNG -max 5MB)
-                  </span>
-                  <div className="cg-photo-upload-row">
-                    <input
-                      ref={photoInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      style={{ display: "none" }}
-                      onChange={(e) => {
-                        handleLogoFileSelect(e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
-                    />
-                    <div
-                      className="cg-dropzone-box"
-                      style={
-                        isDraggingLogo
-                          ? {
-                              borderColor: "#4F46E5",
-                              backgroundColor: "#EEF2FF"
-                            }
-                          : undefined
-                      }
-                      onClick={() => photoInputRef.current?.click()}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setIsDraggingLogo(true);
-                      }}
-                      onDragLeave={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setIsDraggingLogo(false);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setIsDraggingLogo(false);
-                        handleLogoFileSelect(e.dataTransfer.files?.[0]);
-                      }}
-                    >
-                      <UploadCloud size={32} color="#4F46E5" />
-                      <span style={{ fontSize: "0.8125rem", color: "#334155", fontWeight: 600 }}>
-                        {isDraggingLogo ? "Drop image here" : "Drag & drop your image here"}
-                      </span>
-                      <span style={{ fontSize: "0.75rem", color: "#94A3B8" }}>or</span>
-                      <button
-                        type="button"
-                        className="cg-btn-choose-file"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          photoInputRef.current?.click();
-                        }}
-                      >
-                        Choose File
-                      </button>
-                    </div>
-                    <div className="cg-photo-preview-placeholder" style={{ position: "relative", overflow: "hidden" }}>
-                      {logoPreviewUrl ? (
-                        <>
-                          <img
-                            src={logoPreviewUrl}
-                            alt={logoFileName || "Branch Logo"}
-                            style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "8px" }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              URL.revokeObjectURL(logoPreviewUrl);
-                              setLogoPreviewUrl("");
-                              setLogoFileName("");
-                              setStageLogos([]);
-                            }}
-                            style={{
-                              position: "absolute",
-                              top: "6px",
-                              right: "6px",
-                              background: "rgba(15,23,42,0.75)",
-                              color: "#FFFFFF",
-                              border: "none",
-                              borderRadius: "50%",
-                              width: "22px",
-                              height: "22px",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              cursor: "pointer"
-                            }}
-                            title="Remove image"
-                          >
-                            <X size={12} />
-                          </button>
-                        </>
-                      ) : stageLogos.length > 0 ? (
-                        <>
-                          <CheckCircle2 size={24} color="#16A34A" />
-                          <span style={{ color: "#16A34A", fontWeight: 600 }}>Logo Attached</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>No photo yet</span>
-                          <span>Recommended size: 800 x 600 px</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <div className="cg-field-group"><label className="cg-field-label">Branch photo / logo</label>{selected&&editable?<><BranchEvidenceUploader registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_PHOTO" disabled={busy||!!pending} onVerified={ref=>setStagePhotos(old=>old.includes(ref)?old:[...old,ref])}/><BranchEvidenceUploader registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_LOGO" disabled={busy||!!pending} onVerified={ref=>setStageLogos(old=>old.includes(ref)?old:[...old,ref])}/></>:<p>Save the basic information as a draft first to attach private images.</p>}<p>Verified attachments selected: {stagePhotos.length+stageLogos.length}</p></div>
               </>
             )}
 
@@ -815,18 +529,10 @@ export function BranchDraftPanel({
                 <p style={{ fontSize: "0.875rem", color: "#475569" }}>
                   Confirm administrative Block / Subdivision geography and contact details for real-time field operations.
                 </p>
-                <div className="cg-field-group">
-                  <label className="cg-field-label">Eligible Foundation Block</label>
-                  <CustomDropdown
-                    options={areas.map((a) => ({
-                      value: a.areaRef,
-                      label: `${a.name} (${a.level})`
-                    }))}
-                    value={geographyRef}
-                    placeholder="Choose an active block"
-                    onChange={(val) => setGeographyRef(val)}
-                  />
-                </div>
+                <div className="cg-form-grid-2"><div className="cg-field-group"><label className="cg-field-label">State</label><CustomDropdown options={areas.filter(a=>a.level==="STATE").map(a=>({value:a.areaRef,label:a.name}))} value={effectiveState} placeholder="Select state" onChange={v=>{setSelectedState(v);setSelectedDistrict("");setGeographyRef("");}}/></div><div className="cg-field-group"><label className="cg-field-label">District</label><CustomDropdown options={areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===effectiveState).map(a=>({value:a.areaRef,label:a.name}))} value={effectiveDistrict} placeholder="Select district" onChange={v=>{setSelectedDistrict(v);setGeographyRef("");}}/></div></div>
+                <div className="cg-field-group"><label className="cg-field-label">Eligible Foundation Block</label><CustomDropdown options={blocks.map(a=>({value:a.areaRef,label:[a.name,ancestor(a.areaRef,"DISTRICT")?.name,ancestor(a.areaRef,"STATE")?.name].filter(Boolean).join(", ")}))} value={geographyRef} placeholder="Choose active block" onChange={setGeographyRef}/></div>
+                <div className="cg-field-group"><label className="cg-field-label">Full address</label><textarea className="cg-form-textarea" value={address} onChange={e=>setAddress(e.target.value)}/></div><div className="cg-field-group"><label className="cg-field-label">PIN code</label><input className="cg-form-input no-icon" value={pin} maxLength={6} onChange={e=>setPin(e.target.value)}/></div>
+                <div className="cg-field-group"><label className="cg-field-label">GPS / Map Location</label><button type="button" className="cg-btn-map-pick" disabled={busy||!editable} onClick={captureLocation}><MapPin size={14}/> Use device location</button><p>Confirm the coordinates below, or enter the branch coordinates manually.</p></div>
                 <div className="cg-form-grid-2">
                   <div className="cg-field-group">
                     <label className="cg-field-label">Latitude</label>
@@ -991,7 +697,7 @@ export function BranchDraftPanel({
                 <Monitor size={20} />
               </div>
               <div className="cg-status-banner-text">
-                <h4>Setup Status: Draft</h4>
+                <h4>Setup Status: {registrationStatus?.status??selected?.status??"Unsaved"}</h4>
                 <p>
                   Your branch setup is saved as a draft. Complete every step and submit it for review to start the
                   approval workflow.
@@ -1035,7 +741,7 @@ export function BranchDraftPanel({
             <button
               type="button"
               className="cg-btn-save-draft"
-              disabled={busy}
+              disabled={busy||!!pending||!!submitKey||!editable}
               onClick={() => void handleSaveStep(false)}
             >
               <Save size={14} /> Save Draft
@@ -1056,7 +762,7 @@ export function BranchDraftPanel({
                 <button
                   type="button"
                   className="cg-btn-continue"
-                  disabled={busy || draftName.trim().length < 2}
+                  disabled={busy||!!pending||!!submitKey||!editable||draftName.trim().length<2}
                   onClick={() => void handleSaveStep(true)}
                 >
                   Save & Continue <ArrowRight size={14} />
@@ -1065,7 +771,7 @@ export function BranchDraftPanel({
                 <button
                   type="button"
                   className="cg-btn-continue"
-                  disabled={busy || !ack}
+                  disabled={busy||!!pending||submissionBusy||!editable||!ack}
                   onClick={() => void submit()}
                 >
                   Submit for Approval <ShieldCheck size={14} />
@@ -1134,7 +840,7 @@ export function BranchDraftPanel({
                 <div className="cg-summary-meta-texts">
                   <span className="cg-summary-meta-label">State / District</span>
                   <span className="cg-summary-meta-val">
-                    {selectedDistrict ? `${selectedDistrict}, ${selectedState}` : "—"}
+                    {[ancestor(geographyRef,"DISTRICT")?.name,ancestor(geographyRef,"STATE")?.name].filter(Boolean).join(", ")||"—"}
                   </span>
                 </div>
               </div>
@@ -1142,8 +848,8 @@ export function BranchDraftPanel({
               <div className="cg-summary-meta-item">
                 <Network size={16} className="cg-summary-meta-icon" />
                 <div className="cg-summary-meta-texts">
-                  <span className="cg-summary-meta-label">Region</span>
-                  <span className="cg-summary-meta-val">{selectedRegion || "—"}</span>
+                  <span className="cg-summary-meta-label">Subdivision</span>
+                  <span className="cg-summary-meta-val">{ancestor(geographyRef,"SUBDIVISION")?.name||"—"}</span>
                 </div>
               </div>
 
