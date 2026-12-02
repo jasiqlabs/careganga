@@ -100,19 +100,37 @@ export function NativePartnerSettlementSummary({token,onExit,onExpired}:Props){
   ["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(summary.state);
  return <SafeAreaView style={styles.page}>
   <ScrollView contentContainerStyle={styles.content}>
-   <Text accessibilityRole="header" style={styles.title}>
-    My Foundation contributions</Text>
-   <Text style={styles.note}>Your center collects the patient's own payment.
-    Foundation assistance is reconciled separately after eligible care is completed.
-    Only real verified payouts are marked paid.</Text>
-   {button("Back to dashboard",onExit)}
+   <View style={styles.heroBanner}>
+    <View style={{flex:1}}>
+     <Text accessibilityRole="header" style={styles.heroTitle}>My Foundation Contributions</Text>
+     <Text style={styles.heroSub}>Complete Command Center · Your center collects patient payments; Foundation assistance is reconciled separately.</Text>
+    </View>
+    <Pressable accessibilityRole="button" onPress={onExit} style={styles.heroBackBtn}>
+     <Text style={styles.heroBackText}>Back</Text>
+    </Pressable>
+   </View>
    {loading&&<ActivityIndicator accessibilityLabel="Checking assigned centers"/>}
-   {!!error&&<Text accessibilityRole="alert" style={styles.note}>{error}</Text>}
+   {!!error&&<Text accessibilityRole="alert" style={styles.errorBanner}>{error}</Text>}
    {!loading&&!centers.length&&<Text style={styles.note}>
     No currently assigned healthcare center can be viewed with this role.</Text>}
    {centers.map(x=><View key={x.centerRef}>
     {button(x.centerName,()=>setCenter(x.centerRef),busy)}
    </View>)}
+   {!!summary&&<View style={styles.kpiGrid}>
+    {([
+     ["Gross Service Value",money(summary.centerGrossServicesMinor),"#EFF6FF","#BFDBFE","#2563EB"],
+     ["Patient Due",money(summary.patientPayableMinor),"#ECFDF5","#A7F3D0","#047857"],
+     ["Verified Collections",money(summary.patientCollectedVerifiedMinor),"#F5F3FF","#DDD6FE","#7C3AED"],
+     ["Partner-Attested",money(summary.partnerPatientCollectedAttestedMinor),"#FFF7ED","#FED7AA","#EA580C"],
+     ["Verified Refunds",money(summary.patientRefundedMinor),"#F0FDFA","#99F6E4","#0D9488"],
+     ["Foundation Liability",money(summary.foundationApprovedLiabilityMinor),"#EEF2FF","#C7D2FE","#1D4ED8"]
+    ] as const).map(([label,val,bg,border,accent])=>(
+     <View key={label} style={[styles.kpiCard,{backgroundColor:bg,borderColor:border,borderLeftColor:accent}]}>
+      <Text style={styles.kpiLabel}>{label}</Text>
+      <Text style={styles.kpiVal}>{val}</Text>
+     </View>
+    ))}
+   </View>}
    {!!center&&<View style={styles.panel}>
     <Text style={styles.label}>Settlement month {month}</Text>
     <View style={styles.horizontal}>
@@ -177,16 +195,26 @@ export function NativePartnerSettlementSummary({token,onExit,onExpired}:Props){
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
+ page:{flex:1,backgroundColor:"#F3F8F5"},
  content:{padding:15,paddingBottom:90,gap:12},
+ heroBanner:{backgroundColor:"#064E3B",borderRadius:14,padding:14,flexDirection:"row",alignItems:"center",gap:10},
+ heroTitle:{fontSize:19,fontWeight:"700",color:"#FFFFFF"},
+ heroSub:{fontSize:12,color:"#D1FAE5",marginTop:3,lineHeight:17},
+ heroBackBtn:{backgroundColor:"rgba(255,255,255,0.16)",borderColor:"rgba(255,255,255,0.35)",borderWidth:1,borderRadius:8,paddingHorizontal:12,paddingVertical:8,minHeight:38,justifyContent:"center"},
+ heroBackText:{color:"#FFFFFF",fontSize:12,fontWeight:"700"},
+ errorBanner:{backgroundColor:"#FEF2F2",borderColor:"#FECACA",borderWidth:1,borderRadius:10,padding:10,color:"#B91C1C",fontSize:13},
+ kpiGrid:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ kpiCard:{width:"48.5%",borderWidth:1,borderLeftWidth:4,borderRadius:12,padding:11,gap:2},
+ kpiLabel:{fontSize:11,fontWeight:"600",color:"#334155"},
+ kpiVal:{fontSize:16,fontWeight:"700",color:"#0F172A"},
  title:{fontSize:21,fontWeight:"700",color:t.text},
  label:{fontSize:16,fontWeight:"700",color:t.text},
  note:{fontSize:13,lineHeight:20,color:t.mutedText},
- panel:{backgroundColor:t.surface,borderColor:t.border,borderWidth:1,
+ panel:{backgroundColor:t.surface,borderColor:"#DCEAE2",borderWidth:1,
   borderRadius:13,padding:12,gap:11},
  amount:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",
-  gap:8,borderBottomWidth:1,borderColor:t.border,paddingVertical:6},
- figure:{fontSize:14,fontWeight:"700",color:t.text},
+  gap:8,borderBottomWidth:1,borderColor:"#ECF2EE",paddingVertical:6},
+ figure:{fontSize:14,fontWeight:"700",color:"#047857"},
  horizontal:{flexDirection:"row",gap:8,flexWrap:"wrap"},
  button:{minHeight:48,padding:11,justifyContent:"center",
   borderWidth:1,borderColor:t.border,borderRadius:9},

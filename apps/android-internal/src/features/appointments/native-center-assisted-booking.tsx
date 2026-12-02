@@ -243,11 +243,15 @@ export function NativeCenterAssistedBooking({token,onExit,onExpired,
  const date=centerZone?TODAY(offset,centerZone):"";
  return <SafeAreaView style={styles.page} edges={["left","right"]}>
   <ScrollView contentContainerStyle={styles.content}>
-   {button("Back to Foundation home",onExit,busy)}
-   <Text accessibilityRole="header" style={styles.pageTitle}>Authorized Patient Booking</Text>
-   <Text style={styles.note}>Use only your assigned center. A signed-in, independently
-    verified patient must issue a fresh 15-minute one-time code to authorize
-    one hold. Verify the actual contribution before telling the patient what is due.</Text>
+   <View style={styles.heroBanner}>
+    <View style={{flex:1}}>
+     <Text accessibilityRole="header" style={styles.heroTitle}>Authorized Patient Booking</Text>
+     <Text style={styles.heroSub}>Assigned center only · Verified patient must supply a fresh 15-minute one-time code.</Text>
+    </View>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onExit} style={styles.heroBackBtn}>
+     <Text style={styles.heroBackText}>Back</Text>
+    </Pressable>
+   </View>
    {loading&&<ActivityIndicator/>}
    {!!message&&<Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
    <Text style={styles.note}>Assigned healthcare center</Text>
@@ -329,21 +333,26 @@ export function NativeCenterAssistedBooking({token,onExit,onExpired,
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
+ page:{flex:1,backgroundColor:"#F3F8F5"},
  content:{padding:18,paddingBottom:56,gap:14,width:"100%",maxWidth:760,alignSelf:"center"},
+ heroBanner:{backgroundColor:"#064E3B",borderRadius:14,padding:14,flexDirection:"row",alignItems:"center",gap:10},
+ heroTitle:{fontSize:19,fontWeight:"700",color:"#FFFFFF"},
+ heroSub:{fontSize:12,color:"#D1FAE5",marginTop:3,lineHeight:17},
+ heroBackBtn:{backgroundColor:"rgba(255,255,255,0.16)",borderColor:"rgba(255,255,255,0.35)",borderWidth:1,borderRadius:8,paddingHorizontal:12,paddingVertical:8,minHeight:38,justifyContent:"center"},
+ heroBackText:{color:"#FFFFFF",fontSize:12,fontWeight:"700"},
  pageTitle:{fontSize:23,fontWeight:"800",color:t.sidebar,marginBottom:4},
  title:{fontSize:18,fontWeight:"700",color:t.text},
  note:{fontSize:13,lineHeight:19,color:t.mutedText},
  error:{fontSize:13,color:t.error},
  row:{flexDirection:"row",flexWrap:"wrap",gap:8},
- card:{padding:16,borderWidth:1,borderColor:t.border,borderRadius:14,
+ card:{padding:16,borderWidth:1,borderColor:"#DCEAE2",borderRadius:14,
   backgroundColor:t.surface,gap:12,
     shadowColor:t.sidebar,shadowOpacity:0.045,
     shadowOffset:{width:0,height:2},shadowRadius:8,elevation:1},
  input:{borderWidth:1,borderColor:t.border,borderRadius:10,
   minHeight:48,padding:12,color:t.text,backgroundColor:t.surface},
  button:{minHeight:48,borderRadius:10,padding:12,
-  backgroundColor:t.primary,justifyContent:"center"},
+  backgroundColor:"#0F6E38",justifyContent:"center"},
  buttonText:{color:t.primaryText,fontWeight:"700",fontSize:13},
  disabled:{opacity:0.45}
 });

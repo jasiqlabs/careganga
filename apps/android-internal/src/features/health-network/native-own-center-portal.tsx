@@ -119,6 +119,7 @@ export function NativeOwnCenterPortal({token,onExit,onExpired,canViewSettlements
   }
   void open(ref);
  }
+ const [tab,setTab]=useState<"doctors"|"presentation"|"finance"|"offers"|"support">("doctors");
  const {pad}=useHealthResponsive();
  return <SafeAreaView style={cgHealthSharedStyles.screen}>
   <ScrollView contentContainerStyle={[cgHealthSharedStyles.content,{padding:pad}]}>
@@ -149,9 +150,6 @@ export function NativeOwnCenterPortal({token,onExit,onExpired,canViewSettlements
     </Pressable>)}
    </HealthSectionCard>
    {active&&draft&&<View style={styles.panel}>
-    {canViewSettlements&&active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-      <NativeOwnCenterMis key={active.centerRef} token={token}
-       centerRef={active.centerRef} onExpired={onExpired}/>}
     <Text style={styles.heading}>{draft.displayName}</Text>
     <Text style={styles.note}>Provider: {active.providerStatus} ·
      Center: {active.status} · Access: {active.accessState} ·
@@ -173,21 +171,35 @@ export function NativeOwnCenterPortal({token,onExit,onExpired,canViewSettlements
         {text:"Submit",onPress:()=>void submit()}
        ]),busy||uncertain||!proof)}
     </>}
-    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-     <NativePartnerPublicOffers token={token} mode="partner"
+    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&<>
+     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+      {([
+       ["doctors","Doctors & Fees"],
+       ["presentation","Presentation"],
+       ...(canViewSettlements?[["finance","Finance & MIS"]]:[]),
+       ["offers","Offers"],
+       ["support","Support & Ops"]
+      ] as const).map(([k,lbl])=>(
+       <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}}
+        onPress={()=>setTab(k as typeof tab)}
+        style={[styles.tabPill,tab===k&&styles.greenBtn]}>
+        <Text style={[styles.text,tab===k&&styles.greenBtnText]}>{lbl}</Text>
+       </Pressable>
+      ))}
+     </ScrollView>
+     {tab==="doctors"&&<NativeDoctorCenterFees token={token} centerRef={active.centerRef}
+      canManage canVerify={false} onExpired={onExpired}/>}
+     {tab==="presentation"&&<NativeCenterContentEditor token={token} centerRef={active.centerRef}
+      canManage onExpired={onExpired}/>}
+     {tab==="finance"&&canViewSettlements&&<NativeOwnCenterMis key={active.centerRef} token={token}
       centerRef={active.centerRef} onExpired={onExpired}/>}
-    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-      <NativeCenterContentEditor token={token} centerRef={active.centerRef}
-       canManage onExpired={onExpired}/>}
-    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-      <NativeDoctorCenterFees token={token} centerRef={active.centerRef}
-       canManage canVerify={false} onExpired={onExpired}/>}
-    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-      <NativeCenterSupportDesk token={token} centerRef={active.centerRef}
-       onExpired={onExpired}/>}
-    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-      <NativeCenterErpCapabilityPanel token={token} centerRef={active.centerRef}
-       onExpired={onExpired}/>}
+     {tab==="offers"&&<NativePartnerPublicOffers token={token} mode="partner"
+      centerRef={active.centerRef} onExpired={onExpired}/>}
+     {tab==="support"&&<>
+      <NativeCenterSupportDesk token={token} centerRef={active.centerRef} onExpired={onExpired}/>
+      <NativeCenterErpCapabilityPanel token={token} centerRef={active.centerRef} onExpired={onExpired}/>
+     </>}
+    </>}
     {active.status!=="PENDING"&&<Text style={styles.note}>
      This center is not an editable pending draft. Current confirmed information
      remains read-only; contact the Foundation for a new approved change.</Text>}
@@ -200,8 +212,17 @@ export function NativeOwnCenterPortal({token,onExit,onExpired,canViewSettlements
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
+ page:{flex:1,backgroundColor:"#F3F8F5"},
  content:{padding:15,gap:12,paddingBottom:100},
+ heroBanner:{backgroundColor:"#064E3B",borderRadius:14,padding:14,flexDirection:"row",alignItems:"center",gap:10},
+ heroTitle:{fontSize:19,fontWeight:"700",color:"#FFFFFF"},
+ heroSub:{fontSize:12,color:"#D1FAE5",marginTop:3,lineHeight:17},
+ heroBackBtn:{backgroundColor:"rgba(255,255,255,0.16)",borderColor:"rgba(255,255,255,0.35)",borderWidth:1,borderRadius:8,paddingHorizontal:12,paddingVertical:8,minHeight:38,justifyContent:"center"},
+ heroBackText:{color:"#FFFFFF",fontSize:12,fontWeight:"700"},
+ tabRow:{flexDirection:"row",gap:8,paddingVertical:4},
+ tabPill:{borderWidth:1,borderColor:"#CBD5E1",backgroundColor:"#FFFFFF",borderRadius:9,paddingHorizontal:13,paddingVertical:9,minHeight:40,justifyContent:"center"},
+ greenBtn:{backgroundColor:"#0F6E38",borderColor:"#0F6E38"},
+ greenBtnText:{color:"#FFFFFF"},
  title:{fontSize:21,fontWeight:"700",color:t.text},
  heading:{fontSize:17,fontWeight:"700",color:t.text},
  note:{fontSize:13,color:t.mutedText,lineHeight:19},
