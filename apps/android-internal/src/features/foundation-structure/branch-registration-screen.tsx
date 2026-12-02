@@ -110,7 +110,8 @@ type Detail = Draft & {
 };
 
 type Option = { value: string; label: string; kind?: string };
-type Area = { areaRef: string; name: string; level: string; status: string };
+type Area = { areaRef: string; name: string; level: string; status: string; parentRef:string|null };
+const branchTypes=["Branch Office","Regional Office","Head Office","District Hub","City Center"];
 type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string; path:string;method:"POST"|"PATCH";body:Record<string,unknown>;nextStep:number };
 type Status = {
   status: string;
@@ -258,6 +259,11 @@ export function BranchRegistrationScreen({
 
   // Option lists
   const [areas, setAreas] = useState<Area[]>([]);
+  const [wizardState,setWizardState]=useState(""),[wizardDistrict,setWizardDistrict]=useState("");
+  const areaById=useMemo(()=>new Map(areas.map(a=>[a.areaRef,a])),[areas]);
+  function ancestor(ref:string,level:string){let current=areaById.get(ref);for(let i=0;i<8&&current;i++){if(current.level===level)return current;current=current.parentRef?areaById.get(current.parentRef):undefined;}return undefined;}
+  const effectiveState=wizardState||ancestor(area,"STATE")?.areaRef||"",effectiveDistrict=wizardDistrict||ancestor(area,"DISTRICT")?.areaRef||"";
+  const eligibleBlocks=areas.filter(a=>a.level==="BLOCK"&&(!effectiveState||ancestor(a.areaRef,"STATE")?.areaRef===effectiveState)&&(!effectiveDistrict||ancestor(a.areaRef,"DISTRICT")?.areaRef===effectiveDistrict));
   const [managers, setManagers] = useState<Option[]>([]);
   const [departments, setDepartments] = useState<Option[]>([]);
 
@@ -330,9 +336,7 @@ export function BranchRegistrationScreen({
 
     if (canManage) {
       void Promise.allSettled([
-        api<{ areas: Area[] }>(token, "geography?level=BLOCK").then((x) => {
-          if (alive) setAreas(x.areas.filter((r) => r.status === "ACTIVE"));
-        }),
+        (async()=>{const records:Area[]=[];let offset:number|null=0;do{const page:{areas:Area[];nextOffset:number|null}=await api(token,"geography?offset="+offset);if(!Array.isArray(page.areas)||(page.nextOffset!==null&&(!Number.isInteger(page.nextOffset)||page.nextOffset<=offset)))throw Error("Geography list unavailable");records.push(...page.areas.filter(a=>a.status==="ACTIVE"));offset=page.nextOffset;}while(alive&&offset!==null&&offset<=50000);if(alive)setAreas(records);})(),
         api<{ options: Option[] }>(token, "branches/managers/options").then((x) => {
           if (alive) setManagers(x.options);
         }),
@@ -445,7 +449,7 @@ export function BranchRegistrationScreen({
     setRegistrationFiles(list(s3.registrationFiles));
     setAgreementFiles(list(s4.agreementFiles));
     setExtraPhotos(list(s4.photoFiles));
-    setArea(value(s2.geographyRef));
+    setArea(value(s2.geographyRef));setWizardState("");setWizardDistrict("");
     setAddress(value(s2.postalAddress));
     setPin(value(s2.pinCode));
     setLatitude(s2.latitude === null || s2.latitude === undefined ? "" : String(s2.latitude));
@@ -529,7 +533,7 @@ export function BranchRegistrationScreen({
     }catch(e){setMessage(friendly(e));}finally{setBusy(false);}
   }
   function resetDraft(){
-    if(busy||pending||submissionKey)return;setMode("WIZARD");setSelected(null);setStep(1);setName("");setBranchType("");setOpeningDate("");setPhone("");setOfficialEmail("");setAddress("");setPin("");setLatitude("");setLongitude("");setArea("");setPhotos([]);setLogos([]);setRegistrationFiles([]);setAgreementFiles([]);setExtraPhotos([]);setManager("");setDepartmentRefs([]);setReviewed(false);setStatus(null);setMessage("");
+    if(busy||pending||submissionKey)return;setMode("WIZARD");setSelected(null);setStep(1);setName("");setBranchType("Branch Office");setOpeningDate("");setPhone("");setOfficialEmail("");setAddress("");setPin("");setLatitude("");setLongitude("");setArea("");setWizardState("");setWizardDistrict("");setPhotos([]);setLogos([]);setRegistrationFiles([]);setAgreementFiles([]);setExtraPhotos([]);setManager("");setDepartmentRefs([]);setReviewed(false);setStatus(null);setMessage("");
   }
   async function captureLocation(){
     try{const permission=await Location.requestForegroundPermissionsAsync();if(!permission.granted){setMessage("Location permission denied. Enter coordinates manually.");return;}const p=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});setLatitude(p.coords.latitude.toFixed(6));setLongitude(p.coords.longitude.toFixed(6));setMessage("Device location captured. Confirm it represents the branch.");}
@@ -981,7 +985,7 @@ export function BranchRegistrationScreen({
               {!!branchWrite&&<View style={styles.card}><Text style={styles.help}>Original change is unconfirmed. Retry with the same request key.</Text><Pressable style={styles.button} disabled={busy} onPress={()=>void sendBranchWrite(branchWrite)}><Text style={styles.buttonText}>Confirm original change</Text></Pressable></View>}
               {branchEdit&&<View style={styles.card}><Text style={styles.sectionHeading}>Edit branch details</Text>
                 {([["branchName","Branch name"],["branchType","Branch type"],["openingDate","Opening date (YYYY-MM-DD)"],["postalAddress","Postal address"],["pinCode","PIN code"],["latitude","Latitude"],["longitude","Longitude"],["officialPhone","Official phone"],["officialEmail","Official email"]] as const).map(([key,label])=><View key={key} style={styles.field}><Text style={styles.label}>{label}</Text><TextInput style={styles.input} value={branchEdit[key]} editable={!busy&&!branchWrite} onChangeText={v=>setBranchEdit(old=>old?{...old,[key]:v}:null)}/></View>)}
-                {canAdmin&&<><NativeCustomDropdown label="Foundation block" options={[...(!areas.some(a=>a.areaRef===selectedOperating.geographyRef)?[{value:selectedOperating.geographyRef,label:selectedOperating.areaName??"Current block"}]:[]),...areas.map(a=>({value:a.areaRef,label:a.name}))]} value={branchEdit.geographyRef} onChange={v=>setBranchEdit(old=>old?{...old,geographyRef:v}:null)}/><NativeCustomDropdown label="Branch manager" options={[...(!managers.some(m=>m.value===selectedOperating.managerRef)?[{value:selectedOperating.managerRef,label:selectedOperating.managerName??"Current manager"}]:[]),...managers]} value={branchEdit.managerRef} onChange={v=>setBranchEdit(old=>old?{...old,managerRef:v}:null)}/></>}
+                {canAdmin&&<><NativeCustomDropdown label="Foundation block" options={[...(!areas.some(a=>a.areaRef===selectedOperating.geographyRef)?[{value:selectedOperating.geographyRef,label:selectedOperating.areaName??"Current block"}]:[]),...areas.filter(a=>a.level==="BLOCK").map(a=>({value:a.areaRef,label:a.name}))]} value={branchEdit.geographyRef} onChange={v=>setBranchEdit(old=>old?{...old,geographyRef:v}:null)}/><NativeCustomDropdown label="Branch manager" options={[...(!managers.some(m=>m.value===selectedOperating.managerRef)?[{value:selectedOperating.managerRef,label:selectedOperating.managerName??"Current manager"}]:[]),...managers]} value={branchEdit.managerRef} onChange={v=>setBranchEdit(old=>old?{...old,managerRef:v}:null)}/></>}
                 <Pressable style={styles.button} disabled={busy||!!branchWrite} onPress={()=>changeBranch("operating-branches/"+selectedOperating.branchRef,"PATCH",{...branchEdit,expectedVersion:selectedOperating.version,openingDate:branchEdit.openingDate||null,latitude:branchEdit.latitude===""?null:Number(branchEdit.latitude),longitude:branchEdit.longitude===""?null:Number(branchEdit.longitude),geographyRef:canAdmin?branchEdit.geographyRef:selectedOperating.geographyRef,managerRef:canAdmin?branchEdit.managerRef:selectedOperating.managerRef})}><Text style={styles.buttonText}>Save changes</Text></Pressable>
                 <Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchEdit(null)}><Text style={styles.help}>Cancel</Text></Pressable>
               </View>}
@@ -1156,13 +1160,7 @@ export function BranchRegistrationScreen({
                     </View>
                     <View style={styles.field}>
                       <Text style={styles.label}>Branch Type *</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={branchType}
-                        onChangeText={setBranchType}
-                        placeholder="e.g. Regional Office, Branch Office"
-                        placeholderTextColor="#94A3B8"
-                      />
+                      <NativeCustomDropdown value={branchType} options={[...branchTypes.map(v=>({value:v,label:v})),...(branchType&&!branchTypes.includes(branchType)?[{value:branchType,label:branchType}]:[])]} onChange={v=>{if(editable&&!busy&&!pending)setBranchType(v);}}/>
                     </View>
                     <View style={styles.field}>
                       <Text style={styles.label}>Opening Date (YYYY-MM-DD) *</Text>
@@ -1201,7 +1199,9 @@ export function BranchRegistrationScreen({
                 )}
 
                 {step === 2 && (
-                  <View style={{ gap: 10, marginTop: 6 }}><NativeCustomDropdown label="Foundation block" options={areas.map(a=>({value:a.areaRef,label:a.name+" ("+a.level+")"}))} value={area} onChange={setArea}/><Pressable style={styles.button} disabled={busy||!editable} onPress={()=>void captureLocation()}><Text style={styles.buttonText}>Use device location</Text></Pressable><Text style={styles.help}>Confirm GPS coordinates or enter them manually.</Text>
+                  <View style={{ gap: 10, marginTop: 6 }}><NativeCustomDropdown label="State" options={areas.filter(a=>a.level==="STATE").map(a=>({value:a.areaRef,label:a.name}))} value={effectiveState} onChange={v=>{if(editable&&!busy&&!pending){setWizardState(v);setWizardDistrict("");setArea("");}}}/>
+                  <NativeCustomDropdown label="District" options={areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===effectiveState).map(a=>({value:a.areaRef,label:a.name}))} value={effectiveDistrict} onChange={v=>{if(editable&&!busy&&!pending){setWizardDistrict(v);setArea("");}}}/>
+                  <NativeCustomDropdown label="Foundation block" options={eligibleBlocks.map(a=>({value:a.areaRef,label:[a.name,ancestor(a.areaRef,"DISTRICT")?.name].filter(Boolean).join(", ")}))} value={area} onChange={v=>{if(editable&&!busy&&!pending)setArea(v);}}/><Pressable style={styles.button} disabled={busy||!editable} onPress={()=>void captureLocation()}><Text style={styles.buttonText}>Use device location</Text></Pressable><Text style={styles.help}>Confirm GPS coordinates or enter them manually.</Text>
                     <View style={styles.field}>
                       <Text style={styles.label}>Full Postal Address *</Text>
                       <TextInput
