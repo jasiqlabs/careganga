@@ -3,7 +3,8 @@ import {Pressable,StyleSheet,Text,View} from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import {File,UploadType} from "expo-file-system";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
+import {IconCheckCircle,IconFileText,IconFolder,IconRefresh} from "../dashboard/dashboard-icons";
+import {CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthNotice,HealthSectionCard,HealthStatusBadge} from "./native-health-theme";
 import {identityRequest} from "../identity-access/http-client";
 type Kind="HEALTH_DOCTOR_LICENSE"|"HEALTH_DOCTOR_PORTRAIT";
 type Props={token:string;doctorRef:string;version:number;classification:Kind;
@@ -145,34 +146,39 @@ export function NativeDoctorEvidenceUploader({token,doctorRef,version,classifica
     "Actual private doctor licence scanner-verified; Foundation approval is separate.");
   }catch(e){setUncertain(true);fail(e)}finally{setBusy(false)}
  }
- return <View style={styles.panel}>
-  <Text style={styles.heading}>{portrait?"Optional professional portrait":
-   "Private professional licence evidence"}</Text>
-  <Text style={styles.note}>Uploading a file does not approve the doctor.
-   Only clean verified original evidence can be submitted.</Text>
-  {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-  {button(picked?"Chosen: "+picked.name:"Choose original proof",()=>void choose(),
-   busy||uncertain)}
-  {button("Upload private proof",()=>void upload(),
-   busy||uncertain||!picked||verified)}
-  {!!intent&&button("Check same original upload",()=>void check(),busy)}
+ return <HealthSectionCard
+  title={portrait?"Optional professional portrait":"Private professional licence evidence"}
+  icon={<IconFileText size={16} color="#FFFFFF"/>}
+ >
+  <Text style={styles.note}>Uploading a file does not approve the doctor. Only clean verified original evidence can be submitted.</Text>
+  {!!notice&&<HealthNotice text={notice}/>}
+  <HealthButton label={picked?"Chosen: "+picked.name:"Choose original proof"} variant="outline"
+   disabled={busy||uncertain}
+   icon={<IconFolder size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>void choose()}/>
+  <HealthButton label="Upload private proof" variant="primary"
+   disabled={busy||uncertain||!picked||verified}
+   icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+   onPress={()=>void upload()}/>
+  {!!intent&&<HealthButton label="Check same original upload" variant="outline" disabled={busy}
+   icon={<IconRefresh size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>void check()}/>}
   {files.filter(x=>x.classification===classification).map(x=>
-   <View key={x.fileRef}>
-    <Text style={styles.note}>{x.status.replaceAll("_"," ")}</Text>
+   <View key={x.fileRef} style={styles.fileCard}>
+    <HealthStatusBadge status={x.status}/>
     {x.cleanVerified&&x.currentVersion&&
-     button("Use current verified evidence",()=>onVerified(x.fileRef,x.fileVersion))}
+     <HealthButton label="Use current verified evidence" variant="mint"
+      icon={<IconCheckCircle size={14} color={CG_HEALTH_COLORS.greenPrimary}/>}
+      onPress={()=>onVerified(x.fileRef,x.fileVersion)}/>}
    </View>)}
-  {uncertain&&<Text style={styles.note}>Outcome uncertain. Recheck the original
-   intent before attempting another upload.</Text>}
- </View>;
+  {uncertain&&<HealthNotice error text="Outcome uncertain. Recheck the original intent before attempting another upload."/>}
+ </HealthSectionCard>;
 }
 const styles=StyleSheet.create({
- panel:{padding:12,borderWidth:1,borderColor:t.border,
-  backgroundColor:t.surface,borderRadius:12,gap:8},
- heading:{fontSize:15,fontWeight:"700",color:t.text},
- note:{fontSize:13,color:t.mutedText,lineHeight:19},
- text:{fontSize:13,color:t.text,fontWeight:"600"},
- button:{minHeight:45,borderWidth:1,borderColor:t.border,
-  borderRadius:9,padding:10,justifyContent:"center"},
- disabled:{opacity:.4}
+ note:{fontSize:12.5,color:CG_HEALTH_COLORS.textMuted,lineHeight:18,fontFamily:CG_HEALTH_FONT},
+ text:{fontSize:13,color:CG_HEALTH_COLORS.text,fontWeight:"600",fontFamily:CG_HEALTH_FONT},
+ button:{minHeight:45,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,
+  borderRadius:10,padding:10,justifyContent:"center"},
+ disabled:{opacity:.4},
+ fileCard:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:10,padding:10,gap:8,flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}
 });

@@ -84,6 +84,7 @@ export interface ModuleActionHandlers {
   openCenterContentPublisher: () => void;
   openHealthProviderManagement: () => void;
   openHealthReviews: () => void;
+  openErpGrantReviews: () => void;
   openDocuments: () => void;
   openNotifications: () => void;
   openCommunications: () => void;
@@ -573,6 +574,19 @@ export function getAuthorizedModules(
       iconBg: "#F3E8FF",
       iconColor: "#7C3AED",
       onOpen: handlers.openHealthReviews
+    });
+  }
+  if ((roleActions.includes("approvals.review") && roleActions.includes("health.providers.verify")) || roleActions.includes("health.centers.publish")) {
+    list.push({
+      key: "erpGrantReviews",
+      title: "Optional Capability Approvals",
+      shortLabel: "Capability Grants",
+      description: "Review and apply optional center ERP capability grants.",
+      category: "HEALTHCARE ASSISTANCE",
+      iconName: "shield",
+      iconBg: "#DCFCE7",
+      iconColor: "#0F6E38",
+      onOpen: handlers.openErpGrantReviews
     });
   }
 

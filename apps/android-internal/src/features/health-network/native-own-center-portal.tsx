@@ -1,15 +1,22 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,View}
+import {Alert,Pressable,ScrollView,StyleSheet,Text,View}
  from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {IconBuilding,IconRefresh} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,HealthButton,HealthHeroHeader,HealthLoadingSkeleton,
+ HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles,useHealthResponsive
+} from "./native-health-theme";
 import {NativeHealthCenterEditor,type CenterDraft} from "./native-health-center-editor";
 import {NativeHealthEvidenceUploader} from "./native-health-evidence-uploader";
 import {NativeDoctorCenterFees} from "./native-doctor-center-fees";
 import {NativeCenterContentEditor} from "./native-center-content-editor";
 import {NativePartnerPublicOffers} from "./native-partner-public-offers";
+import {NativeCenterSupportDesk} from "./native-center-support-desk";
+import {NativeCenterErpCapabilityPanel} from "./native-center-erp-capability-panel";
 import {NativeOwnCenterMis} from "../mis-reporting/native-own-center-mis";
 type Row={centerRef:string;name:string;providerName:string;version:number;status:string};
 type Detail={centerRef:string;providerRef:string;version:number;center:CenterDraft;
@@ -112,23 +119,35 @@ export function NativeOwnCenterPortal({token,onExit,onExpired,canViewSettlements
   }
   void open(ref);
  }
- return <SafeAreaView style={styles.page}>
-  <ScrollView contentContainerStyle={styles.content}>
-   <Text accessibilityRole="header" style={styles.title}>My healthcare center</Text>
-   <Text style={styles.note}>Only your assigned center can be edited.
-    The Foundation separately approves registration and publication.</Text>
-   {button("Back to dashboard",onExit)}
-   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-   {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-   {uncertain&&<Text style={styles.error}>The last change may have committed.
-    Recheck the original center before attempting a different request.</Text>}
-   {loading&&<ActivityIndicator accessibilityLabel="Checking assigned centers"/>}
-   {!loading&&!centers.length&&<Text style={styles.note}>
-    No currently assigned center is available.</Text>}
-   {centers.map(c=><View key={c.centerRef}>
-    {button(c.name+" · "+c.providerName+" · "+c.status.replaceAll("_"," "),()=>selectCenter(c.centerRef),
-     busy||uncertain)}
-   </View>)}
+ const {pad}=useHealthResponsive();
+ return <SafeAreaView style={cgHealthSharedStyles.screen}>
+  <ScrollView contentContainerStyle={[cgHealthSharedStyles.content,{padding:pad}]}>
+   <HealthHeroHeader
+    eyebrow="Center Portal"
+    title="My healthcare center"
+    subtitle="Only your assigned center can be edited. The Foundation separately approves registration and publication."
+    onBack={onExit}
+    rightAction={<HealthButton label="Refresh" variant="mint"
+     disabled={busy||(uncertain&&!!selectedRef.current)}
+     icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenDark}/>}
+     onPress={()=>{setLoading(true);void list().catch(fail).finally(()=>setLoading(false));}}/>}
+   />
+   <HealthNotice text={error} error/>
+   <HealthNotice text={notice}/>
+   {uncertain&&<HealthNotice text="The last change may have committed. Recheck the original center before attempting a different request." error/>}
+   <HealthSectionCard title={`Assigned Centers (${centers.length})`} icon={<IconBuilding size={16} color="#FFFFFF"/>}>
+    {loading&&<HealthLoadingSkeleton rows={2}/>}
+    {!loading&&!centers.length&&<Text style={cgHealthSharedStyles.itemMeta}>No currently assigned center is available.</Text>}
+    {!loading&&centers.map(c=><Pressable key={c.centerRef} accessibilityRole="button"
+     disabled={busy||uncertain} onPress={()=>selectCenter(c.centerRef)}
+     style={[cgHealthSharedStyles.itemCard,active?.centerRef===c.centerRef&&cgHealthSharedStyles.itemCardSelected]}>
+     <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <Text style={cgHealthSharedStyles.itemTitle}>{c.name}</Text>
+      <HealthStatusBadge status={c.status}/>
+     </View>
+     <Text style={cgHealthSharedStyles.itemMeta}>{c.providerName}</Text>
+    </Pressable>)}
+   </HealthSectionCard>
    {active&&draft&&<View style={styles.panel}>
     {canViewSettlements&&active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
       <NativeOwnCenterMis key={active.centerRef} token={token}
@@ -163,6 +182,12 @@ export function NativeOwnCenterPortal({token,onExit,onExpired,canViewSettlements
     {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
       <NativeDoctorCenterFees token={token} centerRef={active.centerRef}
        canManage canVerify={false} onExpired={onExpired}/>}
+    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
+      <NativeCenterSupportDesk token={token} centerRef={active.centerRef}
+       onExpired={onExpired}/>}
+    {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
+      <NativeCenterErpCapabilityPanel token={token} centerRef={active.centerRef}
+       onExpired={onExpired}/>}
     {active.status!=="PENDING"&&<Text style={styles.note}>
      This center is not an editable pending draft. Current confirmed information
      remains read-only; contact the Foundation for a new approved change.</Text>}

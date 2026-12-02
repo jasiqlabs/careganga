@@ -1,8 +1,10 @@
 import {useCallback,useEffect,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View}
+import {ActivityIndicator,Alert,StyleSheet,Text,TextInput,View}
  from "react-native";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
+import {IconCheckCircle,IconKey,IconRefresh,IconSearch,IconShieldCheck} from "../dashboard/dashboard-icons";
+import {CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles} from "./native-health-theme";
 type Candidate={accountRef:string;displayName:string};
 type Assignment={linkRef:string;status:string;accountName:string};
 type Proposal={linkRef:string;doctorName:string};
@@ -24,12 +26,6 @@ async function source<T>(token:string,path:string,method:"GET"|"POST"="GET",
  ),{status:response.status});
  return response.json() as Promise<T>;
 }
-const control=(label:string,fn:()=>void,disabled=false)=>
- <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-  disabled={disabled} onPress={fn}
-  style={[styles.button,disabled&&styles.disabled]}>
-  <Text style={styles.text}>{label}</Text>
- </Pressable>;
 export function NativeClinicianAccountLinkReviewer({token,doctorRef,
  onExpired}:ReviewerProps){
  const [assignment,setAssignment]=useState<Assignment|null>(null);
@@ -88,48 +84,63 @@ export function NativeClinicianAccountLinkReviewer({token,doctorRef,
   }catch(e){setUncertain(true);fail(e)}
   finally{setBusy(false)}
  }
- return <View style={styles.panel}>
-  <Text style={styles.heading}>Verified doctor login assignment</Text>
-  <Text style={styles.note}>Only an original Foundation CG14 reviewer can
-   propose or revoke this account match. A staff name or contact alone is not
-   proof of professional identity; doctor acceptance is mandatory.</Text>
-  {loading&&<ActivityIndicator accessibilityLabel="Checking clinician account"/>}
-  {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-  {!!assignment?<View style={styles.panel}>
-   <Text style={styles.text}>Assigned account: {assignment.accountName}</Text>
+ return <HealthSectionCard
+  title="Verified doctor login assignment"
+  icon={<IconKey size={16} color="#FFFFFF"/>}
+  rightSlot={<HealthButton label="Refresh" variant="outline" disabled={busy}
+   icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>{setBusy(true);void refresh().catch(fail).finally(()=>setBusy(false));}}/>}
+ >
+  <Text style={styles.note}>Only an original Foundation CG14 reviewer can propose or revoke this account match. A staff name or contact alone is not proof of professional identity; doctor acceptance is mandatory.</Text>
+  {loading&&<ActivityIndicator color={CG_HEALTH_COLORS.greenPrimary} accessibilityLabel="Checking clinician account"/>}
+  {!!error&&<HealthNotice error text={error}/>}
+  {!!notice&&<HealthNotice text={notice}/>}
+  {!!assignment?<View style={styles.card}>
+   <View style={styles.rowBetween}>
+    <Text style={styles.cardTitle}>Assigned account: {assignment.accountName}</Text>
+    <HealthStatusBadge status={assignment.status}/>
+   </View>
    <Text style={styles.note}>State: {assignment.status==="ACTIVE"?
     "Personally accepted":"Awaiting doctor's own acceptance"}</Text>
-   {control("Revoke original clinician account link",()=>Alert.alert(
-    "Revoke this doctor's login assignment?",
-    "Existing professional and appointment records remain; current access changes.",[
-     {text:"Keep assignment",style:"cancel"},
-     {text:"Revoke",style:"destructive",onPress:()=>void revoke()}
-    ]),busy||uncertain)}
-  </View>:<>
+   <HealthButton label="Revoke original clinician account link" variant="danger"
+    disabled={busy||uncertain}
+    onPress={()=>Alert.alert(
+     "Revoke this doctor's login assignment?",
+     "Existing professional and appointment records remain; current access changes.",[
+      {text:"Keep assignment",style:"cancel"},
+      {text:"Revoke",style:"destructive",onPress:()=>void revoke()}
+     ])}/>
+  </View>:<View style={styles.stack}>
+   <Text style={cgHealthSharedStyles.fieldLabel}>Find eligible staff account</Text>
    <TextInput accessibilityLabel="Find verified doctor's registered staff account"
-    style={styles.input} value={search} onChangeText={setSearch}
+    style={cgHealthSharedStyles.input} value={search} onChangeText={setSearch}
     maxLength={80} editable={!busy&&!uncertain}
+    placeholderTextColor={CG_HEALTH_COLORS.textLight}
     placeholder="Search eligible staff account by name"/>
-   {control("Find eligible staff accounts",()=>void lookup(),
-    busy||uncertain||search.trim().length<2)}
-   {candidates.map(c=><View key={c.accountRef}>
-    {control((chosen===c.accountRef?"✓ ":"")+c.displayName,
-     ()=>setChosen(c.accountRef),busy||uncertain)}
-   </View>)}
-   {control("Propose original doctor account match",()=>Alert.alert(
-    "Request the doctor's own account acceptance?",
-    "The proposed match cannot open clinical records until the doctor accepts.",[
-     {text:"Cancel",style:"cancel"},
-     {text:"Propose",onPress:()=>void propose()}
-    ]),busy||uncertain||!chosen)}
-  </>}
-  {uncertain&&<Text style={styles.error}>The last change may have committed.
-   Recheck the original assignment rather than submitting another request.</Text>}
-  {control("Refresh original doctor login assignment",()=>{
-   setBusy(true);void refresh().catch(fail).finally(()=>setBusy(false));
-  },busy)}
- </View>;
+   <HealthButton label="Find eligible staff accounts" variant="outline"
+    disabled={busy||uncertain||search.trim().length<2}
+    icon={<IconSearch size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+    onPress={()=>void lookup()}/>
+   {candidates.length>0&&<NativeCustomDropdown
+    label="Select eligible staff account"
+    options={candidates.map(c=>({value:c.accountRef,label:c.displayName}))}
+    value={chosen}
+    onChange={setChosen}
+    disabled={busy||uncertain}
+    searchable
+   />}
+   <HealthButton label="Propose original doctor account match" variant="primary"
+    disabled={busy||uncertain||!chosen}
+    icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+    onPress={()=>Alert.alert(
+     "Request the doctor's own account acceptance?",
+     "The proposed match cannot open clinical records until the doctor accepts.",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Propose",onPress:()=>void propose()}
+     ])}/>
+  </View>}
+  {uncertain&&<HealthNotice error text="The last change may have committed. Recheck the original assignment rather than submitting another request."/>}
+ </HealthSectionCard>;
 }
 export function NativeClinicianAccountAcceptance({token,
  onExpired}:AcceptanceProps){
@@ -164,35 +175,35 @@ export function NativeClinicianAccountAcceptance({token,
     "Recheck your original clinician account assignment after signing in.");
   }finally{setBusy(false)}
  }
- return <View style={styles.panel}>
-  <Text style={styles.heading}>Confirm your doctor account</Text>
-  <Text style={styles.note}>A Foundation reviewer proposed linking your
-   own signed-in account to verified professional {proposal.doctorName}.
-   Accept only if this is your own original doctor registration.</Text>
-  {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  {control("Accept my own verified doctor account",()=>Alert.alert(
-   "Are you the verified doctor?",
-   "A recent password sign-in is required. This does not grant new roles or unrelated patient access.",[
-    {text:"Not me",style:"cancel"},
-    {text:"I am this doctor",onPress:()=>void accept()}
-   ]),busy||unknown)}
-  {unknown&&control("Recheck my original assignment",()=>{
-   setBusy(true);void reload().catch(e=>
-    setError(e instanceof Error?e.message:"Recheck failed."))
-    .finally(()=>setBusy(false));
-  },busy)}
- </View>;
+ return <HealthSectionCard
+  title="Confirm your doctor account"
+  icon={<IconShieldCheck size={16} color="#FFFFFF"/>}
+ >
+  <Text style={styles.note}>{`A Foundation reviewer proposed linking your own signed-in account to verified professional ${proposal.doctorName}. Accept only if this is your own original doctor registration.`}</Text>
+  {!!error&&<HealthNotice error text={error}/>}
+  <HealthButton label="Accept my own verified doctor account" variant="primary"
+   disabled={busy||unknown}
+   icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+   onPress={()=>Alert.alert(
+    "Are you the verified doctor?",
+    "A recent password sign-in is required. This does not grant new roles or unrelated patient access.",[
+     {text:"Not me",style:"cancel"},
+     {text:"I am this doctor",onPress:()=>void accept()}
+    ])}/>
+  {unknown&&<HealthButton label="Recheck my original assignment" variant="outline" disabled={busy}
+   icon={<IconRefresh size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>{
+    setBusy(true);void reload().catch(e=>
+     setError(e instanceof Error?e.message:"Recheck failed."))
+     .finally(()=>setBusy(false));
+   }}/>}
+ </HealthSectionCard>;
 }
 const styles=StyleSheet.create({
- panel:{padding:11,gap:9,backgroundColor:t.surface,borderWidth:1,
-  borderColor:t.border,borderRadius:12},
- heading:{fontSize:16,fontWeight:"700",color:t.text},
- text:{fontSize:13,fontWeight:"600",color:t.text},
- note:{fontSize:13,color:t.mutedText,lineHeight:19},
- error:{color:"#A52626",fontSize:13},
- input:{backgroundColor:t.surface,color:t.text,padding:10,
-  minHeight:44,borderWidth:1,borderColor:t.border,borderRadius:9},
- button:{minHeight:44,borderWidth:1,borderColor:t.border,
-  borderRadius:9,padding:10,justifyContent:"center"},
- disabled:{opacity:.5}
+ stack:{gap:10},
+ card:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,
+  borderRadius:12,padding:12,gap:8},
+ rowBetween:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"},
+ cardTitle:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT,flexShrink:1},
+ note:{fontSize:12.5,color:CG_HEALTH_COLORS.textMuted,lineHeight:18,fontFamily:CG_HEALTH_FONT}
 });

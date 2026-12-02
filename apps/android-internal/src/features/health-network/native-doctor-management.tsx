@@ -1,10 +1,16 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View}
+import {Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View}
  from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {IconCheckCircle,IconClock,IconPlusCircle,IconRefresh,IconSearch,IconUsers} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthHeroHeader,HealthKpiGrid,
+ HealthLoadingSkeleton,HealthNotice,HealthSectionCard,HealthStatusBadge,
+ cgHealthSharedStyles,useHealthResponsive
+} from "./native-health-theme";
 import {NativeDoctorEvidenceUploader} from "./native-doctor-evidence-uploader";
 import {NativeDoctorCenterFees} from "./native-doctor-center-fees";
 import {NativeClinicianAccountLinkReviewer} from "./native-clinician-account-link";
@@ -175,39 +181,62 @@ export function NativeDoctorManagement({token,onExit,onExpired,canManage,
  }
  const selectedRef=selected?.doctorRef;
  const displayedTurn=detailTurn.current;
- return <SafeAreaView style={styles.page}>
-  <ScrollView contentContainerStyle={styles.content}
+ const {pad}=useHealthResponsive();
+ return <SafeAreaView style={cgHealthSharedStyles.screen}>
+  <ScrollView contentContainerStyle={[cgHealthSharedStyles.content,{padding:pad}]}
    keyboardShouldPersistTaps="handled">
-   <Text accessibilityRole="header" style={styles.title}>
-    Doctors & professional registrations</Text>
-   <Text style={styles.note}>One verified doctor identity can serve multiple
-    independently approved centers. No public data is made from pending drafts.</Text>
-   {button("Back to dashboard",onExit)}
-   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-   {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-   {uncertain&&<Text style={styles.error}>Outcome may have committed.
-    Refresh original records before retrying another action.</Text>}
-   {loading&&<ActivityIndicator accessibilityLabel="Loading doctor registrations"/>}
-   {editing==="none"&&<View style={styles.panel}>
-    {button("Refresh current doctor records",()=>{
-     setUncertain(false);command.current=null;setLoading(true);
-     void list().catch(fail).finally(()=>setLoading(false));
-    },busy)}
-    {canManage&&button("Register doctor",()=>openForm(),busy||uncertain||detailLoading)}
-    <Text accessibilityRole="header" style={styles.heading}>Find a doctor</Text>
+   <HealthHeroHeader
+    eyebrow="Healthcare / Doctors"
+    title="Doctors & professional registrations"
+    subtitle="One verified doctor identity can serve multiple independently approved centers. No public data is made from pending drafts."
+    onBack={onExit}
+    rightAction={<HealthButton label="Refresh" variant="mint" disabled={busy}
+     icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenDark}/>}
+     onPress={()=>{setUncertain(false);command.current=null;setLoading(true);
+      void list().catch(fail).finally(()=>setLoading(false));}}/>}
+   />
+   <HealthKpiGrid items={[
+    {label:"Loaded Doctors",value:rows.length,tone:"emerald",icon:<IconUsers size={16} color="#16A34A"/>},
+    {label:"Verified",value:rows.filter(r=>r.status==="VERIFIED").length,tone:"blue",icon:<IconCheckCircle size={16} color="#2563EB"/>},
+    {label:"Pending Review",value:rows.filter(r=>r.status==="PENDING").length,tone:"amber",icon:<IconClock size={16} color="#D97706"/>}
+   ]}/>
+   <HealthNotice text={error} error/>
+   <HealthNotice text={notice}/>
+   {uncertain&&<HealthNotice text="Outcome may have committed. Refresh original records before retrying another action." error/>}
+   {loading&&<HealthLoadingSkeleton rows={3}/>}
+   {editing==="none"&&<HealthSectionCard title={`Find & Select Doctor (${rows.length})`}
+    icon={<IconUsers size={16} color="#FFFFFF"/>}
+    rightSlot={canManage?<HealthButton label="Register doctor" variant="mint"
+     icon={<IconPlusCircle size={13} color={CG_HEALTH_COLORS.greenDark}/>}
+     disabled={busy||uncertain||detailLoading} onPress={()=>openForm()}/>:undefined}>
     {field("Name, registration number or specialty",search,setSearch,80)}
-    <Text style={styles.note}>Verification status: {statusFilter?title(statusFilter):"All statuses"}</Text>
-    <View style={styles.row}>{["","PENDING","VERIFIED","SUSPENDED"].map(v=><Pressable key={v||"all"} accessibilityRole="button" accessibilityState={{selected:v===statusFilter,disabled:busy||loading||uncertain}} disabled={busy||loading||uncertain} onPress={()=>setStatusFilter(v)} style={[styles.button,v===statusFilter&&styles.active]}><Text style={styles.text}>{v?title(v):"All"}</Text></Pressable>)}</View>
-    <View style={styles.row}>{button("Search",()=>applySearch(search,statusFilter),loading||busy||uncertain)}{button("Reset",()=>{setSearch("");setStatusFilter("");applySearch("","");},loading||busy||uncertain)}</View>
-    {!loading&&!rows.length&&!error&&<Text style={styles.note}>No matching doctor registrations.</Text>}
-    {rows.map(x=><View key={x.doctorRef}>
-     {button(x.name+" · "+title(x.status)+" · "+
-      x.specialties.join(", "),()=>void show(x.doctorRef).catch(fail),busy||uncertain||detailLoading)}
-    </View>)}
-    {next!==null&&button("More verified doctor records",()=>{
-     setLoading(true);void list(next).catch(fail).finally(()=>setLoading(false));
-    },busy||loading||uncertain)}
-   </View>}
+    <View style={cgHealthSharedStyles.rowWrap}>{["","PENDING","VERIFIED","SUSPENDED"].map(v=>
+     <Pressable key={v||"all"} accessibilityRole="button"
+      accessibilityState={{selected:v===statusFilter,disabled:busy||loading||uncertain}}
+      disabled={busy||loading||uncertain} onPress={()=>setStatusFilter(v)}
+      style={[cgHealthSharedStyles.pillTab,v===statusFilter&&cgHealthSharedStyles.pillTabActive]}>
+      <Text style={[cgHealthSharedStyles.pillTabText,v===statusFilter&&cgHealthSharedStyles.pillTabTextActive]}>{v?title(v):"All"}</Text>
+     </Pressable>)}</View>
+    <View style={cgHealthSharedStyles.rowWrap}>
+     <HealthButton label="Search" variant="primary" icon={<IconSearch size={14} color="#FFFFFF"/>}
+      disabled={loading||busy||uncertain} onPress={()=>applySearch(search,statusFilter)}/>
+     <HealthButton label="Reset" variant="outline" disabled={loading||busy||uncertain}
+      onPress={()=>{setSearch("");setStatusFilter("");applySearch("","");}}/>
+    </View>
+    {!loading&&!rows.length&&!error&&<Text style={cgHealthSharedStyles.itemMeta}>No matching doctor registrations.</Text>}
+    {!loading&&rows.map(x=><Pressable key={x.doctorRef} accessibilityRole="button"
+     disabled={busy||uncertain||detailLoading} onPress={()=>void show(x.doctorRef).catch(fail)}
+     style={[cgHealthSharedStyles.itemCard,selectedRef===x.doctorRef&&cgHealthSharedStyles.itemCardSelected]}>
+     <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <Text style={cgHealthSharedStyles.itemTitle}>{x.name}</Text>
+      <HealthStatusBadge status={x.status}/>
+     </View>
+     {!!x.specialties.length&&<Text style={cgHealthSharedStyles.itemMeta}>{x.specialties.join(", ")}</Text>}
+    </Pressable>)}
+    {next!==null&&<HealthButton label="More verified doctor records" variant="outline"
+     disabled={busy||loading||uncertain}
+     onPress={()=>{setLoading(true);void list(next).catch(fail).finally(()=>setLoading(false));}}/>}
+   </HealthSectionCard>}
    {editing!=="none"&&canManage&&<View style={styles.panel}>
     <Text style={styles.heading}>{editing==="create"?
      "New pending professional":"Correct pending doctor"}</Text>
@@ -238,7 +267,7 @@ export function NativeDoctorManagement({token,onExit,onExpired,canManage,
      ]),busy||uncertain)}
     {button("Cancel draft edits",()=>Alert.alert("Discard unsaved changes?","Your saved registration will not be changed.",[{text:"Keep editing",style:"cancel"},{text:"Discard",style:"destructive",onPress:()=>{setEditing("none");command.current=null;setSelected(null);}}]),busy||uncertain)}
    </View>}
-   {detailLoading&&<ActivityIndicator accessibilityLabel="Loading doctor profile"/>}
+   {detailLoading&&<HealthLoadingSkeleton rows={2}/>}
    {selected&&editing==="none"&&<View style={styles.panel}>
     <Text style={styles.heading}>{selected.doctor.fullName}</Text>
     <Text style={styles.note}>Status: {title(selected.status)}</Text>

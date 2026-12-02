@@ -1,8 +1,11 @@
 import {useCallback,useEffect,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View}
- from "react-native";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
+import {Alert,Text,TextInput,View} from "react-native";
 import {identityRequest} from "../identity-access/http-client";
+import {IconCheckCircle,IconRefresh} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,HealthButton,HealthLoadingSkeleton,HealthNotice,
+ HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles
+} from "./native-health-theme";
 import {NativePartnerPublicOffers} from "./native-partner-public-offers";
 type Entry={caseRef:string;reference:string;centerRef:string;centerName:string;
  status:string;readyToPublish:boolean;isCurrentPublished:boolean;
@@ -42,12 +45,6 @@ export function NativeCenterContentPublisher({token,onExpired}:Props){
    .finally(()=>{if(live)setLoading(false)});
   return()=>{live=false};
  },[refresh]);
- const button=(label:string,fn:()=>void,disabled=false)=>
-  <Pressable accessibilityRole="button" disabled={disabled}
-   accessibilityState={{disabled}} onPress={fn}
-   style={[styles.button,disabled&&styles.disabled]}>
-   <Text style={styles.text}>{label}</Text>
-  </Pressable>;
  async function change(item:Entry,action:"publish"|"withdraw"){
   if(busy||uncertain||password.length<8)return;
   if(action==="publish"&&!item.readyToPublish)return;
@@ -67,52 +64,48 @@ export function NativeCenterContentPublisher({token,onExpired}:Props){
     "Original public presentation withdrawn.");
   }catch(e){setUncertain(true);fail(e)}finally{setBusy(false)}
  }
- return <View style={styles.panel}>
-  <Text style={styles.heading}>Approved center content publication</Text>
-  <Text style={styles.note}>Only original reviewed revisions may be published;
-   the center author cannot grant their own approval.</Text>
-  {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-  {uncertain&&<Text style={styles.error}>Publication outcome uncertain.
-   Refresh current original entries before trying another action.</Text>}
-  {loading&&<ActivityIndicator accessibilityLabel="Checking approved center content"/>}
-  {button("Refresh actual publication queue",()=>{
-   setLoading(true);void refresh().catch(fail).finally(()=>setLoading(false));
-  },busy)}
-  <TextInput style={styles.input} accessibilityLabel="Current Foundation publisher password"
-   secureTextEntry placeholder="Current password" value={password}
-   onChangeText={setPassword} editable={!busy&&!uncertain}/>
-  {records.map(item=><View key={item.caseRef} style={styles.panel}>
-   <Text style={styles.heading}>{item.centerName}</Text>
-   <Text style={styles.note}>Review {item.status} ·
-    {item.isCurrentPublished?" Current public":" Not published"}</Text>
-   {item.readyToPublish&&button("Publish independently approved revision",()=>
-    Alert.alert("Publish approved center content?",
-     "Only the currently approved original presentation becomes public.",[
-      {text:"Cancel",style:"cancel"},
-      {text:"Publish",onPress:()=>void change(item,"publish")}
-     ]),busy||uncertain||password.length<8)}
-   {item.isCurrentPublished&&button("Withdraw this published presentation",()=>
-    Alert.alert("Withdraw current public presentation?",
-     "The approved source history remains intact.",[
-      {text:"Cancel",style:"cancel"},
-      {text:"Withdraw",style:"destructive",
-       onPress:()=>void change(item,"withdraw")}
-     ]),busy||uncertain||password.length<8)}
-  </View>)}
+ return <View style={{gap:12}}>
+  <HealthSectionCard title="Approved center content publication"
+   icon={<IconCheckCircle size={16} color="#FFFFFF"/>}
+   rightSlot={<HealthButton label="Refresh" variant="mint" disabled={busy}
+    icon={<IconRefresh size={13} color={CG_HEALTH_COLORS.greenDark}/>}
+    onPress={()=>{setLoading(true);void refresh().catch(fail).finally(()=>setLoading(false));}}/>}>
+   <Text style={cgHealthSharedStyles.itemMeta}>Only original reviewed revisions may be published; the center author cannot grant their own approval.</Text>
+   <HealthNotice text={error} error/>
+   <HealthNotice text={notice}/>
+   {uncertain&&<HealthNotice text="Publication outcome uncertain. Refresh current original entries before trying another action." error/>}
+   {loading&&<HealthLoadingSkeleton rows={2}/>}
+   <View style={cgHealthSharedStyles.fieldWrap}>
+    <Text style={cgHealthSharedStyles.fieldLabel}>Current Foundation publisher password</Text>
+    <TextInput style={cgHealthSharedStyles.input} accessibilityLabel="Current Foundation publisher password"
+     secureTextEntry placeholder="Enter current password" value={password}
+     onChangeText={setPassword} editable={!busy&&!uncertain}/>
+   </View>
+   {records.map(item=><View key={item.caseRef} style={cgHealthSharedStyles.itemCard}>
+    <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+     <Text style={cgHealthSharedStyles.itemTitle}>{item.centerName}</Text>
+     <HealthStatusBadge status={item.isCurrentPublished?"PUBLISHED":item.status}/>
+    </View>
+    <Text style={cgHealthSharedStyles.itemMeta}>Review {item.status} · {item.isCurrentPublished?"Current public":"Not published"}</Text>
+    <View style={cgHealthSharedStyles.rowWrap}>
+     {item.readyToPublish&&<HealthButton label="Publish approved revision" variant="primary"
+      disabled={busy||uncertain||password.length<8}
+      onPress={()=>Alert.alert("Publish approved center content?",
+       "Only the currently approved original presentation becomes public.",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Publish",onPress:()=>void change(item,"publish")}
+       ])}/>}
+     {item.isCurrentPublished&&<HealthButton label="Withdraw presentation" variant="danger"
+      disabled={busy||uncertain||password.length<8}
+      onPress={()=>Alert.alert("Withdraw current public presentation?",
+       "The approved source history remains intact.",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Withdraw",style:"destructive",
+         onPress:()=>void change(item,"withdraw")}
+       ])}/>}
+    </View>
+   </View>)}
+  </HealthSectionCard>
   <NativePartnerPublicOffers token={token} mode="foundation" onExpired={onExpired}/>
  </View>;
 }
-const styles=StyleSheet.create({
- panel:{backgroundColor:t.surface,padding:10,gap:8,
-  borderWidth:1,borderColor:t.border,borderRadius:12},
- heading:{fontSize:16,fontWeight:"700",color:t.text},
- note:{fontSize:13,color:t.mutedText,lineHeight:18},
- error:{color:"#A52626",fontSize:13},
- text:{color:t.text,fontSize:13,fontWeight:"600"},
- button:{borderWidth:1,borderColor:t.border,borderRadius:9,
-  minHeight:44,padding:10,justifyContent:"center"},
- disabled:{opacity:.4},
- input:{backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
-  borderRadius:9,color:t.text,padding:10,minHeight:45}
-});

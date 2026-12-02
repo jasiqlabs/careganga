@@ -1,10 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View}
+import {ActivityIndicator,Alert,StyleSheet,Text,TextInput,View}
  from "react-native";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
 import {NativeCenterPhotoUploader} from "./native-center-photo-uploader";
+import {IconCheckCircle,IconFileText,IconPlusCircle,IconRefresh,IconXCircle} from "../dashboard/dashboard-icons";
+import {CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles} from "./native-health-theme";
 type Content={description:string;services:string[];facilities:string[];
  hoursNote:string;publicEmail:string;
  faqs:{question:string;answer:string}[];media:string[]};
@@ -64,17 +65,13 @@ export function NativeCenterContentEditor({token,centerRef,onExpired,
    .finally(()=>{if(live)setLoading(false)});
   return()=>{live=false;seq.current++};
  },[load,fail]);
- const button=(label:string,fn:()=>void,disabled=false)=>
-  <Pressable accessibilityRole="button" disabled={disabled}
-   accessibilityState={{disabled}} onPress={fn}
-   style={[styles.button,disabled&&styles.disabled]}>
-   <Text style={styles.text}>{label}</Text>
-  </Pressable>;
  const field=(label:string,v:string,onChange:(x:string)=>void,max=250,
   multiline=false)=><View style={styles.field}>
-   <Text style={styles.note}>{label}</Text>
-   <TextInput accessibilityLabel={label} style={styles.input} value={v}
+   <Text style={cgHealthSharedStyles.fieldLabel}>{label}</Text>
+   <TextInput accessibilityLabel={label}
+    style={[cgHealthSharedStyles.input,multiline&&styles.multilineInput]} value={v}
     maxLength={max} multiline={multiline} onChangeText={onChange}
+    placeholderTextColor={CG_HEALTH_COLORS.textLight}
     editable={canManage&&!busy&&!uncertain}/>
   </View>;
  const change=(update:Partial<Content>)=>{
@@ -119,22 +116,24 @@ export function NativeCenterContentEditor({token,centerRef,onExpired,
  const faq=(i:number,field:"question"|"answer",v:string)=>{
   change({faqs:content.faqs.map((x,j)=>i===j?{...x,[field]:v}:x)});
  };
- return <View style={styles.panel}>
-  <Text style={styles.heading}>Center public presentation</Text>
-  <Text style={styles.note}>Authorized center staff edit a draft, not the public
-   listing. Foundation reviewers separately approve the published presentation.</Text>
-  {loading&&<ActivityIndicator accessibilityLabel="Checking original center content"/>}
-  {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-  {uncertain&&<Text style={styles.error}>Last change may already exist.
-   Check the same original center before making another change.</Text>}
-  {!!snapshot&&<Text style={styles.note}>Draft {snapshot.state} ·
-   Review {snapshot.reviewStatus??"Not submitted"} ·
-   {snapshot.approvedPresentationPublished?"Publicly approved":"Not public"}</Text>}
-  {button("Refresh original center presentation",()=>{
-   setLoading(true);void load().catch(fail).finally(()=>setLoading(false));
-  },busy)}
-  {!!snapshot&&snapshot.state!=="SUBMITTED"&&<>
+ return <HealthSectionCard
+  title="Center public presentation"
+  icon={<IconFileText size={16} color="#FFFFFF"/>}
+  rightSlot={<HealthButton label="Refresh" variant="outline" disabled={busy}
+   icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>{setLoading(true);void load().catch(fail).finally(()=>setLoading(false));}}/>}
+ >
+  <Text style={styles.note}>Authorized center staff edit a draft, not the public listing. Foundation reviewers separately approve the published presentation.</Text>
+  {loading&&<ActivityIndicator color={CG_HEALTH_COLORS.greenPrimary} accessibilityLabel="Checking original center content"/>}
+  {!!error&&<HealthNotice error text={error}/>}
+  {!!notice&&<HealthNotice text={notice}/>}
+  {uncertain&&<HealthNotice error text="Last change may already exist. Check the same original center before making another change."/>}
+  {!!snapshot&&<View style={styles.statusRow}>
+   <HealthStatusBadge status={snapshot.state}/>
+   <HealthStatusBadge status={snapshot.reviewStatus??"NOT_SUBMITTED"}/>
+   <HealthStatusBadge status={snapshot.approvedPresentationPublished?"PUBLISHED":"NOT_PUBLIC"}/>
+  </View>}
+  {!!snapshot&&snapshot.state!=="SUBMITTED"&&<View style={styles.stack}>
    {field("Center introduction",content.description,
     x=>change({description:x}),4000,true)}
    {field("Declared public services (one per line)",services,x=>{
@@ -147,46 +146,56 @@ export function NativeCenterContentEditor({token,centerRef,onExpired,
     x=>change({hoursNote:x}),600,true)}
    {field("Public center email",content.publicEmail,
     x=>change({publicEmail:x}),180)}
-   <Text style={styles.heading}>Frequently asked questions</Text>
-   {content.faqs.map((item,i)=><View key={i} style={styles.panel}>
+   <Text style={styles.subHeading}>Frequently asked questions</Text>
+   {content.faqs.map((item,i)=><View key={i} style={styles.faqCard}>
+    <View style={styles.faqHead}>
+     <Text style={styles.faqTitle}>FAQ #{i+1}</Text>
+     <HealthButton label="Remove question" variant="danger" disabled={busy||!canManage}
+      icon={<IconXCircle size={14} color={CG_HEALTH_COLORS.danger}/>}
+      onPress={()=>change({faqs:content.faqs.filter((_,j)=>i!==j)})}/>
+    </View>
     {field("Question "+(i+1),item.question,v=>faq(i,"question",v),320)}
     {field("Answer "+(i+1),item.answer,v=>faq(i,"answer",v),1200,true)}
-    {button("Remove question",()=>change({faqs:content.faqs.filter((_,j)=>i!==j)}),
-     busy||!canManage)}
    </View>)}
-   {content.faqs.length<12&&button("Add question",()=>
-    change({faqs:[...content.faqs,{question:"",answer:""}]}),
-    busy||!canManage)}
+   {content.faqs.length<12&&<HealthButton label="Add question" variant="outline"
+    disabled={busy||!canManage}
+    icon={<IconPlusCircle size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+    onPress={()=>change({faqs:[...content.faqs,{question:"",answer:""}]})}/>}
    <NativeCenterPhotoUploader token={token} centerRef={centerRef}
     version={snapshot.version} media={content.media} disabled={!canManage||busy}
     onChange={media=>change({media})} onExpired={onExpired}/>
-   {canManage&&button("Save original unpublished center presentation",()=>
-    Alert.alert("Save pending center content?","No unapproved text or photo becomes public.",[
+   {canManage&&<HealthButton label="Save original unpublished center presentation" variant="primary"
+    disabled={busy||uncertain||!dirty}
+    icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+    onPress={()=>Alert.alert("Save pending center content?","No unapproved text or photo becomes public.",[
      {text:"Cancel",style:"cancel"},
      {text:"Save",onPress:()=>void save()}
-    ]),busy||uncertain||!dirty)}
+    ])}/>}
    {canManage&&["DRAFT","RETURNED"].includes(snapshot.state)&&
-    button("Submit saved center content for independent approval",()=>
-     Alert.alert("Submit for Foundation approval?",
+    <HealthButton label="Submit saved center content for independent approval" variant="mint"
+     disabled={busy||uncertain||!!dirty}
+     icon={<IconCheckCircle size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+     onPress={()=>Alert.alert("Submit for Foundation approval?",
       "Public release stays unavailable until independent approval.",[
        {text:"Cancel",style:"cancel"},
        {text:"Submit",onPress:()=>void submit()}
-      ]),busy||uncertain||!!dirty)}
-  </>}
+      ])}/>}
+  </View>}
   {!!snapshot?.reviewCaseRef&&snapshot.state==="RETURNED"&&canManage&&
-   button("Reopen returned original review",()=>void reopen(),busy||uncertain)}
- </View>;
+   <HealthButton label="Reopen returned original review" variant="outline"
+    disabled={busy||uncertain}
+    onPress={()=>void reopen()}/>}
+ </HealthSectionCard>;
 }
 const styles=StyleSheet.create({
- panel:{backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
-  borderRadius:12,padding:12,gap:9},
- heading:{fontSize:16,fontWeight:"700",color:t.text},
- text:{color:t.text,fontSize:13,fontWeight:"600"},
- note:{color:t.mutedText,fontSize:13,lineHeight:19},
- input:{borderWidth:1,borderColor:t.border,borderRadius:9,
-  backgroundColor:t.surface,color:t.text,padding:10,minHeight:45},
- field:{gap:5},
- button:{borderWidth:1,borderColor:t.border,borderRadius:9,
-  minHeight:46,padding:10,justifyContent:"center"},
- disabled:{opacity:.4},error:{color:"#A52626",fontSize:13}
+ stack:{gap:12},
+ statusRow:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ subHeading:{fontSize:14.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT,marginTop:4},
+ note:{fontSize:12.5,color:CG_HEALTH_COLORS.textMuted,lineHeight:18,fontFamily:CG_HEALTH_FONT},
+ multilineInput:{minHeight:92,textAlignVertical:"top"},
+ faqCard:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,
+  borderRadius:12,padding:12,gap:10},
+ faqHead:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8},
+ faqTitle:{fontSize:13.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT},
+ field:{gap:5}
 });
