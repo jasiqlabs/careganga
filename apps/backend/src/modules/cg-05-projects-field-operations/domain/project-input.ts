@@ -13,10 +13,11 @@ export function budget(v:unknown){if(v===null||v===undefined||v==="")return null
 export const statuses=["DRAFT","PLANNED","ACTIVE","ON_HOLD","COMPLETED","CANCELLED"] as const;
 export type ProjectStatus=typeof statuses[number];
 export const priorities=["LOW","NORMAL","HIGH","URGENT"] as const;
-const baseKeys=["requestKey","code","title","category","summary","description","priority","ownerRef","stateRef","districtRef","location","fundingSource","plannedStart","plannedEnd","plannedBudget","blockRef","objectives","expectedOutcomes","latitude","longitude"];
+const baseKeys=["requestKey","code","title","category","summary","description","priority","ownerRef","stateRef","districtRef","location","fundingSource","plannedStart","plannedEnd","plannedBudget","blockRef","objectives","expectedOutcomes","latitude","longitude","departmentRef"];
 function projectCoordinate(v:unknown,max:number){if(v===null||v===undefined||v==="")return null;if(typeof v!=="string"||!/^[-+]?\d{1,3}(?:\.\d{1,7})?$/.test(v))throw invalid();const n=Number(v);if(!Number.isFinite(n)||Math.abs(n)>max)throw invalid();return n;}
 function profile(x:Record<string,unknown>,district:string|null){
- const out:{block?:string|null;objectives?:string;expectedOutcomes?:string;latitude?:number|null;longitude?:number|null}={};
+ const out:{department?:string|null;block?:string|null;objectives?:string;expectedOutcomes?:string;latitude?:number|null;longitude?:number|null}={};
+ if("departmentRef" in x)out.department=optionalRef(x.departmentRef);
  if("blockRef" in x){out.block=optionalRef(x.blockRef);if(out.block&&!district)throw invalid();}
  if("objectives" in x)out.objectives=clean(x.objectives,0,4000);
  if("expectedOutcomes" in x)out.expectedOutcomes=clean(x.expectedOutcomes,0,4000);
@@ -34,3 +35,5 @@ export function parseEdit(raw:unknown){const x=fields(raw,[...baseKeys,"expected
 export function parseStatus(raw:unknown){const x=fields(raw,["requestKey","expectedVersion","status","reason"]);return {key:ref(x.requestKey),expected:version(x.expectedVersion),status:choice(x.status,statuses),reason:clean(x.reason,3,500)};}
 export function parseBranch(raw:unknown){const x=fields(raw,["requestKey","expectedVersion","branchRef","ownerRef","reason"]);return {key:ref(x.requestKey),expected:version(x.expectedVersion),branch:optionalRef(x.branchRef),owner:ref(x.ownerRef),reason:clean(x.reason,3,500)};}
 export function canTransition(from:ProjectStatus,to:ProjectStatus){const graph:Record<ProjectStatus,readonly ProjectStatus[]>={DRAFT:["PLANNED","ACTIVE","CANCELLED"],PLANNED:["DRAFT","ACTIVE","CANCELLED"],ACTIVE:["ON_HOLD","COMPLETED","CANCELLED"],ON_HOLD:["ACTIVE","COMPLETED","CANCELLED"],COMPLETED:[],CANCELLED:[]};return graph[from].includes(to);}
+
+export function parseProjectComment(raw:unknown){const x=fields(raw,["requestKey","body"]);return {key:ref(x.requestKey),body:clean(x.body,1,2000)};}
