@@ -9,7 +9,7 @@ import {object,plain,uuid} from "../../cg-04-membership-volunteers/domain/tier-i
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
 
 export type BrandAsset={id:string;root_realm_id:string;kind:"SIGNATURE"|"SEAL"|"LOGO";mime:string;size_bytes:string;expected_sha256:string;object_key:string;object_version:string|null;scan_proof_ref:string|null;status:string;reserved_until:Date;verified_at:Date|null;requested_by:string;request_key:string};
-export type BrandConfig={root_realm_id:string;version:number;display_name:string;signatory_name:string;signature_asset_id:string;seal_asset_id:string;logo_asset_id:string;status:string;approved_at:Date;request_digest:string};
+export type BrandConfig={root_realm_id:string;version:number;display_name:string;signatory_name:string;signature_asset_id:string|null;seal_asset_id:string|null;logo_asset_id:string|null;status:string;approved_at:Date;request_digest:string};
 const checksum=(data:unknown)=>createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const safe=()=>new ConflictException("Verified Foundation branding changed. Refresh and review the actual approved assets.");
 @Injectable()
@@ -95,7 +95,9 @@ export class MemberBrandService{
   return this.run(a,async tx=>{
    const row=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 AND status='APPROVED'",[a.realmId])).rows[0];
    const qrConfigured=Buffer.from(process.env.CG19_MEMBER_QR_KEY??"","base64").length===32;
-   return row?{configured:true,qrConfigured,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name}:{configured:false,qrConfigured,version:0};
+   const assets=(await tx.query<BrandAsset>("SELECT * FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND status='VALIDATED' ORDER BY verified_at DESC,id DESC LIMIT 100",[a.realmId])).rows;
+   const availableAssets=assets.map(x=>({...this.info(x),verifiedAt:x.verified_at?.toISOString()??null}));
+   return row?{configured:true,qrConfigured,version:row.version,displayName:row.display_name,signatoryName:row.signatory_name,logoAssetRef:row.logo_asset_id,signatureAssetRef:row.signature_asset_id,sealAssetRef:row.seal_asset_id,availableAssets}:{configured:false,qrConfigured,version:0,availableAssets};
   });
  }
  async approve(token:string,raw:unknown){
@@ -104,8 +106,10 @@ export class MemberBrandService{
    !Number.isSafeInteger(x.expectedVersion)||Number(x.expectedVersion)<0||Number(x.expectedVersion)>2147483645)
    throw new BadRequestException("Confirm the current Foundation password and branding version.");
   const name=plain(x.displayName,3,120,"Foundation display name"),signatory=plain(x.signatoryName,2,120,"authorized signatory");
-  const signature=uuid(x.signatureAssetRef),seal=uuid(x.sealAssetRef),logo=uuid(x.logoAssetRef),key=uuid(x.requestKey);
-  if(new Set([signature,seal,logo]).size!==3)throw new BadRequestException("Choose three distinct verified logo, signature and seal images.");
+  const optionalAsset=(v:unknown)=>v===null?null:uuid(v);
+  const signature=optionalAsset(x.signatureAssetRef),seal=optionalAsset(x.sealAssetRef),logo=optionalAsset(x.logoAssetRef),key=uuid(x.requestKey);
+  const ids=[signature,seal,logo].filter((v):v is string=>v!==null);
+  if(new Set(ids).size!==ids.length)throw new BadRequestException("Choose distinct verified branding images.");
   const expected=Number(x.expectedVersion),digest=checksum([name,signatory,signature,seal,logo,expected]);
   await this.sessions.limitFoundationRootProof(a);
   return this.run(a,async tx=>{
@@ -115,12 +119,10 @@ export class MemberBrandService{
    if(replay){if(replay.request_digest!==digest)throw safe();return {configured:replay.status==="APPROVED",version:replay.version,replayed:true};}
    const previous=(await tx.query<BrandConfig>("SELECT * FROM cg19_member_brand_config WHERE root_realm_id=$1 ORDER BY version DESC LIMIT 1 FOR UPDATE",[a.realmId])).rows[0];
    if((previous?.version??0)!==expected)throw safe();
-   const matched=await tx.query(`SELECT 1 FROM cg19_member_brand_asset sig
-    JOIN cg19_member_brand_asset seal ON seal.root_realm_id=sig.root_realm_id AND seal.id=$3 AND seal.kind='SEAL' AND seal.status='VALIDATED'
-    JOIN cg19_member_brand_asset logo ON logo.root_realm_id=sig.root_realm_id AND logo.id=$4 AND logo.kind='LOGO' AND logo.status='VALIDATED'
-    WHERE sig.root_realm_id=$1 AND sig.id=$2 AND sig.kind='SIGNATURE' AND sig.status='VALIDATED'
-    FOR SHARE OF sig,seal,logo`,[a.realmId,signature,seal,logo]);
-   if(!matched.rowCount)throw new ConflictException("All three original Foundation brand images must pass secure verification first.");
+   const selected=await tx.query<BrandAsset>("SELECT * FROM cg19_member_brand_asset WHERE root_realm_id=$1 AND id=ANY($2::uuid[]) AND status='VALIDATED' FOR SHARE",[a.realmId,ids]);
+   for(const [id,kind] of [[signature,"SIGNATURE"],[seal,"SEAL"],[logo,"LOGO"]] as const){
+    if(id!==null&&!selected.rows.some(row=>row.id===id&&row.kind===kind))throw new ConflictException("Selected branding images must pass secure verification first.");
+   }
    if(previous?.status==="APPROVED"){
     await tx.query("UPDATE cg19_member_brand_config SET status='WITHDRAWN' WHERE root_realm_id=$1 AND version=$2",[a.realmId,previous.version]);
     await tx.query("INSERT INTO cg19_member_brand_event(root_realm_id,actor_ref,brand_version,action) VALUES($1,$2,$3,'BRAND_WITHDRAWN')",[a.realmId,a.accountId,previous.version]);

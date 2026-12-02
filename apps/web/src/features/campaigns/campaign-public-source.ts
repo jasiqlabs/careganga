@@ -1,5 +1,5 @@
-export type PublicCampaign={slug:string;title:string;category:string;summary:string;description:string;
- goalMinor:string|null;raisedMinor:string;startAt:string|null;endAt:string|null;area:string;
+export type PublicCampaign={slug:string;title:string;category:string;summary:string;description:string;organizer?:string;
+ goalMinor:string|null;raisedMinor:string;donationCount?:number;startAt:string|null;endAt:string|null;area:string;
  coverSrc:string|null;heroSrc:string|null;heroAlt:string};
 type Result={state:"PUBLISHED"|"NOT_PUBLISHED"|"UNAVAILABLE";cards:PublicCampaign[];donationsEnabled:boolean};
 const slug=/^cg-camp-[0-9]{8}$/;
@@ -17,10 +17,12 @@ function valid(raw:unknown):raw is PublicCampaign{
   typeof x.summary==="string"&&x.summary.length<=500&&
   typeof x.description==="string"&&x.description.length<=4000&&
   typeof x.category==="string"&&x.category.length<=80&&
+  (x.organizer===undefined||typeof x.organizer==="string"&&x.organizer.length<=120)&&
   typeof x.area==="string"&&x.area.length<=250&&
   typeof x.heroAlt==="string"&&x.heroAlt.length<=240&&
   (x.goalMinor===null||typeof x.goalMinor==="string"&&/^[1-9][0-9]{0,13}$/.test(x.goalMinor))&&
   typeof x.raisedMinor==="string"&&/^(0|[1-9][0-9]{0,27})$/.test(x.raisedMinor)&&
+   (x.donationCount===undefined||typeof x.donationCount==="number"&&Number.isSafeInteger(x.donationCount)&&x.donationCount>=0)&&
   (x.coverSrc===null||typeof x.coverSrc==="string"&&media.test(x.coverSrc))&&
   (x.heroSrc===null||typeof x.heroSrc==="string"&&media.test(x.heroSrc))&&
   (x.startAt===null||validDate(x.startAt))&&

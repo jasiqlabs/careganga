@@ -1,5 +1,7 @@
 "use client";
 import {useRef,useState,type FormEvent,type ReactNode} from "react";
+import styles from "./donation-verification.module.css";
+export type DonationWorkflow="cash"|"bank"|"online"|"refunds"|"receipts"|"automation";
 
 type Choice={value:string;label:string};
 type Donation={donationNumber:string;donationRef:string;status:string;amountMinor:string;
@@ -9,6 +11,7 @@ type Online={donationNumber:string;amountMinor:string;clearingAccounts:Choice[];
  incomeAccounts:Choice[];years:Choice[]};
 type Refund={refundRef:string;donationNumber:string;amountMinor:string;reason:string;
  status:string;canReview:boolean;settlementMethod:"CASH"|"ONLINE";providerState:string};
+type AutomationPolicy={enabled:boolean;version:number;clearingAccountRef:string|null;incomeAccountRef:string|null;maxAmountMinor:string|null;clearingAccounts:Choice[];incomeAccounts:Choice[]};
 type RefundChoices={years:Choice[];amountMinor:string;complete:boolean;settlementMethod:"CASH"|"ONLINE"};
 const control={minHeight:44,padding:10,width:"100%",border:"1px solid #c7cbd1",
  borderRadius:8,background:"var(--cg-surface)",color:"inherit"} as const;
@@ -36,13 +39,17 @@ const choices=(items:Choice[],value:string,set:(v:string)=>void)=>
   <option value="">Choose an account or year</option>
   {items.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select>;
 /** A16/A17/A18: handles only original authorized finance and CG19 documents. */
-export function DonationFinanceActions({items,canRecord,canReview,canIssue,onChange}:{
- items:Donation[];canRecord:boolean;canReview:boolean;canIssue:boolean;onChange:()=>void}){
+export function DonationFinanceActions({items,canRecord,canReview,canIssue,onChange,workflow="online"}:{
+ items:Donation[];canRecord:boolean;canReview:boolean;canIssue:boolean;onChange:()=>void;workflow?:DonationWorkflow}){
+ const [automation,setAutomation]=useState<AutomationPolicy|null>(null),[autoEnabled,setAutoEnabled]=useState(false),[autoClearing,setAutoClearing]=useState(""),[autoIncome,setAutoIncome]=useState(""),[autoLimit,setAutoLimit]=useState(""),[autoPassword,setAutoPassword]=useState("");
+ const autoPending=useRef<{enabled:boolean;clearingAccountRef:string|null;incomeAccountRef:string|null;maxAmountMinor:string|null;expectedVersion:number;requestKey:string}|null>(null);
  const [online,setOnline]=useState<Online|null>(null),[number,setNumber]=useState("");
  const [reconciliations,setReconciliations]=useState<Reconciliation[]>([]);
  const [clearing,setClearing]=useState(""),[income,setIncome]=useState(""),
  [year,setYear]=useState(""),[date,setDate]=useState(""),[password,setPassword]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [feedbackWorkflow,setFeedbackWorkflow]=useState<DonationWorkflow>(workflow);
+ const feedbackLabel=({cash:"Cash",bank:"Bank / Cheque",online:"Online payments",refunds:"Refunds",receipts:"Receipts",automation:"Automation settings"} as const)[feedbackWorkflow];
  const [refundDonation,setRefundDonation]=useState(""),[amount,setAmount]=useState(""),
  [reason,setReason]=useState("");
  const [refunds,setRefunds]=useState<Refund[]>([]),[refundReview,setRefundReview]=useState<Refund|null>(null),
@@ -55,10 +62,22 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
  refundConfirmKey=useRef<string|null>(null),receiptKey=useRef<string|null>(null),correctionKey=useRef<string|null>(null);
  const run=async(fn:()=>Promise<void>)=>{
   if(busy)return;
-  setBusy(true);setError("");setNotice("");
+  setBusy(true);setFeedbackWorkflow(workflow);setError("");setNotice("");
   try{await fn();}catch(e){setError(e instanceof Error?e.message:"Original result uncertain. Retry with the same request key.");}
   finally{setBusy(false);}
  };
+ const loadAutomation=async()=>{const p=await request<AutomationPolicy>("/online/automation");setAutomation(p);setAutoEnabled(p.enabled);setAutoClearing(p.clearingAccountRef??"");setAutoIncome(p.incomeAccountRef??"");setAutoLimit(p.maxAmountMinor==null?"":(BigInt(p.maxAmountMinor)/100n).toString()+"."+(BigInt(p.maxAmountMinor)%100n).toString().padStart(2,"0"));setAutoPassword("");autoPending.current=null;};
+ const saveAutomation=(event:FormEvent)=>{event.preventDefault();void run(async()=>{
+  if(!automation||!autoPassword)throw Error("Confirm your current Super Admin password.");
+  if(!autoPending.current){
+   let max:string|null=null;
+   if(autoEnabled){if(!autoClearing||!autoIncome||!/^\d{1,12}(\.\d{1,2})?$/.test(autoLimit))throw Error("Choose both accounts and enter a valid rupee limit.");
+    const [whole,fraction=""]=autoLimit.split(".");max=(BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"))).toString();if(BigInt(max)<=0n)throw Error("The donation limit must be positive.");}
+   autoPending.current={enabled:autoEnabled,clearingAccountRef:autoEnabled?autoClearing:null,incomeAccountRef:autoEnabled?autoIncome:null,maxAmountMinor:max,expectedVersion:automation.version,requestKey:crypto.randomUUID()};
+  }
+  await request("/online/automation",{...autoPending.current,currentPassword:autoPassword});
+  autoPending.current=null;await loadAutomation();setNotice("Automatic posting policy saved. Eligible signed donations are processed by the backend; all other donations remain available for manual reconciliation.");onChange();
+ });};
  const refreshReconciliations=()=>run(async()=>{
   const r=await request<{items:Reconciliation[]}>("/online/reconcile-queue");
   setReconciliations(r.items);
@@ -78,7 +97,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
    clearingAccountRef:clearing,incomeAccountRef:income,financialYearRef:year,
    postingDate:date,currentPassword:password});
   if(result.status!=="RECEIVED_POSTED")throw Error("CG09 did not confirm this donation.");
-  setNotice("Signed provider collection confirmed in the original Foundation ledger.");
+  setNotice("Donation posted successfully. Next: open Receipts to check or generate the official receipt.");
   setOnline(null);setPassword("");onlineKey.current=null;onChange();
  });};
  const requestRefund=(event:FormEvent)=>{event.preventDefault();void run(async()=>{
@@ -87,7 +106,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
   const result=await request<{status:string}>("/refunds/request",{
    donationNumber:refundDonation,amount,reason:reason.trim(),requestKey:refundKey.current});
   if(result.status!=="REQUESTED")throw Error("The original refund request is not confirmed.");
-  setNotice("Refund requested; original money has NOT been paid out.");
+  setNotice("Refund request saved. Next: an independent reviewer must review it. No money has been returned yet.");
   refundKey.current=null;setRefundDonation("");setAmount("");setReason("");onChange();
   const list=await request<{items:Refund[]}>("/refunds/queue");setRefunds(list.items);
  });};
@@ -168,30 +187,34 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
   if(!r.ok||!data||typeof data!=="object"||!("status" in data))
    throw Error("CG19 receipt issue outcome is uncertain. Check and retry the original request.");
   if(data.status!=="ISSUED")throw Error("Private document not yet verified; do not mark receipt issued.");
-  setNotice("Original private CG19 receipt issued. The donor can download it with their private proof.");
+  setNotice("Official receipt issued. It is available from the donation details page and the donor’s authorized download.");
   receiptKey.current=null;setIssueFor(null);onChange();
  });};
  const canSettle=canRecord&&canReview;
- return <div style={{display:"grid",gap:16}}>
-  {canSettle&&<section style={box}><h2>Verify online donation</h2>
+ return <div className={styles.financeSections} hidden={(workflow==="cash"||workflow==="bank")&&!error&&!notice&&!busy}>
+  {busy&&<p role="status" className={styles.progressNotice}>{feedbackLabel}: confirming the original request…</p>}
+  {error&&<p role="alert" className={styles.error}><strong>{feedbackLabel}: </strong>{error}</p>}
+  {notice&&<p role="status" className={styles.success}><strong>{feedbackLabel}: </strong>{notice}</p>}
+  {canSettle&&<section style={box} hidden={workflow!=="automation"}><h2>1 · Configure automatic accounting</h2><p>Super Admin settings. Authorize verified Razorpay donations only, with designated accounts and an amount limit. The existing manual reconciliation and refund controls remain available. Official receipts are automatically issued after a genuine online donation is posted.</p><button type="button" style={button} disabled={busy||!!autoPending.current} onClick={()=>void run(loadAutomation)}>{automation?"Refresh automation settings":"Open automation settings"}</button>{automation&&<form onSubmit={saveAutomation} style={{display:"grid",gap:10}}><strong>{automation.enabled?"Automatic posting enabled":"Automatic posting disabled"}</strong><label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={autoEnabled} disabled={busy||!!autoPending.current} onChange={e=>setAutoEnabled(e.target.checked)}/> Enable automatic accounting for eligible verified donations</label>{autoEnabled&&<fieldset disabled={busy||!!autoPending.current} style={{border:0,padding:0,margin:0,display:"grid",gap:10}}>{field("Foundation-wide gateway clearing account",choices(automation.clearingAccounts,autoClearing,setAutoClearing))}{field("Foundation-wide donation income account",choices(automation.incomeAccounts,autoIncome,setAutoIncome))}{field("Maximum amount per donation (₹)",<input style={control} value={autoLimit} inputMode="decimal" required onChange={e=>setAutoLimit(e.target.value)}/>)}</fieldset>}<p>Applies to signed verified donations, including outstanding eligible payments. Posting uses the verified payment date in an open financial year. The policy stops if its approving authority or merchant credential revision changes. No stored password is used.</p>{field("Confirm current password",<input style={control} type="password" autoComplete="current-password" required minLength={8} value={autoPassword} onChange={e=>setAutoPassword(e.target.value)}/>) }<button type="submit" style={button} disabled={busy||autoPassword.length<8}>{autoPending.current?"Retry original policy update":"Save automation policy"}</button></form>}</section>}
+  {canSettle&&<section style={box} hidden={workflow!=="online"}><h2>1 · Find verified online payments</h2>
     <button type="button" style={button} disabled={busy} onClick={()=>void refreshReconciliations()}>
-     Refresh signed gateway reconciliation queue</button>
+     Load verified online payments</button>
     {reconciliations.map(x=><div key={x.donationNumber}
      style={{display:"grid",gap:5,border:"1px solid var(--cg-border)",borderRadius:8,padding:10}}>
      <strong>{x.donationNumber} · {money(x.amountMinor)}</strong>
-     <span>{x.signedVerified?"Signed provider event verified; awaiting CG-09 posting.":
-      "No signed provider success: request the original webhook replay, do not post money."}</span>
-     {x.signedVerified&&<button type="button" style={button} disabled={busy}
-      onClick={()=>{setNumber(x.donationNumber);setOnline(null);onlineKey.current=null;}}>
-       Select for finance verification</button>}
+     <span>{x.signedVerified?"Payment verified · accounting pending.":
+      "Payment not yet verified. Check the original gateway confirmation before posting."}</span>
+     {x.signedVerified&&<button type="button" style={button} disabled={busy||!!onlineKey.current}
+      onClick={()=>{if(!onlineKey.current){setNumber(x.donationNumber);setOnline(null);}}}>
+       Select donation</button>}
     </div>)}
    <p>Only a genuine signed provider success can be posted; payment links are not received funds.</p>
    {field("Donation number",<input style={control} maxLength={15} value={number}
     onChange={e=>{if(!onlineKey.current){setNumber(e.target.value.toUpperCase());setOnline(null);}}}/>)}
-   <button type="button" style={button} disabled={busy||!/^CG-DON-[0-9]{8}$/.test(number)}
-    onClick={()=>void onlineOptions()}>Check verified gateway source</button>
+   <button type="button" style={button} disabled={busy||!!onlineKey.current||!/^CG-DON-[0-9]{8}$/.test(number)}
+    onClick={()=>void onlineOptions()}>Check payment and accounts</button>
    {online&&<form onSubmit={postOnline} style={{display:"grid",gap:10}}>
-    <strong>{online.donationNumber} · {money(online.amountMinor)}</strong>
+    <h3>2 · Confirm accounting details</h3><strong>{online.donationNumber} · {money(online.amountMinor)}</strong>
     {field("Gateway clearing account",choices(online.clearingAccounts,clearing,v=>{if(!onlineKey.current)setClearing(v);}))}
     {field("Donation income account",choices(online.incomeAccounts,income,v=>{if(!onlineKey.current)setIncome(v);}))}
     {field("Open financial year",choices(online.years,year,v=>{if(!onlineKey.current)setYear(v);}))}
@@ -199,10 +222,10 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
      onChange={e=>{if(!onlineKey.current)setDate(e.target.value);}}/>)}
     {field("Current reviewer password",<input type="password" autoComplete="current-password"
      style={control} required minLength={8} value={password} onChange={e=>setPassword(e.target.value)}/>)}
-    <button type="submit" style={button} disabled={busy}>Post verified donation once to CG-09</button>
+    <button type="submit" style={button} disabled={busy}>Confirm and post donation</button>
    </form>}
   </section>}
-  {canRecord&&<section style={box}><h2>Request a refund</h2>
+  {canRecord&&<section style={box} hidden={workflow!=="refunds"}><h2>1 · Request a refund</h2>
    <p>Pending refund requests do not reduce verified totals. Physical cash refunds require a separate reviewer.</p>
    <form onSubmit={requestRefund} style={{display:"grid",gap:10}}>
     {field("Posted donation",<select style={control} value={refundDonation} required onChange={e=>{
@@ -218,10 +241,10 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
     <button type="submit" style={button} disabled={busy}>Save refund request (not paid out)</button>
    </form>
   </section>}
-  {canSettle&&<section style={box}><h2>Independent refund verification</h2>
+  {canSettle&&<section style={box} hidden={workflow!=="refunds"}><h2>2 · Review and confirm refunds</h2>
    <p>Cash uses an actual physical payout voucher. Razorpay requires one merchant refund, a signed processed event and a separate CG09 correction. Bank refunds cannot use either shortcut.</p>
    <button style={button} type="button" disabled={busy} onClick={()=>void refreshRefunds()}>
-    Refresh refund requests</button>
+    Load refund requests</button>
    {refunds.map(x=><div key={x.refundRef} style={{display:"grid",gap:5,padding:10,
     border:"1px solid var(--cg-border)",borderRadius:8}}>
     <strong>{x.donationNumber} · {money(x.amountMinor)}</strong>
@@ -231,7 +254,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
     {x.canReview&&x.status==="REQUESTED"&&
      (x.settlementMethod==="CASH"||
       ["NOT_STARTED","PROVIDER_PROCESSED"].includes(x.providerState))&&
-     <button type="button" style={button} disabled={busy} onClick={()=>void beginRefund(x)}>
+     <button type="button" style={button} disabled={busy||!!refundConfirmKey.current&&!!refundReview} onClick={()=>void beginRefund(x)}>
       {x.settlementMethod==="CASH"?"Independently review physical cash payout":
        x.providerState==="PROVIDER_PROCESSED"?"Post signed processed gateway refund to CG09":
        "Authorize one original merchant refund"}</button>}
@@ -285,35 +308,33 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
      </button>
     </form>}
   </section>}
-  {canIssue&&<section style={box}><h2>Issue a private donation receipt</h2>
-   <p>CG-19 issues only against a real CG-09 posted donation. No automatic 80G claims.</p>
+  {canIssue&&<section style={box} hidden={workflow!=="receipts"}><h2>1 · Issue an official donation receipt</h2>
+   <p>Choose a donation already posted to the accounts. An ordinary donation receipt is not an 80G certificate.</p>
    {field("Donation with verified finance posting",<select style={control}
-    value={issueFor?.donationRef??""} onChange={e=>{receiptKey.current=null;
+    value={issueFor?.donationRef??""} disabled={busy||!!receiptKey.current} onChange={e=>{if(receiptKey.current)return;
      setIssueFor(items.find(x=>x.donationRef===e.target.value)??null);}}>
     <option value="">Select eligible posted donation</option>
     {items.filter(x=>x.status==="RECEIVED_POSTED").map(x=>
      <option key={x.donationRef} value={x.donationRef}>{x.donationNumber} · {x.receiptStatus}</option>)}
    </select>)}
    {issueFor&&<form onSubmit={issue} style={{display:"grid",gap:10}}>
-    <p>Existing private document: {issueFor.receiptStatus.replaceAll("_"," ").toLowerCase()}</p>
+    <p>Receipt status: {issueFor.receiptStatus.replaceAll("_"," ").toLowerCase()}</p>
     <button type="submit" style={button} disabled={busy||issueFor.receiptStatus==="ISSUED"}>
-     {issueFor.receiptStatus==="ISSUED"?"Receipt already issued":"Issue original private receipt"}</button>
+     {issueFor.receiptStatus==="ISSUED"?"Receipt already issued":"Generate official receipt"}</button>
    </form>}
   </section>}
-  {canIssue&&<section style={box}><h2>Issue verified refund correction</h2>
-   <p>The original issued receipt stays immutable; only a posted CG09 refund may have a separate correction PDF.</p>
+  {canIssue&&<section style={box} hidden={workflow!=="receipts"}><h2>2 · Issue a refund correction</h2>
+   <p>A posted refund can have a separate correction PDF. The original receipt remains unchanged.</p>
    <button type="button" style={button} disabled={busy} onClick={()=>void refreshRefunds()}>Load verified refund history</button>
    <form style={{display:"grid",gap:10}} onSubmit={issueCorrection}>
-    {field("Verified refund",<select style={control} required value={correctionRefund}
-     onChange={e=>{correctionKey.current=null;setCorrectionRefund(e.target.value);}}>
+    {field("Verified refund",<select style={control} required value={correctionRefund} disabled={busy||!!correctionKey.current}
+     onChange={e=>{if(!correctionKey.current)setCorrectionRefund(e.target.value);}}>
      <option value="">Select posted refund</option>
      {refunds.filter(x=>x.status==="FINANCE_REVERSED").map(x=>
       <option key={x.refundRef} value={x.refundRef}>{x.donationNumber} · {money(x.amountMinor)}</option>)}
     </select>)}
-    <button type="submit" style={button} disabled={busy||!correctionRefund}>Issue separate private correction</button>
+    <button type="submit" style={button} disabled={busy||!correctionRefund}>Generate refund correction</button>
    </form>
   </section>}
-  {error&&<p role="alert">{error}</p>}
-  {notice&&<p role="status">{notice}</p>}
  </div>;
 }

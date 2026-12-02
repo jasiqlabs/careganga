@@ -15,7 +15,7 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
 ];
 const submenus: Record<string, { label?: string; listLabel: string; extra: readonly string[]; fallback?: boolean }> = {
   cmsNgo: { listLabel: "80G Tax Benefit", extra: ["cmsPan", "cmsRegistration", "cmsAnnual", "cmsFinancial", "cmsTransparency"] },
-  campaigns: { listLabel: "All Campaigns", extra: ["campaignCreate"] },
+  campaigns: { listLabel: "All Campaigns", extra: ["campaignCreate","campaignReview"] },
   donations: { label:"Donations", listLabel: "All Donations", extra: ["donationCreate"] },
   financeVouchers: { label: "Voucher Entry & Approval", listLabel: "Voucher Drafts", extra: ["financeReviews"], fallback: true },
   hrLetters: { listLabel: "Letter & Memo Management", extra: ["hrCreateLetter", "hrAppointmentLetter", "hrOfferLetter", "hrJoiningLetter", "hrExperienceLetter", "hrRelievingLetter"] },

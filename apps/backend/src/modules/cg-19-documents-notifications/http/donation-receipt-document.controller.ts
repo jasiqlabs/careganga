@@ -17,10 +17,22 @@ export class DonationReceiptDocumentController{
   return this.source.issueCorrection(bearer,refund,(body as {requestKey:string}).requestKey);
  }
 
+ @Post(":donationRef/download") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async download(@Headers("authorization")token:string,@Param("donationRef")id:string){
+  const bytes=await this.source.downloadForStaff(token,id);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Donation-Receipt.pdf"'});
+ }
+ @Post(":donationRef/acknowledgment") @Header("Cache-Control","private, no-store") @Header("X-Content-Type-Options","nosniff")
+ async acknowledgment(@Headers("authorization")token:string,@Param("donationRef")id:string){
+  const bytes=await this.source.downloadAcknowledgmentForStaff(token,id);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Payment-Acknowledgment.pdf"'});
+ }
  @Get(":donationRef/status") @Header("Cache-Control","private, no-store")
  status(@Headers("authorization")token:string,@Param("donationRef")id:string){
   return this.source.status(token,id);
  }
+ @Post(":donationRef/ensure") @Header("Cache-Control","private, no-store")
+ ensure(@Headers("authorization")token:string,@Param("donationRef")id:string){return this.source.ensureForStaff(token,id);}
  @Post(":donationRef/issue") @Header("Cache-Control","private, no-store")
  issue(@Headers("authorization")token:string,@Param("donationRef")id:string,@Body()body:unknown){
   if(!body||typeof body!=="object"||Array.isArray(body)||!("requestKey" in body))
@@ -63,6 +75,15 @@ export class DonorOwnReceiptController{
   assertDonationPublicIngress(req,"donor");
   await this.requests.throttlePrivateDocumentRead(req);
   return this.messages.current(body);
+ }
+ @Post("payment-acknowledgment")
+ @Header("Cache-Control","private, no-store")
+ @Header("X-Content-Type-Options","nosniff")
+ async paymentAcknowledgment(@Req()req:object,@Body()proof:unknown){
+  assertDonationPublicIngress(req,"donor");
+  await this.requests.throttlePrivateDocumentRead(req);
+  const bytes=await this.source.downloadPaymentAcknowledgment(proof);
+  return new StreamableFile(bytes,{type:"application/pdf",disposition:'attachment; filename="CareGanga-Payment-Acknowledgment.pdf"'});
  }
  @Post("download")
  @Header("Cache-Control","private, no-store")

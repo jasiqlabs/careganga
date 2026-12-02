@@ -65,16 +65,17 @@ export function DonationBankPanel({onRecorded,initialProof="",initialMethod="NEF
  };
  return <section style={{border:"1px solid var(--cg-border)",borderRadius:12,padding:18,
    background:"var(--cg-surface)",display:"grid",gap:12}}>
-  <h2>Bank, NEFT & cheque collection</h2>
-  <p>Stage the original bank deposit in a suspense account. A clean-scanned bank statement and different authorized CG09 reviewer must confirm the source before it counts as a received donation.</p>
+  <h2>1 · Find bank or cheque donation</h2>
+  <p>Find the original donation and record the bank transaction. A separate reviewer must verify the scanned bank statement before the donation counts as received.</p>
   <label style={label}>Private donor status proof
    <textarea value={proof} style={{...control,minHeight:72}} maxLength={80}
     disabled={busy||!!key.current}
     onChange={e=>{setProof(e.target.value);setOptions(null);}}/>
   </label>
   <button type="button" style={button} disabled={busy||!proof.trim()||!!key.current}
-   onClick={()=>void refresh()}>Check original donation and bank accounts</button>
+   onClick={()=>void refresh()}>Find donation and bank accounts</button>
   {options&&<form onSubmit={e=>void submit(e)} style={{display:"grid",gap:12}}>
+   <h3>2 · Record bank collection</h3>
    <strong>{options.donationNumber} · Amount: ₹{(BigInt(options.amountMinor)/100n).toLocaleString("en-IN")}.{(BigInt(options.amountMinor)%100n).toString().padStart(2,"0")}</strong>
    <label style={label}>Payment method
     <select style={control} value={method} disabled={busy||!!key.current}
@@ -93,10 +94,10 @@ export function DonationBankPanel({onRecorded,initialProof="",initialMethod="NEF
    <label style={label}>Actual bank item reference (not independent proof)
     <input value={item} style={control} maxLength={100} minLength={4} required
      disabled={busy||!!key.current} onChange={e=>setItem(e.target.value)}/></label>
-   <button type="submit" style={button} disabled={busy}>Save pending bank verification (not received)</button>
+   <button type="submit" style={button} disabled={busy}>Submit collection for verification</button>
   </form>}
   {error&&<p role="alert">{error}</p>}
   {message&&<p role="status">{message}</p>}
-  <p><Link href="/admin/finance/reports">Open original CG09 bank reconciliation & CG19 scanned statement review</Link></p>
+  <div><h3>3 · Reconcile the bank statement</h3><p>Once the collection is saved, arrange independent review of the original bank statement.</p><p><Link href="/admin/finance/reports">Open bank reconciliation</Link></p></div>
  </section>;
 }

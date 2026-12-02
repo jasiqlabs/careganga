@@ -59,6 +59,7 @@ export type FoundationAdminNavProps = {
     | "beneficiaries"
     | "campaigns"
     | "campaignCreate"
+    | "campaignReview"
     | "donations"
     | "donationCreate"
     | "csr"
@@ -246,6 +247,8 @@ function getNavIcon(key: string) {
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v6m-4 2h8"/></svg>;
     case "csr":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V8h5v13M10 21V3h6v18m0-11h3v11M7 11h1m-1 4h1m4-8h2m-2 4h2m-2 4h2"/></svg>;
+    case "campaignReview":
+      return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 9 2 2 4-4"/></svg>;
     case "campaignCreate":
       return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>;
     case "donationCreate":
@@ -943,10 +946,11 @@ export function FoundationAdminNav({
     ...(rolesAccess ? [{ key: "roles" as const, label: "Roles & Permissions", href: "/admin/roles" }] : []),
     ...(foundationAccess ? [{ key: "foundation" as const, label: "Departments / Committees", href: "/admin/foundation" }] : []),
     ...(branchAccess ? [{ key: "branches" as const, label: "Branches / Locations", href: "/admin/foundation/branches" }] : []),
-    ...((allowed("campaigns.view",false)||allowed("campaigns.review",false)&&allowed("approvals.review",false))?[{key:"campaigns" as const,label:"Campaigns",href:"/admin/campaigns"}]:[]),
-    ...(allowed("campaigns.view",false)&&allowed("campaigns.manage",false)?[{key:"campaignCreate" as const,label:"Create Campaign",href:"/admin/campaigns?view=create"}]:[]),
+    ...(allowed("campaigns.view",false)?[{key:"campaigns" as const,label:"Campaigns",href:"/admin/campaigns"}]:[]),
+    ...(allowed("campaigns.review",false)&&allowed("approvals.review",false)?[{key:"campaignReview" as const,label:"Campaign Verification",href:"/admin/campaigns/verification"}]:[]),
+    ...(allowed("campaigns.view",false)&&allowed("campaigns.manage",false)?[{key:"campaignCreate" as const,label:"Create Campaign",href:"/admin/campaigns/new"}]:[]),
     ...(allowed("finance.reports.view",false)||allowed("finance.journals.post",false)?[{key:"donations" as const,label:"Donations",href:"/admin/donations"}]:[]),
-    ...(allowed("finance.journals.post",false)?[{key:"donationCreate" as const,label:"Add Donation & Payment Link",href:"/admin/donations?view=create"}]:[]),
+    ...(allowed("finance.journals.post",false)?[{key:"donationCreate" as const,label:"Add Donation & Payment Link",href:"/admin/donations/new"}]:[]),
     ...((allowed("csr.partners.view",false)||(allowed("csr.partners.review",false)&&allowed("approvals.review",false)))?[{key:"csr" as const,label:"CSR Corporate Partners",href:"/admin/csr?view=partners"},{key:"csrFunds" as const,label:"Fund Management",href:"/admin/csr?view=funds"}]:[]),
     ...(allowed("referrals.programmes.view",false)?[{key:"referrals" as const,label:"Referral Programme",href:"/admin/referrals?view=programme"}]:[]),
     ...(allowed("rewards.catalog.view",false)?[{key:"rewards" as const,label:"Rewards Store",href:"/admin/referrals?view=rewards"}]:[]),
@@ -1078,6 +1082,7 @@ export function FoundationAdminNav({
     financeReviews: "Voucher Entry & Approval",
     campaigns: "Campaigns",
     campaignCreate: "Create Campaign",
+    campaignReview: "Campaign Verification",
     donations: "Donations",
     donationCreate: "Add Donation",
     csr: "CSR Corporate Partners",

@@ -65,3 +65,140 @@
 @media(max-width:1260px){.statGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wizardGrid{grid-template-columns:minmax(0,1fr) minmax(210px,1fr)}.wizardAside:last-child{grid-column:2;grid-row:2}.stepsStrip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:820px){.statGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.overviewColumns,.wizardGrid{grid-template-columns:1fr}.wizardAside:last-child{grid-column:auto;grid-row:auto}.stepsStrip{grid-template-columns:repeat(2,minmax(0,1fr))}.filterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.statGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.statCard{padding:10px;grid-template-columns:30px 1fr}.statIcon{height:29px;width:29px}.statNumber{font-size:19px}.filterGrid,.formGrid,.reviewGrid{grid-template-columns:1fr}.stepsStrip{grid-template-columns:repeat(2,minmax(0,1fr))}.formPanel{padding:12px}.titleRow h1{font-size:20px}}
+
+/* Reference desktop density; retain accessible stacking. */
+.filterGrid{grid-template-columns:repeat(5,minmax(0,1fr));align-items:end}.filterGrid>*{min-width:0}.filterGrid :is(input,select){min-width:0;max-width:100%}.filterGrid>button{min-height:38px}.statCard{min-height:76px}.statNumber{overflow-wrap:anywhere}.wizardGrid{grid-template-columns:minmax(0,3.5fr) minmax(180px,1fr) minmax(175px,.9fr)}.overviewColumns{grid-template-columns:minmax(0,3.2fr) minmax(220px,1fr)}.recordTable{width:100%;border-collapse:collapse;font-size:13px}.recordTable tbody tr:nth-child(odd){background:#f8fafc}.recordTable tbody tr:hover{background:#eff5ff}.recordTable th{background:#f4f7fa;color:#475569}.statusPill{display:inline-flex;border-radius:999px;background:#edf2f7;color:#475569;padding:4px 9px;font-size:11px;font-weight:650;white-space:nowrap}.statusPill[data-state=RECEIVED_POSTED]{background:#e6f8ef;color:#067647}.statusPill[data-state=FAILED],.statusPill[data-state=EXPIRED]{background:#fff0f1;color:#b42318}.statusPill[data-state=PAYMENT_PENDING],.statusPill[data-state=REQUESTED],.statusPill[data-state=LINK_READY],.statusPill[data-state=RECONCILIATION_PENDING]{background:#fff6de;color:#925400}.donationTabs{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.donationTabs .tabActive{color:#4f35e8;border-color:#4f35e8}.donationReport{display:grid;gap:14px;min-width:0}.overviewDonut{width:126px;aspect-ratio:1;margin:10px auto;border-radius:50%;display:grid;place-items:center}.overviewDonut>span{display:grid;place-items:center;text-align:center;border-radius:50%;background:white;width:88px;aspect-ratio:1;font-size:12px;color:#475569}.overviewDonut strong{font-size:20px;color:#18233d}.legend{display:grid;gap:8px}.legend>div{display:flex;justify-content:space-between;gap:8px;font-size:12px}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.filterHeader{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.filterHeader h2{margin:0}.filterHeader button{font-size:12px}.emptyCampaign{text-align:center;padding:24px 8px;color:var(--cg-muted,#64748b)}.wizardQuick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.wizardQuick button{white-space:normal;min-width:0}.stepDescription{display:block;font-size:10px;font-weight:400;color:#64748b}.formFooter button{min-height:36px}.formFooter button[data-next=true]{background:#5036ef;color:#fff;border-color:#5036ef}@media(max-width:1260px){.filterGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wizardGrid{grid-template-columns:minmax(0,1fr) minmax(200px,1fr)}}@media(max-width:820px){.overviewColumns,.wizardGrid{grid-template-columns:minmax(0,1fr)}.filterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:540px){.filterGrid{grid-template-columns:minmax(0,1fr)}}
+
+.donorDetails{display:grid;gap:8px}.donorDetails h3{margin:0}.donorDetails span{font-size:12px;overflow-wrap:anywhere}.statCard .statNumber{font-size:clamp(15px,1.45vw,23px)}
+
+.analyticsGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.analyticsGrid>*{min-width:0}.analyticsBar{display:grid;gap:4px;margin:10px 0}.analyticsBar>div{display:flex;justify-content:space-between;gap:7px;font-size:12px;overflow-wrap:anywhere}.analyticsBar progress,.sideCard progress{width:100%;accent-color:#3679ed}.trendChart{width:100%;height:auto;display:block}.reportNote{color:#64748b;font-size:12px;margin:0}.overviewDonut>span{box-sizing:border-box;padding:7px}.overviewDonut strong{font-size:clamp(11px,1vw,15px);overflow-wrap:anywhere;max-width:100%}@media(max-width:1100px){.analyticsGrid{grid-template-columns:1fr}}
+
+.teamPicker{display:grid;gap:7px;max-height:235px;overflow:auto;min-width:0;border:1px solid var(--cg-border,#e2e8f0);border-radius:9px;padding:10px}.teamPicker legend{font-weight:650;font-size:12px}.teamPicker label{display:flex;align-items:center;gap:8px;font-size:12px}.teamPicker label input{width:auto;min-height:auto;flex-shrink:0}.teamPicker p{margin:0}
+.inlineLink{border:0;background:transparent;padding:0;color:#2563eb;font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}
+
+/* Client reference refinement — two-column overview and six stacked sections. */
+.workspace{gap:18px}
+.statCard{min-height:82px;padding:14px 12px;border-radius:12px}
+.campaignRecords{background:#fff;border:1px solid var(--cg-border,#e5e9ef);border-radius:12px;padding:16px;min-width:0}
+.filterPanel{padding:16px;border-radius:14px}
+.filterHeader{margin-bottom:12px}
+.filterHeader button,.filterActions button,.formFooter button,.wizardQuick button,.wizardIntro>button{border:1px solid #e5e7eb;background:#fff;border-radius:7px;padding:8px 12px;color:#334155;font:inherit;font-size:12px;cursor:pointer;min-height:32px}
+.filterActions{display:flex;justify-content:flex-end;gap:7px;grid-column:span 2;align-self:end;flex-wrap:wrap}
+.filterActions .launch{background:#009968;border-color:#009968;color:#fff}
+.filterGrid{gap:11px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.filterGrid>p{grid-column:1/-1;margin:0}
+.filterGrid input,.filterGrid select{box-sizing:border-box}
+.wizardMain{display:grid;gap:14px}
+.wizardFeedback{position:sticky;top:12px;z-index:20;display:grid;gap:8px}
+.wizardFeedback:empty{display:none}
+.wizardFeedback p{padding:12px 14px;border:1px solid #e2e8f0;background:#fff;border-radius:10px;margin:0;box-shadow:0 8px 20px rgba(15,23,42,.08);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:13px;line-height:1.45}
+.wizardFeedback p>span{display:grid;gap:2px}
+.wizardFeedback p>button{background:transparent;border:0;color:inherit;font-size:16px;line-height:1;padding:2px 6px;cursor:pointer;opacity:.7;border-radius:6px}
+.wizardFeedback p>button:hover{opacity:1;background:rgba(0,0,0,.05)}
+.feedbackError{background:#fef2f2!important;border-color:#fecaca!important;border-left:4px solid #dc2626!important;color:#991b1b}
+.feedbackSuccess{background:#ecfdf5!important;border-color:#a7f3d0!important;border-left:4px solid #059669!important;color:#065f46}
+.feedbackWarning{background:#fffbeb!important;border-color:#fde68a!important;border-left:4px solid #d97706!important;color:#92400e}
+.formPanel{scroll-margin-top:88px;padding:18px 16px;border-radius:14px}
+.sectionHeading{display:flex;gap:10px;align-items:flex-start;margin-bottom:16px}
+.sectionHeading>span{width:28px;height:28px;border-radius:50%;background:#5036ef;color:#fff;font-weight:750;font-size:13px;display:grid;place-items:center;flex:0 0 28px}
+.sectionHeading p{margin:3px 0 0}
+.formFooter{margin-top:14px}
+.formFooter button[data-next=true]{color:#fff;background:#5036ef;border-color:#5036ef}
+.workspace button:disabled{opacity:.55;cursor:not-allowed}
+.miniStep{width:100%;border:0;background:transparent;text-align:left;cursor:pointer}
+.miniActive{background:#f0edff}
+.wizardAside .wizardQuick button:nth-child(2){background:#edf9f3;color:#09804d}
+.wizardAside .wizardQuick button:nth-child(3){background:#f0edff;color:#5036ef}
+@media(min-width:1400px){.workspace{margin-inline:clamp(0px,1.5vw,26px)}.overviewColumns{grid-template-columns:minmax(0,3.1fr) minmax(230px,1fr)}}
+@media(max-width:1260px){.filterGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wizardGrid{grid-template-columns:minmax(0,2fr) minmax(210px,1fr)}.wizardAside:last-child{grid-column:2;grid-row:2}.wizardMain{grid-row:span 2}}
+@media(max-width:900px){.wizardGrid,.overviewColumns{grid-template-columns:1fr}.wizardMain,.wizardAside:last-child{grid-row:auto;grid-column:auto}.filterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.filterGrid{grid-template-columns:1fr}.filterActions{grid-column:1/-1}.formPanel{padding:12px}}
+
+/* Donation listing: reference palette, compact filters, toolbar and protected actions. */
+.donationHeart{color:#e93665}
+.headerSearch{min-width:220px;max-width:100%}
+.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.donationStats .statIcon{border-radius:9px;background:#e9f1ff;color:#2563eb}
+.donationStats .statGreen .statIcon{background:#e9f9f2;color:#099c68}
+.donationStats .statAmber .statIcon{background:#fff6e2;color:#c98700}
+.donationStats .statRed .statIcon{background:#fff0f2;color:#d52a4b}
+.donationStats .statPurple .statIcon{background:#f2eaff;color:#8b36d6}
+.donationTools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.donationTools button,.pagination button,.quickDonation button,.filterGrid>button{border:1px solid #e5e7eb;background:white;border-radius:7px;padding:8px 10px;color:#334155;font-size:12px;cursor:pointer}
+.donationPrimary{display:inline-flex;align-items:center;background:#5036ef;color:white!important;padding:9px 12px;border-radius:7px;text-decoration:none;font-size:12px;font-weight:650}
+.tabCount{background:#f0edff;color:#5036ef;padding:2px 5px;border-radius:5px;margin-left:5px}
+.pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;color:#64748b;font-size:12px}
+.pagination>div{display:flex;gap:7px}
+.quickDonation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.quickDonation button{background:#edf9f3;color:#08734c;white-space:normal;min-width:0}
+.recentRecord{display:grid;gap:4px;border-bottom:1px solid #eef1f4;padding:10px 0;font-size:12px}
+.recentRecord:last-child{border:0}
+.recentRecord small,.sideCard>small{color:#64748b;font-size:11px}
+.financeWorkflows{padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;scroll-margin-top:88px}
+.financeWorkflows>summary{cursor:pointer;font-weight:650;font-size:13px}
+.financeWorkflows[open]>summary{margin-bottom:14px}
+.recordTable td button{border:0;background:#f1efff;color:#5036ef;border-radius:5px;font-size:11px;padding:5px 8px;cursor:pointer}
+@media(max-width:540px){.headerSearch{width:100%}.donationTools{width:100%}}
+
+.campaignDateGrid,.budgetSummary{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.budgetSummary>div{display:grid;gap:7px;background:#f7f9fa;padding:12px;border-radius:8px}.budgetSummary small{font-size:11px;color:#64748b}.budgetSummary strong{font-size:13px;overflow-wrap:anywhere}@media(max-width:600px){.campaignDateGrid,.budgetSummary{grid-template-columns:1fr}}
+
+.financeLink{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#08734c;background:#edf9f3;border:1px solid #cce9d8;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:650;text-align:center}.financeWorkflows{background:transparent;border:0;padding:0}.financeWorkflows h2{font-size:17px;margin:0}.financeWorkflows p{font-size:13px;line-height:1.5}
+
+.receiptDetailLayout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}.detailPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.detailFields{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px}.detailFields dt{color:#64748b}.detailFields dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}.receiptFrame{width:100%;height:560px;border:1px solid #e2e8f0;border-radius:8px}.closeDetail{background:#d92d45;border:0;color:#fff;border-radius:8px;padding:8px 15px;cursor:pointer}.recordTable td .recordLink{background:transparent;color:#5036ef;font-weight:650;padding:0;text-align:left}.receiptDetailLayout table th,.receiptDetailLayout table td{padding:10px;text-align:left}@media(max-width:900px){.receiptDetailLayout,.detailPair{grid-template-columns:1fr}.receiptFrame{height:440px}}
+
+/* Campaign-only client reference styling: avoid affecting donation and finance pages. */
+.campaignWorkspace{gap:16px;color:#172033}
+.campaignWorkspace .statCard,.campaignWorkspace .filterPanel,.campaignWorkspace .campaignRecords,.campaignWorkspace .sideCard,.campaignWorkspace .formPanel,.campaignWorkspace .wizardSideCard{background:#fff;border:1px solid #e8e8e5;border-radius:13px;box-shadow:0 1px 2px #0f172a08}
+.campaignWorkspace .statCard{min-height:77px;padding:13px;gap:8px}.campaignWorkspace .statNumber{font-size:21px}.campaignWorkspace .statLabel{font-size:11px}.campaignWorkspace .statIcon{width:34px;height:34px}
+.campaignWorkspace .filterHeader h2,.campaignWorkspace .launch,.campaignWorkspace .wizardIntro>button{display:flex;align-items:center;gap:6px}
+.campaignWorkspace .filterPanel{padding:15px}.campaignWorkspace .filterGrid{gap:10px}.campaignWorkspace .filterGrid input,.campaignWorkspace .filterGrid select{font-size:12px;font-weight:400;min-height:35px;border-color:#e5e7eb}
+.campaignWorkspace .filterActions{grid-column:span 2}.campaignWorkspace .launch{min-height:34px;padding:8px 12px}
+.campaignWorkspace .overviewColumns{grid-template-columns:minmax(0,3.15fr) minmax(220px,1fr);gap:16px}
+.campaignWorkspace .campaignRecords{padding:14px}.campaignWorkspace .listTop{padding-bottom:8px;border-bottom:1px solid #f0f1f3}
+.campaignCard{border:1px solid #e7e9ed;border-radius:11px;background:#fff;padding:15px;display:grid;gap:12px;min-width:0}
+.campaignCardTop{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.campaignCardTitle{min-width:0;flex:1 1 230px}.campaignCardTitle>strong{font-size:15px}.campaignCardTitle>p{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.campaignCardActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.campaignAction,.campaignWorkspace .campaignRecords>div:last-child button{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 10px;min-height:34px;background:#fff;border:1px solid #e0e5eb;border-radius:7px;color:#344054;font-size:12px;font-weight:600;cursor:pointer}
+.campaignAction:hover{background:#f5f7fa}.campaignAction[data-action=PUBLISH]{background:#009968;color:#fff;border-color:#009968}.campaignAction[data-action=WITHDRAW]{color:#b42318;background:#fff6f5;border-color:#f2d1ce}.campaignAction[data-action=PAUSE],.campaignAction[data-action=UNPUBLISH]{color:#925400;background:#fffbeb;border-color:#f4e5c3}
+.campaignWorkspace .statusPill[data-state=LIVE],.campaignWorkspace .statusPill[data-state=APPROVED]{background:#e6f8ef;color:#087443}.campaignWorkspace .statusPill[data-state=DRAFT],.campaignWorkspace .statusPill[data-state=SUBMITTED],.campaignWorkspace .statusPill[data-state=PAUSED]{background:#fff6df;color:#925400}.campaignWorkspace .statusPill[data-state=CLOSED]{background:#f0eaff;color:#5937b7}.campaignWorkspace .statusPill[data-state=WITHDRAWN],.campaignWorkspace .statusPill[data-state=REJECTED]{background:#fee9e9;color:#b42318}
+.campaignMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(90px,1.25fr);gap:8px}.campaignMetrics>div{min-width:0;display:grid;align-content:start;gap:6px;padding:10px;background:#f7f9fa;border-radius:8px}.campaignMetrics small{font-size:11px;color:#64748b}.campaignMetrics strong{font-size:14px;overflow-wrap:anywhere}.campaignMetrics progress{width:100%;accent-color:#009968;height:12px}.raisedValue{color:#008459}
+.fundingLine{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;padding:8px 0}.fundingLine strong{font-size:15px;overflow-wrap:anywhere}.campaignWorkspace .sideCard progress{height:9px;accent-color:#009968}
+.wizardIntroIdentity{display:flex;align-items:center;gap:12px}.wizardIntroIcon{background:#5036ef;color:white;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex-shrink:0}.campaignWorkspace .wizardIntro h2{font-size:20px}.campaignWorkspace .wizardIntro p{font-size:12px}
+.campaignWorkspace .wizardGrid{grid-template-columns:minmax(0,3.55fr) minmax(175px,1fr) minmax(165px,.87fr);gap:12px;align-items:start}
+.campaignWorkspace .wizardMain{gap:12px;grid-row:auto}.campaignWorkspace .formPanel{padding:18px 16px;scroll-margin-top:88px}.campaignWorkspace .sectionHeading>span{border-radius:10px}.campaignWorkspace .sectionHeading h3{font-size:14px}.campaignWorkspace .sectionHeading p{font-size:12px}.campaignWorkspace .formGrid{column-gap:14px;row-gap:14px}.campaignWorkspace .formGrid :is(input:not([type=checkbox]),select,textarea){box-sizing:border-box;max-width:100%;min-width:0;font-size:12px;font-weight:400;border-color:#e8eaed}.campaignWorkspace .formGrid input[readonly],.campaignWorkspace .formGrid select:disabled{background:#f7f9fa;color:#64748b}
+.campaignWorkspace .formFooter button{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:600}.campaignWorkspace .formFooter button[data-next=true]{border-radius:10px}
+.campaignWorkspace .stepButton{font-size:11px;color:#172033}.campaignWorkspace .stepButton.stepActive{background:transparent;color:#5036ef}.campaignWorkspace .stepsStrip{box-shadow:0 1px 2px #0f172a08}.campaignWorkspace .stepDescription{font-size:10px}.campaignWorkspace .wizardSideCard h3{display:flex;align-items:center;gap:6px}.campaignWorkspace .wizardSideCard p svg{vertical-align:middle;margin-right:4px}.campaignWorkspace .wizardSideCard strong{overflow-wrap:anywhere}.campaignWorkspace .wizardQuick button{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11px;padding:8px 6px;min-height:36px;line-height:1.3}.campaignWorkspace .wizardQuick button:nth-child(1){background:#eaf9f1;color:#08784c}.campaignWorkspace .wizardQuick button:nth-child(2){background:#edf4ff;color:#245bc4}.campaignWorkspace .wizardQuick button:nth-child(3){background:#f2edff;color:#6835bf}.campaignWorkspace .wizardQuick button:nth-child(4){background:#fff8e7;color:#9a640a}.campaignWorkspace .wizardQuick button:nth-child(5){background:#fceef3;color:#be245c}.campaignWorkspace .wizardQuick button:nth-child(6){background:#eef0ff;color:#5036ef}.campaignWorkspace .wizardQuick button:nth-child(7){background:#eaf8ff;color:#0277a8}.campaignWorkspace .wizardQuick button:nth-child(8){background:#fff1f1;color:#be303d}
+.campaignWorkspace .miniStep{padding:9px 6px;margin-bottom:3px;min-height:38px}.campaignWorkspace .miniStep>span{font-weight:600}.campaignWorkspace .miniStep strong{width:22px;height:22px;flex-basis:22px}
+@media(max-width:1260px){.campaignWorkspace .wizardGrid{grid-template-columns:minmax(0,2.5fr) minmax(205px,1fr)}.campaignWorkspace .wizardMain{grid-row:span 2}.campaignWorkspace .wizardAside:last-child{grid-column:2;grid-row:2}}
+@media(max-width:900px){.campaignWorkspace .wizardGrid,.campaignWorkspace .overviewColumns{grid-template-columns:1fr}.campaignWorkspace .wizardMain,.campaignWorkspace .wizardAside:last-child{grid-column:auto;grid-row:auto}.campaignWorkspace .campaignMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.campaignWorkspace .filterActions{grid-column:1/-1}}
+@media(max-width:540px){.campaignWorkspace .statCard{min-height:70px;padding:9px}.campaignWorkspace .statIcon{width:28px;height:28px}.campaignWorkspace .formPanel{padding:12px}.campaignWorkspace .campaignCard{padding:12px}.campaignWorkspace .campaignCardActions{width:100%}.campaignWorkspace .campaignAction{min-height:40px}.campaignWorkspace .wizardIntroIcon{width:38px;height:38px}}
+
+/* A13–A15 reference wizard field geometry and preview. */
+.codeLabel{display:flex;align-items:center;justify-content:space-between;gap:8px}.codeLabel small{background:#f0edff;border:1px solid #ded8ff;border-radius:5px;color:#5036ef;font-size:10px;font-weight:600;padding:2px 6px}
+.fieldHint,.charCount{font-size:11px;line-height:1.4;color:#8791a0;font-weight:400}.charCount{text-align:right}.basicTypeStatus{display:grid;align-content:start;gap:12px}.coverSlot{min-width:0}.uploadLabel{display:block;font-size:12px;font-weight:600;margin:0 0 6px}
+.uploadPlaceholder{display:grid;place-items:center;align-content:center;gap:6px;min-height:146px;width:100%;border:1px dashed #c8cdd3;border-radius:10px;background:#fff;color:#344054;cursor:pointer}.uploadPlaceholder>svg{padding:7px;box-sizing:content-box;border-radius:50%;background:#f5f5f4;color:#64748b}.uploadPlaceholder strong{font-size:12px}.uploadPlaceholder small{font-size:11px;color:#7b8794}
+.tagField{min-width:0;display:grid;gap:6px}.tagInput{display:flex;gap:6px}.tagInput input{flex:1 1 auto}.tagInput button{flex:0 0 auto}.tagList{display:flex;gap:5px;flex-wrap:wrap}.tagList button{border:1px solid #e2dcff;background:#f5f2ff;color:#5036ef;border-radius:6px;font-size:11px;padding:4px 7px}
+.supportingPlaceholder{display:grid;align-content:start;grid-template-columns:1fr auto;gap:8px}.supportingPlaceholder p{grid-column:1/-1;text-align:center;padding:20px 8px;color:#8791a0}.supportingPlaceholder button{display:flex;align-items:center;gap:4px;color:#5036ef;text-decoration:none}
+.campaignReviewGrid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:0}.campaignReviewGrid>div{display:grid;grid-template-columns:minmax(90px,.75fr) minmax(0,1.25fr);gap:8px;font-size:12px}.campaignReviewGrid dt{color:#7b8794}.campaignReviewGrid dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.previewCard{border:1px solid #edf0f3;border-radius:10px;padding:10px;display:grid;gap:6px;min-width:0}.previewIdentity{display:grid;grid-template-columns:minmax(0,72px) minmax(0,1fr);gap:9px;align-items:start}.previewIdentity .previewThumb{height:78px;background:#eef0ff;color:#8c82e8}.previewIdentity strong{font-size:12px}.previewIdentity p{font-size:11px;overflow-wrap:anywhere}.previewCard>p{display:flex;align-items:center;gap:5px;font-size:11px;margin:0}.previewCard>p svg{flex-shrink:0}
+.teamSummary{display:grid;gap:12px}.teamSummary>div{display:flex;gap:9px;align-items:center}.teamSummary>div>span{width:31px;height:31px;border-radius:50%;background:#edf4ff;color:#2563eb;display:grid;place-items:center}.teamSummary>div:nth-child(2)>span{background:#e9f8ff;color:#0891b2}.teamSummary>div:nth-child(3)>span{background:#fff0f2;color:#d52a4b}.teamSummary>div>div{display:grid;gap:3px}.teamSummary small{font-size:11px;color:#64748b}.teamSummary strong{font-size:15px}.campaignWorkspace .wizardSideCard a{color:#5036ef}
+@media(max-width:540px){.campaignReviewGrid{grid-template-columns:1fr}.previewIdentity{grid-template-columns:72px 1fr}}
+
+/* Keep the reference-style View action in the actual donation table action column. */
+.donationRowActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.donationViewIcon{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid transparent;border-radius:7px;color:#66758a;text-decoration:none}.donationViewIcon:hover{color:#155bf3;background:#edf4ff;border-color:#dce8ff}.donationViewIcon:focus-visible{outline:2px solid #155bf3;outline-offset:2px}
+
+/* Campaign record table: the wizard and donation listing keep their existing styles. */
+.campaignTableScroll{overflow-x:auto;max-width:100%;min-width:0;margin-top:12px;border:1px solid #e7ebf0;border-radius:10px;scrollbar-width:thin}
+.campaignTableScroll:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.campaignTable{width:100%;border-collapse:collapse;min-width:940px;font-size:12px;text-align:left;line-height:1.45}
+.campaignTable th{padding:11px 10px;background:#f6f8fa;color:#64748b;font-size:11px;font-weight:650;white-space:nowrap;border-bottom:1px solid #e7ebf0}
+.campaignTable td{padding:13px 10px;border-bottom:1px solid #edf0f3;vertical-align:top}
+.campaignTable tr:last-child td{border-bottom:0}.campaignTable tbody tr:hover{background:#f9fbfc}
+.campaignNameCell{min-width:175px;max-width:260px}.campaignNameCell strong,.campaignNameCell small{display:block;overflow-wrap:anywhere}.campaignNameCell strong{font-size:13px;line-height:1.4}.campaignNameCell small{color:#64748b;font-size:11px;margin-top:4px}
+.campaignTable .statusPill{font-size:10px;white-space:normal;line-height:1.4}.campaignAmount,.campaignCount{text-align:right;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+.campaignProgressCell{min-width:93px;font-size:11px;font-variant-numeric:tabular-nums}.campaignProgressCell span{display:block;margin-bottom:5px}.campaignProgressCell progress{display:block;width:100%;height:8px;accent-color:#009968}
+.campaignTableActions{display:flex;align-items:flex-start;gap:6px;flex-direction:column;min-width:104px}.campaignTableActions .campaignAction{white-space:nowrap}
+.campaignMore{width:100%}.campaignMore summary{display:flex;align-items:center;gap:5px;min-height:30px;padding:5px 8px;border:1px solid #e0e5eb;border-radius:7px;color:#475569;font-size:11px;font-weight:600;cursor:pointer;list-style:none;width:fit-content}.campaignMore summary::-webkit-details-marker{display:none}.campaignMore[open] summary{background:#f0f4f8}.campaignMore summary:focus-visible{outline:2px solid #2563eb}
+.campaignMenu{display:grid;gap:5px;margin-top:5px}.campaignMenu .campaignAction{justify-content:flex-start;font-size:11px}
+.campaignTableActions button:disabled{opacity:.5;cursor:not-allowed}
+@media(min-width:901px) and (max-width:1490px){.campaignWorkspace .overviewColumns{grid-template-columns:minmax(0,1fr)}.campaignWorkspace .sideRail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px}}
+@media(max-width:900px){.campaignTable th,.campaignTable td{padding:10px 8px}.campaignTableActions .campaignAction{min-height:36px}}

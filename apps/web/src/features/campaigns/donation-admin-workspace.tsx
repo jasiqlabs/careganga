@@ -1,25 +1,29 @@
 "use client";
+import Link from "next/link";
+import {Eye,Banknote,Landmark,CreditCard,RotateCcw,Receipt,Settings,ArrowRight,Info} from "lucide-react";
+import workflowStyles from "./donation-verification.module.css";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./campaigns-reference-ui.module.css";
 import {DonationBankPanel} from "./donation-bank-panel";
 import type {StaffManualMethod} from "./staff-donation-entry";
-import {DonationFinanceActions} from "./donation-finance-actions";
+import {DonationFinanceActions,type DonationWorkflow} from "./donation-finance-actions";
+import {DonationAnalytics} from "./donation-analytics";
 type Choice={value:string;label:string};
 type Options={donationNumber:string;amountMinor:string;cashAccounts:Choice[];incomeAccounts:Choice[];
  years:Choice[];complete:boolean};
 type QueueItem={evidenceRef:string;voucher:string;status:string;amountMinor:string;
  donationNumber:string;postingDate:string;recordedAt:string;canReview:boolean};
-type MaskedDonor={donationNumber:string;name:string;mobileMasked:string;emailMasked:string;panMasked:string;location:string};
-type DonationItem={donationNumber:string;donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;
+type MaskedDonor={donationNumber:string;name:string;mobileMasked:string;emailMasked:string;panMasked:string;location:string;anonymousPublic?:boolean;paymentId?:string|null;provider?:string|null;verifiedAt?:string|null;receiptNumber?:string|null};
+type DonationItem={paymentVerified?:boolean;donationNumber:string;donationRef:string;refundMinor:string;receiptStatus:string;latestCorrectionNumber:string|null;
  amountMinor:string;status:string;method:string|null;
- campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string};
+ campaignTitle:string|null;branchName:string|null;voucher:string|null;createdAt:string;supportType?:string|null;donationSource?:string|null;projectTitle?:string|null};
 type Report={items:DonationItem[];offset:number;hasMore:boolean;nextCursor:string|null;
  branchSelection:string;branchOptions:Choice[];
- summary:{total:number;received:number;pending:number;failed:number;receivedMinor:string;
- netReceivedMinor:string;verifiedRefundMinor:string;verifiedRefundCount:number};
- monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];message:string};
+ summary:{total:number;received:number|null;paidCount?:number|null;paidMinor?:string|null;unpaidPendingCount?:number|null;unpaidPendingMinor?:string|null;pending:number;failed:number;requestedMinor?:string|null;pendingMinor?:string|null;failedMinor?:string|null;receivedMinor:string|null;
+ netReceivedMinor:string|null;verifiedRefundMinor:string|null;verifiedRefundCount:number|null};
+ monthlyTrend:{month:string;grossMinor:string;refundMinor:string;netMinor:string}[];analytics?:{topCampaigns:{label:string;netMinor:string}[];paymentMethods:{method:string;requestedMinor:string}[]}|null;message:string};
 const rupees=(n:string)=>{
- try{const value=BigInt(n);return "₹"+(value/100n).toLocaleString("en-IN")+
+ try{const raw=BigInt(n),value=raw<0n?-raw:raw;return (raw<0n?"−":"")+"₹"+(value/100n).toLocaleString("en-IN")+
   "."+(value%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}
 };
 async function api<T>(path:string,method:"GET"|"POST"="GET",body?:Record<string,unknown>){
@@ -38,13 +42,15 @@ const panel={border:"1px solid var(--cg-border)",borderRadius:12,
  padding:18,background:"var(--cg-surface)",display:"grid",gap:12} as const;
 const button={padding:"10px 14px",background:"#0a9f69",color:"white",
  border:0,borderRadius:8,minHeight:44,cursor:"pointer"} as const;
-export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof="",initialManualMethod="CASH"}:{
+export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof="",initialManualMethod="CASH",financeOnly=false}:{
  canView:boolean;canRecord:boolean;canReview:boolean;canIssue:boolean;canExport:boolean;
- canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod}){
+ canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod;financeOnly?:boolean}){
+ const [workflow,setWorkflow]=useState<DonationWorkflow>(initialManualMethod!=="CASH"&&canBank?"bank":canRecord?"cash":canBank?"bank":"receipts");
  const [data,setData]=useState<Report|null>(null),[queue,setQueue]=useState<QueueItem[]>([]);
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
  const [branchRef,setBranchRef]=useState("ALL");
+ const [filtersVisible,setFiltersVisible]=useState(true);
  const [cursor,setCursor]=useState(""),[cursorTrail,setCursorTrail]=useState<string[]>([]);
  const [method,setMethod]=useState("ALL"),[minAmount,setMinAmount]=useState(""),[maxAmount,setMaxAmount]=useState(""),
   [dateFrom,setDateFrom]=useState(""),[dateTo,setDateTo]=useState(""),[campaign,setCampaign]=useState("");
@@ -66,13 +72,13 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
    const [report,work]=await Promise.all([
     canView?api<Report>("?"+new URLSearchParams({status:filter,q:search,offset:String(offset),cursor,
      method,minAmount,maxAmount,dateFrom,dateTo,campaign:campaign||"ALL",branchRef})):Promise.resolve(null),
-    canRecord?api<{items:QueueItem[]}>("/manual/queue"):Promise.resolve(null)]);
+    canRecord&&financeOnly?api<{items:QueueItem[]}>("/manual/queue"):Promise.resolve(null)]);
    if(id!==seq.current||!mounted.current)return;
    if(report)setData(report);
    if(work)setQueue(work.items);
    setError("");
   }catch(e){if(id===seq.current&&mounted.current){setError(e instanceof Error?e.message:"Donations unavailable.");setData(null);setQueue([]);}}
- },[canView,canRecord,filter,search,offset,cursor,method,minAmount,maxAmount,dateFrom,dateTo,campaign,branchRef]);
+ },[canView,canRecord,financeOnly,filter,search,offset,cursor,method,minAmount,maxAmount,dateFrom,dateTo,campaign,branchRef]);
  useEffect(()=>{mounted.current=true;void refresh();return()=>{mounted.current=false;seq.current++;};},[refresh]);
  const resetPage=()=>{setOffset(0);setCursor("");setCursorTrail([]);};
  const exportReport=async()=>{
@@ -141,6 +147,16 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   }catch(e){setError(e instanceof Error?e.message:"Private proof was not verified.");}
   finally{setBusy(false);}
  };
+ const downloadReceipt=async(donationRef:string,acknowledgment=false)=>{
+  if(busy||!canRecord||!canViewProof)return;
+  setBusy(true);setError("");
+  try{
+   const r=await fetch("/api/donation-receipts/"+donationRef+(acknowledgment?"/acknowledgment":"/download"),{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(19000)});
+   if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("The verified donation receipt is unavailable.");
+   const b=await r.blob();if(b.size<100||b.size>10485760)throw Error("Receipt could not be verified.");
+   const url=URL.createObjectURL(b);const a=document.createElement("a");a.href=url;a.download=acknowledgment?"CareGanga-Payment-Acknowledgment.pdf":"CareGanga-Donation-Receipt.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch(e){setError(e instanceof Error?e.message:"Receipt download failed.");}finally{setBusy(false);}
+ };
  const downloadDonorProof=async(proofRef:string,mime:string)=>{
   if(busy||!canViewProof)return;
   setBusy(true);setError("");
@@ -189,7 +205,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   try{
    const out=await api<{voucher:string;status:string}>("/manual/prepare","POST",p.payload);
    if(mounted.current){
-    setNotice("Cash voucher "+out.voucher+" recorded for independent review. No donation is marked paid yet.");
+    setNotice("Cash voucher "+out.voucher+" saved. Next: ask a different authorized reviewer to confirm the voucher. No donation is marked paid yet.");
     setProof("");setOptions(null);setCash("");setIncome("");setYear("");setVoucher("");setPostingDate("");
     pending.current=null;void refresh();
    }
@@ -206,7 +222,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
    const outcome=await api<{status:string;voucher:string}>(
     "/manual/"+p.ref+"/confirm","POST",{requestKey:p.key,currentPassword:password});
    if(mounted.current){
-    setNotice("Voucher "+outcome.voucher+" confirmed in the original Foundation finance ledger.");
+    setNotice("Voucher "+outcome.voucher+" confirmed and posted. Next: open Receipts to check or generate the official receipt.");
     setPassword("");setReview(null);confirmPending.current=null;void refresh();
    }
   }catch(e){if(mounted.current)setError((e instanceof Error?e.message:"Verification is uncertain.")+
@@ -217,43 +233,35 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   <label style={label}>{title}<select value={value} onChange={e=>{pending.current=null;onChange(e.target.value);}}
     style={input} required><option value="">Choose {title.toLowerCase()}</option>
    {xs.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;
+ const workflows=[
+  {key:"cash" as const,label:"Cash",description:"Record and review cash vouchers",icon:Banknote,allowed:canRecord,steps:["Find donation","Record cash voucher","Independent review"],next:"After saving the voucher, a different authorized reviewer must confirm actual cash received. Once posted, open Receipts."},
+  {key:"bank" as const,label:"Bank / Cheque",description:"Record deposits and transfers",icon:Landmark,allowed:canBank,steps:["Find donation","Record bank collection","Reconcile bank statement"],next:"After recording the collection, open bank reconciliation and arrange independent statement verification. A pending deposit is not yet a received donation."},
+  {key:"online" as const,label:"Online payments",description:"Verify Razorpay payments",icon:CreditCard,allowed:canRecord&&canReview,steps:["Find verified payment","Confirm accounts","Post donation"],next:"After successful posting, the official receipt can be generated automatically or checked under Receipts."},
+  {key:"refunds" as const,label:"Refunds",description:"Request and review refunds",icon:RotateCcw,allowed:canRecord,steps:["Select donation","Request refund","Independent verification"],next:"A request alone does not return money. Follow the independent review and payment confirmation steps. After a posted refund, use Receipts for a correction."},
+  {key:"receipts" as const,label:"Receipts",description:"Issue receipts and corrections",icon:Receipt,allowed:canIssue,steps:["Select posted donation","Generate document","Download from donation details"],next:"After issuance, open the donation details page to preview, download or print the original PDF. Refund corrections are issued separately."},
+  {key:"automation" as const,label:"Automation settings",description:"Configure automatic posting",icon:Settings,allowed:canRecord&&canReview,steps:["Load settings","Choose accounts and limit","Confirm authorization"],next:"Eligible verified online payments can be posted automatically after an authorized policy is saved. Exceptions remain in Online payments for reconciliation."}
+ ].filter(w=>w.allowed);
+ const activeWorkflow=workflows.find(w=>w.key===workflow)??workflows[0];
  return <section className={styles.workspace}>
-  <header className={styles.titleRow}><div><h1>Donations</h1>
-   <p>Original CareGanga donation records. A request or voucher is not received money.</p></div>
-   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canRecord&&<a href="/admin/donations?view=create" style={button}>Add Donation &amp; Payment Link</a>}<button type="button" style={button} disabled={busy} onClick={()=>void refresh()}>Refresh</button></div></header>
+  {financeOnly?<header className={styles.titleRow}><div><h1>Donation payment verification, refunds and receipts</h1><p>Choose a workflow to record, verify or manage an existing donation.</p></div><a className={styles.donationPrimary} href="/admin/donations">← All Donations</a></header>:<header className={styles.titleRow}><div><h1><span className={styles.donationHeart} aria-hidden="true">♥</span> Donations</h1>
+   <p>Dashboard › Donations &amp; Finance › Donations</p></div>
+   {canView&&<label className={styles.headerSearch}><span className={styles.visuallyHidden}>Search donations</span><input style={input} value={search} placeholder="Search donations" maxLength={80} onChange={e=>{resetPage();setSearch(e.target.value);}}/></label>}{canRecord&&!canView&&<a className={styles.donationPrimary} href="/admin/donations/new">＋ Add Donation</a>}</header>}
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
   {error&&<p role="alert" className={styles.note}>{error}</p>}
-  {canView&&<><div className={styles.statGrid}>
-   {([["Total requests",data?.summary.total??null],
-    ["Received",data?.summary.received??null],
-    ["Pending",data?.summary.pending??null],
-    ["Failed / expired",data?.summary.failed??null],
-    ["Gross verified",data?.summary.receivedMinor?rupees(data.summary.receivedMinor):null],
-    ["Confirmed refunds",data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):null],
-    ["Net verified",data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):null]] as Array<[string, unknown]>).map(([name,value])=>(
-     <div className={styles.statCard} key={name}>
-      <div><div className={styles.statNumber}>{String(value??"—")}</div>
-      <div className={styles.statLabel}>{name}</div></div></div>))}
+  {canView&&!financeOnly&&<><div className={styles.statGrid+" "+styles.donationStats}>
+   {([{name:"Total requested",amount:data?.summary.requestedMinor,count:data?.summary.total,icon:"₹",color:styles.statBlue},
+    {name:"Paid donations",amount:data?.summary.paidMinor,count:data?.summary.paidCount,icon:"✓",color:styles.statGreen},
+    {name:"Pending donations",amount:data?.summary.unpaidPendingMinor,count:data?.summary.unpaidPendingCount,icon:"◷",color:styles.statAmber},
+    {name:"Failed / expired",amount:data?.summary.failedMinor,count:data?.summary.failed,icon:"×",color:styles.statRed},
+    {name:"Confirmed refunds",amount:data?.summary.verifiedRefundMinor,count:data?.summary.verifiedRefundCount,icon:"↶",color:styles.statPurple}]).map(item=>
+     <article className={styles.statCard+" "+item.color} key={item.name}><span className={styles.statIcon} aria-hidden="true">{item.icon}</span><div><div className={styles.statLabel}>{item.name}</div><div className={styles.statNumber}>{item.amount==null?"—":rupees(item.amount)}</div><div className={styles.statLabel}>{item.count==null?"—":item.count} {item.name==="Confirmed refunds"?"refunds":"requests"}</div></div></article>)}
   </div>
-  {canView&&!!data?.monthlyTrend?.length&&<section style={panel} aria-label="Verified monthly donations">
-   <h2>Verified monthly donation trend</h2>
-   <p>Only original CG-09 posted income and verified refund corrections are included.</p>
-   <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
-    <thead><tr>{["Month","Verified gross","Confirmed refunds","Verified net"].map(x=>
-     <th key={x} scope="col" style={{textAlign:"left",padding:9}}>{x}</th>)}</tr></thead>
-    <tbody>{data.monthlyTrend.map(x=><tr key={x.month}>
-     <td style={{padding:9}}>{x.month}</td><td style={{padding:9}}>{rupees(x.grossMinor)}</td>
-     <td style={{padding:9}}>{rupees(x.refundMinor)}</td><td style={{padding:9}}>{rupees(x.netMinor)}</td>
-    </tr>)}</tbody>
-   </table></div>
-  </section>}
-  <div style={panel}>
-    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
-     <h2>Donation records</h2>
-     {canExport&&<button type="button" style={button} disabled={busy} onClick={()=>void exportReport()}>
-      Export protected CSV</button>}
+  {data?.message&&<p className={styles.reportNote} role="status">{data.message}</p>}
+  <div className={styles.overviewColumns}><div className={styles.donationReport}><div className={styles.filterPanel}>
+    <div className={styles.filterHeader}>
+     <h2>Advanced Search &amp; Filters</h2><button type="button" aria-expanded={filtersVisible} onClick={()=>setFiltersVisible(v=>!v)}>{filtersVisible?"Less Filters":"Show Filters"}</button>
     </div>
-   <div className={styles.filterGrid}>
+   <div className={styles.filterGrid} hidden={!filtersVisible} style={filtersVisible?undefined:{display:"none"}}>
     <label style={label}>Foundation / branch reporting scope
      <select style={input} value={branchRef} onChange={e=>{
       resetPage();setDonor(null);setPrivateProofHistory([]);setBranchRef(e.target.value);}}>
@@ -264,7 +272,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <input style={input} value={search} onChange={e=>{resetPage();setSearch(e.target.value);}} maxLength={80}/></label>
     <label style={label}>Payment state
      <select style={input} value={filter} onChange={e=>{resetPage();setFilter(e.target.value);}}>
-      {["ALL","REQUESTED","PAYMENT_PENDING","RECONCILIATION_PENDING","RECEIVED_POSTED","REFUNDED","FAILED","EXPIRED"].map(x=>
+      {["ALL","PENDING","FAILED_OR_EXPIRED","REQUESTED","LINK_READY","PAYMENT_PENDING","VERIFIED_EXTERNAL","RECONCILIATION_PENDING","RECEIVED_POSTED","REFUNDED","FAILED","EXPIRED"].map(x=>
        <option key={x} value={x}>{x==="ALL"?"All":x.replaceAll("_"," ").toLowerCase()}</option>)}</select></label>
     <label style={label}>Method
      <select style={input} value={method} onChange={e=>{resetPage();setMethod(e.target.value);}}>
@@ -283,49 +291,60 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     <label style={label}>Campaign reference (optional)
      <input style={input} value={campaign} maxLength={16} placeholder="All campaigns"
       onChange={e=>{resetPage();setCampaign(e.target.value);}}/></label>
-   </div>
+    <button type="button" onClick={()=>{resetPage();setFilter("ALL");setSearch("");setMethod("ALL");setMinAmount("");setMaxAmount("");setDateFrom("");setDateTo("");setCampaign("");}}>Reset</button>
+   </div></div><div className={styles.campaignRecords}><div className={styles.donationTabs}><nav className={styles.tabStrip} aria-label="Donation status filters">{[["ALL","All Donations"],["PAID","Paid"],["UNPAID_PENDING","Pending"],["FAILED_OR_EXPIRED","Failed / expired"],["REFUNDED","Refunded"]].map(([key,title])=><button key={key} type="button" className={styles.tabButton+(filter===key?" "+styles.tabActive:"")} aria-pressed={filter===key} onClick={()=>{resetPage();setFilter(key);}}>{title}{key!=="REFUNDED"&&<small className={styles.tabCount}>{({ALL:data?.summary.total,PAID:data?.summary.paidCount,UNPAID_PENDING:data?.summary.unpaidPendingCount,FAILED_OR_EXPIRED:data?.summary.failed} as Record<string,number|null|undefined>)[key]??"—"}</small>}</button>)}</nav><div className={styles.donationTools}>{canExport&&<button type="button" disabled={busy} onClick={()=>void exportReport()}>Export CSV</button>}{canRecord&&<a className={styles.donationPrimary} href="/admin/donations/new">＋ Add Donation</a>}</div></div>
    {data?.items.length===0?<p>No matching donation records.</p>:
-    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
-     <thead><tr>{["Donation","Branch","Campaign","Amount","Method","Status","Receipt / correction","Date"].map(t=>
+    <div style={{overflowX:"auto"}}><table className={styles.recordTable}>
+     <thead><tr>{["Donation No.","Branch","Campaign","Amount (₹)","Gateway / Method","Date & Time","Status","Receipt / Actions"].map(t=>
       <th key={t} scope="col" style={{textAlign:"left",padding:10,borderBottom:"1px solid var(--cg-border)"}}>{t}</th>)}</tr></thead>
      <tbody>{data?.items.map(x=><tr key={x.donationNumber}>
-      <td style={{padding:10}}>{x.donationNumber}
-       {canExport&&<button type="button" disabled={busy}
-        onClick={()=>void viewDonor(x.donationNumber)}>View donor</button>}</td>
+      <td style={{padding:10}}><Link className={styles.recordLink} href={"/admin/donations/"+x.donationRef}>{x.donationNumber}</Link>
+       {canExport&&<button type="button" disabled={busy} onClick={()=>void viewDonor(x.donationNumber)}>View donor</button>}</td>
        <td style={{padding:10}}>{x.branchName??"Foundation-wide"}</td>
-       <td style={{padding:10}}>{x.campaignTitle??"General donation"}</td>
-      <td style={{padding:10}}>{rupees(x.amountMinor)}</td><td style={{padding:10}}>{x.method??"Not selected"}</td>
-      <td style={{padding:10}}>{x.status.replaceAll("_"," ").toLowerCase()}</td>
-      <td style={{padding:10}}>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}
+       <td style={{padding:10}}>{x.campaignTitle??"General donation"}{x.projectTitle&&<small style={{display:"block"}}>{x.projectTitle}</small>}{x.supportType&&<small style={{display:"block"}}>{x.supportType.replaceAll("_"," ").toLowerCase()}</small>}</td>
+      <td style={{padding:10}}>{rupees(x.amountMinor)}</td><td style={{padding:10}}>{x.method??"Not selected"}</td><td style={{padding:10}}>{new Date(x.createdAt).toLocaleDateString("en-IN")}<small style={{display:"block",color:"#64748b"}}>{new Date(x.createdAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</small></td>
+      <td style={{padding:10}}><span className={styles.statusPill} data-state={x.paymentVerified?"RECEIVED_POSTED":x.status}>{x.paymentVerified||x.status==="RECEIVED_POSTED"?"Paid":x.status.replaceAll("_"," ").toLowerCase()}</span>{x.paymentVerified&&x.status!=="RECEIVED_POSTED"&&<small style={{display:"block",color:"#64748b"}}>Accounting pending</small>}</td>
+      <td style={{padding:10}}><div className={styles.donationRowActions}><Link className={styles.donationViewIcon} href={"/admin/donations/"+x.donationRef} title="View Details" aria-label={"View Details for "+x.donationNumber}><Eye size={17}/></Link><span>{x.receiptStatus.replaceAll("_"," ").toLowerCase()}</span></div>{(x.receiptStatus==="ISSUED"||x.paymentVerified)&&canRecord&&canViewProof&&<button type="button" disabled={busy} onClick={()=>void downloadReceipt(x.donationRef,x.receiptStatus!=="ISSUED")}>{x.receiptStatus==="ISSUED"?"Download receipt":"Download acknowledgment"}</button>}
        {x.latestCorrectionNumber&&<p>Latest correction: {x.latestCorrectionNumber}</p>}
        {x.refundMinor!=="0"&&!x.latestCorrectionNumber&&<p>Refund posted; correction pending or unavailable.</p>}
       </td>
-      <td style={{padding:10}}>{new Date(x.createdAt).toLocaleDateString("en-IN")}</td>
      </tr>)}</tbody></table></div>}
-   {donor&&canExport&&<aside aria-label="Protected donor details" style={panel}>
-     <strong>Donor: {donor.name}</strong>
-     <span>Mobile: {donor.mobileMasked||"Not provided"}</span>
-     <span>Email: {donor.emailMasked||"Not provided"}</span>
-     <span>PAN (masked): {donor.panMasked||"Not provided"}</span>
-     <span>Location: {donor.location}</span>
-     <button type="button" onClick={()=>setDonor(null)}>Close donor details</button>
-    </aside>}
-   <div style={{display:"flex",gap:10}}>
+   <div className={styles.pagination}><span>{data?data.items.length+" records on this page":"Loading records"}</span><div>
     <button type="button" disabled={cursorTrail.length===0||busy}
      onClick={()=>{setCursor(cursorTrail[cursorTrail.length-1]??"");setCursorTrail(x=>x.slice(0,-1));}}>Previous</button>
     <button type="button" disabled={!data?.nextCursor||busy}
      onClick={()=>{if(data?.nextCursor){setCursorTrail(x=>[...x,cursor]);setCursor(data.nextCursor);}}}>Next</button>
-   </div></div></>}
-  {initialProof&&initialManualMethod!=="CASH"&&canBank&&<p role="status">Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
-  {canRecord&&<div style={panel}><h2>Record physical cash</h2>
-   <p>Use the donor's private status proof. An independent Foundation reviewer must confirm the cash voucher before accounting records it as received.</p>
+   </div></div></div>  {data&&<section aria-label="Verified monthly donation trend"><DonationAnalytics analytics={data.analytics??null} trend={data.monthlyTrend} verified={data.summary.receivedMinor!==null} format={rupees}/></section>}
+</div><aside className={styles.sideRail} aria-label="Donation overview"><section className={styles.sideCard}><h3>Donation Overview</h3>{data?.summary.requestedMinor!=null&&data.summary.paidMinor!=null&&data.summary.unpaidPendingMinor!=null&&data.summary.failedMinor!=null?<><div className={styles.overviewDonut} style={{background:BigInt(data.summary.requestedMinor)>0n?`conic-gradient(#10b981 0 ${Number(BigInt(data.summary.paidMinor)*10000n/BigInt(data.summary.requestedMinor))/100}%, #f59e0b 0 ${Number((BigInt(data.summary.paidMinor)+BigInt(data.summary.unpaidPendingMinor))*10000n/BigInt(data.summary.requestedMinor))/100}%, #ef4444 0 100%)`:"#e5e7eb"}}><span>Total requested<strong>{rupees(data.summary.requestedMinor)}</strong></span></div><div className={styles.legend}>{[{name:"Paid",amount:data.summary.paidMinor,color:"#10b981"},{name:"Pending",amount:data.summary.unpaidPendingMinor,color:"#f59e0b"},{name:"Failed / expired",amount:data.summary.failedMinor,color:"#ef4444"},{name:"Confirmed refunds (separate)",amount:data.summary.verifiedRefundMinor,color:"#8b5cf6"}].map(({name,amount,color})=><div key={name}><span><i style={{background:color}}/>{name}</span><strong>{amount==null?"—":rupees(amount)}</strong></div>)}</div></>:<p>Verified status breakdown unavailable.</p>}<p>Paid includes verified Razorpay captures; accounting totals below reflect only posted finance. Refunds are displayed separately.</p></section>   {donor&&canExport&&<section aria-label="Protected donor details" className={styles.sideCard+" "+styles.donorDetails}><h3>Donor Details</h3>
+     <strong>Donor: {donor.name}</strong>
+     <span>Mobile: {donor.mobileMasked||"Not provided"}</span>
+     <span>Email: {donor.emailMasked||"Not provided"}</span>
+     <span>PAN (masked): {donor.panMasked||"Not provided"}</span>
+     <span>Location: {donor.location}</span>{donor.anonymousPublic&&<span>Public name visibility: Anonymous requested</span>}
+     <button type="button" onClick={()=>setDonor(null)}>Close donor details</button>
+    </section>}
+{canRecord&&<section className={styles.sideCard}><h3>Quick Actions</h3><div className={styles.quickDonation}>{donor&&data?.items.find(x=>x.donationNumber===donor.donationNumber&&x.receiptStatus==="ISSUED")&&canViewProof&&<button type="button" disabled={busy} onClick={()=>{const item=data?.items.find(x=>x.donationNumber===donor.donationNumber&&x.receiptStatus==="ISSUED");if(item)void downloadReceipt(item.donationRef);}}>Download Receipt</button>}<a className={styles.financeLink} href="/admin/donations/verification">Manage payments, refunds &amp; receipts</a></div></section>}
+{data&&<section className={styles.sideCard}><h3>Recent Activities</h3>{data.items.length===0?<p>No donation activity yet.</p>:<><small>Current report page</small>{data.items.slice(0,5).map(x=><div className={styles.recentRecord} key={x.donationNumber}><span>{x.status.replaceAll("_"," ").toLowerCase()} · {rupees(x.amountMinor)}</span><small>{new Date(x.createdAt).toLocaleString("en-IN")}</small></div>)}</>}</section>}
+{data&&<section className={styles.sideCard}><h3>Largest Successful Donations</h3><small>Current report page · verified records</small>{data.items.filter(x=>x.status==="RECEIVED_POSTED").length===0?<p>No successful donations on this page.</p>:[...data.items].filter(x=>x.status==="RECEIVED_POSTED").sort((a,b)=>BigInt(a.amountMinor)>BigInt(b.amountMinor)?-1:BigInt(a.amountMinor)<BigInt(b.amountMinor)?1:0).slice(0,3).map(x=><div className={styles.recentRecord} key={x.donationNumber}><span>{x.campaignTitle??"General donation"} · <strong>{rupees(x.amountMinor)}</strong></span><small>{new Date(x.createdAt).toLocaleDateString("en-IN")}</small></div>)}</section>}
+<section className={styles.sideCard}><h3>Verified finance totals</h3><p>Gross received: {data?.summary.receivedMinor?rupees(data.summary.receivedMinor):"—"}</p><p>Confirmed refunds: {data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):"—"}</p><p>Net received: {data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):"—"}</p></section></aside></div></>}
+  {!financeOnly&&canRecord&&!canView&&<a className={styles.financeLink} href="/admin/donations/verification">Donation payment verification, refunds and receipts</a>}
+  {financeOnly&&activeWorkflow&&<div className={workflowStyles.workspace}>
+  <nav className={workflowStyles.selector} aria-label="Donation operations">
+   {workflows.map(w=><button key={w.key} type="button" aria-pressed={activeWorkflow.key===w.key} className={workflowStyles.flowChoice} disabled={busy} onClick={()=>setWorkflow(w.key)}><w.icon size={20}/><span><strong>{w.label}</strong><small>{w.description}</small></span></button>)}
+  </nav>
+  <div className={workflowStyles.guide}><div><strong>{activeWorkflow.label}</strong><p>Follow these steps in order.</p></div><ol>{activeWorkflow.steps.map((step,i)=><li key={step}><span>{i+1}</span>{step}</li>)}</ol></div>
+  <div className={workflowStyles.operations}>
+  {initialProof&&initialManualMethod!=="CASH"&&canBank&&activeWorkflow.key==="bank"&&<p role="status" className={workflowStyles.success}>Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
+  {canRecord&&<div style={panel} hidden={activeWorkflow.key!=="cash"}><h2>1 · Find cash donation</h2>
+   <p>Find the original donation using its private proof. If you just saved a donation, the proof is already filled in. Cash is recorded as received only after independent review.</p>
    <label style={label}>Private donor status proof
     <textarea style={{...input,minHeight:68}} value={proof}
      onChange={e=>{if(!pending.current){setProof(e.target.value);setOptions(null);}}}
      placeholder="Enter the private proof supplied by the donor" maxLength={80}/></label>
    <button type="button" disabled={busy||!proof.trim()||!!pending.current} style={button} onClick={()=>void findOptions()}>
-    Check donation and eligible accounts</button>
+    Find donation and accounts</button>
    {options&&<form onSubmit={e=>void prepare(e)} style={{display:"grid",gap:12}}>
+    <h3>2 · Record cash voucher</h3>
     <strong>Donation {options.donationNumber} — {rupees(options.amountMinor)}</strong>
     {canAttachProof&&<section style={{display:"grid",gap:9,padding:12,border:"1px solid var(--cg-border)",borderRadius:8}}>
      <strong>Optional private donor document — securely scanned</strong>
@@ -348,9 +367,9 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <input type="date" style={input} value={postingDate}
       onChange={e=>{if(!pending.current)setPostingDate(e.target.value);}} required/></label>
     <button type="submit" style={button} disabled={busy||!options.complete}>
-     Save for independent review (not paid)</button>
+     Submit cash voucher for review</button>
    </form>}</div>}
-  {canRecord&&<div style={panel}><h2>Cash voucher review</h2>
+  {canRecord&&<div style={panel} hidden={activeWorkflow.key!=="cash"}><h2>3 · Review cash vouchers</h2>
    {queue.length===0?<p>No recent cash vouchers.</p>:queue.map(x=><div key={x.evidenceRef}
      style={{padding:12,border:"1px solid var(--cg-border)",borderRadius:10,display:"grid",gap:8}}>
     <strong>{x.voucher}</strong>
@@ -361,7 +380,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     {canReview&&x.canReview&&x.status==="PENDING_REVIEW"&&
      <button type="button" style={button} disabled={busy}
       onClick={()=>{setReview(x);setPassword("");confirmPending.current=null;}}>
-       Independently review</button>}
+       Review voucher</button>}
    </div>)}
    {canViewProof&&privateProofHistory.length>0&&<div>
     <strong>Private donor document statuses</strong>
@@ -384,9 +403,11 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <button type="button" disabled={busy} onClick={()=>{setReview(null);setPassword("");confirmPending.current=null;}}>Cancel</button>
     </div></form>}
   </div>}
-  {canBank&&<DonationBankPanel initialProof={initialManualMethod!=="CASH"?initialProof:""} initialMethod={initialManualMethod==="CASH"?"NEFT":initialManualMethod} onRecorded={()=>void refresh()}/>}
+  {canBank&&<div hidden={activeWorkflow.key!=="bank"}><DonationBankPanel initialProof={initialManualMethod!=="CASH"?initialProof:""} initialMethod={initialManualMethod==="CASH"?"NEFT":initialManualMethod} onRecorded={()=>void refresh()}/></div>}
   <DonationFinanceActions items={data?.items??[]} canRecord={canRecord} canReview={canReview}
-   canIssue={canIssue} onChange={()=>void refresh()}/>
-  <p className={styles.note}>Cash and verified Razorpay collections post into the original CG-09 journal. Bank/NEFT/cheque and provider refunds remain unavailable without genuine payment evidence.</p>
+   canIssue={canIssue} workflow={activeWorkflow.key} onChange={()=>void refresh()}/>
+  </div>
+  <aside className={workflowStyles.next}><Info size={20}/><div><h3>What happens next?</h3><p>{activeWorkflow.next}</p>{canIssue&&(activeWorkflow.key==="cash"||activeWorkflow.key==="online"||activeWorkflow.key==="refunds")&&<button type="button" disabled={busy} onClick={()=>setWorkflow("receipts")}>Go to receipts <ArrowRight size={14}/></button>}</div></aside>
+  </div>}
  </section>;
 }

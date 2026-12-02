@@ -27,7 +27,7 @@ const safeMinor=(value:string):bigint=>{
  */
 @Injectable()
 export class FinanceJournalPostingService{
- async postBalanced(client:PoolClient,actor:VerifiedFoundationActor,
+ async postBalanced(client:PoolClient,actor:Pick<VerifiedFoundationActor,"realmId"|"accountId">,
   event:FinancePosting):Promise<string>{
   if(!UUID.test(event.financialYearRef)||!UUID.test(event.sourceRef)||
      !UUID.test(event.eventKey)||!event.lines||

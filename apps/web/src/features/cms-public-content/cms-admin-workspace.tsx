@@ -1821,6 +1821,16 @@ export function CmsAdminWorkspace({canManage,canPublish,canReview,navigation=nul
       {draft.projectSources.filter(ref=>!projectChoices.some(p=>p.sourceRef===ref)).map((ref,i)=><div key={ref}><span>Previously selected project {i+1} — current source not confirmed.</span> <button type="button" disabled={!canManage||busy||!!pending} onClick={()=>edit("projectSources",draft.projectSources.filter(v=>v!==ref))}>Remove selection</button></div>)}
       {projectChoices.map(p=><label key={p.sourceRef} style={{display:"flex",gap:8,alignItems:"start"}}><input type="checkbox" checked={draft.projectSources.includes(p.sourceRef)} disabled={!canManage||busy||!!pending||(!draft.projectSources.includes(p.sourceRef)&&draft.projectSources.length>=12)} onChange={e=>setDraft(v=>({...v,projectEnabled:e.target.checked||v.projectEnabled,projectSources:e.target.checked?(v.projectSources.includes(p.sourceRef)||v.projectSources.length>=12?v.projectSources:[...v.projectSources,p.sourceRef]):v.projectSources.filter(ref=>ref!==p.sourceRef)}))}/><span><strong>{p.title}</strong> · {p.category} · {p.status}{p.launch?" · "+p.launch:""}<br/>{p.area}</span></label>)}
       {projectLoaded&&!projectChoices.length&&<p>No currently approved project sources are available.</p>}
+     </fieldset>
+     <fieldset><legend>Fundraising Campaigns — approved public sources</legend>
+      <p>Choose up to 12 independently approved campaigns. Saving the page does not make them public: an independent reviewer must approve this CMS revision, then publish it.</p>
+      <label>Section heading<input maxLength={160} disabled={!canManage||busy||!!pending} value={draft.campaignHeading} onChange={e=>edit("campaignHeading",e.target.value)}/></label>
+      <button type="button" className="cg-cms-admin-btn" disabled={!canManage||busy||!!pending} onClick={refreshCampaigns}>Refresh approved campaigns</button>
+      {campaignError&&<p role="alert">{campaignError}</p>}
+      <p>{draft.campaignSources.length} of 12 selected</p>
+      {draft.campaignSources.filter(ref=>!campaignChoices.some(c=>c.sourceRef===ref)).map((ref,i)=><div key={ref}><span>Previously selected campaign {i+1} — current source not confirmed.</span> <button type="button" disabled={!canManage||busy||!!pending} onClick={()=>edit("campaignSources",draft.campaignSources.filter(v=>v!==ref))}>Remove selection</button></div>)}
+      {campaignChoices.map(c=><label key={c.sourceRef} style={{display:"flex",gap:8,alignItems:"start"}}><input type="checkbox" checked={draft.campaignSources.includes(c.sourceRef)} disabled={!canManage||busy||!!pending||(!draft.campaignSources.includes(c.sourceRef)&&draft.campaignSources.length>=12)} onChange={e=>edit("campaignSources",e.target.checked?(draft.campaignSources.includes(c.sourceRef)||draft.campaignSources.length>=12?draft.campaignSources:[...draft.campaignSources,c.sourceRef]):draft.campaignSources.filter(ref=>ref!==c.sourceRef))}/><span><strong>{c.title}</strong> · {c.category}{c.status?" · "+c.status:""}<br/>{c.area||"Foundation-wide"}</span></label>)}
+      {!campaignChoices.length&&!campaignError&&<p>No independently approved campaign is eligible yet.</p>}
      </fieldset></>}
     </div>}
     {canManage&&draftIssue&&<p className={stepIdx===5||draft.title.trim().length>0?"cg-cms-error":"cg-cms-notice"} role="status">{draftIssue}</p>}

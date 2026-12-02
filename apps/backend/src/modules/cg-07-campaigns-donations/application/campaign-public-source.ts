@@ -1,10 +1,9 @@
 import {BadRequestException} from "@nestjs/common";
 import type {Pool,PoolClient} from "pg";
+import {campaignFundingSql} from "./donation-admin.service";
 
-/** CG07 original operational eligibility; independent CG18 CMS effective
- * placement is REQUIRED for anonymous publication, not just CG03 approval.
- * No donation, financial receipt, donor, internal staff or private docs flow.
- */
+/** Original CG03 operational approval and current CG07 publication intent.
+ * CMS teaser placement is editorial only. Private files and financial data remain protected. */
 const PUBLIC_SLUG=/^cg-camp-[0-9]{8}$/;
 const BASE=`
  FROM campaign c
@@ -34,6 +33,9 @@ const BASE=`
  AND (c.volunteer_source_ref IS NULL OR EXISTS(SELECT 1 FROM volunteer v
     WHERE v.root_realm_id=c.root_realm_id AND v.id=c.volunteer_source_ref
       AND cg04_current_volunteer(v.root_realm_id,v.id,v.account_ref,c.branch_ref)))
+ AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(COALESCE(rev.step3_team->'volunteerRefs','[]'::jsonb)) extra(ref)
+   WHERE NOT EXISTS(SELECT 1 FROM volunteer v WHERE v.root_realm_id=c.root_realm_id AND v.id=extra.ref::uuid
+     AND cg04_current_volunteer(v.root_realm_id,v.id,v.account_ref,c.branch_ref)))
  AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(
   COALESCE(rev.step5_media_refs->'supportingFileRefs','[]'::jsonb)
  ) supporting(ref) WHERE NOT EXISTS(
@@ -67,27 +69,16 @@ const BASE=`
       AND i.owner_kind='CG07_CAMPAIGN' AND i.status='VALIDATED'
       AND i.campaign_media_rights_confirmed AND i.classification='CAMPAIGN_BANNER'))
  `;
-type Source={sourceRef:string;slug:string;title:string;category:string;summary:string;
- description:string;goalMinor:string|null;raisedMinor:string;startAt:string|null;endAt:string|null;
+type Source={sourceRef:string;slug:string;title:string;category:string;summary:string;organizer:string;
+ description:string;goalMinor:string|null;raisedMinor:string;donationCount:number;startAt:string|null;endAt:string|null;
  area:string;coverSrc:string|null;heroSrc:string|null;heroAlt:string};
 const PUBLIC_COLUMNS=`c.id AS "sourceRef",lower(c.code_norm) AS slug,c.title,c.category,
   left(rev.step1_basic->>'summary',500) AS summary,
+  left(coalesce(rev.step1_basic->>'organizer',''),120) AS organizer,
   left(rev.step1_basic->>'description',4000) AS description,
   c.goal_minor::text AS "goalMinor",
- (
-  coalesce((SELECT sum(d.amount_minor) FROM donation d
-   JOIN donation_finance_effect e ON e.root_realm_id=d.root_realm_id AND e.donation_id=d.id
-   JOIN journal j ON j.root_realm_id=e.root_realm_id AND j.id=e.journal_id
-   WHERE d.root_realm_id=c.root_realm_id AND d.campaign_id=c.id
-     AND d.source_status='RECEIVED_POSTED' AND e.status='POSTED'
-     AND j.status='POSTED' AND j.source_ref=d.id),0)
-  -
-  coalesce((SELECT sum(r.amount_minor) FROM donation_refund_request r
-   JOIN donation d ON d.root_realm_id=r.root_realm_id AND d.id=r.donation_id
-   JOIN journal j ON j.root_realm_id=r.root_realm_id AND j.id=r.reversal_journal_ref
-   WHERE d.root_realm_id=c.root_realm_id AND d.campaign_id=c.id
-     AND r.status='FINANCE_REVERSED' AND j.status='POSTED' AND j.source_ref=r.id),0)
- )::text AS "raisedMinor",c.start_at::text AS "startAt",c.end_at::text AS "endAt",
+ (SELECT funding."raisedMinor" FROM (${campaignFundingSql("c")}) funding) AS "raisedMinor",
+ (SELECT funding."donationCount" FROM (${campaignFundingSql("c")}) funding) AS "donationCount",c.start_at::text AS "startAt",c.end_at::text AS "endAt",
   left(coalesce(rev.step2_project_and_geo->>'location',''),250) AS area,
   CASE WHEN rev.step5_media_refs->>'coverRef' IS NOT NULL THEN
    '/api/public/campaigns/media/'||(rev.step5_media_refs->>'coverRef') END AS "coverSrc",
@@ -102,8 +93,8 @@ export function campaignTeaserRefs(raw:unknown):string[]{
   throw new BadRequestException({code:"CMS_CAMPAIGN_SOURCE_INVALID",field:"sourceRefs"});
  return (raw as string[]).map(v=>v.toLowerCase());
 }
-export async function eligibleCampaignSources(db:Pool|PoolClient,root:string,refs?:string[]){
- const rows=await db.query<Source>(`SELECT ${PUBLIC_COLUMNS}${BASE}
+export async function eligibleCampaignSources(db:Pool|PoolClient,root:string,refs?:string[],publishedOnly=false){
+ const rows=await db.query<Source>(`SELECT ${PUBLIC_COLUMNS}${BASE}${publishedOnly?PUBLISHED:""}
   AND c.root_realm_id=$1
   ${refs?"AND c.id=ANY($2::uuid[])":""}
   ORDER BY c.created_at DESC,c.id DESC LIMIT 100`,refs?[root,refs]:[root]);
@@ -114,37 +105,24 @@ export async function validateCampaignTeaser(db:PoolClient,root:string,fields:Re
  if(refs.length&&(await eligibleCampaignSources(db,root,refs)).length!==refs.length)
   throw new BadRequestException({code:"CMS_CAMPAIGN_SOURCE_UNAVAILABLE",field:"sourceRefs"});
 }
-/** Cross-owner CMS source check per request, never a cached CG07 boolean. */
-const PUBLISHED=`
- AND EXISTS(SELECT 1 FROM cms_page p
-  JOIN cms_page_effective effective ON effective.page_id=p.id
-    AND effective.foundation_root_id=p.foundation_root_id
-  JOIN cms_publication publication ON publication.id=effective.publication_id
-    AND publication.page_id=p.id AND publication.foundation_root_id=p.foundation_root_id
-  JOIN cg03_case cg18review ON cg18review.realm_id=p.foundation_root_id
-    AND cg18review.case_kind='CMS_PUBLICATION'
-    AND cg18review.cms_page_id=p.id AND cg18review.cms_page_revision_id=publication.page_revision_id
-    AND cg18review.cms_content_digest=publication.source_content_digest
-    AND cg18review.status='OWNER_COMPLETED'
-  JOIN cg03_case_decision cms_decision ON cms_decision.realm_id=cg18review.realm_id
-    AND cms_decision.case_id=cg18review.id
-    AND cms_decision.id=publication.cg03_final_decision_ref
-    AND cms_decision.action='APPROVE'
-    AND cms_decision.actor_id<>cg18review.proposer_id
-    AND cms_decision.fresh_password_verified_at IS NOT NULL
-  JOIN cms_section_revision section ON section.foundation_root_id=p.foundation_root_id
-    AND section.page_revision_id=publication.page_revision_id
-  WHERE p.foundation_root_id=c.root_realm_id AND p.kind IN('HOME','ABOUT')
-    AND p.archived_at IS NULL
-    AND publication.state='EFFECTIVE' AND publication.effective_at<=now()
-    AND (publication.expires_at IS NULL OR publication.expires_at>now())
-    AND section.section_kind='CAMPAIGN_TEASER'
-    AND (section.structured_fields->'sourceRefs') ? c.id::text)`;
+/** Latest immutable publication choice is bound to the exact approved revision. */
+const latestPublication=(alias:string)=>`SELECT e.sequence,e.operation,e.source_revision,e.source_digest FROM cg07_campaign_publication_event e WHERE e.root_realm_id=${alias}.root_realm_id AND e.campaign_id=${alias}.id ORDER BY e.sequence DESC LIMIT 1`;
+const PUBLISHED=` AND EXISTS(SELECT 1 FROM (${latestPublication("c")}) publication
+ WHERE publication.operation IN('PUBLISH','MIGRATED') AND publication.source_revision=c.current_revision
+ AND publication.source_digest=rev.immutable_digest)`;
+export const campaignPublicationProjection=`
+ COALESCE((SELECT x.sequence::text FROM (${latestPublication("c")}) x),'0') AS "publicationVersion",
+ EXISTS(SELECT 1 FROM (${latestPublication("c")}) x WHERE x.operation IN('PUBLISH','MIGRATED') AND x.source_revision=c.current_revision AND x.source_digest=r.immutable_digest) AS "publicationEnabled",
+ (c.root_realm_id,c.id) IN(SELECT c.root_realm_id,c.id ${BASE}${PUBLISHED}) AS "publicLive"`;
+export async function campaignCanPublish(db:PoolClient,root:string,id:string){
+ const q=await db.query(`SELECT 1 ${BASE} AND c.root_realm_id=$1 AND c.id=$2 LIMIT 1`,[root,id]);
+ return q.rows.length===1;
+}
 /** Public DTO deliberately strips the opaque source id. No donation CTA
  * becomes active until US002's genuine verified donation route exists.
  */
 /** Actual live public count under the caller's current CG02 branch scope.
- * Uses exactly the same original CG07/CG03/CG18/CG19 eligibility as the
+ * Uses exactly the same original CG07/CG03/CG19 eligibility as the
  * public cards (no 100-item pagination), unlike operational APPROVED totals.
  */
 export async function countPublishedCampaignSources(db:Pool|PoolClient,root:string,

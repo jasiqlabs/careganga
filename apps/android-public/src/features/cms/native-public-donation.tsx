@@ -19,15 +19,15 @@ async function request<T>(path:string,value:object):Promise<T>{
 }
 /** True Public Android self-service, never a synthetic receipt or paid claim. */
 export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|null}){
- const [enabled,setEnabled]=useState(false),[amount,setAmount]=useState(""),
-  [name,setName]=useState(""),[mobile,setMobile]=useState(""),[email,setEmail]=useState(""),
+ const [enabled,setEnabled]=useState(false),[amount,setAmount]=useState("1000"),
+  [name,setName]=useState(""),[anonymousPublic,setAnonymousPublic]=useState(false),[mobile,setMobile]=useState(""),[email,setEmail]=useState(""),
   [pan,setPan]=useState(""),[address,setAddress]=useState(""),
   [geography,setGeography]=useState(""),[remarks,setRemarks]=useState(""),
   [paymentReferenceNote,setPaymentReferenceNote]=useState(""),
   [recurringIntent,setRecurringIntent]=useState(false),[consent,setConsent]=useState(false);
  const [token,setToken]=useState(""),[status,setStatus]=useState(""),
   [paymentUrl,setPaymentUrl]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- const [received,setReceived]=useState(false),[receiptStatus,setReceiptStatus]=useState("NOT_ISSUED"),
+ const [received,setReceived]=useState(false),[paymentVerified,setPaymentVerified]=useState(false),[receiptStatus,setReceiptStatus]=useState("NOT_ISSUED"),
   [refundedMinor,setRefundedMinor]=useState("0"),[refundPending,setRefundPending]=useState(false),
    [refundStatus,setRefundStatus]=useState("NO_REFUND");
  const [extraProofs,setExtraProofs]=useState(""),[history,setHistory]=useState<HistoryRow[]>([]),
@@ -51,7 +51,7 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   if(!key.current)key.current=Crypto.randomUUID();
   const v=await request<{status:string;statusToken:string}>("",{
    requestKey:key.current,campaignSlug,amount,consent:true,
-   donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote}});
+   donor:{name,mobile,email,pan,address,geography,remarks,recurringIntent,paymentReferenceNote,...(anonymousPublic?{anonymousPublic:true}:{})}});
   setToken(v.statusToken);setStatus(v.status);setReceived(v.status==="RECEIVED_POSTED");
  });
  const pay=()=>call(async()=>{
@@ -65,9 +65,9 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   setPaymentUrl(u.toString());await Linking.openURL(u.toString());
  });
  const refresh=()=>call(async()=>{
-  const v=await request<{status:string;received:boolean;receiptStatus:string;refundedMinor:string;refundPending:boolean;refundStatus:string}>(
+  const v=await request<{status:string;received:boolean;paymentVerified?:boolean;receiptStatus:string;refundedMinor:string;refundPending:boolean;refundStatus:string}>(
    "/status",{statusToken:token});
-  setStatus(v.status);setReceived(v.received);setReceiptStatus(v.receiptStatus);
+  setStatus(v.status);setReceived(v.received);setPaymentVerified(v.paymentVerified===true);setReceiptStatus(v.receiptStatus);if(v.paymentVerified===true||v.received)setPaymentUrl("");
   setRefundedMinor(v.refundedMinor);setRefundPending(v.refundPending);setRefundStatus(v.refundStatus);
  });
  const loadHistory=()=>call(async()=>{
@@ -148,7 +148,11 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
   <Text accessibilityRole="header" style={{fontSize:18,fontWeight:"700",color:t.text}}>
    {campaignSlug?"Support this campaign":"Make a general donation"}</Text>
   <Text>Payment links are not confirmed funds or tax receipts.</Text>
-  {!token?<><Text>Donation amount in rupees</Text>
+  {!token?<><Text>Choose Donation Amount (₹)</Text>
+   <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+    {["500","1000","2500","5000"].map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:amount===v}} disabled={!!key.current} onPress={()=>setAmount(v)} style={{paddingVertical:10,paddingHorizontal:14,borderRadius:10,borderWidth:1,borderColor:amount===v?"#144b3b":t.border,backgroundColor:amount===v?"#144b3b":"#f9f6ed",minHeight:44,justifyContent:"center"}}><Text style={{fontWeight:"700",color:amount===v?"#fff":t.text}}>₹{Number(v).toLocaleString("en-IN")}</Text></Pressable>)}
+   </View>
+   <Text>Donation amount in rupees</Text>
    <TextInput accessibilityLabel="Donation amount" keyboardType="decimal-pad"
     style={{minHeight:46,borderWidth:1,borderColor:t.border,padding:11}}
     editable={!key.current} value={amount} onChangeText={setAmount}/>
@@ -183,6 +187,7 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
    <TextInput accessibilityLabel="Unverified payment reference note" maxLength={100}
     style={{minHeight:46,borderWidth:1,borderColor:t.border,padding:11}}
     editable={!key.current} value={paymentReferenceNote} onChangeText={setPaymentReferenceNote}/>
+   <Pressable accessibilityRole="checkbox" accessibilityState={{checked:anonymousPublic,disabled:!!key.current}} disabled={!!key.current} onPress={()=>setAnonymousPublic(v=>!v)}><Text>{anonymousPublic?"☑":"☐"} Keep my name anonymous on public donor lists</Text></Pressable>
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:recurringIntent}}
     onPress={()=>{if(!key.current)setRecurringIntent(x=>!x);}}>
     <Text>{recurringIntent?"☑":"☐"} I may donate again (no automatic recurring charge).</Text>
@@ -191,10 +196,11 @@ export function NativePublicDonation({campaignSlug=null}:{campaignSlug?:string|n
    <Pressable accessibilityRole="checkbox" accessibilityState={{checked:consent}}
     onPress={()=>{if(!key.current)setConsent(x=>!x);}}>
     <Text>{consent?"☑":"☐"} I consent to the Foundation processing the supplied donation information.</Text></Pressable>
+   <Text style={{fontWeight:"700",color:t.text}}>Total contribution: {/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(amount)&&Number(amount)>=1?"₹"+Number(amount).toLocaleString("en-IN"):"—"}</Text>
    {consent&&!!amount&&button("Create donation request",create)}</>:
-  <><Text accessibilityRole="header">Status: {status.replaceAll("_"," ")}</Text>
+  <><Text accessibilityRole="header">Status: {paymentVerified||received?"Paid":status.replaceAll("_"," ")}</Text>
    <Text selectable>Private status proof (keep safe): {token}</Text>
-   {!received&&(paymentUrl?button("Open existing secure payment",()=>void Linking.openURL(paymentUrl)):
+   {!received&&!paymentVerified&&(paymentUrl?button("Open existing secure payment",()=>void Linking.openURL(paymentUrl)):
     ["REQUESTED","LINK_READY"].includes(status)?button("Request secure payment link",pay):
     <Text accessibilityRole="alert">Original payment verification is pending or failed. Do not initiate another method for this donation.</Text>)}
    {refundedMinor!=="0"&&<Text>Confirmed refund has reduced verified net donations.</Text>}

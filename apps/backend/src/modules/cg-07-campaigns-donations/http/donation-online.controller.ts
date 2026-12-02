@@ -8,6 +8,9 @@ export class DonationOnlineController{
  @Post("payment-link")
  @Header("Cache-Control","private, no-store")
  link(@Req()req:object,@Body()body:unknown){assertDonationPublicIngress(req,"donor");return this.online.link(body);}
+ @Post("verify-checkout")
+ @Header("Cache-Control","private, no-store")
+ verifyCheckout(@Req()req:object,@Body()body:unknown){assertDonationPublicIngress(req,"donor");return this.online.verifyCheckout(body);}
  @Post("webhooks/razorpay")
  @Header("Cache-Control","no-store")
  webhook(@Req()req:object){assertDonationPublicIngress(req,"webhook");return this.online.webhook(req);}

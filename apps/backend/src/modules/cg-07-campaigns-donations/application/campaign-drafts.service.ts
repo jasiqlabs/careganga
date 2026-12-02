@@ -7,7 +7,9 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {CampaignLinkSourceFacade} from "../../cg-05-projects-field-operations/application/campaign-link-source.facade";
 import {requireCurrentVolunteer} from "../../cg-04-membership-volunteers/application/current-volunteer-source";
-import {countPublishedCampaignSources} from "./campaign-public-source";
+import {countPublishedCampaignSources,campaignPublicationProjection,campaignCanPublish} from "./campaign-public-source";
+import {campaignFundingSql} from "./donation-admin.service";
+import {campaignAdditionalTeamOptions,requireCampaignAdditionalTeam} from "./campaign-team-source";
 import type {VerifiedFoundationActor as Actor} from "../../cg-01-identity-access/public-api";
 import {campaignRef,parseCampaignDraft,type CampaignDraft} from "../domain/campaign-draft-input";
 
@@ -18,6 +20,7 @@ const projection=`c.id AS ref,c.code_norm AS code,c.title,c.category,c.source_st
  c.branch_ref AS "branchRef",b.name AS branch,c.project_source_ref AS "projectRef",c.event_source_ref AS "eventRef",c.volunteer_source_ref AS "volunteerRef",
  c.version,c.current_revision AS revision,c.created_at AS "createdAt",c.updated_at AS "updatedAt",
  c.goal_minor::text AS "goalMinor",c.start_at::text AS "startAt",c.end_at::text AS "endAt",
+ ${campaignPublicationProjection},
  jsonb_build_object('basic',r.step1_basic,'project',r.step2_project_and_geo,'team',r.step3_team,
   'budget',r.step4_budget_targets,'media',r.step5_media_refs,'review',r.step6_summary) AS steps`;
 const joins=` FROM campaign c JOIN campaign_revision r ON r.root_realm_id=c.root_realm_id AND r.campaign_id=c.id
@@ -60,6 +63,7 @@ export class CampaignDraftsService{
   await this.projectEvents.requireCurrent(tx,a,p.branchRef,p.projectRef,p.eventRef);
   const branch=await this.branches.projectBranch(tx,a,p.branchRef);
   await this.branches.projectGeography(tx,a,p.stateRef,p.districtRef);
+  await requireCampaignAdditionalTeam(tx,a.realmId,p.branchRef,v.team,{identity:this.identity,actor:a});
   if(v.team.coordinatorRef&&v.team.coordinatorRef!==a.accountId){
    if(p.branchRef&&v.team.coordinatorRef!==branch.managerRef)
     throw new ForbiddenException("Choose your permitted Foundation branch coordinator.");
@@ -169,6 +173,7 @@ export class CampaignDraftsService{
     districts:state?await this.branches.projectGeographyOptions(tx,a,state):[],
     coordinators,
     volunteers:(scope.all||branch?await this.eligibleVolunteerOptions(tx,a,branch,search):[]),
+    ...(scope.all||branch?await campaignAdditionalTeamOptions(tx,this.identity,a,branch,search):{employees:[],members:[]}),
     ...(scope.all||branch?await this.projectEvents.options(tx,a,branch,search):
       {projects:[],events:[]})};
   },true);
@@ -258,6 +263,7 @@ export class CampaignDraftsService{
    await this.identity.assertCurrent(tx,a,"volunteers.view");
    await requireCurrentVolunteer(tx,a.realmId,r.volunteer_source_ref,c.branch_ref);
   }
+  await requireCampaignAdditionalTeam(tx,a.realmId,c.branch_ref,r.team,{identity:this.identity,actor:a});
   await this.projectEvents.requireCurrent(tx,a,c.branch_ref,r.project_source_ref,r.event_source_ref);
   if(r.team?.coordinatorRef&&typeof r.team.coordinatorRef==="string"&&r.team.coordinatorRef!==a.accountId){
    const manager=await this.branches.projectBranch(tx,a,c.branch_ref);
@@ -285,9 +291,9 @@ export class CampaignDraftsService{
  async acceptReviewEffect(tx:PoolClient,root:string,campaignId:string,revision:number,digest:string,
   decision:"APPROVE"|"RETURN"|"REJECT",actorId:string,requestKey:string){
   const row=(await tx.query<{version:number;current_revision:number;status:string;project_source_ref:string|null;
-    event_source_ref:string|null;volunteer_source_ref:string|null;branch_ref:string|null;end_at:string|null;digest:string}>(
+    event_source_ref:string|null;volunteer_source_ref:string|null;branch_ref:string|null;end_at:string|null;digest:string;team:Record<string,unknown>}>(
    `SELECT c.version,c.current_revision,c.source_status AS status,c.project_source_ref,
-      c.event_source_ref,c.volunteer_source_ref,c.branch_ref,c.end_at::text,r.immutable_digest AS digest FROM campaign c
+      c.event_source_ref,c.volunteer_source_ref,c.branch_ref,c.end_at::text,r.immutable_digest AS digest,r.step3_team AS team FROM campaign c
     JOIN campaign_revision r ON r.root_realm_id=c.root_realm_id
      AND r.campaign_id=c.id AND r.revision_no=c.current_revision
     WHERE c.root_realm_id=$1 AND c.id=$2 FOR UPDATE OF c`,
@@ -310,6 +316,7 @@ export class CampaignDraftsService{
       FOR SHARE OF v`,[root,row.volunteer_source_ref,row.branch_ref]);
     if(!active.rowCount)throw invalid("Campaign volunteer is no longer currently eligible. Return the campaign for correction.");
    }
+   await requireCampaignAdditionalTeam(tx,root,row.branch_ref,row.team);
    if(row.project_source_ref){
     const valid=await tx.query(`SELECT 1 FROM project
      WHERE root_realm_id=$1 AND id=$2 AND status='ACTIVE'
@@ -378,8 +385,8 @@ export class CampaignDraftsService{
     ["DRAFT","RETURNED"].includes(current.source_status)?["WITHDRAW"]:[];
    if(!allowed.includes(String(action)))throw invalid("This campaign status change is not permitted.");
    const original=(await tx.query<{immutable_digest:string;project_source_ref:string|null;event_source_ref:string|null;
-      volunteer_source_ref:string|null;end_at:string|null}>(`SELECT r.immutable_digest,c.project_source_ref,c.event_source_ref,
-      c.volunteer_source_ref,c.end_at::text FROM campaign c JOIN campaign_revision r
+      volunteer_source_ref:string|null;end_at:string|null;team:Record<string,unknown>}>(`SELECT r.immutable_digest,c.project_source_ref,c.event_source_ref,
+      c.volunteer_source_ref,c.end_at::text,r.step3_team AS team FROM campaign c JOIN campaign_revision r
       ON r.root_realm_id=c.root_realm_id AND r.campaign_id=c.id
       AND r.revision_no=c.current_revision WHERE c.root_realm_id=$1 AND c.id=$2 FOR SHARE OF r`,
       [a.realmId,campaignId])).rows[0];
@@ -391,6 +398,7 @@ export class CampaignDraftsService{
     await this.projectEvents.requireCurrent(tx,a,current.branch_ref,original.project_source_ref,original.event_source_ref);
     if(original.volunteer_source_ref)
      await requireCurrentVolunteer(tx,a.realmId,original.volunteer_source_ref,current.branch_ref);
+    await requireCampaignAdditionalTeam(tx,a.realmId,current.branch_ref,original.team);
    }
    const done=(await tx.query(`UPDATE campaign SET source_status=$3,version=version+1,updated_at=now()
      WHERE root_realm_id=$1 AND id=$2 AND version=$4 AND source_status=$5
@@ -406,11 +414,50 @@ export class CampaignDraftsService{
    return {ref:campaignId,version:current.version+1,status:target,replayed:false};
   });
  }
+ /** A single authorized publication action, independent of CMS. No approval or finance mutation. */
+ async publication(token:string,ref:string,raw:unknown){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw invalid("Choose a publication action.");
+  const v=raw as Record<string,unknown>;
+  if(Object.keys(v).some(k=>!["requestKey","expectedVersion","expectedPublicationVersion","action"].includes(k))||
+    !["PUBLISH","UNPUBLISH"].includes(String(v.action))||!Number.isSafeInteger(v.expectedVersion)||Number(v.expectedVersion)<1||
+    typeof v.expectedPublicationVersion!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(v.expectedPublicationVersion))
+   throw invalid("Refresh the campaign before publishing.");
+  const id=campaignRef(ref),key=campaignRef(v.requestKey),action=String(v.action);
+  return this.run(token,"campaigns.manage",async(tx,a)=>{
+   await this.identity.assertCurrent(tx,a,"campaigns.view");
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["CG07:CAMPAIGN:PUBLICATION:"+a.realmId+":"+a.accountId+":"+key]);
+   const current=await this.current(tx,a,id,true);
+   const prior=(await tx.query<{campaign_id:string;operation:string;expected_campaign_version:number;expected_publication_version:string}>(`SELECT campaign_id,operation,expected_campaign_version,expected_publication_version::text
+    FROM cg07_campaign_publication_event WHERE root_realm_id=$1 AND actor_ref=$2 AND request_key=$3`,[a.realmId,a.accountId,key])).rows[0];
+   const result=async(replayed:boolean)=>({...((await tx.query(`SELECT c.source_status AS status,c.version,${campaignPublicationProjection}${joins} WHERE c.root_realm_id=$1 AND c.id=$2`,[a.realmId,id])).rows[0]),ref:id,replayed});
+   if(prior){
+    if(prior.campaign_id!==id||prior.operation!==action||prior.expected_campaign_version!==v.expectedVersion||prior.expected_publication_version!==v.expectedPublicationVersion)
+     throw invalid("This publication request was already used.");
+    return result(true);
+   }
+   if(current.version!==v.expectedVersion)throw invalid("Campaign changed. Refresh before publishing.");
+   const original=(await tx.query<{immutable_digest:string;publication_version:string}>(`SELECT r.immutable_digest,COALESCE((SELECT e.sequence::text FROM cg07_campaign_publication_event e WHERE e.root_realm_id=c.root_realm_id AND e.campaign_id=c.id ORDER BY e.sequence DESC LIMIT 1),'0') AS publication_version
+    ${joins} WHERE c.root_realm_id=$1 AND c.id=$2 FOR SHARE OF r`,[a.realmId,id])).rows[0];
+   if(!original||original.publication_version!==v.expectedPublicationVersion)throw invalid("Campaign publication changed. Refresh and try again.");
+   if(action==="PUBLISH"&&!await campaignCanPublish(tx,a.realmId,id))
+    throw invalid("Only currently eligible approved campaigns can go live. Check campaign dates, branch, project and media.");
+   if(action==="UNPUBLISH"&&!["APPROVED","PAUSED","CLOSED","WITHDRAWN"].includes(current.source_status))
+    throw invalid("This campaign cannot be unpublished.");
+   await tx.query(`INSERT INTO cg07_campaign_publication_event(root_realm_id,campaign_id,source_revision,source_digest,operation,actor_ref,request_key,expected_campaign_version,expected_publication_version,sequence)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9::bigint+1)`,[a.realmId,id,current.current_revision,original.immutable_digest,action,a.accountId,key,current.version,original.publication_version]);
+   return result(false);
+  });
+ }
  async detail(token:string,ref:string){
   return this.run(token,"campaigns.view",async(tx,a)=>{
    const c=await this.current(tx,a,ref);
-   return (await tx.query(`SELECT ${projection}${joins} WHERE c.root_realm_id=$1 AND c.id=$2`,
+   const row=(await tx.query(`SELECT ${projection}${joins} WHERE c.root_realm_id=$1 AND c.id=$2`,
     [a.realmId,c.id])).rows[0];
+   let funding:{raisedMinor:string;donationCount:number}|null=null;
+   try{await this.identity.assertCurrent(tx,a,"finance.reports.view");
+    funding=(await tx.query<{raisedMinor:string;donationCount:number}>(`SELECT funding.* FROM campaign c CROSS JOIN LATERAL (${campaignFundingSql("c")}) funding WHERE c.root_realm_id=$1 AND c.id=$2`,[a.realmId,c.id])).rows[0]??null;
+   }catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   return {...row,raisedMinor:funding?.raisedMinor??null,donationCount:funding?.donationCount??null};
   },true);
  }
  /** Aggregate-only projection with the same campaign-list owner scope. */
@@ -484,14 +531,24 @@ export class CampaignDraftsService{
      [a.realmId,scope.all,scope.branches.map(b=>b.value)])).rows[0];
    const recentActivities=(await tx.query<{code:string;title:string;action:string;at:string;by:string}>(`
     SELECT c.code_norm AS code,c.title,e.operation AS action,e.at::text AS at,
-     actor.display_name AS by
-    FROM campaign_status_event e JOIN campaign c ON c.root_realm_id=e.root_realm_id AND c.id=e.campaign_id
-    JOIN account actor ON actor.realm_id=e.root_realm_id AND actor.id=e.actor_ref
+     COALESCE(actor.display_name,'System migration') AS by
+    FROM (SELECT root_realm_id,campaign_id,operation,at,actor_ref FROM campaign_status_event
+     UNION ALL SELECT root_realm_id,campaign_id,operation,at,actor_ref FROM cg07_campaign_publication_event) e
+    JOIN campaign c ON c.root_realm_id=e.root_realm_id AND c.id=e.campaign_id
+    LEFT JOIN account actor ON actor.realm_id=e.root_realm_id AND actor.id=e.actor_ref
     WHERE e.root_realm_id=$1 AND ($2::boolean OR c.branch_ref=ANY($3::uuid[]))
-    ORDER BY e.at DESC,e.id DESC LIMIT 8`,
+    ORDER BY e.at DESC,c.id DESC LIMIT 8`,
     [a.realmId,scope.all,scope.branches.map(b=>b.value)])).rows;
    const publicCount=await countPublishedCampaignSources(tx,a.realmId,scope.all,scope.branches.map(b=>b.value));
-   return {items:rows.slice(0,25),offset,hasMore:rows.length>25,summary:{...summary,publicCount},recentActivities,
+   let raisedMinor:string|null=null;
+   const funding=new Map<string,{raisedMinor:string;donationCount:number}>();
+   try{await this.identity.assertCurrent(tx,a,"finance.reports.view");
+    const pageFunding=await tx.query<{ref:string;raisedMinor:string;donationCount:number}>(`SELECT c.id AS ref,funding.* FROM campaign c CROSS JOIN LATERAL (${campaignFundingSql("c")}) funding WHERE c.root_realm_id=$1 AND c.id=ANY($2::uuid[]) AND ($3::boolean OR c.branch_ref=ANY($4::uuid[]))`,[a.realmId,rows.slice(0,25).map(row=>row.ref),scope.all,scope.branches.map(b=>b.value)]);
+    const total=await tx.query<{raisedMinor:string}>(`SELECT coalesce(sum(funding."raisedMinor"::numeric),0)::text AS "raisedMinor" FROM campaign c CROSS JOIN LATERAL (${campaignFundingSql("c")}) funding WHERE c.root_realm_id=$1 AND c.source_status='APPROVED' AND ($2::boolean OR c.branch_ref=ANY($3::uuid[]))`,[a.realmId,scope.all,scope.branches.map(b=>b.value)]);
+    for(const item of pageFunding.rows)funding.set(item.ref,item);
+    raisedMinor=total.rows[0]?.raisedMinor??null;
+   }catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   return {items:rows.slice(0,25).map(row=>({...row,raisedMinor:funding.get(row.ref)?.raisedMinor??null,donationCount:funding.get(row.ref)?.donationCount??null})),offset,hasMore:rows.length>25,summary:{...summary,publicCount,raisedMinor},recentActivities,
     message:"Operational approved and separately effective public counts are distinct; planned fundraising goal is not money received."};
   },true);
  }

@@ -88,7 +88,7 @@ test("US001-QA02/03/04/05/06/20: same owner source on guarded backend, Web and I
  assert.match(controller,/@Get\("options"\)/);
  assert.match(bff,/req.headers.get\("origin"\)!==req.nextUrl.origin/);
  assert.match(bff,/\["q","stateRef","branchRef"\]/);
- assert.match(web,/Current active project/);
+ assert.match(web,/Select Project \/ Program/);
  assert.match(web,/Submit for Verification/);
  assert.match(web,/submitForReview/);
  assert.match(mobile,/Current active project/);
@@ -180,7 +180,7 @@ test("US001-QA06/14/18: direct A12-A15 client image review maps to responsive We
  for(const key of ["styles.statGrid","styles.overviewColumns","styles.filterPanel",
   "styles.stepsStrip","styles.wizardGrid","styles.wizardAside","styles.previewThumb",
   "styles.miniStep","Campaign Preview","Steps Overview","Save as Draft",
-  "Submit for Verification","Not yet verified by finance"])assert.ok(web.includes(key),key);
+  "Submit for Verification","Raised so far (verified net):","row.raisedMinor","row.donationCount"])assert.ok(web.includes(key),key);
  assert.match(style,/@media\(max-width:820px\)/);
  assert.match(style,/@media\(max-width:540px\)/);
  assert.match(api,/count\(\*\) FILTER \(WHERE source_status='DRAFT'\)/);
@@ -264,8 +264,9 @@ test("US001-QA02/04/06/13/18: original CG19 private scanned upload and real Web/
  assert.doesNotMatch(owner,/INSERT INTO donation|UPDATE campaign SET source_status='PUBLISHED'/);
 });
 
-test("US001-QA01/05/07/10/12/16/17/20: CG18 effective original publication is separate from CG03 operational approval",()=>{
+test("US001-QA01/05/07/10/12/16/17/20: Direct publication preserves CG03 approval and migrates effective CMS placements",()=>{
  const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
+ const migration=root("apps/backend/db/upgrades/10015_cg07_direct_campaign_publication.sql");
  const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
  const controller=root("apps/backend/src/modules/cg-18-cms-public-content/http/cms-editorial.controller.ts");
  const media=root("apps/backend/src/modules/cg-19-documents-notifications/application/campaign-public-media.service.ts");
@@ -277,15 +278,15 @@ test("US001-QA01/05/07/10/12/16/17/20: CG18 effective original publication is se
  const nativeCms=root("apps/android-public/src/features/cms/public-cms-screen.tsx");
  const sitemap=root("apps/web/src/app/sitemap.ts");
  for(const phrase of ["source_status='APPROVED'","CAMPAIGN_LAUNCH","OWNER_COMPLETED",
-  "CMS_PUBLICATION","cms_page_effective","cms_publication","CAMPAIGN_TEASER",
+  "cg07_campaign_publication_event","MIGRATED",
   "cg03_case_decision","CLEAN_VERIFIED","revoked_at IS NULL","campaign_media_rights_confirmed",
   "cg04_current_volunteer","project_activity","cg19_stored_file","publicCampaignSources"])
   assert.ok(source.includes(phrase),"Missing independently current campaign public source "+phrase);
- assert.match(source,/publication.state='EFFECTIVE'/);
- assert.match(source,/cms_decision.id=publication.cg03_final_decision_ref/);
- assert.match(source,/cg18review.cms_content_digest=publication.source_content_digest/);
+ assert.match(migration,/publication.state='EFFECTIVE'/);
+ assert.match(migration,/cms_decision.id=publication.cg03_final_decision_ref/);
+ assert.match(migration,/cg18review.cms_content_digest=publication.source_content_digest/);
  assert.match(source,/countPublishedCampaignSources\(db:Pool\|PoolClient,root:string/);
- assert.match(source,/publication.expires_at IS NULL OR publication.expires_at>now\(\)/);
+ assert.match(migration,/publication.expires_at IS NULL OR publication.expires_at>now\(\)/);
  assert.match(source,/c.source_status='APPROVED'/);
  assert.match(source,/c.end_at IS NULL OR c.end_at>=/);
  assert.match(source,/NOT EXISTS\(SELECT 1 FROM jsonb_array_elements_text/);
@@ -369,9 +370,9 @@ test("US001-QA05/06/16/18: A12 approved and public counts and recent activities 
  const ui=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
  const schema=root("apps/backend/db/migrations/3305_cg07_campaign_original_lifecycle.sql");
  assert.match(source,/countPublishedCampaignSources\(tx,a.realmId,scope.all/);
- assert.match(source,/FROM campaign_status_event e JOIN campaign c/);
+ assert.match(source,/FROM campaign_status_event\s+UNION ALL SELECT root_realm_id,campaign_id,operation,at,actor_ref FROM cg07_campaign_publication_event/);
  assert.match(source,/c.branch_ref=ANY\(\$3::uuid\[\]\)/);
- assert.match(source,/ORDER BY e.at DESC,e.id DESC LIMIT 8/);
+ assert.match(source,/ORDER BY e.at DESC,c.id DESC LIMIT 8/);
  assert.match(source,/actor.display_name AS by/);
  assert.match(ui,/Currently published campaigns: \{summary\?\.publicCount/);
  assert.match(ui,/Recent Activities/);
@@ -396,4 +397,102 @@ test("US001-QA04/13 exact A13 cover versus A15 banner server and DB media proof"
  const cover=sql.split("IF cover IS NOT NULL")[1].split("IF banner IS NOT NULL")[0];
  assert.match(cover,/f\.original_mime IN\('image\/jpeg','image\/png'\)/);
  assert.doesNotMatch(cover,/f\.original_mime IN\('image\/jpeg','image\/png','image\/webp'\)/);
+});
+
+test("Direct campaign publishing preserves approval, scope, audit and shared public eligibility",()=>{
+ const source=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-public-source.ts");
+ const owner=root("apps/backend/src/modules/cg-07-campaigns-donations/application/campaign-drafts.service.ts");
+ const migration=root("apps/backend/db/upgrades/10015_cg07_direct_campaign_publication.sql");
+ const cms=root("apps/backend/src/modules/cg-18-cms-public-content/application/cms-editorial.service.ts");
+ assert.match(owner,/async publication\(token:string,ref:string,raw:unknown\)/);
+ assert.match(owner,/campaignCanPublish\(tx,a.realmId,id\)/);
+ assert.match(owner,/original.publication_version!==v.expectedPublicationVersion/);
+ assert.match(source,/publication.source_digest=rev.immutable_digest/);
+ assert.doesNotMatch(source,/JOIN cms_publication/);
+ assert.match(migration,/cg07_publication_immutable/);
+ assert.match(migration,/cg07_publication_insert_guard/);
+ assert.match(migration,/last_sequence<>NEW.expected_publication_version/);
+ assert.match(migration,/CMS_PUBLICATION/);
+ assert.match(cms,/eligibleCampaignSources\(this.db,x.foundation_root_id,refs,true\)/);
+});
+
+
+test("Direct campaign publication has matching web and internal Android actions and optimistic request versions",()=>{
+ const web=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
+ const native=root("apps/android-internal/src/features/campaigns/native-campaign-drafts.tsx");
+ const proxy=root("apps/web/src/app/api/campaigns/[[...parts]]/route.ts");
+ for(const client of [web,native]){
+  assert.match(client,/Publish Live/);
+  assert.match(client,/Unpublish/);
+  assert.match(client,/publicLive/);
+  assert.match(client,/publicationEnabled/);
+  assert.match(client,/expectedPublicationVersion/);
+  assert.match(client,/"\/publication"/);
+  assert.match(client,/lifecyclePending/);
+ }
+ assert.match(native,/campaignActions/);
+ assert.match(native,/No separate CMS publication is required/);
+ assert.match(proxy,/parts\[1\]==="publication"/);
+});
+
+test("CG07 verification has a standalone permission-gated workspace and protected review actions",()=>{
+ const list=root("apps/web/src/app/(admin)/admin/campaigns/page.tsx");
+ const create=root("apps/web/src/app/(admin)/admin/campaigns/new/page.tsx");
+ const review=root("apps/web/src/app/(admin)/admin/campaigns/verification/page.tsx");
+ const ui=root("apps/web/src/features/campaigns/campaign-review-workspace.tsx");
+ const nav=root("apps/web/src/shared/foundation-admin-nav.tsx");
+ const menu=root("apps/web/src/shared/foundation-admin-menu-groups.tsx");
+ const drafts=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
+ assert.doesNotMatch(list,/CampaignReviewWorkspace/);assert.doesNotMatch(create,/CampaignReviewWorkspace/);
+ assert.match(review,/actions.includes\("approvals.review"\)&&actions.includes\("campaigns.review"\)/);
+ assert.match(review,/if\(!canReview\)/);assert.match(review,/active="campaignReview"/);
+ assert.match(review,/initialStatus=\{initialStatus\}/);
+ assert.match(nav,/label:"Campaign Verification",href:"\/admin\/campaigns\/verification"/);
+ assert.match(menu,/extra: \["campaignCreate","campaignReview"\]/);
+ assert.match(drafts,/\/admin\/campaigns\/verification\?status=SUBMITTED/);
+ assert.match(ui,/if\(caseData\)return/);assert.match(ui,/OWNER_COMPLETED:"Approved"/);
+ assert.match(ui,/currentPassword:password/);assert.match(ui,/expectedRevision:cmd.revision/);
+ assert.match(ui,/requestKey:cmd.key/);
+});
+
+test("Campaign listing uses one accessible table with backend funding and unchanged lifecycle actions",()=>{
+ const web=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
+ const css=root("apps/web/src/features/campaigns/campaigns-reference-ui.module.css");
+ assert.match(web,/<table className=\{styles.campaignTable\}>/);
+ assert.match(web,/<tr key=\{row.ref\}>/);
+ assert.match(web,/scope="col"/);
+ assert.match(web,/row.raisedMinor/);
+ assert.match(web,/row.donationCount/);
+ assert.match(web,/row.publicLive/);
+ assert.match(web,/row.publicationEnabled/);
+ assert.match(web,/onClick=\{\(\)=>void open\(row\)\}/);
+ assert.match(web,/onClick=\{\(\)=>void lifecycle\(row,action/);
+ assert.match(web,/lifecyclePending.current.ref!==row.ref/);
+ assert.match(web,/More actions for/);
+ assert.doesNotMatch(web,/<article key=\{row.ref\} className=\{styles.campaignCard\}>/);
+ assert.match(css,/\.campaignTableScroll\{overflow-x:auto/);
+});
+
+test("Public campaign discovery preserves published sources and gated donations while improving card presentation",()=>{
+ const cards=root("apps/web/src/features/campaigns/campaign-public-cards.tsx");
+ const page=root("apps/web/src/app/campaigns/page.tsx");
+ const css=root("apps/web/src/features/campaigns/campaign-discovery.module.css");
+ assert.match(page,/await publishedCampaigns\(\)/);
+ assert.match(page,/searchable cards=\{r.cards\} donationsEnabled=\{r.donationsEnabled\}/);
+ assert.match(cards,/if\(searchable\)return/);
+ assert.match(cards,/key=\{c.slug\} campaign=\{c\}/);
+ assert.match(cards,/goalText\(c.raisedMinor\)/);
+ assert.match(cards,/BigInt\(c.raisedMinor\)\*10000n\/BigInt\(c.goalMinor\)/);
+ assert.match(cards,/c.donationCount!=null/);
+ assert.match(cards,/confirmed refunds/);
+ assert.match(cards,/media&&failedMedia!==media/);
+ assert.match(cards,/onError=\{\(\)=>setFailedMedia\(media\)\}/);
+ assert.match(cards,/donationsEnabled&&<Link className=\{styles.support\}/);
+ assert.match(cards,/encodeURIComponent\(c.slug\)/);
+ assert.match(cards,/Reset filters/);
+ assert.match(cards,/aria-pressed=\{category===k\}/);
+ assert.match(css,/aspect-ratio:16\/9/);
+ assert.match(css,/repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/@media\(max-width:980px\)/);
+ assert.match(css,/@media\(max-width:620px\)/);
 });

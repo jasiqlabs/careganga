@@ -21,7 +21,7 @@ export default async function CampaignDetail({params}:P){
  return <HealthcarePublicChrome><main className="cg-site-content cg-public-campaign-detail" id="main-content">
   <nav aria-label="Breadcrumb" className="cg-public-campaign-breadcrumb"><Link href="/campaigns">All campaigns</Link><span aria-hidden="true"> / </span><span aria-current="page">Campaign details</span></nav>
   <article className="cg-public-campaign-article">
-   <header className="cg-public-campaign-heading"><p className="cg-site-eyebrow">{c.category}</p><h1>{c.title}</h1>{c.summary&&<p className="cg-public-campaign-summary">{c.summary}</p>}</header>
+   <header className="cg-public-campaign-heading"><p className="cg-site-eyebrow">{c.category}{c.organizer?" · "+c.organizer:""}</p><h1>{c.title}</h1>{c.summary&&<p className="cg-public-campaign-summary">{c.summary}</p>}</header>
    {c.heroSrc&&<img className="cg-public-campaign-hero" src={c.heroSrc} alt={c.heroAlt||c.title}/>}
    <div className="cg-public-campaign-body">
     <section className="cg-public-campaign-copy" aria-label="Campaign information">
@@ -35,7 +35,7 @@ export default async function CampaignDetail({params}:P){
     <aside className="cg-public-campaign-support" aria-label="Campaign support">
      <h2>Support this campaign</h2>
      {goal&&<div className="cg-public-campaign-amount"><span>Planned fundraising goal</span><strong>{goal}</strong></div>}
-     {received&&<div className="cg-public-campaign-amount"><span>Verified net contributions</span><strong>{received}</strong></div>}
+     {received&&<div className="cg-public-campaign-amount"><span>Raised from verified donations</span><strong>{received}</strong>{c.donationCount!=null&&<small>{c.donationCount} contribution{c.donationCount===1?"":"s"}</small>}</div>}
      <p className="cg-public-campaign-note">A planned goal is not confirmed money received. Pending payments are not included in verified net contributions.</p>
      {donationsEnabled?<Link className="cg-public-campaign-primary" href={"/donate?campaign="+encodeURIComponent(c.slug)}>Support this campaign</Link>:<p role="status">Online donations are unavailable. Contact the Foundation.</p>}
      <Link className="cg-public-campaign-secondary" href="/contact">Contact CareGanga Foundation</Link>

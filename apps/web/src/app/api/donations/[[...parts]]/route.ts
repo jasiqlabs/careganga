@@ -3,24 +3,25 @@ import {cookies} from "next/headers";
 import {NextRequest,NextResponse} from "next/server";
 export const dynamic="force-dynamic";
 type Context={params:Promise<{parts?:string[]}>};
-const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const respond=(body:unknown,status=200)=>NextResponse.json(body,{status,
  headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"){
  const parts=(await ctx.params).parts??[];
  const route=parts.join("/");
  const path=parts.length===0&&method==="GET"?"/api/v1/donations":
+  parts.length===2&&parts[0]==="detail"&&UUID.test(parts[1])&&method==="GET"?"/api/v1/donations/detail/"+parts[1]:
   route==="export"&&method==="GET"?"/api/v1/donations/export":
   parts.length===3&&parts[0]==="proofs"&&parts[1]==="donation"&&
     /^CG-DON-[0-9]{8}$/.test(parts[2])&&method==="GET"?
     "/api/v1/donations/proofs/donation/"+parts[2]:
-  ["staff/options","manual/queue","refunds/queue","online/reconcile-queue"].includes(route)&&method==="GET"?"/api/v1/donations/"+route:
+  ["staff/options","manual/queue","refunds/queue","online/reconcile-queue","online/automation"].includes(route)&&method==="GET"?"/api/v1/donations/"+route:
   route==="proofs/initiate"&&method==="POST"?"/api/v1/donations/proofs/initiate":
   parts.length===3&&parts[0]==="proofs"&&UUID.test(parts[1])&&parts[2]==="download"&&method==="POST"?
     "/api/v1/donations/proofs/"+parts[1]+"/download":
   parts.length===3&&parts[0]==="proofs"&&UUID.test(parts[1])&&parts[2]==="confirm"&&method==="POST"?
     "/api/v1/donations/proofs/"+parts[1]+"/confirm":
-  ["staff/draft","staff/payment-link","donor-detail","manual/options","manual/prepare","bank/options","bank/prepare","online/options","online/post","refunds/request"].includes(route)&&method==="POST"?
+  ["staff/draft","staff/payment-link","staff/lookup","donor-detail","manual/options","manual/prepare","bank/options","bank/prepare","online/options","online/post","online/automation","refunds/request"].includes(route)&&method==="POST"?
     "/api/v1/donations/"+route:
   parts.length===3&&parts[0]==="manual"&&UUID.test(parts[1])&&parts[2]==="confirm"&&method==="POST"?
     "/api/v1/donations/manual/"+parts[1]+"/confirm":

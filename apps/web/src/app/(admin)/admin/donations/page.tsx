@@ -1,13 +1,14 @@
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
-import Link from "next/link";
 import {FoundationAdminNav} from "../../../../shared/foundation-admin-nav";
 import {UnavailablePage} from "../../../../shared/unavailable-page";
 import {DonationAdminEntry} from "../../../../features/campaigns/donation-admin-entry";
 export const dynamic="force-dynamic";
 export const metadata={title:"Donations | CareGanga Foundation",robots:{index:false,follow:false}};
 export default async function DonationsPage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
- const create=(await searchParams).view==="create";
+ const view=(await searchParams).view;
+ const create=view==="create";
+ const financeOnly=view==="verification";
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  try{
@@ -31,15 +32,14 @@ export default async function DonationsPage({searchParams}:{searchParams:Promise
   const canRecord=actions.includes("finance.journals.post");
   if(!canView&&!canRecord)return <UnavailablePage title="Donations unavailable"
    description="Your Foundation role cannot access protected donations." linkLabel="Return to dashboard"/>;
-  if(create&&!canRecord)return <UnavailablePage title="Donation entry unavailable" description="Your current role cannot record donation requests." linkLabel="Return to dashboard"/>;
+  if((create||financeOnly)&&!canRecord)return <UnavailablePage title="Donation entry unavailable" description="Your current role cannot record donation requests." linkLabel="Return to dashboard"/>;
   return <div className="shell"><FoundationAdminNav active={create?"donationCreate":"donations"} initialActions={actions}
    displayName={actor.displayName} roleName={actor.roleName}
    canViewRoles={actions.includes("roles.view")} canViewAccounts={actions.includes("accounts.view")}
    canViewBranches={actions.includes("foundation.branches.view")}
    canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace">
-    {(actions.includes("campaigns.view")||(actions.includes("campaigns.review")&&actions.includes("approvals.review")))&&<p><Link href="/admin/campaigns">Campaign management</Link></p>}
-    <DonationAdminEntry key={create?"create":"list"} initialCreate={create} canView={canView} canRecord={canRecord}
+    <DonationAdminEntry key={create?"create":financeOnly?"verification":"list"} initialCreate={create} financeOnly={financeOnly} actor={{displayName:actor.displayName,roleName:actor.roleName}} canView={canView} canRecord={canRecord}
      canReview={canRecord&&actions.includes("approvals.review")}
      canIssue={canRecord&&actions.includes("documents.files.manage")}
      canExport={canView&&actions.includes("documents.files.view")}

@@ -66,14 +66,14 @@ export class DonationFinancePostingFacade{
    incomeAccounts:choices.rows.filter(x=>x.category==="INCOME").map(x=>({value:x.id,label:x.name})),
    years:years.rows.map(x=>({value:x.id,label:x.name}))};
  }
- async postProvider(tx:PoolClient,a:VerifiedFoundationActor,x:{
+ async postProvider(tx:PoolClient,a:Pick<VerifiedFoundationActor,"realmId"|"accountId">,x:{
   donationRef:string;branchRef:string|null;clearingAccountRef:string;incomeAccountRef:string;
   yearRef:string;postingDate:string;amountMinor:string;eventKey:string;digest:string;
   paymentReference:string}){
   if(![x.donationRef,x.clearingAccountRef,x.incomeAccountRef,x.yearRef,x.eventKey].every(v=>ID.test(v))||
    x.clearingAccountRef===x.incomeAccountRef||!/^[a-f0-9]{64}$/.test(x.digest)||
    !/^[1-9][0-9]{0,13}$/.test(x.amountMinor)||!/^\d{4}-\d{2}-\d{2}$/.test(x.postingDate)||
-   !/^plink_[A-Za-z0-9]{8,}$/.test(x.paymentReference))
+   !/^(?:plink|order)_[A-Za-z0-9]{8,}$/.test(x.paymentReference))
    throw new BadRequestException("Verified gateway settlement details are incomplete.");
   const year=await tx.query("SELECT id FROM financial_year WHERE root_realm_id=$1 AND id=$2 "+
    "AND status='OPEN' AND $3::date BETWEEN start_on AND end_on FOR SHARE",

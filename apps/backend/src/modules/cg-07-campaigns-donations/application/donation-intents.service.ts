@@ -6,6 +6,7 @@ import {DATABASE} from "../../../core/infrastructure/database.module";
 import {publicCampaignSources} from "./campaign-public-source";
 import {DonationOnlineService} from "./donation-online.service";
 import {parseDonationIntent,parseStaffDonationIntent} from "../domain/donation-input";
+import {CampaignLinkSourceFacade} from "../../cg-05-projects-field-operations/application/campaign-link-source.facade";
 import type {StaffDonationContext} from "./staff-donation-context";
 import {verifiedDonationPeer} from "../domain/public-donation-ingress";
 type DonationRow={id:string;request_digest:string;source_status:string;amount_minor:string;
@@ -31,7 +32,7 @@ function privateDonor(source:object):string{
 @Injectable()
 export class DonationIntentsService{
  constructor(@Inject(DATABASE)private readonly db:Pool,
-  private readonly online:DonationOnlineService){}
+  private readonly online:DonationOnlineService,private readonly projectEvents:CampaignLinkSourceFacade){}
  private async limit(req:object,scope:"create"|"status"){
   return this.limitPeer(verifiedDonationPeer(req,scope),scope);
  }
@@ -106,6 +107,7 @@ export class DonationIntentsService{
     campaignId=campaign.id;branchId=campaign.branch_ref;
    }
    if(staff)await staff.assertScope(client,branchId);
+   if(v.support?.projectRef){if(!staff)throw new BadRequestException("Staff project support is required.");await this.projectEvents.requireCurrent(client,staff.actor,branchId,v.support.projectRef,null);}
    const snapshot=privateDonor(v.donor);
    const created=(await client.query<DonationRow>(
     "INSERT INTO donation(root_realm_id,request_key,request_digest,campaign_id,branch_ref,"+
@@ -115,6 +117,7 @@ export class DonationIntentsService{
     "status_token_expires_at,created_at",
     [root,v.requestKey,reqDigest,campaignId,branchId,campaignId?"CAMPAIGN":"GENERAL",
       v.amountMinor,snapshot,tokenDigest])).rows[0];
+   if(staff&&v.support)await client.query("INSERT INTO cg07_donation_support_context(root_realm_id,donation_id,support_type,donation_source,project_ref,created_by) VALUES($1,$2,$3,$4,$5,$6)",[root,created.id,v.support.type,v.support.source,v.support.projectRef,staff.actor.accountId]);
    if(staff)await staff.audit(client,"create",created.donation_number);
    return {status:created.source_status,amountMinor:created.amount_minor,currency:created.currency,
     statusToken,expiresAt:created.status_token_expires_at.toISOString(),replayed:false,...(staff?{donationNumber:created.donation_number}:{})};
@@ -134,8 +137,16 @@ export class DonationIntentsService{
   // existing truthful status rather than retrying or inventing payment.
   await this.online.refreshDonorStatus(token).catch(()=>undefined);
   const q=await this.db.query<{source_status:string;amount_minor:string;currency:string;
-   created_at:Date;refunded_minor:string;pending_refund_minor:string;receipt_status:string;attempt_status:string|null;provider_refund_state:string|null}>(`
+   created_at:Date;refunded_minor:string;pending_refund_minor:string;receipt_status:string;attempt_status:string|null;provider_refund_state:string|null;payment_verified:boolean}>(`
     SELECT d.source_status,d.amount_minor::text,d.currency,d.created_at,
+      EXISTS(SELECT 1 FROM donation_payment_event p JOIN donation_payment_attempt a
+       ON a.root_realm_id=p.root_realm_id AND a.id=p.attempt_id AND a.donation_id=p.donation_id
+       WHERE p.root_realm_id=d.root_realm_id AND p.donation_id=d.id
+        AND p.provider='razorpay' AND a.provider=p.provider AND a.method='ONLINE'
+        AND a.merchant_reference=p.merchant_reference AND p.outcome='SUCCESS'
+        AND p.amount_minor=d.amount_minor AND p.currency=d.currency
+        AND p.signed_verified_at IS NOT NULL AND p.provider_payment_id IS NOT NULL
+        AND a.status IN('VERIFIED_EXTERNAL','RECEIVED_POSTED')) AS payment_verified,
       (SELECT p.state FROM donation_provider_refund p
        JOIN donation_refund_request r ON r.root_realm_id=p.root_realm_id
         AND r.id=p.refund_request_id
@@ -177,6 +188,7 @@ export class DonationIntentsService{
    refundPendingMinor:pendingRefund.toString(),refundPending:pendingRefund>0n,
    refundStatus,netReceivedMinor:net.toString(),
    receiptStatus:row.receipt_status,currency:row.currency,received:posted,
+   paymentVerified:row.payment_verified,
    createdAt:row.created_at.toISOString(),
    message:posted&&gatewayRefundPending?
     row.provider_refund_state==="PROVIDER_PROCESSED"?

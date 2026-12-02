@@ -1,5 +1,4 @@
-import {readFile} from "node:fs/promises";
-import {isAbsolute,join} from "node:path";
+import {documentFont} from "./document-font";
 import {PDFDocument,rgb,type PDFFont,type PDFPage,type PDFImage} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import sharp from "sharp";
@@ -50,13 +49,6 @@ async function embed(pdf:PDFDocument,asset:{bytes:Buffer;mime:string}){
 }
 function image(page:PDFPage,picture:PDFImage,x:number,y:number,width:number,height:number){
  const size=picture.scaleToFit(width,height);page.drawImage(picture,{x:x+(width-size.width)/2,y:y+(height-size.height)/2,width:size.width,height:size.height});
-}
-async function documentFont(){
- const configured=process.env.CG19_PDF_FONT_PATH?.trim();
- if(configured&&(!isAbsolute(configured)||configured.split(/[\\/]/).includes("..")))throw new ServiceUnavailableException("Configure an absolute PDF font path.");
- const paths=configured?[configured]:process.platform==="win32"?[join(process.env.SystemRoot??"C:\\Windows","Fonts","arial.ttf")]:["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf","/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"];
- for(const path of paths){try{const bytes=await readFile(path);if(bytes.length>=1000&&bytes.length<=10485760)return bytes;}catch{}}
- throw new ServiceUnavailableException("PDF font unavailable. Configure CG19_PDF_FONT_PATH on the backend.");
 }
 export async function renderMemberPackDocument(input:{
  kind:MemberDocumentKind;source:MemberPackSource;brand:VerifiedMemberBrand;audience?:"MEMBER"|"VOLUNTEER";referenceLayout?:true|"CLIENT_V2"|"CLIENT_V3";

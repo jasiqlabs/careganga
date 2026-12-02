@@ -199,8 +199,7 @@ export function SiteFooter({data,navigation}:{data:Record<string,unknown>;
     <div><h3>QUICK LINKS</h3>
      {isPublished("/about")?<Link href="/about">About Us</Link>:<span aria-disabled="true" className="cg-site-unavailable">About Us <small>Not published yet</small></span>}
      <Link href="/campaigns">Campaigns</Link>
-     {isPublished("/donate")?<Link href="/donate">Donate</Link>:
-      <span aria-disabled="true" className="cg-site-unavailable">Donate <small>Online donations not available yet</small></span>}
+     <Link href="/donate">Donate</Link>
      {isPublished("/our-impact")&&<Link href="/our-impact">Our Impact</Link>}
      {isPublished("/gallery")&&<Link href="/gallery">Media Gallery</Link>}
      <Link href={isPublished("/healthcare")?"/healthcare":"/health-network"}>Healthcare Assistance</Link>
@@ -232,11 +231,8 @@ export function SiteFooter({data,navigation}:{data:Record<string,unknown>;
    </div>
   </footer>
   <div className="cg-site-floating">
-   {isPublished("/donate")?
-    <Link className="cg-site-float-donate" href="/donate"
-     aria-label="Donate to CareGanga Foundation">♥ &nbsp; DONATE NOW</Link>:
-    <Link className="cg-site-float-donate cg-site-float-enquiry" href="/contact"
-     aria-label="Contact CareGanga about donations">Donation enquiries</Link>}
+   <Link className="cg-site-float-donate" href="/donate"
+     aria-label="Donate to CareGanga Foundation">♥ &nbsp; DONATE NOW</Link>
    <div className="cg-site-float-right-stack">
     {number.length>=10&&number.length<=15&&
      <a className="cg-site-float-whatsapp" href={"https://wa.me/"+number}

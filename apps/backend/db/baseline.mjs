@@ -262,7 +262,7 @@ async function grantFreshRuntime(c,role){
  for(const x of tables.rows){
   const name="public."+ident(x.relname);
   if(x.relkind==="S"){await c.query("GRANT USAGE,SELECT ON SEQUENCE "+name+" TO "+q);continue;}
-  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":"SELECT,INSERT,UPDATE,DELETE";
+  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":["cg07_campaign_publication_event","cg07_online_posting_policy","cg07_automatic_posting_audit"].includes(x.relname)?"SELECT,INSERT":"SELECT,INSERT,UPDATE,DELETE";
   await c.query("GRANT "+access+" ON TABLE "+name+" TO "+q);
  }
  // The install marker is insert-once with an immutable database trigger.
@@ -279,11 +279,20 @@ const UPGRADE_RUNTIME_TABLES=new Map([
  ["10004_cg04_volunteer_guest_intake.sql",["volunteer_guest_session"]],
  ["10005_cg04_volunteer_document_review_notes.sql",["volunteer_document_review","volunteer_internal_note"]],
  ["10006_cg04_volunteer_staff_registration.sql",["volunteer_staff_registration"]],
- ["10007_cg19_volunteer_pack.sql",["cg19_volunteer_pack_document"]]
+ ["10007_cg19_volunteer_pack.sql",["cg19_volunteer_pack_document"]],
+ ["10014_cg07_donation_support_context.sql",["cg07_donation_support_context"]]
 ]);
 async function grantUpgradeTablesRuntime(c,role,pending){
  const q=ident(role);
  for(const u of pending){
+  if(u.filename==="10018_cg07_donation_automation.sql"){
+   await c.query("GRANT SELECT,INSERT ON TABLE public.cg07_online_posting_policy TO "+q);
+   await c.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg07_donation_automation_attempt TO "+q);
+  }
+  if(u.filename==="10019_cg07_automatic_posting_audit.sql")
+   await c.query("GRANT SELECT,INSERT ON TABLE public.cg07_automatic_posting_audit TO "+q);
+  if(u.filename==="10015_cg07_direct_campaign_publication.sql")
+   await c.query("GRANT SELECT,INSERT ON TABLE public.cg07_campaign_publication_event TO "+q);
   const tables=UPGRADE_RUNTIME_TABLES.get(u.filename);
   if(!tables)continue;
   for(const t of tables)await c.query("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public."+ident(t)+" TO "+q);
