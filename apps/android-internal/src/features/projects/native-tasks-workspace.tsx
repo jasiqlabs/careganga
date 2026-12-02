@@ -1,3 +1,4 @@
+import {NativeClassificationSelect} from "./native-classification-select";
 import React,{useEffect,useRef,useState} from "react";
 import {ActivityIndicator,AppState,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import * as Crypto from "expo-crypto";
@@ -47,7 +48,7 @@ export function NativeTasksWorkspace({token,onExpired,canManage,canExport}:{toke
  <View style={s.row}>{metrics.map(([label,key])=><View key={key} style={s.kpi}><Text style={s.muted}>{label}</Text><Text style={s.title}>{data?.counts[key]??"—"}</Text></View>)}</View>
  <View style={s.row}>{button(showFilters?"Hide Filters":"Search & Filters",()=>setShowFilters(v=>!v))}{button("Refresh",()=>setEpoch(v=>v+1),locked)}</View>
  {showFilters&&<View style={s.card}>{field("Search task","q")}{select("Project",f.projectRef,[{value:"",label:"All Projects"},...Array.from(new Map([...projects,...(data?.filterOptions.projects??[])].map(x=>[x.value,x])).values())],v=>setF(x=>({...x,projectRef:v})))}
- {lookup("Task type","taskType",data?.filterOptions.types??[])}{select("Priority",f.priority,["ALL","LOW","NORMAL","HIGH","URGENT"].map(v=>({value:v,label:nice(v)})),v=>setF(x=>({...x,priority:v})))}
+ <NativeClassificationSelect token={token} onExpired={onExpired} kind="taskType" label="Task Type" value={f.taskType} onChange={v=>setF(x=>({...x,taskType:v}))} filter existing={data?.filterOptions.types}/>{select("Priority",f.priority,["ALL","LOW","NORMAL","HIGH","URGENT"].map(v=>({value:v,label:nice(v)})),v=>setF(x=>({...x,priority:v})))}
  {lookup("Assigned to","assignee",data?.filterOptions.assignees??[])}{select("Status",f.status,["ALL","DRAFT","ASSIGNED","IN_PROGRESS","COMPLETED","CANCELLED"].map(v=>({value:v,label:nice(v)})),v=>setF(x=>({...x,status:v})))}{lookup("Location","location",data?.filterOptions.locations??[])}{field("Start date from (YYYY-MM-DD)","startFrom")}{field("Start date to (YYYY-MM-DD)","startTo")}{field("Due date from (YYYY-MM-DD)","from")}{field("Due date to (YYYY-MM-DD)","to")}
  <View style={s.row}>{button("Reset",()=>{const v=defaults();setF(v);setApplied(v);setOffset(0);setTab(canManage?"ALL":"MY");},locked)}{button("Apply Filters",()=>{setApplied({...f});setOffset(0);},locked,true)}</View></View>}
  {select("Task status tabs",tab,tabs.filter(x=>canManage||x[0]!=="ALL").map(([value,label])=>({value,label})),choose)}

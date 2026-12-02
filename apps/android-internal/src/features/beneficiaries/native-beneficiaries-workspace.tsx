@@ -265,15 +265,14 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
    <View style={{backgroundColor:theme.surface,borderRadius:12,padding:12,borderWidth:1,borderColor:theme.border,gap:10}}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}}><Text style={{fontWeight:"700",color:theme.text}}>Advanced Search &amp; Filters</Text><Button label={showFilters?"Hide Filters":"Show Filters"} outline onPress={()=>setShowFilters(v=>!v)}/></View>{showFilters&&<><TextInput accessibilityLabel="Search beneficiary" value={q} onChangeText={setQ}
     style={{backgroundColor:"white",borderWidth:1,borderColor:"#CBD5E1",padding:12,borderRadius:10}}
     placeholder="Name or beneficiary reference"/>
-   <Text style={labelStyle}>Beneficiary type</Text>
-   <TextInput accessibilityLabel="Beneficiary type" value={typeFilter} maxLength={60} onChangeText={setTypeFilter} style={{backgroundColor:"white",borderWidth:1,borderColor:"#CBD5E1",padding:12,borderRadius:10}}/>
+   <NativeClassificationSelect token={token} onExpired={onExpired} kind="beneficiaryType" label="Beneficiary type" value={typeFilter} onChange={setTypeFilter} filter />
    <Select title="Gender" selected={genderFilter} items={[{value:"",label:"All"},...enumOptions(["MALE","FEMALE","OTHER","NOT_SPECIFIED"])]} onSelect={setGenderFilter}/>
    <Select title="Age group" selected={ageFilter} items={[{value:"",label:"All"},...enumOptions(["CHILD","ADULT","SENIOR","NOT_SPECIFIED"])]} onSelect={setAgeFilter}/>
    {opts?.canFilterProjects&&<View><Text style={labelStyle}>Find project</Text><TextInput accessibilityLabel="Find project" maxLength={80} value={projectSearch} onChangeText={setProjectSearch} placeholder="Project name or code" style={{backgroundColor:"white",borderWidth:1,borderColor:"#CBD5E1",padding:12,borderRadius:10}}/><Button label="Find projects" outline onPress={()=>void loadProjectFilters()}/><Select title="Project" selected={projectFilter} items={[{value:"",label:"All projects"},...filterProjects]} onSelect={x=>{setProjectFilter(x);setCampaignFilter("");setFilterCampaigns([]);}}/></View>}
    <Select title="State" selected={stateFilter} items={[{value:"",label:"All states"},...(opts?.states??[])]} onSelect={x=>{setStateFilter(x);setDistrictFilter("");setBlockFilter("");}}/>
    {stateFilter!==""&&<Select title="District" selected={districtFilter} items={[{value:"",label:"All districts"},...filterDistricts]} onSelect={x=>{setDistrictFilter(x);setBlockFilter("");}}/>}
    {districtFilter!==""&&<Select title="Block / location" selected={blockFilter} items={[{value:"",label:"All blocks"},...filterBlocks]} onSelect={setBlockFilter}/>}
-   <Text style={labelStyle}>Category</Text><TextInput accessibilityLabel="Category" value={categoryFilter} maxLength={60} onChangeText={setCategoryFilter} style={{backgroundColor:"white",borderWidth:1,borderColor:"#CBD5E1",padding:12,borderRadius:10}}/>
+   <NativeClassificationSelect token={token} onExpired={onExpired} kind="beneficiaryCategory" label="Category" value={categoryFilter} onChange={setCategoryFilter} filter />
    <Text style={labelStyle}>Registered from (YYYY-MM-DD)</Text>
    <TextInput accessibilityLabel="Registered from" value={fromFilter} onChangeText={setFromFilter} maxLength={10} placeholder="YYYY-MM-DD" style={{backgroundColor:"white",borderWidth:1,borderColor:"#CBD5E1",padding:12,borderRadius:10}}/>
    <Text style={labelStyle}>Registered to (YYYY-MM-DD)</Text>

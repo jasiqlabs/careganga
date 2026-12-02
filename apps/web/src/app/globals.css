@@ -19899,3 +19899,6 @@ button:disabled {
 .cg-ops-workspace .cg05-task-drawer .cg05-task-form{display:flex;flex-direction:column;min-height:0}
 .cg-ops-workspace .cg05-task-drawer .cg05-task-form>.cg05-task-actions{margin-top:auto!important}
 @media(max-width:480px){.cg-ops-workspace .cg05-project-workspace .cg-classification-three,.cg-task-create-grid{grid-template-columns:minmax(0,1fr)}}
+
+.cg-ops-workspace :is(.cg05-task-filters,.cg05-filters,.cg06-reference-filters) .cg-classification{align-self:start}
+.cg-ops-workspace :is(.cg05-task-filters,.cg05-filters,.cg06-reference-filters) .cg-classification-add{font-size:10px!important;min-height:18px!important}
