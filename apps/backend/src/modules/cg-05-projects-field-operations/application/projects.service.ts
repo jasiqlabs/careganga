@@ -1,3 +1,4 @@
+import {optionKind,optionLabel,operationOptionKinds} from "../domain/operation-option";
 import {ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
@@ -63,6 +64,37 @@ export class ProjectsService{
   if(write){await this.branches.projectBranch(tx,a,p.branch_ref);if(["CANCELLED","COMPLETED"].includes(p.status))throw stale();}
   if(expectedVersion!==null&&p.version!==expectedVersion)throw stale();
   return p;
+ }
+ async operationOptions(token:string,rawKind:string){
+  const kind=optionKind(rawKind),rules=operationOptionKinds[kind];
+  return this.run(token,rules.view,async(tx,a)=>{
+   let canAdd=true;
+   try{await this.identity.assertCurrent(tx,a,rules.manage);await this.identity.assertCurrent(tx,a,"foundation.branches.admin");}
+   catch(e){if(!(e instanceof ForbiddenException))throw e;canAdd=false;}
+   const rows=(await tx.query<{label:string}>(`SELECT label FROM (
+      SELECT label,sort_order FROM operation_option_default WHERE kind=$2
+      UNION ALL SELECT c.label,10000 FROM operation_option_custom c WHERE c.root_realm_id=$1 AND c.kind=$2
+      AND NOT EXISTS(SELECT 1 FROM operation_option_default d WHERE d.kind=c.kind AND lower(d.label)=lower(c.label))
+    ) options ORDER BY sort_order,lower(label),label`,[a.realmId,kind])).rows;
+   return {options:rows.map(r=>r.label),canAdd,maxLength:rules.max};
+  },true);
+ }
+ async addOperationOption(token:string,rawKind:string,raw:unknown){
+  const kind=optionKind(rawKind),rules=operationOptionKinds[kind];
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==1||!("label" in raw))throw invalid();
+  const label=optionLabel(raw.label,kind);
+  return this.run(token,rules.manage,async(tx,a)=>{
+   await this.identity.assertCurrent(tx,a,rules.view);
+   await this.identity.assertCurrent(tx,a,"foundation.branches.admin");
+   // Serialize additions for this realm/list; retries and case variants return the canonical label.
+   await tx.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[a.realmId,kind]);
+   const old=(await tx.query<{label:string}>(`SELECT label FROM operation_option_default WHERE kind=$2 AND lower(label)=lower($3)
+      UNION ALL SELECT label FROM operation_option_custom WHERE root_realm_id=$1 AND kind=$2 AND lower(label)=lower($3) LIMIT 1`,[a.realmId,kind,label])).rows[0];
+   if(old)return old;
+   const count=(await tx.query<{count:number}>("SELECT count(*)::int AS count FROM operation_option_custom WHERE root_realm_id=$1 AND kind=$2",[a.realmId,kind])).rows[0].count;
+   if(count>=500)throw new ConflictException("This option list has reached its limit.");
+   return (await tx.query<{label:string}>("INSERT INTO operation_option_custom(root_realm_id,kind,label,created_by) VALUES($1,$2,$3,$4) RETURNING label",[a.realmId,kind,label,a.accountId])).rows[0];
+  });
  }
  async geography(token:string,stateInput:unknown){const state=optionalRef(stateInput);return this.run(token,"projects.view",async(tx,a)=>this.branches.projectGeographyOptions(tx,a,state),true);}
  private departmentScope="(dep.branch_id IS NOT DISTINCT FROM $2::uuid OR ($2::uuid IS NOT NULL AND dep.branch_id IS NULL AND EXISTS(SELECT 1 FROM branch_department_link l WHERE l.root_realm_id=dep.root_realm_id AND l.branch_id=$2 AND l.foundation_department_id=dep.id AND l.ended_at IS NULL)))";

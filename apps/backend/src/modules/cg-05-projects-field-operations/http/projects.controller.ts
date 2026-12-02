@@ -10,6 +10,8 @@ export class ProjectsController{
  @Get("options") options(@Headers("authorization")t:string,@Query()q:Record<string,unknown>){return this.projects.options(t,q);}
  @Get("export") export(@Headers("authorization")t:string,@Query()q:Record<string,unknown>){return this.projects.list(t,q,false,true);}
  @Post() create(@Headers("authorization")t:string,@Body()v:unknown){return this.projects.create(t,v);}
+ @Get("classification-options/:kind") classificationOptions(@Headers("authorization")t:string,@Param("kind")k:string){return this.projects.operationOptions(t,k);}
+ @Post("classification-options/:kind") addClassificationOption(@Headers("authorization")t:string,@Param("kind")k:string,@Body()v:unknown){return this.projects.addOperationOption(t,k,v);}
  @Get(":ref/comments") comments(@Headers("authorization")t:string,@Param("ref")r:string,@Query("offset")o?:string){return this.projects.comments(t,r,o);}
  @Post(":ref/comments") comment(@Headers("authorization")t:string,@Param("ref")r:string,@Body()v:unknown){return this.projects.comment(t,r,v);}
  @Get("qr") lookupQr(@Headers("authorization")t:string,@Query("token")v:string){return this.projects.lookupQr(t,v);}

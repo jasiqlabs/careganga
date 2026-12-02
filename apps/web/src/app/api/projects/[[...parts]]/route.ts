@@ -5,7 +5,7 @@ export const dynamic="force-dynamic";
 type Context={params:Promise<{parts?:string[]}>};
 async function proxy(req:NextRequest,ctx:Context,method:"GET"|"POST"|"PATCH"){
  const p=(await ctx.params).parts??[],ref=(s:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
- const valid=p.length===0&&["GET","POST"].includes(method)||p.length===1&&(method==="GET"&&(["me","options","geography","export","qr"].includes(p[0])||ref(p[0]))||method==="PATCH"&&ref(p[0]))||p.length===2&&ref(p[0])&&(["change-status","branch-change"].includes(p[1])&&method==="POST"||["comments","roster"].includes(p[1])&&["GET","POST"].includes(method)||p[1]==="report"&&method==="GET");
+ const valid=p.length===2&&p[0]==="classification-options"&&/^[A-Za-z]{2,32}$/.test(p[1])&&["GET","POST"].includes(method)||p.length===0&&["GET","POST"].includes(method)||p.length===1&&(method==="GET"&&(["me","options","geography","export","qr"].includes(p[0])||ref(p[0]))||method==="PATCH"&&ref(p[0]))||p.length===2&&ref(p[0])&&(["change-status","branch-change"].includes(p[1])&&method==="POST"||["comments","roster"].includes(p[1])&&["GET","POST"].includes(method)||p[1]==="report"&&method==="GET");
  const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
  if(method!=="GET"&&!isAllowedOrigin(req))return reply({message:"Request origin not allowed."},403);
  if(!valid)return reply({message:"Project action unavailable."},404);
