@@ -32,7 +32,7 @@ export default async function BeneficiariesPage(){
     canViewAccounts={actions.includes("accounts.view")}
     canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
-   <main className="workspace">
+   <main className="workspace cg-ops-workspace">
     <BeneficiariesWorkspace canManage={actions.includes("beneficiaries.manage")}
      canLinkProjects={actions.includes("beneficiaries.projects.manage")&&actions.includes("projects.view")}
      canManageLifecycle={actions.includes("beneficiaries.lifecycle.manage")}
