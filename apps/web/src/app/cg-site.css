@@ -3737,6 +3737,35 @@
 }
 
 
+.cg-site-ngo-doc-preview-frame { width: 100%; height: min(65vh, 560px); border: 0; border-radius: 10px; background: #ffffff; display: block; }
+.cg-tr-wrap { display: grid; gap: 1.5rem; margin-top: 0.75rem; }
+.cg-tr-lead { margin: 0; color: #475569; font-size: 0.96rem; line-height: 1.65; max-width: 72ch; }
+.cg-tr-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+.cg-tr-kpi-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1rem 1.1rem; display: flex; align-items: center; gap: 0.85rem; box-shadow: 0 4px 14px rgba(15,23,42,0.04); }
+.cg-tr-kpi-ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
+.cg-tr-kpi-ico.is-green { background: #ecfdf5; color: #15803d; }
+.cg-tr-kpi-ico.is-blue { background: #eff6ff; color: #2563eb; }
+.cg-tr-kpi-ico.is-purple { background: #f5f3ff; color: #7c3aed; }
+.cg-tr-kpi-ico.is-amber { background: #fff7ed; color: #ea580c; }
+.cg-tr-kpi-label { display: block; font-size: 0.75rem; color: #64748b; }
+.cg-tr-kpi-card strong { display: block; font-size: 1.15rem; color: #0f2942; margin: 2px 0; }
+.cg-tr-kpi-card small { display: block; font-size: 0.75rem; color: #15803d; font-weight: 600; }
+.cg-tr-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1.25rem; }
+.cg-tr-panel { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; box-shadow: 0 4px 14px rgba(15,23,42,0.04); display: grid; gap: 0.9rem; align-content: start; }
+.cg-tr-panel h3 { margin: 0; font-size: 1.05rem; color: #0f2942; font-weight: 700; }
+.cg-tr-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.cg-tr-view-all { font-size: 0.8rem; font-weight: 700; color: #0f2942; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 10px; text-decoration: none; }
+.cg-tr-status-list { display: grid; gap: 0.65rem; }
+.cg-tr-status-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid #f1f5f9; font-size: 0.88rem; color: #1e293b; }
+.cg-tr-status-row span:first-child { display: inline-flex; align-items: center; gap: 0.45rem; color: #15803d; font-weight: 600; }
+.cg-tr-pill { background: #ecfdf5; color: #15803d; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; flex-shrink: 0; }
+.cg-tr-note { margin: 0.25rem 0 0; padding: 0.75rem 0.9rem; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 0.83rem; line-height: 1.5; display: flex; align-items: flex-start; gap: 0.5rem; }
+.cg-tr-table-wrap { overflow-x: auto; }
+.cg-tr-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.cg-tr-table th { text-align: left; font-size: 0.7rem; color: #64748b; padding: 0.5rem 0.4rem; border-bottom: 1px solid #e2e8f0; }
+.cg-tr-table td { padding: 0.65rem 0.4rem; border-bottom: 1px solid #f1f5f9; color: #1e293b; vertical-align: middle; }
+.cg-tr-type { font-size: 0.7rem; font-weight: 700; background: #f1f5f9; color: #334155; padding: 2px 8px; border-radius: 999px; }
+.cg-tr-view-btn { background: #ffffff; border: 1px solid #cbd5e1; color: #0f2942; font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
 /* ===== Home SPLIT / Why Choose Section (Text Left + Checklist + Photo Right) ===== */
 .cg-why-section {
   max-width: 1120px;
