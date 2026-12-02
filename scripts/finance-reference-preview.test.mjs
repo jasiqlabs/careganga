@@ -15,3 +15,7 @@ test('budget utilization derives percentage from minor units',()=>assert.equal(b
 test('over-budget percentage remains visible',()=>assert.equal(budgetUtilization('1100','1000'),110));
 test('zero budget ceiling is unavailable',()=>assert.equal(budgetUtilization('0','0'),null));
 test('invalid utilization input is unavailable',()=>assert.equal(budgetUtilization('bad','1000'),null));
+
+test('percentage tax rounds to nearest paise',()=>{const p=voucherPreview([line('1','10.05')],'0','0','18');assert.equal(p.taxMinor,181n);assert.equal(p.total,1186n);});
+test('zero and fractional tax percentage',()=>{assert.equal(voucherPreview([line('1','100')],'99','0','0').taxMinor,0n);assert.equal(voucherPreview([line('1','100')],'0','0','2.50').taxMinor,250n);});
+test('invalid tax percentage is rejected',()=>{for(const v of ['101','-1','2.555','bad'])assert.equal(voucherPreview([line('1','100')],'0','0',v).total,null);});

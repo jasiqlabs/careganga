@@ -9,15 +9,15 @@ type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string}
 type Branch={branchRef:string;name:string;code:string;version:number};
 type Voucher=VoucherWorkflowRow&{type:string;postingDate:string;
  payeeName:string;purpose:string;totalMinor:string;version:number;projectLabel?:string|null;expenseCategory?:string|null};
-type Item={description:string;quantity:string;unitRate:string};
+type Item={description:string;quantity:string;unitRate:string;unit:string};
 type ClaimOption={claimRef:string;claimNumber:string;version:number;category:string;purpose:string;amountMinor:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Detail={voucherRef:string;voucherNumber:string;version:number;status:string;
- header:{financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
+ header:{details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
   postingDate?:string;payeeName?:string;purpose?:string;paymentAccountRef?:string|null;
   debitAccountRef?:string|null;creditAccountRef?:string|null;
   expenseClaimRef?:string|null;expenseClaimVersion?:number|null};
- lines:{description:string;quantity:number;unitRateMinor:string;lineTotalMinor:string}[];
+ lines:{description:string;quantity:number;unitRateMinor:string;unit?:string;lineTotalMinor:string}[];
  taxMinor:string;chargesMinor:string;grossMinor:string;totalMinor:string};
 type Pending={key:string;path:string;method:"POST"|"PATCH";payload:Record<string,unknown>};
 function money(minor:string){
@@ -42,10 +42,10 @@ async function failure(res:Response):Promise<string>{
   res.status===400?"Review the voucher fields, quantities and amounts before saving.":
   "The save outcome could not be confirmed. Check the original request before retrying.";
 }
-const item=():Item=>({description:"",quantity:"1",unitRate:""});
+const item=():Item=>({description:"",quantity:"1",unitRate:"",unit:""});
 const initial=()=>({type:"EXPENSE",financialYearRef:"",branchRef:"",projectRef:"",
  postingDate:"",payeeName:"",purpose:"",paymentAccountRef:"",
- debitAccountRef:"",creditAccountRef:"",expenseClaimRef:"",expenseClaimVersion:"",tax:"0",charges:"0"});
+ debitAccountRef:"",creditAccountRef:"",expenseClaimRef:"",expenseClaimVersion:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
 export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false}:{
  years:readonly Year[];branches:readonly Branch[];canManage:boolean;canLinkClaims?:boolean;
  canViewEvidence?:boolean;canUploadEvidence?:boolean;canPost?:boolean;canVerifyPayment?:boolean
@@ -70,7 +70,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
  const [form,setForm]=useState(initial());
  const [items,setItems]=useState<Item[]>([item()]);
- const preview=voucherPreview(items,form.tax,form.charges);
+ const preview=voucherPreview(items,form.tax,form.charges,form.taxPercent);
  const [claimOptions,setClaimOptions]=useState<ClaimOption[]>([]);
  const [claimSearch,setClaimSearch]=useState("");
  const [claimError,setClaimError]=useState("");
@@ -184,9 +184,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
     creditAccountRef:raw.header.creditAccountRef??"",
     expenseClaimRef:raw.header.expenseClaimRef??"",
     expenseClaimVersion:String(raw.header.expenseClaimVersion??""),
-    tax:decimal(raw.taxMinor),charges:decimal(raw.chargesMinor)});
+    tax:decimal(raw.taxMinor),charges:decimal(raw.chargesMinor),vendorType:raw.header.details?.vendorType??"",gstNumber:raw.header.details?.gstNumber??"",vendorAddress:raw.header.details?.vendorAddress??"",referenceNumber:raw.header.details?.referenceNumber??"",invoiceNumber:raw.header.details?.invoiceNumber??"",referenceDate:raw.header.details?.referenceDate??"",remarks:raw.header.details?.remarks??"",taxPercent:raw.header.details?.taxPercent??""});
    setItems(raw.lines.map(l=>({description:l.description,quantity:String(l.quantity),
-    unitRate:decimal(l.unitRateMinor)})));
+    unitRate:decimal(l.unitRateMinor),unit:l.unit??""})));
    setPending(null);setNotFound(false);setEditing(true);setSuccess("");
   }catch(e){setNotice(e instanceof Error?e.message:"The draft cannot be opened. Refresh and retry.");}
   finally{setLoadingDraft(false);}
@@ -209,8 +209,15 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
    ...(form.branchRef?{branchRef:form.branchRef,branchVersion:branch?.version}:{}),
    ...(form.type==="EXPENSE"&&form.projectRef?{projectRef:form.projectRef}:{}),
    lines:items.map(l=>({description:l.description,
-     quantity:Number(l.quantity),unitRate:l.unitRate})),
-   tax:form.tax,charges:form.charges,
+     quantity:Number(l.quantity),unitRate:l.unitRate,...(l.unit.trim()?{unit:l.unit.trim()}:{})})),
+   ...(form.taxPercent.trim()?{taxPercent:form.taxPercent.trim()}:{tax:form.tax}),charges:form.charges,
+   ...(form.vendorType.trim()?{vendorType:form.vendorType.trim()}:{}),
+   ...(form.gstNumber.trim()?{gstNumber:form.gstNumber.trim()}:{}),
+   ...(form.vendorAddress.trim()?{vendorAddress:form.vendorAddress.trim()}:{}),
+   ...(form.referenceNumber.trim()?{referenceNumber:form.referenceNumber.trim()}:{}),
+   ...(form.invoiceNumber.trim()?{invoiceNumber:form.invoiceNumber.trim()}:{}),
+   ...(form.referenceDate.trim()?{referenceDate:form.referenceDate.trim()}:{}),
+   ...(form.remarks.trim()?{remarks:form.remarks.trim()}:{}),
    ...(form.expenseClaimRef?{expenseClaimRef:form.expenseClaimRef,
       expenseClaimVersion:Number(form.expenseClaimVersion)}:{}),
    ...(target?{expectedVersion:target.version}:{})
@@ -423,6 +430,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
      </div>
      </section>
      <section className="cg-fin-editor-group"><h3>Vendor / Payee Details</h3>
+<label className="cg-fin-field">Vendor type (optional)<input maxLength={60} value={form.vendorType} onChange={e=>field("vendorType",e.target.value)}/></label>
+<label className="cg-fin-field">GST No. (optional)<input maxLength={15} value={form.gstNumber} onChange={e=>field("gstNumber",e.target.value)}/></label>
+<label className="cg-fin-field">Address (optional)<input maxLength={250} value={form.vendorAddress} onChange={e=>field("vendorAddress",e.target.value)}/></label>
      <label className="cg-fin-field">Payee / Counterparty name *
       <input required minLength={2} maxLength={150} value={form.payeeName}
        onChange={e=>field("payeeName",e.target.value)}/></label>
@@ -433,6 +443,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        value={form.purpose} onChange={e=>field("purpose",e.target.value)}/></label>
      </section>
      <section className="cg-fin-editor-group"><h3>Reference Details</h3>
+<label className="cg-fin-field">Reference No. (optional)<input maxLength={80} value={form.referenceNumber} onChange={e=>field("referenceNumber",e.target.value)}/></label>
+<label className="cg-fin-field">Invoice No. (optional)<input maxLength={80} value={form.invoiceNumber} onChange={e=>field("invoiceNumber",e.target.value)}/></label>
+<label className="cg-fin-field">Reference date (optional)<input type="date" value={form.referenceDate} onChange={e=>field("referenceDate",e.target.value)}/></label>
      {canLinkClaims&&["EXPENSE","PAYMENT"].includes(form.type)&&
       <div className="cg-fin-field">
        <label htmlFor="cg-fin-claim-search">Original approved reimbursement (optional)</label>
@@ -471,6 +484,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        <label className="cg-fin-field">Quantity (whole units) *
         <input required inputMode="numeric" value={it.quantity} maxLength={7}
          onChange={e=>updateItem(index,"quantity",e.target.value)}/></label>
+       <label className="cg-fin-field">Unit<input maxLength={30} value={it.unit} onChange={e=>updateItem(index,"unit",e.target.value)} placeholder="e.g. pcs"/></label>
        <label className="cg-fin-field">Unit rate (₹) *
         <input required inputMode="decimal" maxLength={16} value={it.unitRate}
          onChange={e=>updateItem(index,"unitRate",e.target.value)}/></label>
@@ -481,14 +495,16 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
      </section>
      <section className="cg-fin-editor-group cg-fin-editor-summary"><h3>Amount Summary</h3>
      <div className="cg-fin-journal-amounts">
+      <label className="cg-fin-field">Tax percentage (optional)<input maxLength={6} value={form.taxPercent} onChange={e=>field("taxPercent",e.target.value)}/></label>
       <label className="cg-fin-field">Tax amount (₹)
-       <input value={form.tax} maxLength={16} inputMode="decimal"
+       <input value={form.taxPercent?(preview.taxMinor===null?"":decimal(String(preview.taxMinor))):form.tax} disabled={!!form.taxPercent} maxLength={16} inputMode="decimal"
         onChange={e=>field("tax",e.target.value)}/></label>
       <label className="cg-fin-field">Other charges (₹)
        <input value={form.charges} maxLength={16} inputMode="decimal"
         onChange={e=>field("charges",e.target.value)}/></label>
      </div>
      <section className="cg-fin-card" aria-label="Calculated amount summary"><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section></section>
+     <section className="cg-fin-editor-group cg-fin-editor-items"><h3>Remarks</h3><label className="cg-fin-field">Remarks (optional)<input maxLength={500} value={form.remarks} onChange={e=>field("remarks",e.target.value)}/></label></section>
      <p className="cg-fin-help">Money will not be posted from this draft. A genuine verified reviewer decision and required evidence are needed before any later financial effect.</p>
      {notice&&<div className="cg-fin-notice" role="alert"><p>{notice}</p></div>}
      {pending&&<div className="cg-fin-pending">

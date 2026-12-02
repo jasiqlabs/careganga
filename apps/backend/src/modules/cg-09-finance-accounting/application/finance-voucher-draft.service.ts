@@ -8,12 +8,13 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
 
-type SafeDraft={year:string;branch:string|null;branchVersion:number|null;paymentAccount:string|null;
+type VoucherDetails={vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};
+type SafeDraft={details?:VoucherDetails;year:string;branch:string|null;branchVersion:number|null;paymentAccount:string|null;
  claimRef:string|null;claimVersion:number|null;projectRef?:string;
  debitAccount:string;creditAccount:string;
  kind:"PAYMENT"|"EXPENSE"|"CONTRA"|"GENERAL";date:string;payee:string;
  purpose:string;lines:{description:string;quantity:number;unitRateMinor:string;
- lineTotalMinor:string}[];grossMinor:string;taxMinor:string;chargesMinor:string;totalMinor:string};
+ lineTotalMinor:string;unit?:string}[];grossMinor:string;taxMinor:string;chargesMinor:string;totalMinor:string};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(code:string,field?:string):never=>{throw new BadRequestException({code,...(field?{field}:{})});};
 const uid=(v:unknown,field:string):string=>{
@@ -33,12 +34,12 @@ const purpose=(v:unknown):string=>{
   return fail("FINANCE_VOUCHER_PURPOSE_INVALID","purpose");
  return v.trim().replace(/\s+/g," ");
 };
-const date=(v:unknown):string=>{
+const date=(v:unknown,field="postingDate"):string=>{
  if(typeof v!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v))
-  return fail("FINANCE_VOUCHER_DATE_INVALID","postingDate");
+  return fail("FINANCE_VOUCHER_DATE_INVALID",field);
  const d=new Date(v+"T00:00:00Z");
  if(Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==v)
-  return fail("FINANCE_VOUCHER_DATE_INVALID","postingDate");
+  return fail("FINANCE_VOUCHER_DATE_INVALID",field);
  return v;
 };
 const amountMinor=(v:unknown,field:string,positive=false):bigint=>{
@@ -50,14 +51,29 @@ const amountMinor=(v:unknown,field:string,positive=false):bigint=>{
   return fail("FINANCE_VOUCHER_AMOUNT_INVALID",field);
  return minor;
 };
+const optionalText=(v:unknown,field:string,max:number):string|undefined=>{
+ if(v===undefined||v===null||v==="")return undefined;
+ if(typeof v!=="string"||v.trim().length>max||/[\u0000-\u001f\u007f]/.test(v))return fail("FINANCE_VOUCHER_FORM_INVALID",field);
+ return v.trim()||undefined;
+};
 function normalize(input:unknown):SafeDraft{
  if(!input||typeof input!=="object"||Array.isArray(input))
   return fail("FINANCE_VOUCHER_FORM_INVALID");
  const value=input as Record<string,unknown>;
  const fields=["financialYearRef","branchRef","branchVersion","voucherType","postingDate",
-  "payeeName","purpose","paymentAccountRef","debitAccountRef","creditAccountRef","lines","tax","charges","requestKey","expectedVersion","expenseClaimRef","expenseClaimVersion","projectRef"];
+  "payeeName","purpose","paymentAccountRef","debitAccountRef","creditAccountRef","lines","tax","charges","requestKey","expectedVersion","expenseClaimRef","expenseClaimVersion","projectRef","vendorType","gstNumber","vendorAddress","referenceNumber","invoiceNumber","referenceDate","remarks","taxPercent"];
  if(Object.keys(value).some(k=>!fields.includes(k)))
   return fail("FINANCE_VOUCHER_FORM_INVALID");
+ const details:VoucherDetails={};
+ for(const [field,max] of [["vendorType",60],["gstNumber",15],["vendorAddress",250],["referenceNumber",80],["invoiceNumber",80],["remarks",500]] as const){
+  const val=optionalText(value[field],field,max);
+  if(val)details[field]=val;
+ }
+ if(details.gstNumber){
+  details.gstNumber=details.gstNumber.toUpperCase();
+  if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(details.gstNumber))return fail("FINANCE_VOUCHER_FORM_INVALID","gstNumber");
+ }
+ if(value.referenceDate!==undefined&&value.referenceDate!==null&&value.referenceDate!=="")details.referenceDate=date(value.referenceDate,"referenceDate");
  const year=uid(value.financialYearRef,"financialYearRef");
  const branch=value.branchRef?uid(value.branchRef,"branchRef"):null;
  const branchVersion=branch?value.branchVersion:null;
@@ -88,7 +104,7 @@ function normalize(input:unknown):SafeDraft{
   if(!row||typeof row!=="object"||Array.isArray(row))
    return fail("FINANCE_VOUCHER_LINES_INVALID","lines");
   const item=row as Record<string,unknown>;
-  if(Object.keys(item).some(k=>!["description","quantity","unitRate"].includes(k)))
+  if(Object.keys(item).some(k=>!["description","quantity","unitRate","unit"].includes(k)))
    return fail("FINANCE_VOUCHER_LINES_INVALID","lines");
   const desc=name(item.description,"lines",180);
   if(!Number.isSafeInteger(item.quantity)||Number(item.quantity)<1||Number(item.quantity)>1000000)
@@ -99,11 +115,19 @@ function normalize(input:unknown):SafeDraft{
   if(line>99999999999999n)return fail("FINANCE_VOUCHER_AMOUNT_INVALID","lines");
   gross+=line;
   if(gross>99999999999999n)return fail("FINANCE_VOUCHER_AMOUNT_INVALID","lines");
+  const unit=optionalText(item.unit,"unit",30);
   return {description:desc,quantity:qty,unitRateMinor:rate.toString(),
-   lineTotalMinor:line.toString()};
+   lineTotalMinor:line.toString(),...(unit?{unit}:{})};
  });
- const tax=amountMinor(value.tax??"0","tax"),
-   charges=amountMinor(value.charges??"0","charges");
+ let tax:bigint;
+ if(value.taxPercent!==undefined&&value.taxPercent!==null&&value.taxPercent!==""){
+  if(value.tax!==undefined&&value.tax!==null&&value.tax!=="")return fail("FINANCE_VOUCHER_AMOUNT_INVALID","taxPercent");
+  const basisPoints=amountMinor(value.taxPercent,"taxPercent");
+  if(basisPoints>10000n)return fail("FINANCE_VOUCHER_AMOUNT_INVALID","taxPercent");
+  tax=(gross*basisPoints+5000n)/10000n;
+  details.taxPercent=(basisPoints/100n).toString()+"."+(basisPoints%100n).toString().padStart(2,"0");
+ }else tax=amountMinor(value.tax??"0","tax");
+ const charges=amountMinor(value.charges??"0","charges");
  const total=gross+tax+charges;
  if(gross<=0n||total>99999999999999n)
   return fail("FINANCE_VOUCHER_AMOUNT_INVALID","lines");
@@ -113,7 +137,7 @@ function normalize(input:unknown):SafeDraft{
   kind:kind as SafeDraft["kind"],date:date(value.postingDate),
   payee:name(value.payeeName,"payeeName",150),purpose:purpose(value.purpose),
   lines,grossMinor:gross.toString(),taxMinor:tax.toString(),
-  chargesMinor:charges.toString(),totalMinor:total.toString()};
+  chargesMinor:charges.toString(),totalMinor:total.toString(),...(Object.keys(details).length?{details}:{})};
 }
 type Prior={voucher_id:string;payload_digest:string;version:number;voucher_number:string};
 const fingerprint=(safe:SafeDraft,reference:string|null,expectedVersion:number|null)=>createHash("sha256")
@@ -390,7 +414,7 @@ export class FinanceVoucherDraftService{
     debitAccountRef:safe.debitAccount,creditAccountRef:safe.creditAccount,
     expenseClaimRef:safe.claimRef,expenseClaimVersion:safe.claimVersion,
     ...(safe.projectRef?{projectRef:safe.projectRef,projectLabel}:{}),
-    postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose};
+    postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose,...(safe.details?{details:safe.details}:{})};
   await client.query(`
     INSERT INTO finance_voucher_draft_revision(root_realm_id,voucher_id,version,
      header_snapshot,line_snapshot,gross_minor,tax_minor,charges_minor,total_minor,

@@ -12,22 +12,22 @@ import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
 type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:string;payeeName:string;
  purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;
  paymentAccountKind:"CASH"|"BANK"|null;projectLabel?:string|null;expenseCategory?:string|null};
-type Line={description:string;quantity:string;unitRate:string};
+type Line={description:string;quantity:string;unitRate:string;unit:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Draft={voucherRef:string;voucherNumber:string;version:number;status:string;
- header:{financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
+ header:{details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
  postingDate?:string;payeeName?:string;purpose?:string;paymentAccountRef?:string|null;
  debitAccountRef?:string|null;creditAccountRef?:string|null};
- lines:{description:string;quantity:number;unitRateMinor:string}[];
+ lines:{description:string;quantity:number;unitRateMinor:string;unit?:string}[];
  taxMinor:string;chargesMinor:string};
 type Pending={key:string;path:string;method:"POST"|"PATCH";payload:Record<string,unknown>};
 type Props={token:string;years:readonly FinanceYear[];branches:readonly FinanceBranch[];
  canManage:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;
  canPost:boolean;canVerifyPayment:boolean;
  onClose:()=>void;onExpired:()=>void};
-const line=():Line=>({description:"",quantity:"1",unitRate:""});
+const line=():Line=>({description:"",quantity:"1",unitRate:"",unit:""});
 const empty=()=>({type:"EXPENSE",financialYearRef:"",branchRef:"",projectRef:"",postingDate:"",payeeName:"",
- purpose:"",paymentAccountRef:"",debitAccountRef:"",creditAccountRef:"",tax:"0",charges:"0"});
+ purpose:"",paymentAccountRef:"",debitAccountRef:"",creditAccountRef:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
 function money(v:string){try{const n=BigInt(v),x=n<0n?-n:n;return(n<0n?"−":"")+"₹"+
  (x/100n).toLocaleString("en-IN")+"."+(x%100n).toString().padStart(2,"0");}catch{return"Amount unavailable";}}
 function decimal(v:string){try{const n=BigInt(v);return(n/100n).toString()+"."+(n%100n).toString().padStart(2,"0");}catch{return"0.00";}}
@@ -76,7 +76,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
  const [form,setForm]=useState(empty());
  const [items,setItems]=useState<Line[]>([line()]);
- const preview=voucherPreview(items,form.tax,form.charges);
+ const preview=voucherPreview(items,form.tax,form.charges,form.taxPercent);
  const [paymentSearch,setPaymentSearch]=useState("");
  const [accountSearch,setAccountSearch]=useState("");
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
@@ -192,9 +192,9 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
     payeeName:d.header.payeeName??"",purpose:d.header.purpose??"",
     paymentAccountRef:d.header.paymentAccountRef??"",
     debitAccountRef:d.header.debitAccountRef??"",creditAccountRef:d.header.creditAccountRef??"",
-    tax:decimal(d.taxMinor),charges:decimal(d.chargesMinor)});
+    tax:decimal(d.taxMinor),charges:decimal(d.chargesMinor),vendorType:d.header.details?.vendorType??"",gstNumber:d.header.details?.gstNumber??"",vendorAddress:d.header.details?.vendorAddress??"",referenceNumber:d.header.details?.referenceNumber??"",invoiceNumber:d.header.details?.invoiceNumber??"",referenceDate:d.header.details?.referenceDate??"",remarks:d.header.details?.remarks??"",taxPercent:d.header.details?.taxPercent??""});
    setItems(d.lines.map(l=>({description:l.description,quantity:String(l.quantity),
-    unitRate:decimal(l.unitRateMinor)})));
+    unitRate:decimal(l.unitRateMinor),unit:l.unit??""})));
    setPending(null);setRetryAllowed(false);setEditing(true);
   }catch(e){setProblem(e instanceof Error?e.message:"This voucher could not be opened.");}
   finally{setBusy(false);}
@@ -202,11 +202,18 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  function payload(){
   const b=branches.find(x=>x.branchRef===form.branchRef);
   return {financialYearRef:form.financialYearRef,voucherType:form.type,postingDate:form.postingDate,
-   payeeName:form.payeeName,purpose:form.purpose,tax:form.tax,charges:form.charges,
+   payeeName:form.payeeName,purpose:form.purpose,...(form.taxPercent.trim()?{taxPercent:form.taxPercent.trim()}:{tax:form.tax}),charges:form.charges,
+   ...(form.vendorType.trim()?{vendorType:form.vendorType.trim()}:{}),
+   ...(form.gstNumber.trim()?{gstNumber:form.gstNumber.trim()}:{}),
+   ...(form.vendorAddress.trim()?{vendorAddress:form.vendorAddress.trim()}:{}),
+   ...(form.referenceNumber.trim()?{referenceNumber:form.referenceNumber.trim()}:{}),
+   ...(form.invoiceNumber.trim()?{invoiceNumber:form.invoiceNumber.trim()}:{}),
+   ...(form.referenceDate.trim()?{referenceDate:form.referenceDate.trim()}:{}),
+   ...(form.remarks.trim()?{remarks:form.remarks.trim()}:{}),
    paymentAccountRef:form.paymentAccountRef,debitAccountRef:form.debitAccountRef,
    creditAccountRef:["PAYMENT","CONTRA"].includes(form.type)?
     form.paymentAccountRef:form.creditAccountRef,
-   lines:items.map(it=>({description:it.description,quantity:Number(it.quantity),unitRate:it.unitRate})),
+   lines:items.map(it=>({description:it.description,quantity:Number(it.quantity),unitRate:it.unitRate,...(it.unit.trim()?{unit:it.unit.trim()}:{})})),
    ...(form.branchRef?{branchRef:form.branchRef,branchVersion:b?.version}:{}),
    ...(form.type==="EXPENSE"&&form.projectRef?{projectRef:form.projectRef}:{}),
    ...(target?{expectedVersion:target.version}:{})};
@@ -380,8 +387,16 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
      onChange={v=>update("paymentAccountRef",v)}/>
     {paymentMore&&<Text style={s.hint}>More accounts exist. Refine the search.</Text>}
     <Text style={s.hint}>This account choice does not confirm a payment or transfer.</Text>
+    <View style={s.card}><Text style={s.bold}>Vendor / Payee Details</Text>
+<TextField label="Vendor type (optional)" maxLength={60} value={form.vendorType} update={v=>update("vendorType",v)}/>
+<TextField label="GST No. (optional)" maxLength={15} value={form.gstNumber} update={v=>update("gstNumber",v)}/>
+<TextField label="Address (optional)" maxLength={250} value={form.vendorAddress} update={v=>update("vendorAddress",v)}/>
     <TextField label="Payee or counterparty *" maxLength={150} value={form.payeeName}
-     update={v=>update("payeeName",v)}/>
+     update={v=>update("payeeName",v)}/></View>
+    <View style={s.card}><Text style={s.bold}>Reference Details</Text>
+<TextField label="Reference No. (optional)" maxLength={80} value={form.referenceNumber} update={v=>update("referenceNumber",v)}/>
+<TextField label="Invoice No. (optional)" maxLength={80} value={form.invoiceNumber} update={v=>update("invoiceNumber",v)}/>
+<TextField label="Reference date YYYY-MM-DD (optional)" maxLength={10} value={form.referenceDate} update={v=>update("referenceDate",v)}/></View>
     <TextField label="Voucher purpose *" maxLength={500} value={form.purpose}
      update={v=>update("purpose",v)}/>
     <Text style={s.bold}>Item Details</Text>
@@ -394,14 +409,17 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
       update={v=>itemField(i,"description",v)}/>
      <TextField label="Quantity, whole units *" maxLength={7} value={it.quantity}
       update={v=>itemField(i,"quantity",v)}/>
+     <TextField label="Unit (optional)" maxLength={30} value={it.unit} update={v=>itemField(i,"unit",v)}/>
      <TextField label="Unit rate (₹) *" maxLength={16} value={it.unitRate}
       update={v=>itemField(i,"unitRate",v)}/>
     </View>)}
     {items.length<40&&<Pressable style={s.button}
      onPress={()=>setItems(v=>[...v,line()])}><Text style={s.plain}>+ Add voucher item</Text></Pressable>}
-    <TextField label="Tax amount (₹)" maxLength={16} value={form.tax} update={v=>update("tax",v)}/>
+    <TextField label="Tax percentage (optional)" maxLength={6} value={form.taxPercent} update={v=>update("taxPercent",v)}/>
+    {!form.taxPercent&&<TextField label="Tax amount (₹)" maxLength={16} value={form.tax} update={v=>update("tax",v)}/>}
     <TextField label="Other charges (₹)" maxLength={16} value={form.charges} update={v=>update("charges",v)}/>
     <View style={s.card}><Text style={s.bold}>Amount Summary</Text>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><View key={String(label)} style={s.actions}><Text style={s.hint}>{String(label)}</Text><Text style={s.money}>{value===null?"Enter valid amounts":money(String(value))}</Text></View>)}<Text style={s.hint}>Preview only; Finance recalculates on save.</Text></View>
+    <TextField label="Remarks (optional)" maxLength={500} value={form.remarks} update={v=>update("remarks",v)}/>
     <Text style={s.hint}>A saved draft is not an approved financial voucher or verified payment.</Text>
    </>}
    {!!problem&&<View style={s.notice} accessibilityRole="alert"><Text style={s.noticeText}>{problem}</Text></View>}

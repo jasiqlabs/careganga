@@ -7,8 +7,8 @@ import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/ind
 import {identityRequest} from "../identity-access/http-client";
 type Case={caseRef:string;reference:string;voucherNumber:string;status:string;revision:number};
 type Detail=Case&{voucherRef:string;sourceVersion:number;proofFileRef:string;proofRevision:number};
-type Voucher={header:{type:string;projectLabel?:string|null;payeeName:string;postingDate:string;purpose:string};
- lines:{description:string;quantity:number;unitRateMinor:string;lineTotalMinor:string}[];
+type Voucher={header:{details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};type:string;projectLabel?:string|null;payeeName:string;postingDate:string;purpose:string};
+ lines:{description:string;quantity:number;unitRateMinor:string;unit?:string;lineTotalMinor:string}[];
  grossMinor:string;taxMinor:string;chargesMinor:string;totalMinor:string};
 type Pending={key:string;body:Record<string,unknown>;caseRef:string};
 type Props={token:string;onExit:()=>void;onExpired:()=>void};
@@ -199,8 +199,9 @@ export function FinanceVoucherNativeReviewer({token,onExit,onExpired}:Props){
      <Text style={s.bold}>{original.header.type} · {original.header.payeeName}</Text>
      <Text style={s.hint}>Posting date: {original.header.postingDate}</Text>
      <Text style={s.hint}>Purpose: {original.header.purpose}</Text><Text style={s.hint}>Project: {original.header.projectLabel??"Not linked"}</Text>
+     {([["vendorType","Vendor type"],["gstNumber","GST No."],["vendorAddress","Address"],["referenceNumber","Reference No."],["invoiceNumber","Invoice No."],["referenceDate","Reference date"],["remarks","Remarks"],["taxPercent","Tax percentage"]] as const).map(([key,label])=>original.header.details?.[key]&&<Text style={s.hint} key={key}>{label}: {original.header.details?.[key]}</Text>)}
      {original.lines.map((l,i)=><View key={i} style={s.item}>
-      <Text style={s.hint}>{l.description} · Qty {l.quantity}</Text>
+      <Text style={s.hint}>{l.description} · Qty {l.quantity}{l.unit?" "+l.unit:""}</Text>
       <Text style={s.bold}>{money(l.lineTotalMinor)}</Text>
      </View>)}
      <Text style={s.hint}>Gross {money(original.grossMinor)} · Tax {money(original.taxMinor)}</Text>
