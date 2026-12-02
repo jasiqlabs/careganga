@@ -1416,6 +1416,9 @@ export function StaffAuthenticationScreen() {
       renderInShell(<ScreenErrorBoundary onExit={closeReports}>
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
           <FinanceNativeReports token={token}
+            showVoucher={roleActions.includes("finance.vouchers.view")}
+            showInvoice={roleActions.includes("finance.invoices.view")}
+            showBudget={roleActions.includes("finance.budgets.view")}
             canReconcile={roleActions.includes("finance.reconciliation.manage") && roleActions.includes("documents.files.manage")}
             canUploadStatement={roleActions.includes("finance.reconciliation.manage") &&
               roleActions.includes("documents.files.manage")}
