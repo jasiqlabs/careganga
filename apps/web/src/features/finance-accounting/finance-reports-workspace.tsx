@@ -50,6 +50,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  const [years,setYears]=useState<Year[]>([]);
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [branches,setBranches]=useState<Branch[]>([]);
+ const [projects,setProjects]=useState<{ref:string;label:string;branchRef:string|null}[]>([]),[projectRef,setProjectRef]=useState(""),[paymentMode,setPaymentMode]=useState("");
  const [allBranches,setAllBranches]=useState(false);
  const [optionsReady,setOptionsReady]=useState(false);
  const reportGeneration=useRef(0);
@@ -98,10 +99,10 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    try{
     const r=await fetch("/api/finance/reports/options",{cache:"no-store"});
     if(!r.ok)throw Error(await message(r));
-    const data=await r.json() as {years?:Year[];accounts?:Account[];branches?:Branch[];allBranches?:boolean};
+    const data=await r.json() as {years?:Year[];accounts?:Account[];branches?:Branch[];projects?:{ref:string;label:string;branchRef:string|null}[];allBranches?:boolean};
     if(!Array.isArray(data.years)||!Array.isArray(data.accounts)||!Array.isArray(data.branches))
      throw Error("Current report options unavailable.");
-    if(live){setYears(data.years);setAccounts(data.accounts);setBranches(data.branches);
+    if(live){setYears(data.years);setAccounts(data.accounts);setBranches(data.branches);setProjects(data.projects??[]);
       setAllBranches(data.allBranches===true);setOptionsReady(true);
       if(data.allBranches!==true)setBranch(current=>data.branches!.some(x=>x.branchRef===current)?current:(data.branches![0]?.branchRef??""));
      }
@@ -130,7 +131,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     const q=new URLSearchParams();
     if(year)q.set("yearRef",year);
     if(branch)q.set("branchRef",branch);
-    if(from)q.set("from",from);if(to)q.set("to",to);
+    if(from)q.set("from",from);if(to)q.set("to",to);if(projectRef)q.set("projectRef",projectRef);if(paymentMode)q.set("paymentMode",paymentMode);
     const res=await fetch("/api/finance/reports/summary?"+q,{cache:"no-store"});
     if(!res.ok)throw Error(await message(res));
     const data=await res.json() as Record<string,string>;
@@ -155,6 +156,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(from&&view!=="trial-balance")q.set("from",from);
     if(to&&view!=="trial-balance")q.set("to",to);
    if(view==="general-ledger"){if(ledgerSearch.trim())q.set("q",ledgerSearch.trim());if(ledgerSide)q.set("side",ledgerSide);}
+   if(view==="summary"||view==="general-ledger"){if(projectRef)q.set("projectRef",projectRef);if(paymentMode)q.set("paymentMode",paymentMode);}
     if(view!=="trial-balance")q.set("offset",String(offset));
     const res=await fetch("/api/finance/reports/"+view+"?"+q,{cache:"no-store"});
     if(!res.ok)throw Error(await message(res));
@@ -174,7 +176,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   }catch(e){if(current()){setError(e instanceof Error?e.message:"Original posted report unavailable.");
    setRows([]);setSummary(null);setTrialTotal(null);setNext(null);}}
   finally{if(current())setBusy(false);}
- },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget]);
+ },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,projectRef,paymentMode,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget]);
  useEffect(()=>{void load();return()=>{reportGeneration.current++;};},[load]);
  useEffect(()=>{
   let live=true;setStatementFiles([]);setStatementFileRef("");setInspectedStatement(false);
@@ -284,6 +286,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    if(from&&view!=="trial-balance")q.set("from",from);
    if(to&&view!=="trial-balance")q.set("to",to);
    if(view==="general-ledger"){if(ledgerSearch.trim())q.set("q",ledgerSearch.trim());if(ledgerSide)q.set("side",ledgerSide);}
+   if(view==="summary"||view==="general-ledger"){if(projectRef)q.set("projectRef",projectRef);if(paymentMode)q.set("paymentMode",paymentMode);}
    const res=await fetch("/api/finance/reports/export/csv?"+q,{cache:"no-store"});
    if(!res.ok)throw Error(await message(res));
    if(!res.headers.get("content-type")?.startsWith("text/csv"))
@@ -337,11 +340,12 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      <option value="">All years</option>{years.map(y=><option key={y.ref} value={y.ref}>{y.name}</option>)}
     </select></label>
    <label className="cg-fin-field">Foundation / branch
-    <select value={branch} onChange={e=>{setBranch(e.target.value);setOffset(0);}}>
+    <select value={branch} onChange={e=>{setBranch(e.target.value);setProjectRef("");setOffset(0);}}>
      {allBranches&&<option value="">All Foundation branches</option>}
      {branches.map(b=><option key={b.branchRef} value={b.branchRef}>
       {b.code} · {b.name}</option>)}
     </select></label>
+   {(view==="summary"||view==="general-ledger")&&<><label className="cg-fin-field">Project<select value={projectRef} onChange={e=>{setProjectRef(e.target.value);setOffset(0);}}><option value="">All projects</option>{projects.filter(p=>!branch||p.branchRef===branch).filter((p,i,a)=>a.findIndex(x=>x.ref===p.ref)===i).map(p=><option key={p.ref} value={p.ref}>{p.label}</option>)}</select></label><label className="cg-fin-field">Verified voucher payment mode<select value={paymentMode} onChange={e=>{setPaymentMode(e.target.value);setOffset(0);}}><option value="">All modes</option><option value="BANK_STATEMENT">Verified bank statement</option><option value="CASH_RECEIPT">Verified cash receipt</option></select></label>{(projectRef||paymentMode)&&<p className="cg-fin-help">Filtered posted vouchers and their reversals only. Project expenses and payment vouchers are separate sources.</p>}</>}
    {["general-ledger","bank-book","cash-book","day-book","receivables"].includes(view)&&<label className="cg-fin-field">Account
     <select value={account} onChange={e=>{setAccount(e.target.value);setOffset(0);}}>
      <option value="">All permitted accounts</option>
@@ -352,7 +356,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      <input type="date" value={k==="from"?from:to}
       onChange={e=>{if(k==="from")setFrom(e.target.value);else setTo(e.target.value);setOffset(0);}}/>
     </label>)}
-   <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
+   <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setProjectRef("");setPaymentMode("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
   </div>}
   {view==="summary"&&summary&&<p className="cg-fin-help">All amounts reflect the selected period and branch. Net movements are not opening or closing balances.</p>}
   {view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}

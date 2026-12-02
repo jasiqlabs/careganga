@@ -14,12 +14,12 @@ export class FinanceReportsController{
   return this.reports.options(auth);
  }
  @Get("summary") summary(@Headers("authorization")auth:string,
-  @Query("yearRef")year?:string,@Query("branchRef")branch?:string,@Query("from")from?:string,@Query("to")to?:string){
-  return this.reports.summary(auth,year,branch,from,to);
+  @Query("yearRef")year?:string,@Query("branchRef")branch?:string,@Query("from")from?:string,@Query("to")to?:string,@Query("projectRef")project?:string,@Query("paymentMode")mode?:string){
+  return this.reports.summary(auth,year,branch,from,to,project,mode);
  }
  @Get("dashboard-trends") trends(@Headers("authorization")auth:string,
-  @Query("yearRef")year?:string,@Query("branchRef")branch?:string,@Query("from")from?:string,@Query("to")to?:string){
-  return this.reports.dashboardTrends(auth,year,branch,from,to);
+  @Query("yearRef")year?:string,@Query("branchRef")branch?:string,@Query("from")from?:string,@Query("to")to?:string,@Query("projectRef")project?:string,@Query("paymentMode")mode?:string){
+  return this.reports.dashboardTrends(auth,year,branch,from,to,project,mode);
  }
  @Get("receivables")
  receivables(@Headers("authorization")auth:string,@Query()q:Record<string,string>){

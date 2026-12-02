@@ -38,7 +38,28 @@ const amountMinor=(v:unknown)=>{
   throw new BadRequestException({code:"FINANCE_RECONCILIATION_INVALID",field:"amount"});
  return minor.toString();
 };
-type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string};
+type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string;projectRef?:string;paymentMode?:string};
+const voucherReportFilters=(projectInput?:string,modeInput?:string)=>{
+ const project=projectInput?uuid(projectInput,"projectRef"):null;
+ if(modeInput&&!["BANK_STATEMENT","CASH_RECEIPT"].includes(modeInput))
+  throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"paymentMode"});
+ return {project,mode:modeInput||null};
+};
+// Only posted original vouchers and their immutable reversal journals have this provenance.
+// A bank account is not evidence of a verified payment method.
+const voucherReportClause=(projectParam:number,modeParam:number)=>`
+ AND ((${projectParam}::uuid IS NULL AND ${modeParam}::text IS NULL) OR EXISTS(
+  SELECT 1 FROM finance_voucher_posting vp
+  JOIN finance_voucher v ON v.id=vp.voucher_id AND v.root_realm_id=vp.root_realm_id
+  WHERE vp.root_realm_id=j.root_realm_id AND vp.journal_id=COALESCE(j.reversal_of_id,j.id)
+   AND (${projectParam}::uuid IS NULL OR v.project_ref=${projectParam})
+   AND (${modeParam}::text IS NULL OR EXISTS(
+    SELECT 1 FROM finance_voucher_payment_verification pv
+    WHERE pv.root_realm_id=vp.root_realm_id AND pv.voucher_id=vp.voucher_id
+     AND pv.voucher_revision=vp.voucher_revision AND pv.status='VERIFIED'
+     AND pv.method=${modeParam}
+   ))
+ ))`;
 @Injectable()
 export class FinanceReportsService{
  constructor(@Inject(DATABASE) private readonly db:Pool,
@@ -52,9 +73,9 @@ export class FinanceReportsService{
   return this.sessions.requireAction(bearer,
    write?"finance.reconciliation.manage":"finance.reports.view");
  }
- private filters(raw:Options,allowArea=false){
+ private filters(raw:Options,allowArea=false,allowVoucherScope=allowArea){
   if(Object.keys(raw).some(k=>!["yearRef","branchRef","accountRef","from","to","offset"].includes(k)&&
-    !(allowArea&&["areaRef","q","side"].includes(k))))
+    !(allowArea&&["areaRef","q","side"].includes(k))&&!(allowVoucherScope&&["projectRef","paymentMode"].includes(k))))
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
   const fy=raw.yearRef?uuid(raw.yearRef,"yearRef"):null,
    branch=raw.branchRef?uuid(raw.branchRef,"branchRef"):null,
@@ -64,7 +85,7 @@ export class FinanceReportsService{
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   if(allowArea&&((raw.q!==undefined&&(typeof raw.q!=="string"||raw.q.length>80))||(raw.side!==undefined&&!["","DEBIT","CREDIT"].includes(raw.side))))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
   return {fy,branch,account,from,to,offset:position(raw.offset),q:allowArea?raw.q?.trim()||null:null,side:allowArea?raw.side||null:null,
-   areaRef:allowArea&&raw.areaRef?uuid(raw.areaRef,"areaRef"):null};
+   areaRef:allowArea&&raw.areaRef?uuid(raw.areaRef,"areaRef"):null,...voucherReportFilters(raw.projectRef,raw.paymentMode)};
  }
  private async verifyFilterScope(bearer:string,realm:string,v:{
   fy:string|null;branch:string|null;account:string|null},areaRef?:string|null){
@@ -90,7 +111,7 @@ export class FinanceReportsService{
  async options(bearer:string){
   const actor=await this.actor(bearer);
   const scope=await this.branches.financeReportScope(bearer);
-  const [years,accounts,branches,areas]=await Promise.all([
+  const [years,accounts,branches,areas,projects]=await Promise.all([
    this.db.query<{ref:string;name:string;startOn:string;endOn:string}>(
     "SELECT id AS ref,name,start_on::text AS \"startOn\",end_on::text AS \"endOn\" "+
     "FROM financial_year WHERE root_realm_id=$1 ORDER BY start_on DESC LIMIT 30",
@@ -101,9 +122,10 @@ export class FinanceReportsService{
     "(branch_id IS NULL OR branch_id=ANY($3::uuid[]))) "+
     "ORDER BY name,id LIMIT 200",[actor.realmId,scope.all,scope.branchRefs]),
     this.branches.financeBranches(bearer,"finance.reports.view"),
-    this.branches.financeReportGeographies(bearer)
+    this.branches.financeReportGeographies(bearer),
+    this.db.query<{ref:string;label:string;branchRef:string|null}>(`SELECT v.project_ref AS ref,MAX(v.project_label) AS label,v.branch_id AS "branchRef" FROM finance_voucher v JOIN finance_voucher_posting vp ON vp.voucher_id=v.id AND vp.root_realm_id=v.root_realm_id WHERE v.root_realm_id=$1 AND v.project_ref IS NOT NULL AND ($2::boolean OR v.branch_id=ANY($3::uuid[])) GROUP BY v.project_ref,v.branch_id ORDER BY MAX(v.project_label),v.project_ref LIMIT 500`,[actor.realmId,scope.all,scope.branchRefs])
   ]);
-  return {years:years.rows,accounts:accounts.rows,branches,areas,
+  return {years:years.rows,accounts:accounts.rows,branches,areas,projects:projects.rows,
    allBranches:scope.all};
  }
  async ledger(bearer:string,raw:Options,includeTotals=true){
@@ -121,12 +143,12 @@ export class FinanceReportsService{
    AND ($6::date IS NULL OR j.posting_date<=$6)
    AND ($7::uuid[] IS NULL OR l.branch_id=ANY($7::uuid[]))
    AND ($8::text IS NULL OR strpos(lower(concat_ws(' ',a.name,a.code,j.description,j.posting_kind)),lower($8))>0)
-   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))`;
-  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side];
+   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))${voucherReportClause(10,11)}`;
+  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side,v.project,v.mode];
   const rows=await this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
    `SELECT a.name AS "accountName",a.code AS "accountCode",g.category,j.posting_date::text AS "postingDate",j.description,j.posting_kind AS "postingKind",
    l.debit_minor::text AS "debitMinor",l.credit_minor::text AS "creditMinor",a.normal_side AS "normalSide",j.id AS "journalRef",l.id AS "lineRef"
-   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT 51 OFFSET $10`,[...values,v.offset]);
+   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT 51 OFFSET $12`,[...values,v.offset]);
   const totals=includeTotals?await this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string}>(
    `SELECT count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
    coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
@@ -195,7 +217,8 @@ export class FinanceReportsService{
   return {kind,lines:rows.rows.slice(0,50),nextOffset:rows.rows.length>50?v.offset+50:null};
  }
  /** Posted monthly dashboard projection; same scope and accounting signs as summary. */
- async dashboardTrends(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string){
+ async dashboardTrends(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string,projectInput?:string,modeInput?:string){
+  const {project,mode}=voucherReportFilters(projectInput,modeInput);
   const from=validDate(fromInput),to=validDate(toInput);
   if(from&&to&&from>to)throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   const actor=await this.actor(bearer),year=yearInput?uuid(yearInput,"yearRef"):null,
@@ -214,20 +237,22 @@ export class FinanceReportsService{
      AND ($2::uuid IS NULL OR j.financial_year_id=$2)
      AND ($3::uuid IS NULL OR l.branch_id=$3)
      AND ($4::date IS NULL OR j.posting_date >= $4) AND ($5::date IS NULL OR j.posting_date <= $5)
+   ${voucherReportClause(6,7)}
    GROUP BY date_trunc('month',j.posting_date) ORDER BY date_trunc('month',j.posting_date) DESC LIMIT 12
-   `,[actor.realmId,year,branch,from,to]);
+   `,[actor.realmId,year,branch,from,to,project,mode]);
   await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
   return {months:result.rows.reverse(),explanation:"Latest 12 months with posted entries. Cash and bank movements include internal transfers; they are not external receipts and payments."};
  }
- async summary(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string){
+ async summary(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string,projectInput?:string,modeInput?:string){
+  const {project,mode}=voucherReportFilters(projectInput,modeInput);
   const from=validDate(fromInput),to=validDate(toInput);
   if(from&&to&&from>to)throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   const actor=await this.actor(bearer),
    year=yearInput?uuid(yearInput,"yearRef"):null,
    branch=branchInput?uuid(branchInput,"branchRef"):null;
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
-  const result=await this.readPostedSummary(actor.realmId,year,branch,null,from,to);
+  const result=await this.readPostedSummary(actor.realmId,year,branch,null,from,to,project,mode);
   await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
   return result;
@@ -236,7 +261,7 @@ export class FinanceReportsService{
   * CG20 scheduled readers. Never a second CG20 finance SQL/projection.
   */
  private async readPostedSummary(realm:string,year:string|null,branch:string|null,
-  permittedBranches:readonly string[]|null=null,from:string|null=null,to:string|null=null){
+  permittedBranches:readonly string[]|null=null,from:string|null=null,to:string|null=null,project:string|null=null,mode:string|null=null){
   // Keep both source totals in the same actual PostgreSQL read snapshot.
   // Snapshot time is per CG-09; it is NOT a cross-owner/global watermark.
   const tx=await this.db.connect();let open=false;
@@ -255,8 +280,8 @@ export class FinanceReportsService{
     "AND ($2::uuid IS NULL OR j.financial_year_id=$2) "+
     "AND ($3::uuid IS NULL OR l.branch_id=$3) "+
     "AND ($4::uuid[] IS NULL OR l.branch_id=ANY($4::uuid[])) "+
-    "AND ($5::date IS NULL OR j.posting_date >= $5) AND ($6::date IS NULL OR j.posting_date <= $6) GROUP BY g.category",
-    [realm,year,branch,permittedBranches,from,to]);
+    "AND ($5::date IS NULL OR j.posting_date >= $5) AND ($6::date IS NULL OR j.posting_date <= $6) "+voucherReportClause(7,8)+" GROUP BY g.category",
+    [realm,year,branch,permittedBranches,from,to,project,mode]);
    const k=Object.fromEntries(result.rows.map(x=>[x.category,x]));
    const get=(cat:string,side:"amountDebit"|"amountCredit")=>BigInt(k[cat]?.[side]??"0");
    const income=get("INCOME","amountCredit")-get("INCOME","amountDebit");
@@ -274,8 +299,8 @@ export class FinanceReportsService{
     "AND a.account_kind IN('CASH','BANK') "+
     "AND ($3::uuid IS NULL OR l.branch_id=$3) "+
     "AND ($4::uuid[] IS NULL OR l.branch_id=ANY($4::uuid[])) "+
-    "AND ($5::date IS NULL OR j.posting_date >= $5) AND ($6::date IS NULL OR j.posting_date <= $6)",
-    [realm,year,branch,permittedBranches,from,to]);
+    "AND ($5::date IS NULL OR j.posting_date >= $5) AND ($6::date IS NULL OR j.posting_date <= $6) "+voucherReportClause(7,8),
+    [realm,year,branch,permittedBranches,from,to,project,mode]);
    await tx.query("COMMIT");open=false;
    return {incomeMinor:income.toString(),expenseMinor:expense.toString(),
     surplusMinor:(income-expense).toString(),fundsMinor:funds.toString(),
@@ -710,7 +735,7 @@ export class FinanceReportsService{
   if(!raw.view||!allowed.some(x=>x===raw.view))
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"view"});
   const {view,...filters}=raw;
-  this.filters(filters,view==="general-ledger");
+  this.filters(filters,view==="general-ledger",view==="general-ledger"||view==="summary");
   const actor=await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{
    fy:filters.yearRef??null,branch:filters.branchRef??null,
@@ -719,7 +744,7 @@ export class FinanceReportsService{
   let columns:string[]=[];
   let records:CsvRecord[]=[];
   if(view==="summary"){
-   const result=await this.summary(bearer,filters.yearRef,filters.branchRef,filters.from,filters.to);
+   const result=await this.summary(bearer,filters.yearRef,filters.branchRef,filters.from,filters.to,filters.projectRef,filters.paymentMode);
    columns=["metric","amountMinor"];
    records=["incomeMinor","expenseMinor","surplusMinor","fundsMinor","cashBankMinor","assetMinor","liabilityMinor","cashMinor","bankMinor"]
     .map(metric=>({metric,amountMinor:(result as unknown as CsvRecord)[metric]??"0"}));
