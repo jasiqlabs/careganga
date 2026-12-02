@@ -42,3 +42,8 @@
 @media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}.cardBody{padding:17px}}
 @media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:16px}.filters{padding:14px;margin-bottom:22px;gap:13px}.categories{justify-content:flex-start;gap:6px}.categories button{font-size:12px;padding:8px 12px;min-height:40px}.results{margin-bottom:12px}.intro h3{font-size:1.35rem}.cardBody{padding:17px}.actions a{min-height:46px}}
 @media(prefers-reduced-motion:reduce){.card,.media img{transition:none}.card:hover .media img{transform:none}}
+
+.heading{padding:clamp(12px,2vw,28px) 0 8px}.heading h1{color:#173c2d!important;letter-spacing:-.035em;font-size:clamp(2.2rem,4.4vw,3.65rem)!important}.kicker{display:inline-flex;align-items:center;gap:7px;color:#806029;background:#f5edda;border:1px solid #e9dfc5;border-radius:999px;padding:6px 13px;font-size:12px;font-weight:700;letter-spacing:.04em}
+.general{max-width:1240px;margin:36px auto 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px;padding:clamp(18px,3vw,30px);background:#edf3e9;border:1px solid #dce7d7;border-radius:16px;box-sizing:border-box}
+.general h2{font-family:Georgia,"Times New Roman",serif;color:#194a3a;font-size:clamp(1.3rem,2.5vw,1.8rem);margin:0 0 7px}.general p{margin:0;color:#52685a;font-size:14px;line-height:1.5}.generalActions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.generalActions a{gap:8px;font-size:13px;padding:10px 14px}
+@media(max-width:620px){.general{margin-top:24px}.generalActions{width:100%}.generalActions a{flex:1 1 140px;box-sizing:border-box}}
