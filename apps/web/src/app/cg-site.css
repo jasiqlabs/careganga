@@ -3737,6 +3737,7 @@
 }
 
 
+.cg-site-ngo-doc-stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
 .cg-site-ngo-doc-preview-frame { width: 100%; height: min(65vh, 560px); border: 0; border-radius: 10px; background: #ffffff; display: block; }
 .cg-tr-wrap { display: grid; gap: 1.5rem; margin-top: 0.75rem; }
 .cg-tr-lead { margin: 0; color: #475569; font-size: 0.96rem; line-height: 1.65; max-width: 72ch; }
