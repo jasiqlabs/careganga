@@ -22,5 +22,6 @@ export function voucherPreview(items:readonly VoucherPreviewItem[],tax:string,ch
 export function budgetUtilization(used:string,ceiling:string):number|null{
  if(!/^-?\d+$/.test(used)||!/^\d+$/.test(ceiling))return null;
  const c=BigInt(ceiling),u=BigInt(used);if(c<=0n||u<0n)return null;
- return Number((u*10000n/c)>10000n?10000n:u*10000n/c)/100;
+ const percent=Number(u*10000n/c)/100;
+ return Number.isFinite(percent)?percent:null;
 }

@@ -190,7 +190,7 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
       <div><p className="cg-fin-tile-label">{k}</p><strong>{v}</strong></div>
     </article>)}
    </div>
-   <article className="cg-fin-voucher-chart"><h4>Budget Utilization</h4>{utilization!==null?<><progress aria-label="Posted budget utilization" value={utilization} max={100}/><p>{currency(overview.cards.utilizedMinor)} utilized of {currency(overview.cards.totalCeilingMinor)} approved</p></>:<p>No valid approved ceiling.</p>}</article>
+   <article className="cg-fin-voucher-chart"><h4>Budget Utilization</h4>{utilization!==null?<><progress aria-label="Posted budget utilization" value={Math.min(100,utilization)} max={100}/><p>{currency(overview.cards.utilizedMinor)} utilized of {currency(overview.cards.totalCeilingMinor)} approved</p></>:<p>No valid approved ceiling.</p>}</article>
    <p className="cg-fin-help">{overview.explanation}</p>
   </div>}
   {selected&&<div className="cg-fin-card"><h3>{selected.name}</h3><p>Project: {selected.projectLabel??"General budget"}</p><p>Period: {selected.start} to {selected.end} · {selected.status}</p></div>}
