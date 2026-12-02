@@ -133,7 +133,7 @@ export class ProjectsService{
    const closed=await tx.query("UPDATE project_branch_history SET valid_to=$3 WHERE root_realm_id=$1 AND project_id=$2 AND valid_to IS NULL AND valid_from<$3",[a.realmId,target,at]);if(closed.rowCount!==1)throw stale();
    await tx.query("INSERT INTO project_branch_history(root_realm_id,project_id,branch_ref,valid_from,change_key,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[a.realmId,target,v.branch,at,v.key,a.accountId]);
    const next=(await tx.query<ProjectRow>("UPDATE project SET branch_ref=$3,scope_kind=$4,owner_account_ref=$5,department_ref=NULL,version=version+1,updated_at=$6 WHERE root_realm_id=$1 AND id=$2 AND version=$7 RETURNING *",[a.realmId,target,v.branch,v.branch?"BRANCH":"FOUNDATION",v.owner,at,v.expected])).rows[0];
-   if(!next)throw stale();return this.audit(tx,a,next,v.key,hash,"BRANCH_MOVE",r.status,v.reason);
+   if(!next)throw stale();await tx.query("UPDATE project_roster SET ended_at=clock_timestamp(),ended_by=$3 WHERE root_realm_id=$1 AND project_id=$2 AND ended_at IS NULL",[a.realmId,target,a.accountId]);return this.audit(tx,a,next,v.key,hash,"BRANCH_MOVE",r.status,v.reason);
   });
  }
  async misOptions(token:string){
