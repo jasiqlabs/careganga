@@ -1,4 +1,5 @@
 "use client";
+import {FinanceExpenseClaimWorkspace} from "./finance-expense-claim-workspace";
 import {useCallback,useEffect,useState,useRef} from "react";
 import {FinanceInvoiceReceiptTools} from "./finance-invoice-receipt-tools";
 import {FinanceInvoiceAdjustmentTools} from "./finance-invoice-adjustment-tools";
@@ -40,9 +41,11 @@ async function errorFor(r:Response){
 const format=(v:string|null)=>{if(!v)return "Not calculated";
  try{const n=BigInt(v);return "₹"+(n/100n).toLocaleString("en-IN")+"."+
   (n%100n).toString().padStart(2,"0");}catch{return "Not calculated";}};
-export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
- canManage:boolean;canIssue:boolean;canPost:boolean;canCancel:boolean}){
+export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,canViewAllowance=false,canRequestAllowance=false,canUploadAllowanceBill=false}:{
+ canManage:boolean;canIssue:boolean;canPost:boolean;canCancel:boolean;canViewAllowance?:boolean;canRequestAllowance?:boolean;canUploadAllowanceBill?:boolean}){
  const [rows,setRows]=useState<Invoice[]>([]);
+ const [allowanceTab,setAllowanceTab]=useState(false);
+ const [allowanceVisited,setAllowanceVisited]=useState(false);
  const [dashboard,setDashboard]=useState<Dashboard|null>(null);
  const [filter,setFilter]=useState("ALL");
  const [refreshVersion,setRefreshVersion]=useState(0);
@@ -254,7 +257,12 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
    name==="submit"?{expectedVersion:active.version}:
    {},"WORKFLOW");
  }
- return <section className="cg-fin-manual">
+ return <><div className="cg-fin-toolbar-actions" role="group" aria-label="Invoices and allowances">
+  <button type="button" className={!allowanceTab?"primary":undefined} aria-pressed={!allowanceTab} onClick={()=>setAllowanceTab(false)}>Invoices &amp; Receipts</button>
+  {canViewAllowance&&<button type="button" className={allowanceTab?"primary":undefined} aria-pressed={allowanceTab} disabled={busy||editorOpen||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setAllowanceVisited(true);setAllowanceTab(true);}}>Staff Allowance</button>}
+ </div>
+ {canViewAllowance&&allowanceVisited&&<div hidden={!allowanceTab}><FinanceExpenseClaimWorkspace allowanceMode canView={canViewAllowance} canCreate={canRequestAllowance} canUploadBill={canUploadAllowanceBill}/></div>}
+ <div hidden={allowanceTab}><section className="cg-fin-manual">
   <div className="cg-fin-toolbar"><div><h1>Invoices & Receipts</h1>
    <p>Original Foundation financial invoices. Approved, posted, issued and paid are different states.</p>
   </div><div className="cg-fin-toolbar-actions"><button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button>{canManage&&!editorOpen&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}>+ Create Invoice</button>}{editorOpen&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setEditorOpen(false);setActive(null);}}>Back to Invoices</button>}</div></div>
@@ -488,7 +496,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
    </div>
   </div>}
   {editorOpen&&!canManage&&active&&<article className="cg-fin-card"><h3>{active.number}</h3><p>{active.status}</p><p>{form.counterpartyName} · {form.invoiceDate}</p><p>{form.purpose}</p>{["ISSUED","CREDITED"].includes(active.status)&&<InvoiceDocumentLink refId={active.ref}/>}</article>}
- </section>;
+ </section></div></>;
 }
 function InvoiceDocumentLink({refId}:{refId:string}){
  const [documentRef,setDocumentRef]=useState("");

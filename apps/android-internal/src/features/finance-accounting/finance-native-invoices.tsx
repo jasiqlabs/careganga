@@ -6,6 +6,7 @@ import {File,Paths} from "expo-file-system";
 import {identityRequest} from "../identity-access/http-client";
 import {FinanceNativeManualReversal} from "./finance-native-manual-reversal";
 import {FinanceNativeAdjustments} from "./finance-native-adjustments";
+import {FinanceExpenseClaimsScreen} from "./finance-expense-claims-screen";
 import {financeNativeStyles as s,NativeFinanceAction as Action,NativeFinanceCard as Card,
  NativeFinanceField as Field,NativeFinanceOptions as Options,
  financeNativeRequest as request,financeNativeProblem as problem,
@@ -43,10 +44,11 @@ const empty=():Form=>({financialYearRef:"",branchRef:"",branchVersion:null,invoi
  terms:"Payment due per invoice",notes:""});
 type Pending={key:string;path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
 const key=()=>Crypto.randomUUID();
-export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCancel,onExit,onExpired}:{
- token:string;canManage:boolean;canPost:boolean;canIssue:boolean;canCancel:boolean;
+export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCancel,canViewAllowance=false,canRequestAllowance=false,canUploadAllowanceBill=false,onExit,onExpired}:{
+ token:string;canManage:boolean;canPost:boolean;canIssue:boolean;canCancel:boolean;canViewAllowance?:boolean;canRequestAllowance?:boolean;canUploadAllowanceBill?:boolean;
  onExit:()=>void;onExpired:()=>void}){
  const [list,setList]=useState<Invoice[]>([]);
+ const [allowanceTab,setAllowanceTab]=useState(false);
  const [dashboard,setDashboard]=useState<InvoiceDashboard|null>(null);
  const [current,setCurrent]=useState<{ref:string;number:string;version:number;status:string}|null>(null);
  const [editorOpen,setEditorOpen]=useState(false);
@@ -124,10 +126,10 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
   }catch(e){if(live)setError(problem(e));expire(e);}})();
   return()=>{live=false;};
  },[token,onExpired]);
- useEffect(()=>{const back=BackHandler.addEventListener("hardwareBackPress",()=>{
+ useEffect(()=>{if(allowanceTab)return;const back=BackHandler.addEventListener("hardwareBackPress",()=>{
   if(busy||pending)return true;if(editorOpen){setEditorOpen(false);setCurrent(null);return true;}onExit();return true;});
   return()=>back.remove();
- },[editorOpen,busy,pending,onExit]);
+ },[editorOpen,busy,pending,onExit,allowanceTab]);
  const change=<K extends keyof Form,>(field:K,value:Form[K])=>{
   setForm(old=>({...old,[field]:value}));setNotice("");
  };
@@ -296,12 +298,14 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
    onExit={()=>setCancelSource("")} onDone={()=>{
     setCurrent(v=>v&&v.ref===cancelSource?{...v,status:"REVERSED"}:v);
     setCancelSource("");void load();void loadDashboard();}}/>;
+ if(allowanceTab&&canViewAllowance)return <FinanceExpenseClaimsScreen token={token} allowanceMode canView={canViewAllowance} canCreate={canRequestAllowance} canUploadBill={canUploadAllowanceBill} onExit={()=>setAllowanceTab(false)} onExpired={onExpired}/>;
  return <SafeAreaView style={s.screen} edges={["left","right"]}>
   <View style={s.header}><Pressable accessibilityRole="button"
-   onPress={()=>current?setCurrent(null):onExit()}>
+   disabled={busy||Boolean(pending)} onPress={()=>{if(editorOpen){setEditorOpen(false);setCurrent(null);}else onExit();}}>
    <Text style={s.back}>‹ Back</Text></Pressable>
    <Text accessibilityRole="header" style={s.title}>Invoices & Receipts</Text></View>
   <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+   {canViewAllowance&&<Action label="Staff Allowance" secondary disabled={busy||editorOpen||Boolean(pending)} onPress={()=>setAllowanceTab(true)}/>}
    <Text style={s.muted}>Original Foundation invoices; approval, accrual, issue and payment are separate.</Text>
    {!!error&&<Text accessibilityRole="alert" style={s.alert}>{error}</Text>}
    {!!notice&&<Text accessibilityRole="alert" style={s.muted}>{notice}</Text>}

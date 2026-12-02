@@ -54,6 +54,9 @@ export default async function FinanceInvoicesPage(){
     canViewClaims={actions.includes("finance.claims.view")}
     canViewInvoices={true}/>
    <main className="workspace"><FinanceInvoiceWorkspace canManage={canManage}
+     canViewAllowance={actions.includes("finance.claims.view")}
+     canRequestAllowance={actions.includes("finance.claims.create")}
+     canUploadAllowanceBill={actions.includes("finance.claims.create")&&actions.includes("documents.files.manage")&&actions.includes("documents.files.view")}
      canIssue={actions.includes("finance.invoices.issue")}
      canPost={actions.includes("finance.journals.post")}
       canCancel={actions.includes("finance.invoices.review")&&

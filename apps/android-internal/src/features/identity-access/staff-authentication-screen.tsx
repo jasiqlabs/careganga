@@ -1372,6 +1372,9 @@ export function StaffAuthenticationScreen() {
       renderInShell(<ScreenErrorBoundary onExit={closeInvoices}>
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
           <FinanceNativeInvoices token={token}
+            canViewAllowance={roleActions.includes("finance.claims.view")}
+            canRequestAllowance={roleActions.includes("finance.claims.create")}
+            canUploadAllowanceBill={roleActions.includes("finance.claims.create")&&roleActions.includes("documents.files.manage")&&roleActions.includes("documents.files.view")}
             canManage={roleActions.includes("finance.invoices.manage")}
             canIssue={roleActions.includes("finance.invoices.issue")}
             canPost={roleActions.includes("finance.journals.post")}
