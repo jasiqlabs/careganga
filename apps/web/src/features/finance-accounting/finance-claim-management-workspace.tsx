@@ -21,7 +21,7 @@ const money=(x:string)=>{try{let n=BigInt(x);return "₹"+(n/100n).toLocaleStrin
  "."+(n%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}};
 export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowanceMode?:boolean}={}){
  const source=allowanceMode?"HR_ALLOWANCE":"ALL";
- const generation=useRef(0),writeInFlight=useRef(false);
+ const generation=useRef(0),detailGeneration=useRef(0),writeInFlight=useRef(false);
  const [claims,setClaims]=useState<Claim[]>([]);
  const [dashboard,setDashboard]=useState<ClaimDashboard|null>(null);
  const [dashboardError,setDashboardError]=useState("");
@@ -38,6 +38,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [feedback,setFeedback]=useState("");
+ const [detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState("");
  const refresh=useCallback(async()=>{
   const current=++generation.current;
   setDashboardTick(v=>v+1);
@@ -55,7 +56,8 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
    "The reimbursement register is unavailable.");}}
   finally{if(current===generation.current)setLoading(false);}
  },[offset,statusFilter,appliedQuery,source]);
- useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{void refresh();return()=>{generation.current++;};},[refresh]);
+ useEffect(()=>()=>{detailGeneration.current++;},[]);
  useEffect(()=>{
   let active=true;
   void(async()=>{
@@ -75,18 +77,23 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
   return()=>{active=false;};
  },[dashboardTick,source]);
 
+ function closeDetail(){detailGeneration.current++;setFocused(null);setVouchers([]);setSelection("");setDetailLoading(false);setDetailError("");}
  async function open(c:Claim){
-  setFocused(c);setVouchers([]);setSelection("");setFeedback("");
+  if(busy||pending||writeInFlight.current)return;
+  const current=++detailGeneration.current;
+  setFocused(c);setVouchers([]);setSelection("");setFeedback("");setDetailError("");setDetailLoading(false);setKind("PAYABLE");
   if(c.status!=="APPROVED")return;
+  setDetailLoading(true);
   try{
    const res=await fetch("/api/finance/claims/"+c.claimRef+"/eligible-vouchers",{cache:"no-store"});
    if(!res.ok)throw Error(await failure(res));
    const raw:unknown=await res.json();
    if(!raw||typeof raw!=="object"||!("vouchers" in raw)||
       !Array.isArray(raw.vouchers))throw Error("Posted source vouchers could not be verified.");
-   setVouchers(raw.vouchers as Voucher[]);
-  }catch(e){setFeedback(e instanceof Error?e.message:
+   if(current===detailGeneration.current)setVouchers(raw.vouchers as Voucher[]);
+  }catch(e){if(current===detailGeneration.current)setDetailError(e instanceof Error?e.message:
    "Cannot load approved original voucher sources.");}
+  finally{if(current===detailGeneration.current)setDetailLoading(false);}
  }
  async function send(path:string,body:Record<string,unknown>){
   if(busy||writeInFlight.current)return;
@@ -105,24 +112,16 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
    const raw:unknown=await res.json();
    if(!raw||typeof raw!=="object"||!("confirmed" in raw)||raw.confirmed!==true)
     throw Error("The outcome could not be confirmed. Check original request status.");
-   setPending(null);
+   setPending(null);closeDetail();
    setFeedback("The original Finance source was updated. Posting and verified payment remain distinct.");
    await refresh();
-   if(focused){
-    const latest=await fetch("/api/finance/claims/managed?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,source}),{cache:"no-store"});
-    if(latest.ok){
-     const data=await latest.json() as {claims?:Claim[]};
-     const row=data.claims?.find(v=>v.claimRef===focused.claimRef);
-     if(row)await open(row);
-    }
-   }
   }catch(e){
    try{
     const check=await fetch("/api/finance/claims/workflow-commands/"+key,{cache:"no-store"});
     if(check.ok){
      const result=await check.json() as {confirmed?:boolean;status?:string};
      if(result.confirmed){
-      setPending(null);setFeedback("The original request is confirmed: "+(result.status??"Updated")+".");
+      setPending(null);closeDetail();setFeedback("The original request is confirmed: "+(result.status??"Updated")+".");
       void refresh();return;
      }
     }
@@ -198,7 +197,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
     role="dialog" aria-modal="true" aria-labelledby="cg-claim-manager-heading">
    <div className="cg-fin-drawer-header"><div><p>Finance / Reimbursement</p>
     <h2 id="cg-claim-manager-heading">{focused.claimNumber}</h2></div>
-    <button type="button" disabled={busy||Boolean(pending)} onClick={()=>{setFocused(null);}}
+    <button type="button" disabled={busy||Boolean(pending)} onClick={closeDetail}
      aria-label="Close claim finance register">×</button></div>
    <p>{focused.category} · {money(focused.amountMinor)} · {focused.status}</p>
    <p>{focused.purpose}</p>
@@ -212,18 +211,21 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
      After independent voucher approval and journal posting, select its generated voucher number here.
      Payment requires a distinct verified bank/cash proof.</p>
     <label className="cg-fin-field">Financial effect
-     <select value={kind} onChange={e=>{setKind(e.target.value as "PAYABLE"|"PAYOUT");setSelection("");}}>
+     <select value={kind} disabled={busy||Boolean(pending)} onChange={e=>{setKind(e.target.value as "PAYABLE"|"PAYOUT");setSelection("");}}>
       <option value="PAYABLE">Record original posted expense/payable</option>
       <option value="PAYOUT">Record separately verified payout</option>
      </select></label>
+    {detailLoading&&<p role="status">Loading eligible vouchers…</p>}
+    {detailError&&<div><p role="alert">{detailError}</p><button type="button" disabled={busy||Boolean(pending)} onClick={()=>void open(focused)}>Retry eligible vouchers</button></div>}
+    {!detailLoading&&!detailError&&!vouchers.some(v=>v.kind===null&&v.type===(kind==="PAYABLE"?"EXPENSE":"PAYMENT"))&&<p>No eligible unlinked posted voucher for this financial effect.</p>}
     <label className="cg-fin-field">Original posted Finance voucher
-     <select value={selection} onChange={e=>setSelection(e.target.value)}>
+     <select value={selection} disabled={busy||Boolean(pending)||detailLoading||Boolean(detailError)} onChange={e=>setSelection(e.target.value)}>
       <option value="">Select only an eligible claim-linked posted voucher</option>
       {vouchers.filter(v=>v.kind===null&&v.type===(kind==="PAYABLE"?"EXPENSE":"PAYMENT"))
        .map(v=><option value={v.voucherRef} key={v.voucherRef}>
         {v.voucherNumber} · {money(v.totalMinor)}</option>)}
      </select></label>
-    <button type="button" className="primary" disabled={busy||!selection||Boolean(pending)}
+    <button type="button" className="primary" disabled={busy||!selection||detailLoading||Boolean(detailError)||Boolean(pending)}
      onClick={()=>void send("claims/"+focused.claimRef+"/link-voucher",{
       voucherRef:selection,linkKind:kind})}>
      Link confirmed posted {kind==="PAYABLE"?"payable":"payout"} once</button>
