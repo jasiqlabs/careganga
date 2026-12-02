@@ -6,7 +6,7 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {currentTaskEmployee,taskEmployeeFrom,lockCurrentTaskEmployee} from "../../cg-10-human-resources/application/hr-project-task-source";
 import {ProjectsService} from "./projects.service";
-import {choice,clean,date,invalid,optionalRef,priorities,ref,stale} from "../domain/project-input";
+import {choice,clean,date,fields,invalid,optionalRef,priorities,ref,stale} from "../domain/project-input";
 import {parseTaskCreate,parseTaskEdit,parseTaskAssign,parseTaskProgress,taskStatuses,taskTransition,type TaskStatus,type TaskAssigneeKind} from "../domain/task-input";
 import {currentVolunteerPredicate,requireCurrentVolunteer} from "../../cg-04-membership-volunteers/application/current-volunteer-source";
 
@@ -216,6 +216,40 @@ export class ProjectTasksService {
     ORDER BY v.display_name,v.id LIMIT 50`,[a.realmId,q,p.branch_ref])).rows;
    return {projects:projects.slice(0,100),hasMoreProjects:projects.length>100,assignees:[...operators,...employees,...volunteers]};
   },true);
+ }
+ async roster(token:string,projectRef:string,offsetInput:unknown){
+  const offset=Number(offsetInput??0);if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw invalid();
+  return this.projects.run(token,"projects.view",async(tx,a)=>{
+   await this.identity.assertCurrent(tx,a,"projects.tasks.view");const p=await this.parent(tx,a,projectRef);if(!await this.scoped(tx,a,p))throw new ForbiddenException("Project unavailable in your scope.");
+   const q=await tx.query<{ref:string;kind:"ACCOUNT"|"EMPLOYEE"|"VOLUNTEER";sourceRef:string;role:string;name:string;personCode:string|null;active:boolean;accountRef:string;branchRef:string|null}>(`
+    SELECT r.id AS ref,r.kind,r.source_ref AS "sourceRef",r.role_label AS role,COALESCE(v.display_name,aa.display_name) AS name,COALESCE(v.volunteer_no,e.employee_code) AS "personCode",r.account_ref AS "accountRef",r.assignment_branch_ref AS "branchRef",false AS active
+    FROM project_roster r JOIN account aa ON aa.realm_id=r.root_realm_id AND aa.id=r.account_ref
+    LEFT JOIN hr_employee e ON r.kind='EMPLOYEE' AND e.root_realm_id=r.root_realm_id AND e.id=r.source_ref
+    LEFT JOIN volunteer v ON r.kind='VOLUNTEER' AND v.root_realm_id=r.root_realm_id AND v.id=r.source_ref
+    WHERE r.root_realm_id=$1 AND r.project_id=$2 AND r.project_branch_ref IS NOT DISTINCT FROM $3::uuid AND r.ended_at IS NULL ORDER BY r.kind,r.role_label,r.id LIMIT 51 OFFSET $4`,[a.realmId,p.id,p.branch_ref,offset]);
+   const items=[];for(const row of q.rows.slice(0,50)){let active=false;try{const b=await this.binding(tx,a,p,row.kind,row.sourceRef);active=b.account===row.accountRef&&b.branch===row.branchRef;}catch(e){if(!(e instanceof ForbiddenException))throw e;}const {accountRef,branchRef,...publicRow}=row;items.push({...publicRow,active});}
+   return {items,hasMore:q.rows.length>50};
+  },true);
+ }
+ async changeRoster(token:string,projectRef:string,raw:unknown){
+  const x=fields(raw,["requestKey","action","kind","sourceRef","role","assignmentRef"]),key=ref(x.requestKey),action=choice(x.action,["ASSIGN","REMOVE"] as const),kind=action==="ASSIGN"?choice(x.kind,["ACCOUNT","EMPLOYEE","VOLUNTEER"] as const):null,target=action==="ASSIGN"?ref(x.sourceRef):null,role=action==="ASSIGN"?clean(x.role,1,80):null,assignment=action==="REMOVE"?ref(x.assignmentRef):null;
+  const id=ref(projectRef),hash=digest([id,action,kind,target,role,assignment]);
+  return this.projects.run(token,"projects.manage",async(tx,a)=>{
+   await this.identity.assertCurrent(tx,a,"projects.view");await this.identity.assertCurrent(tx,a,"projects.tasks.view");
+   // Serialize with original project status/branch updates and concurrent roster edits.
+   await tx.query("SELECT id FROM project WHERE root_realm_id=$1 AND id=$2 FOR UPDATE",[a.realmId,id]);
+   const p=await this.parent(tx,a,id);await this.manageParent(tx,a,p);
+   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[a.realmId+":CG05:ROSTER:"+key]);
+   const old=(await tx.query("SELECT project_id,actor_ref,payload_digest FROM project_roster_event WHERE root_realm_id=$1 AND request_key=$2",[a.realmId,key])).rows[0];if(old){if(old.project_id!==id||old.actor_ref!==a.accountId||old.payload_digest!==hash)throw stale();return {saved:true,replayed:true};}
+   let assignmentRef:string;
+   if(action==="ASSIGN"&&kind&&target&&role){const b=await this.binding(tx,a,p,kind,target);if(!b.account)throw invalid();
+    const prev=(await tx.query<{id:string}>("SELECT id FROM project_roster WHERE root_realm_id=$1 AND project_id=$2 AND kind=$3 AND source_ref=$4 AND project_branch_ref IS NOT DISTINCT FROM $5::uuid AND ended_at IS NULL FOR UPDATE",[a.realmId,id,kind,target,p.branch_ref])).rows[0];
+    if(prev)await tx.query("UPDATE project_roster SET ended_at=clock_timestamp(),ended_by=$2 WHERE id=$1",[prev.id,a.accountId]);
+    assignmentRef=(await tx.query<{id:string}>("INSERT INTO project_roster(root_realm_id,project_id,kind,source_ref,account_ref,project_branch_ref,assignment_branch_ref,role_label,assigned_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",[a.realmId,id,kind,target,b.account,p.branch_ref,b.branch,role,a.accountId])).rows[0].id;
+   }else if(action==="REMOVE"&&assignment){const q=await tx.query("UPDATE project_roster SET ended_at=clock_timestamp(),ended_by=$5 WHERE root_realm_id=$1 AND project_id=$2 AND id=$3 AND project_branch_ref IS NOT DISTINCT FROM $4::uuid AND ended_at IS NULL RETURNING id",[a.realmId,id,assignment,p.branch_ref,a.accountId]);if(!q.rowCount)throw stale();assignmentRef=assignment;
+   }else throw invalid();
+   await tx.query("INSERT INTO project_roster_event(root_realm_id,project_id,assignment_id,actor_ref,request_key,payload_digest,action) VALUES($1,$2,$3,$4,$5,$6,$7)",[a.realmId,id,assignmentRef,a.accountId,key,hash,action]);return {saved:true,replayed:false};
+  });
  }
  async list(token:string,query:Record<string,unknown>,mine=false,exporting=false,parentRef?:string){
   return this.projects.run(token,exporting?"projects.tasks.export":"projects.tasks.view",(tx,a)=>this.listInTx(tx,a,query,mine,exporting,parentRef),true);

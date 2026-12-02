@@ -8,6 +8,8 @@ export class ProjectTasksController {
  @Get("project-tasks/export") @Header("Cache-Control","private, no-store") export(@Headers("authorization")t:string,@Query()q:Record<string,unknown>){return this.tasks.list(t,q,false,true);}
  @Get("field/me/tasks/export") @Header("Cache-Control","private, no-store") exportAssigned(@Headers("authorization")t:string,@Query()q:Record<string,unknown>){return this.tasks.list(t,q,true,true);}
  @Get("field/me/tasks") @Header("Cache-Control","private, no-store") assigned(@Headers("authorization")t:string,@Query()q:Record<string,unknown>){return this.tasks.list(t,q,true);}
+ @Get("projects/:ref/roster") @Header("Cache-Control","private, no-store") roster(@Headers("authorization")t:string,@Param("ref")r:string,@Query("offset")o?:string){return this.tasks.roster(t,r,o);}
+ @Post("projects/:ref/roster") @Header("Cache-Control","private, no-store") changeRoster(@Headers("authorization")t:string,@Param("ref")r:string,@Body()v:unknown){return this.tasks.changeRoster(t,r,v);}
  @Get("projects/:ref/tasks") @Header("Cache-Control","private, no-store") byProject(@Headers("authorization")t:string,@Param("ref")r:string,@Query()q:Record<string,unknown>){return this.tasks.list(t,q,false,false,r);}
  @Post("projects/:ref/tasks") @Header("Cache-Control","private, no-store") create(@Headers("authorization")t:string,@Param("ref")r:string,@Body()v:unknown){return this.tasks.create(t,r,v);}
  @Get("project-tasks/:ref") @Header("Cache-Control","private, no-store") detail(@Headers("authorization")t:string,@Param("ref")r:string){return this.tasks.detail(t,r);}
