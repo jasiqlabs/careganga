@@ -13,7 +13,7 @@ import {parseVolunteerStaffIntake} from "../domain/volunteer-staff-intake-input"
 const states=["ALL","ACTIVE","INACTIVE","SUSPENDED"] as const;
 const windows=["ALL","FULL_TIME","PART_TIME","WEEKENDS","FLEXIBLE"] as const;
 type Filter={q:string;status:string;availability:string;branch:string|null;department:string|null};
-type Row={ref:string;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;department:string;availability:string;
+type Row={ref:string;reviewCaseRef:string|null;loginConfigured:boolean;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;department:string;availability:string;
  joinedOn:string;status:string;city:string;district:string;skills:string[]};
 function parse(raw:unknown):Filter{
  const x=object(raw,["q","status","availability","branch","department"]);
@@ -42,13 +42,15 @@ export class VolunteerRosterService{
     applicant.contact_phone AS mobile,applicant.normalized_email AS email,b.name AS branch,
     d.name AS department,v.availability,v.status,v.skills,
     (v.created_at AT TIME ZONE 'Asia/Kolkata')::date::text AS "joinedOn",
-    app.city,area.display_name AS district
+    app.city,area.display_name AS district,eff.case_id AS "reviewCaseRef",
+    EXISTS(SELECT 1 FROM account owner JOIN identity_credential credential ON credential.account_id=owner.id JOIN account_role ar ON ar.account_id=owner.id AND ar.realm_id=owner.realm_id AND ar.revoked_at IS NULL JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id AND r.active WHERE owner.id=v.account_ref AND owner.realm_id=v.root_realm_id AND owner.status='ACTIVE' AND (owner.normalized_mobile IS NOT NULL OR owner.normalized_email IS NOT NULL)) AS "loginConfigured"
    FROM volunteer v
    JOIN volunteer_application app ON app.root_realm_id=v.root_realm_id AND app.id=v.original_application_id
    JOIN geography_area area ON area.root_realm_id=app.root_realm_id AND area.id=app.district_ref
    JOIN department d ON d.root_realm_id=v.root_realm_id AND d.id=v.department_ref
    JOIN account applicant ON applicant.realm_id=v.root_realm_id AND applicant.id=v.account_ref
    LEFT JOIN branch b ON b.root_realm_id=v.root_realm_id AND b.id=v.branch_ref
+   LEFT JOIN volunteer_approval_effect eff ON eff.root_realm_id=v.root_realm_id AND eff.application_id=v.original_application_id AND eff.volunteer_id=v.id
    WHERE v.root_realm_id=$1 AND ($2::boolean OR v.branch_ref=ANY($3::uuid[]))
     AND ($4::uuid IS NULL OR v.branch_ref=$4)
     AND ($5::uuid IS NULL OR v.department_ref=$5)

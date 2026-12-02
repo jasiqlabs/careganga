@@ -296,13 +296,13 @@ export type CG04MemberHistory={terms:{plan:string;category:CG04TierCategory;feeM
  termsHasMore:boolean;branchesHasMore:boolean};
 export type CG04MembershipActivationResult={member:CG04Member;replayed:boolean};
 
-export type CG04RosterRow={ref:string;reviewCaseRef?:string|null;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:CG04TierCategory;joinedOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED";city:string;district:string;state?:string;branch:string|null};
+export type CG04RosterRow={ref:string;reviewCaseRef?:string|null;loginConfigured?:boolean;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:CG04TierCategory;joinedOn:string;expiresOn:string|null;status:"ACTIVE"|"EXPIRED"|"SUSPENDED"|"CANCELLED";city:string;district:string;state?:string;branch:string|null};
 export type CG04RosterPage={items:CG04RosterRow[];nextCursor:string|null;hasMore:boolean;branchOptions:{value:string;label:string}[];stateOptions?:{value:string;label:string}[];overview:{total:number;active:number;expired:number;cancelled:number;suspended:number;newThisMonth?:number;byCategory:Record<string,number>;byPlan?:{name:string;count:number}[];byPlanTruncated?:boolean}};
 export type CG04RosterExport={csv:string;rows:number};
 
 /** Protected CG03 membership review. Caller must currently hold all reviewer rights. */
 export type CG04ReviewPolicy={configured:boolean;version:number;replayed?:boolean};
-export type CG04ReviewItem={caseRef:string;reference:string;applicationNumber?:string;name:string;mobile?:string;email?:string|null;city?:string;state?:string|null;district?:string|null;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
+export type CG04ReviewItem={caseRef:string;loginConfigured?:boolean;reference:string;applicationNumber?:string;name:string;mobile?:string;email?:string|null;city?:string;state?:string|null;district?:string|null;status:string;revision:number;submittedAt:string;canDecide:boolean;plan:string;category:CG04TierCategory;paymentStatus:CG04MembershipPaymentStatus};
 export type CG04ReviewPage={items:CG04ReviewItem[];hasMore:boolean;offset:number;pendingStates?:{value:string;label:string}[];pendingPlans?:{name:string;count:number}[];pendingNewThisMonth?:number;overview:{total:number;pending:number;approved:number;rejected:number;today:number;averageDecisionHours:number|null}};
 export type CG04ReviewCase={caseRef:string;reference:string;status:string;revision:number;canDecide:boolean;submittedAt?:string;member?:{memberRef?:string;memberNumber:string;startsOn:string;expiresOn:string|null;status:string}|null;
  source:{applicationNumber:string;name:string;mobile:string;email:string|null;dateOfBirth?:string|null;gender?:CG04MemberGender|null;blockMunicipality?:string|null;identityProofType?:CG04MemberIdentityProofType|null;address:string;city:string;pinCode:string;feeMinor:string;currency:"INR";plan:string;category:CG04TierCategory;durationUnit:CG04TierDuration;durationCount:number;branch:string|null;state:string|null;district:string|null;referral:string;consentVersion:string;consentedAt:string};fee:CG04MembershipFee;
@@ -328,7 +328,7 @@ export type CG04VolunteerProfile={volunteer:{volunteerNumber:string;name:string;
  availability:CG04VolunteerAvailability;skills:string[];status:"ACTIVE"|"INACTIVE"|"SUSPENDED";joinedOn:string}|null};
 export type CG04VolunteerReviewItem={caseRef:string;reference:string;status:string;revision:number;name:string;applicationNumber:string;
  department:string;availability:CG04VolunteerAvailability;submittedAt:string;canDecide:boolean;mobile?:string;state?:string;district?:string;reviewedAt?:string|null;volunteerNumber?:string|null;volunteerStatus?:"ACTIVE"|"INACTIVE"|"SUSPENDED"|null;loginConfigured?:boolean};
-export type CG04VolunteerRosterItem={ref:string;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;
+export type CG04VolunteerRosterItem={ref:string;reviewCaseRef?:string|null;loginConfigured?:boolean;volunteerNumber:string;name:string;mobile:string;email:string|null;branch:string|null;
  department:string;availability:CG04VolunteerAvailability;joinedOn:string;status:"ACTIVE"|"INACTIVE"|"SUSPENDED";city:string;district:string;skills:string[]};
 export type CG04VolunteerRosterPage={items:CG04VolunteerRosterItem[];hasMore:boolean;offset:number;branchOptions:CG04VolunteerOption[];
  overview:{total:number;active:number;inactive:number;suspended:number}};

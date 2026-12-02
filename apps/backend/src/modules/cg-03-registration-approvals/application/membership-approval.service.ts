@@ -105,7 +105,8 @@ export class MembershipApprovalService{
    await this.authority(tx,a);
    const sql=[
     'SELECT c.id AS "caseRef",c.case_number AS reference,app.application_ref AS "applicationNumber",c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
-    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.accepted_fee_minor::text AS "feeMinor",app.contact_mobile AS mobile,app.contact_email AS email,app.city,geo.display_name AS state,dist.display_name AS district',
+    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.accepted_fee_minor::text AS "feeMinor",app.contact_mobile AS mobile,app.contact_email AS email,app.city,geo.display_name AS state,dist.display_name AS district,',
+    'EXISTS(SELECT 1 FROM account owner JOIN identity_credential credential ON credential.account_id=owner.id JOIN account_role ar ON ar.account_id=owner.id AND ar.realm_id=owner.realm_id AND ar.revoked_at IS NULL JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id AND r.active WHERE owner.id=app.applicant_account_ref AND owner.realm_id=app.root_realm_id AND owner.status=\'ACTIVE\' AND (owner.normalized_mobile IS NOT NULL OR owner.normalized_email IS NOT NULL)) AS "loginConfigured"',
     'FROM cg03_case c',
     'JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id',
     'JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id',

@@ -9,7 +9,7 @@ import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/b
 import {object,plain,uuid} from "../domain/tier-input";
 import {rosterCsvCell} from "../domain/roster-csv-cell";
 type Filter={plan:string;expiry:string;q:string;status:string;category:string;feeClass:string;joinedFrom:string|null;joinedTo:string|null;branch:string|null;state:string|null;at:string|null;id:string|null};
-type Row={ref:string;reviewCaseRef?:string|null;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
+type Row={ref:string;reviewCaseRef?:string|null;loginConfigured:boolean;memberNumber:string;name:string;email:string|null;mobile:string;plan:string;category:string;joinedOn:string;expiresOn:string|null;status:string;city:string;district:string;state:string;branch:string|null;createdAt:string};
 const categories=["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"];
 const statuses=["ALL","ACTIVE","EXPIRED","SUSPENDED","CANCELLED"];
 const feeClasses=["ALL","GENERAL","PAID"];
@@ -43,7 +43,8 @@ const cols=[
  'a.contact_email AS email,a.contact_mobile AS mobile,v.name AS plan,v.category',
  "((m.created_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS \"joinedOn\",t.expires_on::text AS \"expiresOn\"",
  "CASE WHEN m.status<>'ACTIVE' THEN m.status WHEN t.expires_on<=(now() AT TIME ZONE 'Asia/Kolkata')::date THEN 'EXPIRED' ELSE 'ACTIVE' END AS status",
- 'a.city,g.display_name AS district,s.display_name AS state,b.name AS branch,m.created_at AS "createdAt",eff.case_id AS "reviewCaseRef"'
+ 'a.city,g.display_name AS district,s.display_name AS state,b.name AS branch,m.created_at AS "createdAt",eff.case_id AS "reviewCaseRef"',
+ 'EXISTS(SELECT 1 FROM account owner JOIN identity_credential credential ON credential.account_id=owner.id JOIN account_role ar ON ar.account_id=owner.id AND ar.realm_id=owner.realm_id AND ar.revoked_at IS NULL JOIN role r ON r.id=ar.role_id AND r.realm_id=ar.realm_id AND r.active WHERE owner.id=m.account_ref AND owner.realm_id=m.root_realm_id AND owner.status=\'ACTIVE\' AND (owner.normalized_mobile IS NOT NULL OR owner.normalized_email IS NOT NULL)) AS "loginConfigured"'
 ].join(",");
 const joins=[
  ' FROM member m JOIN membership_application a ON a.root_realm_id=m.root_realm_id AND a.id=m.original_application_id',

@@ -73,14 +73,25 @@ export class PortalLoginService{
    await this.identity.assertCurrent(tx,actor,"approvals.review");
    const s=await this.source(tx,actor.realmId,id,kind,Boolean(command));
    const scope=await this.branches.projectBranchScope(tx,actor);
-   if(!scope.all&&(!s.branch_ref||!scope.branches.some(b=>b.value===s.branch_ref)))throw new ForbiddenException("This application is outside your branch scope.");
+   if(!scope.all){
+    const allowed=new Set(scope.branches.map(b=>b.value));
+    const memberBranches=(await tx.query<{branch_ref:string|null}>("SELECT branch_ref FROM member WHERE root_realm_id=$1 AND account_ref=$2 FOR SHARE",[actor.realmId,s.id])).rows;
+    const volunteerBranches=(await tx.query<{branch_ref:string|null}>("SELECT branch_ref FROM volunteer WHERE root_realm_id=$1 AND account_ref=$2 FOR SHARE",[actor.realmId,s.id])).rows;
+    // Login is account-wide: do not let a branch reviewer suspend an identity
+    // whose other enrollment is outside their scope. Completed cases use the
+    // current enrollment's branch, rather than the original application branch.
+    const current=kind==="MEMBER"?memberBranches:volunteerBranches;
+    const scopes=[...memberBranches,...volunteerBranches];
+    if(s.case_status!=="OWNER_COMPLETED"||!current.length)scopes.push({branch_ref:s.branch_ref});
+    if(scopes.some(b=>!b.branch_ref||!allowed.has(b.branch_ref)))throw new ForbiddenException("This application or another enrollment is outside your branch scope.");
+   }
    const guest=s.membership_guest||s.volunteer_guest;
    const prior=(await tx.query<{revision:string}>(`SELECT safe_context->>'revision' AS revision FROM access_audit
       WHERE realm_id=$1 AND target_account_id=$2 AND action_key='identity.community.portal.disable' AND outcome='SUCCESS'
       ORDER BY occurred_at DESC,id DESC LIMIT 1`,[actor.realmId,s.id])).rows[0];
    const suspendedByPortal=s.account_status==="SUSPENDED"&&prior?.revision===String(s.account_revision);
    const approval=s.approved&&((s.case_status==="PENDING_OWNER"&&s.application_status==="SUBMITTED"&&s.case_version===s.app_version&&s.case_digest===s.app_digest&&!!s.app_digest)
-     ||(s.case_status==="OWNER_COMPLETED"&&s.application_status==="APPROVED"&&s.completed));
+     ||(s.case_status==="OWNER_COMPLETED"&&s.application_status==="APPROVED"&&s.completed&&s.case_digest===s.app_digest&&s.app_version===s.case_version+1));
    const compatible=guest&&!s.credential&&!s.role_name&&s.account_status==="ACTIVE"
      ||!guest&&s.credential&&s.role_name===community&&(s.account_status==="ACTIVE"||suspendedByPortal);
    // Do not invalidate an in-flight guest membership checkout. The existing approved
@@ -159,8 +170,8 @@ export class PortalLoginService{
       headers:{"Content-Type":"application/json"},body:JSON.stringify({apiKey:env("CG19_AISENSY_API_KEY"),campaignName:campaign,
        destination:mobile,userName:s.name,source:"CareGanga portal",templateParams:[username,password??"Use your existing password or Forgot Password"]})});
      if(!response.ok)return response.status>=500||response.status===429?"UNKNOWN":"UNAVAILABLE";
-     const body=await response.json().catch(()=>null) as {success?:boolean;status?:string}|null;
-     return body&&body.success!==false&&!["failed","error"].includes(String(body.status).toLowerCase())?"ACCEPTED":"UNKNOWN";
+     const body=await response.json().catch(()=>null) as {success?:boolean;status?:string;messageId?:string;submitted_message_id?:string}|null;
+     return body&&body.success!==false&&!["failed","error"].includes(String(body.status).toLowerCase())&&(body.success===true||Boolean(body.messageId||body.submitted_message_id))?"ACCEPTED":"UNKNOWN";
     }catch{return "UNKNOWN";}
    })()
   ]);

@@ -1,4 +1,5 @@
 "use client";
+import {PortalLoginToggle} from "../../shared/portal-login-toggle";
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {House,UserRound,Award,FileText,Receipt,IdCard,MessagesSquare,Workflow,History,Eye,Download,ExternalLink,Phone,Mail,CalendarDays,MapPin,Star,Clock,CheckCircle2,XCircle,Undo2,ShieldCheck,LockKeyhole,Send} from "lucide-react";
@@ -162,9 +163,9 @@ export function MemberReviewPanel({canConfigure=false,canIssueDocs=false,initial
    ["Average decision time",page.overview.averageDecisionHours===null?"Not available":page.overview.averageDecisionHours+" hours"]
   ] as const).map(([name,value])=><div className="cg04-review-stat" key={name}><small>{name}</small><strong>{value}</strong></div>)}
  </div>}
- {loading?<p role="status">Checking current protected registration cases…</p>:page?<><div className="cg04-roster-scroll" role="region" aria-label="Membership review applications" tabIndex={0}><table><thead><tr><th>Application</th><th>Applicant</th><th>Tier</th><th>Fee status</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead><tbody>
- {page.items.map(c=><tr key={c.caseRef}><td>{c.reference}</td><td>{c.name}</td><td>{c.plan} · {readable(c.category)}</td><td><PaymentBadge status={c.paymentStatus}/></td><td>{readable(c.status)}</td><td>{new Date(c.submittedAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td><td><button type="button" onClick={()=>{setDetail(null);setSelected(c.caseRef);setDetailTab("OVERVIEW");setPassword("");setRemarks("");setAction("APPROVE");}} aria-pressed={selected===c.caseRef}>View application</button></td></tr>)}
- {!page.items.length&&<tr><td colSpan={7}>No membership applications match your permitted filters.</td></tr>}</tbody></table></div>
+ {loading?<p role="status">Checking current protected registration cases…</p>:page?<><div className="cg04-roster-scroll" role="region" aria-label="Membership review applications" tabIndex={0}><table><thead><tr><th>Application</th><th>Applicant</th><th>Tier</th><th>Fee status</th><th>Status</th><th>Login</th><th>Submitted</th><th>Actions</th></tr></thead><tbody>
+ {page.items.map(c=><tr key={c.caseRef}><td>{c.reference}</td><td>{c.name}</td><td>{c.plan} · {readable(c.category)}</td><td><PaymentBadge status={c.paymentStatus}/></td><td>{readable(c.status)}</td><td><PortalLoginToggle kind="membership" caseRef={c.caseRef} name={c.name} initialEnabled={c.loginConfigured} canManage={["PENDING_OWNER","OWNER_COMPLETED"].includes(c.status)}/></td><td>{new Date(c.submittedAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td><td><button type="button" onClick={()=>{setDetail(null);setSelected(c.caseRef);setDetailTab("OVERVIEW");setPassword("");setRemarks("");setAction("APPROVE");}} aria-pressed={selected===c.caseRef}>View application</button></td></tr>)}
+ {!page.items.length&&<tr><td colSpan={8}>No membership applications match your permitted filters.</td></tr>}</tbody></table></div>
  <div className="cg04-buttons"><button type="button" disabled={busy||offset===0} onClick={()=>{setOffset(Math.max(0,offset-25));setSelected(null);}}>Previous</button><button type="button" disabled={busy||!page.hasMore} onClick={()=>{setOffset(x=>x+25);setSelected(null);}}>Next</button></div></>:<p>No review data available.</p>}
  </section>
  {selected&&!detail&&<div className={styles.card}><button type="button" onClick={closeDetail}>← Back</button><p role="status">{error?"Application details could not be loaded.":"Loading application details…"}</p>{error&&<button type="button" onClick={refresh}>Retry</button>}</div>}
