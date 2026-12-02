@@ -48,6 +48,8 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
  const [clearing,setClearing]=useState(""),[income,setIncome]=useState(""),
  [year,setYear]=useState(""),[date,setDate]=useState(""),[password,setPassword]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [feedbackWorkflow,setFeedbackWorkflow]=useState<DonationWorkflow>(workflow);
+ const feedbackLabel=({cash:"Cash",bank:"Bank / Cheque",online:"Online payments",refunds:"Refunds",receipts:"Receipts",automation:"Automation settings"} as const)[feedbackWorkflow];
  const [refundDonation,setRefundDonation]=useState(""),[amount,setAmount]=useState(""),
  [reason,setReason]=useState("");
  const [refunds,setRefunds]=useState<Refund[]>([]),[refundReview,setRefundReview]=useState<Refund|null>(null),
@@ -60,7 +62,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
  refundConfirmKey=useRef<string|null>(null),receiptKey=useRef<string|null>(null),correctionKey=useRef<string|null>(null);
  const run=async(fn:()=>Promise<void>)=>{
   if(busy)return;
-  setBusy(true);setError("");setNotice("");
+  setBusy(true);setFeedbackWorkflow(workflow);setError("");setNotice("");
   try{await fn();}catch(e){setError(e instanceof Error?e.message:"Original result uncertain. Retry with the same request key.");}
   finally{setBusy(false);}
  };
@@ -189,10 +191,11 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
   receiptKey.current=null;setIssueFor(null);onChange();
  });};
  const canSettle=canRecord&&canReview;
- return <div className={styles.financeSections} hidden={workflow==="cash"||workflow==="bank"}>
-  {error&&<p role="alert" className={styles.error}>{error}</p>}
-  {notice&&<p role="status" className={styles.success}>{notice}</p>}
-  {canSettle&&<section style={box} hidden={workflow!=="automation"}><h2>1 · Configure automatic accounting</h2><p>Super Admin settings. Authorize verified Razorpay donations only, with designated accounts and an amount limit. The existing manual reconciliation and refund controls remain available. Official receipts are automatically issued after a genuine online donation is posted.</p><button type="button" style={button} disabled={busy} onClick={()=>void run(loadAutomation)}>{automation?"Refresh automation settings":"Open automation settings"}</button>{automation&&<form onSubmit={saveAutomation} style={{display:"grid",gap:10}}><strong>{automation.enabled?"Automatic posting enabled":"Automatic posting disabled"}</strong><label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={autoEnabled} disabled={busy||!!autoPending.current} onChange={e=>setAutoEnabled(e.target.checked)}/> Enable automatic accounting for eligible verified donations</label>{autoEnabled&&<fieldset disabled={busy||!!autoPending.current} style={{border:0,padding:0,margin:0,display:"grid",gap:10}}>{field("Foundation-wide gateway clearing account",choices(automation.clearingAccounts,autoClearing,setAutoClearing))}{field("Foundation-wide donation income account",choices(automation.incomeAccounts,autoIncome,setAutoIncome))}{field("Maximum amount per donation (₹)",<input style={control} value={autoLimit} inputMode="decimal" required onChange={e=>setAutoLimit(e.target.value)}/>)}</fieldset>}<p>Applies to signed verified donations, including outstanding eligible payments. Posting uses the verified payment date in an open financial year. The policy stops if its approving authority or merchant credential revision changes. No stored password is used.</p>{field("Confirm current password",<input style={control} type="password" autoComplete="current-password" required minLength={8} value={autoPassword} onChange={e=>setAutoPassword(e.target.value)}/>) }<button type="submit" style={button} disabled={busy||autoPassword.length<8}>{autoPending.current?"Retry original policy update":"Save automation policy"}</button></form>}</section>}
+ return <div className={styles.financeSections} hidden={(workflow==="cash"||workflow==="bank")&&!error&&!notice&&!busy}>
+  {busy&&<p role="status" className={styles.progressNotice}>{feedbackLabel}: confirming the original request…</p>}
+  {error&&<p role="alert" className={styles.error}><strong>{feedbackLabel}: </strong>{error}</p>}
+  {notice&&<p role="status" className={styles.success}><strong>{feedbackLabel}: </strong>{notice}</p>}
+  {canSettle&&<section style={box} hidden={workflow!=="automation"}><h2>1 · Configure automatic accounting</h2><p>Super Admin settings. Authorize verified Razorpay donations only, with designated accounts and an amount limit. The existing manual reconciliation and refund controls remain available. Official receipts are automatically issued after a genuine online donation is posted.</p><button type="button" style={button} disabled={busy||!!autoPending.current} onClick={()=>void run(loadAutomation)}>{automation?"Refresh automation settings":"Open automation settings"}</button>{automation&&<form onSubmit={saveAutomation} style={{display:"grid",gap:10}}><strong>{automation.enabled?"Automatic posting enabled":"Automatic posting disabled"}</strong><label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={autoEnabled} disabled={busy||!!autoPending.current} onChange={e=>setAutoEnabled(e.target.checked)}/> Enable automatic accounting for eligible verified donations</label>{autoEnabled&&<fieldset disabled={busy||!!autoPending.current} style={{border:0,padding:0,margin:0,display:"grid",gap:10}}>{field("Foundation-wide gateway clearing account",choices(automation.clearingAccounts,autoClearing,setAutoClearing))}{field("Foundation-wide donation income account",choices(automation.incomeAccounts,autoIncome,setAutoIncome))}{field("Maximum amount per donation (₹)",<input style={control} value={autoLimit} inputMode="decimal" required onChange={e=>setAutoLimit(e.target.value)}/>)}</fieldset>}<p>Applies to signed verified donations, including outstanding eligible payments. Posting uses the verified payment date in an open financial year. The policy stops if its approving authority or merchant credential revision changes. No stored password is used.</p>{field("Confirm current password",<input style={control} type="password" autoComplete="current-password" required minLength={8} value={autoPassword} onChange={e=>setAutoPassword(e.target.value)}/>) }<button type="submit" style={button} disabled={busy||autoPassword.length<8}>{autoPending.current?"Retry original policy update":"Save automation policy"}</button></form>}</section>}
   {canSettle&&<section style={box} hidden={workflow!=="online"}><h2>1 · Find verified online payments</h2>
     <button type="button" style={button} disabled={busy} onClick={()=>void refreshReconciliations()}>
      Load verified online payments</button>
@@ -201,7 +204,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
      <strong>{x.donationNumber} · {money(x.amountMinor)}</strong>
      <span>{x.signedVerified?"Payment verified · accounting pending.":
       "Payment not yet verified. Check the original gateway confirmation before posting."}</span>
-     {x.signedVerified&&<button type="button" style={button} disabled={busy}
+     {x.signedVerified&&<button type="button" style={button} disabled={busy||!!onlineKey.current}
       onClick={()=>{if(!onlineKey.current){setNumber(x.donationNumber);setOnline(null);}}}>
        Select donation</button>}
     </div>)}
@@ -308,7 +311,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
   {canIssue&&<section style={box} hidden={workflow!=="receipts"}><h2>1 · Issue an official donation receipt</h2>
    <p>Choose a donation already posted to the accounts. An ordinary donation receipt is not an 80G certificate.</p>
    {field("Donation with verified finance posting",<select style={control}
-    value={issueFor?.donationRef??""} onChange={e=>{if(receiptKey.current)return;
+    value={issueFor?.donationRef??""} disabled={busy||!!receiptKey.current} onChange={e=>{if(receiptKey.current)return;
      setIssueFor(items.find(x=>x.donationRef===e.target.value)??null);}}>
     <option value="">Select eligible posted donation</option>
     {items.filter(x=>x.status==="RECEIVED_POSTED").map(x=>
@@ -324,7 +327,7 @@ export function DonationFinanceActions({items,canRecord,canReview,canIssue,onCha
    <p>A posted refund can have a separate correction PDF. The original receipt remains unchanged.</p>
    <button type="button" style={button} disabled={busy} onClick={()=>void refreshRefunds()}>Load verified refund history</button>
    <form style={{display:"grid",gap:10}} onSubmit={issueCorrection}>
-    {field("Verified refund",<select style={control} required value={correctionRefund}
+    {field("Verified refund",<select style={control} required value={correctionRefund} disabled={busy||!!correctionKey.current}
      onChange={e=>{if(!correctionKey.current)setCorrectionRefund(e.target.value);}}>
      <option value="">Select posted refund</option>
      {refunds.filter(x=>x.status==="FINANCE_REVERSED").map(x=>
