@@ -43,7 +43,7 @@ export function profileAgeGroup(v:{ageGroup:typeof ageGroups[number];consentKind
 }
 export function parseProfileExtras(x:Record<string,unknown>):ProfileExtras{
  const out:ProfileExtras={};
- if("identityProofType" in x||"identityProofLastFour" in x){if(!("identityProofType" in x)||!("identityProofLastFour" in x))throw invalid();const kind=optionalText(x.identityProofType,40),suffix=optionalText(x.identityProofLastFour,4);if((kind===null)!==(suffix===null)||suffix&&(!/^[A-Za-z0-9]{4}$/.test(suffix)||kind?.toLowerCase()==="aadhaar"&&!/^\d{4}$/.test(suffix)))throw invalid();out.identityProofType=kind;out.identityProofLastFour=suffix?.toUpperCase()??null;}
+ if("identityProofType" in x||"identityProofLastFour" in x){if(!("identityProofType" in x)||!("identityProofLastFour" in x))throw invalid();const kind=optionalText(x.identityProofType,40),suffix=optionalText(x.identityProofLastFour,4);if((kind===null)!==(suffix===null)||kind&&!/^[\p{L} .()\/-]{2,40}$/u.test(kind)||suffix&&(!/^[A-Za-z0-9]{4}$/.test(suffix)||kind?.toLowerCase()==="aadhaar"&&!/^\d{4}$/.test(suffix)))throw invalid();out.identityProofType=kind;out.identityProofLastFour=suffix?.toUpperCase()??null;}
  if("dateOfBirth" in x){if(x.dateOfBirth===null||x.dateOfBirth==="")out.dateOfBirth=null;else {const value=text(x.dateOfBirth,10,10);ageOnDate(value);out.dateOfBirth=value;}}
  if("alternateMobile" in x){const v=x.alternateMobile;if(v===null||v==="")out.alternateMobile=null;else {const value=text(v,2,16);if(!/^\+[1-9][0-9]{7,14}$/.test(value))throw invalid();out.alternateMobile=value;}}
  if("email" in x){const v=x.email;if(v===null||v==="")out.email=null;else {const value=text(v,2,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw invalid();out.email=value;}}

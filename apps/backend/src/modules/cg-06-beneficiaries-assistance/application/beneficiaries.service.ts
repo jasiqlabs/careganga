@@ -20,10 +20,11 @@ type Row={
 };
 type Scope={all:boolean;branches:{value:string;label:string}[]};
 const digest=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const columns="id,root_realm_id,branch_scope_id,display_ref,private_name,contact_mobile,representative_name,"+
+const summaryColumns="id,root_realm_id,branch_scope_id,display_ref,private_name,contact_mobile,representative_name,"+
  "representative_contact,state_ref,district_ref,block_ref,beneficiary_category,beneficiary_type,gender,age_group,consent_kind,"+
  "consent_purpose,consent_acknowledged_at,consent_revoked_at,verification_state,lifecycle_state,"+
- "profile_revision,verification_case_ref,created_by,created_at,updated_at,alternate_mobile,private_email,village_label,private_address,mother_name,guardian_occupation,annual_family_income,income_group,date_of_birth::text AS date_of_birth,identity_proof_type,identity_proof_last_four";
+ "profile_revision,verification_case_ref,created_by,created_at,updated_at";
+const columns=summaryColumns+",alternate_mobile,private_email,village_label,private_address,mother_name,guardian_occupation,annual_family_income,income_group,date_of_birth::text AS date_of_birth,identity_proof_type,identity_proof_last_four";
 @Injectable()
 export class BeneficiariesService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,
@@ -411,7 +412,7 @@ export class BeneficiariesService{
     "count(*) FILTER (WHERE b.consent_revoked_at IS NULL AND b.age_group='CHILD')::int AS children, "+
     "count(*) FILTER (WHERE b.consent_revoked_at IS NULL AND b.lifecycle_state='ACTIVE')::int AS active, "+
     "count(*) FILTER (WHERE b.consent_revoked_at IS NULL AND b.verification_state='VERIFIED')::int AS verified"+where,params)).rows[0];
-   const rows=(await tx.query<Row>("SELECT "+columns+where+
+   const rows=(await tx.query<Row>("SELECT "+summaryColumns+where+
     "AND ($19::timestamptz IS NULL OR (b.created_at,b.id)<($19::timestamptz,$20::uuid)) "+
     "ORDER BY b.created_at DESC,b.id DESC LIMIT 31",[...params,q.before?.date??null,q.before?.id??null])).rows;
    const items=rows.slice(0,30);
