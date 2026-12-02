@@ -71,3 +71,12 @@
 
 .cg-ops-workspace .cg05-project-detail .cg05-reference-project-mark{overflow:hidden}
 .cg-ops-workspace .cg05-project-detail .cg05-reference-project-mark>img{width:100%;height:100%;object-fit:cover;display:block}
+
+.cg-ops-workspace .cg06-reference-intake-page .cg06-intake-sections{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:6px;background:#eff3fd;border:1px solid #dbe5fa;border-radius:20px}
+.cg-ops-workspace .cg06-reference-intake-page .cg06-intake-sections>a{flex:1;min-width:120px;text-align:center;font-size:12px;padding:9px 12px;border-radius:18px;font-weight:600;color:#344366;text-decoration:none}
+.cg-ops-workspace .cg06-reference-intake-page .cg06-intake-sections>a:first-child,.cg-ops-workspace .cg06-reference-intake-page .cg06-intake-sections>a:focus-visible{background:#2448dc;color:#fff}
+.cg-ops-workspace .cg06-reference-intake-page :is(#cg06-intake-basic,#cg06-intake-project,#cg06-intake-review){scroll-margin-top:90px}
+.cg-ops-workspace .cg06-reference-intake-page .cg06-reference-intake-grid{align-items:start}
+.cg-ops-workspace .cg06-reference-intake-page .cg06-reference-intake-card{min-width:0}
+.cg-ops-workspace .cg06-reference-intake-page .cg06-reference-summary strong{overflow-wrap:anywhere;min-width:0}
+.cg-ops-workspace .cg06-reference-intake-page .cg06-reference-intake-footer{position:sticky!important;bottom:0;z-index:5;background:var(--cg-surface,#fff);border:1px solid var(--ops-control-border);border-radius:10px;padding:10px!important}
