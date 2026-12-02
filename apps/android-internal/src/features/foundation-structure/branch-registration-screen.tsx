@@ -89,6 +89,7 @@ type BranchAssociation={departmentRef:string;name:string;kind:string;active:bool
 type BranchDepartmentEdit={record:BranchAssociation|null;name:string;kind:string;description:string;openingDate:string;geographyRef:string;parentRef:string;headAccountRef:string;active:boolean};
 type BranchLink={linkRef:string;departmentRef:string;name:string;kind:string;endedAt:string|null};
 type BranchHistory={version:number;changedAt:string};
+type BranchParticipant={participationRef:string;displayName:string|null;officeRole:string;activeUntil:string|null};
 type BranchEdit={branchName:string;branchType:string;openingDate:string;postalAddress:string;pinCode:string;latitude:string;longitude:string;officialPhone:string;officialEmail:string;geographyRef:string;managerRef:string};
 type BranchWrite={branchRef:string;method:"POST"|"PATCH";path:string;body:Record<string,unknown>};
 type Draft = {
@@ -210,6 +211,10 @@ export function BranchRegistrationScreen({
   const [branchAssociations,setBranchAssociations]=useState<BranchAssociation[]>([]);
   const [branchLinks,setBranchLinks]=useState<BranchLink[]>([]);
   const [branchHistory,setBranchHistory]=useState<BranchHistory[]>([]);
+  const [focusedBranchDepartment,setFocusedBranchDepartment]=useState("");
+  const [branchParticipants,setBranchParticipants]=useState<BranchParticipant[]>([]);
+  const [participantAccount,setParticipantAccount]=useState("");
+  const [participantRole,setParticipantRole]=useState("");
   const [associationError,setAssociationError]=useState("");
   const [associationNext,setAssociationNext]=useState<number|null>(null);
   const [linkChoice,setLinkChoice]=useState("");
@@ -368,6 +373,11 @@ export function BranchRegistrationScreen({
       setAssociationError("");
     }catch(e){setAssociationError(friendly(e));}
   }
+  async function loadBranchParticipants(branchRef:string,departmentRef:string){
+    setFocusedBranchDepartment(departmentRef);setBranchParticipants([]);
+    try{const r=await api<{participants:BranchParticipant[]}>(token,"operating-branches/"+branchRef+"/departments/"+departmentRef+"/participants");setBranchParticipants(r.participants);}
+    catch(e){setAssociationError(friendly(e));if(e instanceof Error&&e.message==="EXPIRED")onExpired();}
+  }
   function beginBranchEdit(b:BranchDetail){
     setBranchEdit({branchName:b.branchName,branchType:b.branchType,openingDate:b.openingDate??"",postalAddress:b.postalAddress,pinCode:b.pinCode??"",latitude:b.latitude===null?"":String(b.latitude),longitude:b.longitude===null?"":String(b.longitude),officialPhone:b.officialPhone,officialEmail:b.officialEmail,geographyRef:b.geographyRef,managerRef:b.managerRef});
   }
@@ -379,7 +389,7 @@ export function BranchRegistrationScreen({
       setBranchWrite(null);setBranchEdit(null);setBranchDepartmentEdit(null);
       const detail=await api<BranchDetail>(token,"operating-branches/"+encodeURIComponent(command.branchRef));
       setSelectedOperating(detail);
-      await loadBranchAssociations(command.branchRef);await loadOperating();
+      await loadBranchAssociations(command.branchRef);if(focusedBranchDepartment)await loadBranchParticipants(command.branchRef,focusedBranchDepartment);await loadOperating();
       setMessage("Operating branch change confirmed.");
     }catch(e){
       if(e instanceof Error&&["DENIED","CONFLICT","INVALID","EXPIRED"].includes(e.message))setBranchWrite(null);
@@ -399,7 +409,7 @@ export function BranchRegistrationScreen({
         token,
         "operating-branches/" + encodeURIComponent(branchRef)
       );
-      setSelectedOperating(detail);setBranchEdit(null);setBranchWrite(null);setBranchAssociations([]);setBranchLinks([]);setBranchHistory([]);setLinkChoice("");
+      setSelectedOperating(detail);setBranchEdit(null);setBranchWrite(null);setBranchAssociations([]);setBranchLinks([]);setBranchHistory([]);setLinkChoice("");setFocusedBranchDepartment("");setBranchParticipants([]);setParticipantAccount("");setParticipantRole("");setBranchDepartmentEdit(null);
       setOperatingDetailTab("overview");await loadBranchAssociations(branchRef);
     } catch (e) {
       setMessage(friendly(e));
@@ -991,7 +1001,11 @@ export function BranchRegistrationScreen({
                   <Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit(null)}><Text style={styles.help}>Cancel</Text></Pressable>
                 </View>}
                 {!!associationError&&<Text style={styles.help}>{associationError}</Text>}
-                {branchAssociations.map(d=><View key={d.departmentRef} style={styles.field}><Text style={styles.label}>{d.name}</Text><Text style={styles.help}>{d.kind} · {d.active?"Active":"Inactive"} · {d.headDisplayName??"Not assigned"}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit({record:d,name:d.name,kind:d.kind,description:d.description,openingDate:d.openingDate??"",geographyRef:d.geographyRef??"",parentRef:d.parentRef??"",headAccountRef:d.headAccountRef??"",active:d.active})}><Text style={styles.help}>Edit department</Text></Pressable>}</View>)}
+                {branchAssociations.map(d=><View key={d.departmentRef} style={styles.field}><Text style={styles.label}>{d.name}</Text><Text style={styles.help}>{d.kind} · {d.active?"Active":"Inactive"} · {d.headDisplayName??"Not assigned"}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit({record:d,name:d.name,kind:d.kind,description:d.description,openingDate:d.openingDate??"",geographyRef:d.geographyRef??"",parentRef:d.parentRef??"",headAccountRef:d.headAccountRef??"",active:d.active})}><Text style={styles.help}>Edit department</Text></Pressable>}<Pressable disabled={busy||!!branchWrite} onPress={()=>void loadBranchParticipants(selectedOperating.branchRef,d.departmentRef)}><Text style={styles.help}>Officeholders</Text></Pressable></View>)}
+                {!!focusedBranchDepartment&&<View style={styles.field}><Text style={styles.sectionHeading}>Officeholders</Text>
+                  {branchParticipants.map(p=><View key={p.participationRef}><Text style={styles.label}>{p.displayName??"Account"}</Text><Text style={styles.help}>{p.officeRole} · {p.activeUntil?"Ended":"Current"}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&!p.activeUntil&&<Pressable disabled={busy||!!branchWrite} onPress={()=>Alert.alert("End assignment","End this officeholder assignment?",[{text:"Cancel",style:"cancel"},{text:"End",onPress:()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/departments/"+focusedBranchDepartment+"/participants/"+p.participationRef+"/end","POST",{})}])}><Text style={styles.help}>End assignment</Text></Pressable>}</View>)}
+                  {canManage&&selectedOperating.status==="ACTIVE"&&branchAssociations.some(d=>d.departmentRef===focusedBranchDepartment&&d.active)&&<><NativeCustomDropdown label="Eligible officeholder" options={managers} value={participantAccount} onChange={setParticipantAccount}/><TextInput style={styles.input} placeholder="Office role" value={participantRole} onChangeText={setParticipantRole}/><Pressable style={styles.button} disabled={busy||!!branchWrite||!participantAccount||!participantRole.trim()} onPress={()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/departments/"+focusedBranchDepartment+"/participants","POST",{accountRef:participantAccount,officeRole:participantRole})}><Text style={styles.buttonText}>Assign officeholder</Text></Pressable></>}
+                </View>}
                 {associationNext!==null&&<Pressable style={styles.button} disabled={busy} onPress={()=>void loadBranchAssociations(selectedOperating.branchRef,associationNext)}><Text style={styles.buttonText}>Load more departments</Text></Pressable>}
                 <Text style={styles.sectionHeading}>Foundation department links</Text>
                 {branchLinks.filter(l=>!l.endedAt).map(l=><View key={l.linkRef} style={styles.field}><Text>{l.name}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>Alert.alert("Unlink department","End this department link?",[{text:"Cancel",style:"cancel"},{text:"Unlink",onPress:()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/department-links/"+l.linkRef+"/end","POST",{})}])}><Text style={styles.help}>Unlink</Text></Pressable>}</View>)}

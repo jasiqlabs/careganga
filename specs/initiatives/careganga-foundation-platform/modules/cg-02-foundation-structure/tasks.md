@@ -82,6 +82,8 @@ Dependencies: Within CG-02: US-001. External **hard** prerequisites for this sto
 
 ## Execution progress
 
+- 2026-12-02: Native branch department officeholder list, assignment and end now use scoped existing APIs and exact write retry. Post-write participant list refreshes. Runtime verification pending.
+
 - 2026-12-02: Branch-owned department/committee authoring and editing now call the existing versioned owner APIs on Web and native; Web also exposes officeholder history/assignment/end. Native officeholder parity and runtime QA remain open.
 
 - 2026-12-02: Branch operating detail correctness pass on Web and native: real geography ancestry and permission-gated staff projection; version-bound profile edits and operating-status commands; actual linked-department actions, verified evidence list and revision history; remove simulated approvals and fabricated metrics, expose unavailable cross-owner metrics honestly. Native advanced filters and Web paged CSV export wired. Source only: runtime, dependent-owner aggregates, branch-scoped department authoring and exact visual parity still pending.
