@@ -45,6 +45,7 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  const [overview,setOverview]=useState<Dashboard|null>(null);
  const [refreshTick,setRefreshTick]=useState(0);
  const [selected,setSelected]=useState<Detail|null>(null);
+ const [editorOpen,setEditorOpen]=useState(false),[listLoading,setListLoading]=useState(false);
  const [expenses,setExpenses]=useState<Expense[]>([]);
  const [form,setForm]=useState<Form>(clean());
  const [stage,setStage]=useState(0);
@@ -63,7 +64,7 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  const [notice,setNotice]=useState("");
  const [pending,setPending]=useState<{key:string;path:string;method:string;body:Record<string,unknown>}|null>(null);
  const list=useCallback(async()=>{
-  const generation=++listGeneration.current;setError("");
+  const generation=++listGeneration.current;setError("");setListLoading(true);
   setRefreshTick(v=>v+1);
   try{
    const response=await fetch("/api/finance/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...selection}),{cache:"no-store"});
@@ -71,7 +72,8 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
    const value=await response.json() as {budgets?:Budget[];nextOffset?:number|null};
    if(!Array.isArray(value.budgets))throw Error("The original budget list is unavailable.");
    if(generation===listGeneration.current){setBudgets(value.budgets);setNext(value.nextOffset??null);}
-  }catch(e){if(generation===listGeneration.current)setError(e instanceof Error?e.message:"Budget list is unavailable.");}
+  }catch(e){if(generation===listGeneration.current){setBudgets([]);setNext(null);setError(e instanceof Error?e.message:"Budget list is unavailable.");}}
+  finally{if(generation===listGeneration.current)setListLoading(false);}
  },[offset,statusFilter,appliedQuery,selection]);
  useEffect(()=>{void list();},[list]);
  useEffect(()=>{
@@ -105,7 +107,7 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
    if(!d.ok)throw Error(await failure(d));
    const info=await d.json() as Detail;
    if(!info.budgetNumber)throw Error("The original budget could not be confirmed.");
-   setSelected(info);
+   setSelected(info);setStage(0);setEditorOpen(true);
    if(e.ok){
     const eligible=await e.json() as {expenses?:Expense[]};
     setExpenses(eligible.expenses??[]);
@@ -170,12 +172,12 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  return <section className="cg-fin-manual">
   <div className="cg-fin-toolbar"><div><h1>Budgets & Fund Allocation</h1>
    <p>Original approved ceilings and source-backed commitments. A budget is not cash received.</p></div>
-   <button type="button" onClick={()=>void list()}>Refresh</button></div>
+   <div className="cg-fin-toolbar-actions"><button type="button" disabled={listLoading} onClick={()=>void list()}>Refresh</button>{canManage&&!editorOpen&&<button className="primary" type="button" disabled={busy||Boolean(pending)} onClick={()=>{setSelected(null);setForm(clean());setStage(0);setEditorOpen(true);}}>+ Create Project Budget</button>}{editorOpen&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>{setSelected(null);setEditorOpen(false);}}>Back to Budgets</button>}</div></div>
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {notice&&<p role="status" className="cg-fin-notice">{notice}</p>}
   {pending&&<div className="cg-fin-card"><p>A financial command is unconfirmed. Check it before retrying.</p>
    <button type="button" disabled={busy} onClick={()=>void verify()}>Check original budget request</button></div>}
-  {overview&&<div className="cg-fin-voucher-dashboard">
+  {!editorOpen&&overview&&<div className="cg-fin-voucher-dashboard">
    <div className="cg-fin-voucher-tiles">
     {[
      ["All budgets",String(overview.cards.total)],
@@ -205,22 +207,22 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
    ]:[]).map(([title,value])=><article className="cg-fin-voucher-tile" key={title}>
     <div><p>{title}</p><strong>{currency(value)}</strong></div></article>)}
   </div>
-  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><label className="cg-fin-field">Financial year<select value={selection.yearRef} onChange={e=>updateFilter("yearRef",e.target.value)}><option value="">All</option>{years.map(x=><option key={x.yearRef} value={x.yearRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Branch<select value={selection.branchRef} onChange={e=>updateFilter("branchRef",e.target.value)}><option value="">All</option>{branches.map(x=><option key={x.branchRef} value={x.branchRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Project<select value={selection.projectRef} onChange={e=>updateFilter("projectRef",e.target.value)}><option value="">All</option>{projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label><label className="cg-fin-field">Expense category<select value={selection.category} onChange={e=>updateFilter("category",e.target.value)}><option value="">All</option>{categories.map(x=><option key={x.code} value={x.code}>{x.name}</option>)}</select></label>{(["min","max"] as const).map(k=><label key={k} className="cg-fin-field">{k==="min"?"Min budget (₹)":"Max budget (₹)"}<input inputMode="decimal" maxLength={15} value={selection[k]} onChange={e=>updateFilter(k,e.target.value)}/></label>)}<div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});}}>Reset</button></div></form>
+  {!editorOpen&&<><form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><label className="cg-fin-field">Financial year<select value={selection.yearRef} onChange={e=>updateFilter("yearRef",e.target.value)}><option value="">All</option>{years.map(x=><option key={x.yearRef} value={x.yearRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Branch<select value={selection.branchRef} onChange={e=>updateFilter("branchRef",e.target.value)}><option value="">All</option>{branches.map(x=><option key={x.branchRef} value={x.branchRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Project<select value={selection.projectRef} onChange={e=>updateFilter("projectRef",e.target.value)}><option value="">All</option>{projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label><label className="cg-fin-field">Expense category<select value={selection.category} onChange={e=>updateFilter("category",e.target.value)}><option value="">All</option>{categories.map(x=><option key={x.code} value={x.code}>{x.name}</option>)}</select></label>{(["min","max"] as const).map(k=><label key={k} className="cg-fin-field">{k==="min"?"Min budget (₹)":"Max budget (₹)"}<input inputMode="decimal" maxLength={15} value={selection[k]} onChange={e=>updateFilter(k,e.target.value)}/></label>)}<div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});}}>Reset</button></div></form>
   <div className="cg-fin-table-wrap"><h3>Budget Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Budget</th><th>Category</th>
     <th>Project</th><th>Period</th><th>Ceiling</th><th>Utilized</th><th>Committed</th><th>Available</th><th>Utilization</th><th>Status</th><th>Action</th></tr></thead><tbody>
-    {budgets.map(b=><tr key={b.budgetRef}><td>{b.budgetNumber} · {b.name}</td>
+    {!listLoading&&budgets.map(b=><tr key={b.budgetRef}><td>{b.budgetNumber} · {b.name}</td>
      <td>{categories.find(c=>c.code===b.category)?.name??b.category}</td><td>{b.projectLabel??"General budget"}</td><td>{b.periodStart} to {b.periodEnd}</td>
      <td>{currency(b.ceilingMinor)}</td><td>{b.utilizedMinor==null?"Unavailable":currency(b.utilizedMinor)}</td><td>{b.committedOutstandingMinor==null?"Unavailable":currency(b.committedOutstandingMinor)}</td><td>{b.availableMinor==null?"Unavailable":currency(b.availableMinor)}</td><td>{b.utilizedMinor==null||budgetUtilization(b.utilizedMinor,b.ceilingMinor)===null?"—":budgetUtilization(b.utilizedMinor,b.ceilingMinor)+"%"}</td><td>{b.status}</td>
      <td><button type="button" disabled={busy||Boolean(pending)} onClick={()=>void open(b.budgetRef)}>Open</button></td></tr>)}
    </tbody></table>
-   {!budgets.length&&<p className="cg-fin-empty">No budgets match the selected filters.</p>}
+   {listLoading?<p role="status">Loading budgets…</p>:!budgets.length&&!error&&<p className="cg-fin-empty">No budgets match the selected filters.</p>}
    <div className="cg-fin-paging">
     <button disabled={offset===0} type="button" onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
     <button disabled={next===null} type="button" onClick={()=>setOffset(next??0)}>Next</button>
    </div>
-  </div>
-  {canManage&&<section className="cg-fin-card">
+  </div></>}
+  {canManage&&editorOpen&&<section className="cg-fin-card">
    <div className="cg-fin-toolbar"><h3>{selected?selected.budgetNumber:"Create Budget"}</h3>
     <button type="button" disabled={busy||Boolean(pending)}
      onClick={()=>{setSelected(null);setForm(clean());setStage(0);setError("");}}>

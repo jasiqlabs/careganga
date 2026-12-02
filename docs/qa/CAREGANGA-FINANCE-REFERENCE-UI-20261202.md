@@ -35,3 +35,23 @@ The exact shared helper and regression test file were copied into a local isolat
 4. Test voucher draft/submit/review/return/reject/payment/post; invoice create/approve/receipt; claim draft/evidence/review/settlement; budget creation/review/commit/utilization/reversal; manual balanced journal and reversal; permission-denied and pending-request cases.
 5. Capture side-by-side web and Android screenshots, check responsive controls and confirm dependent donation, membership, payroll, healthcare, project and CSR workflows.
 6. Resolve all issues, then merge only with verified acceptance. Do not run destructive tests against production.
+
+## Continuation: advanced development (2026-12-02)
+- Summary, trends, recent ledger and CSV now accept the same posting-date range, financial year and branch; new assets/liabilities/cash/bank net movements are labelled as movements, not closing balances. Existing scheduled readers keep their default unfiltered date contract.
+- Web/Android dashboard includes role-authorized voucher and invoice approval backlogs (all permitted module scope, not date-filtered) and budget summary (selected year and branch).
+- Invoices & Receipts now exposes the existing personal employment-scoped allowance flow, gated by claims/document permissions. Web retains the allowance workspace state when switching tabs; Android uses the existing allowance screen and back guard. This is not an unrestricted employee allowance register.
+- Account charts use posted expense groups and account kinds, respecting year/branch selection and existing role scope. Native accounts use the existing setup filter contract. Account kind is not payment method.
+- Budget register and overview support year, branch, project, expense group and min/max ceiling; search/status refine the register. Approved top-project summaries reuse the original budget event projection. Web/native open the original budget editor deliberately; stale-response guards and explicit loading/error states retain command safety.
+- Native ledger includes expandable original posted line details.
+## Reference screen comparison (source-level, not rendered)
+| Reference | Source alignment | Remaining visual/functional gaps |
+| --- | --- | --- |
+| Voucher dashboard/editor | cards, chart, filters, item preview, original review | exact multi-column form/labels and attachment presentation |
+| Finance dashboard | KPI cards, date/branch/year filters, two trends, approvals, budget, transactions, shortcuts | reference line charts, payment-mode and project/program filters over all postings, payroll-specific summary, exact card arrangement |
+| Accounts | category, expense head, account type, year/branch filters, setup register | reference payment-mode semantics and exact chart styles/placement |
+| Ledger | filters, original balanced entry, details on web/native | reference-specific columns, exact drawer and table presentation |
+| Invoice & receipts | creation steps, status/search, allowance tab and protected docs | exact settings layout and any administrative all-staff allowance view |
+| Expense management | personal/managed register, filters, claim entry/evidence | mobile managed register parity and exact right rail |
+| Budgets | project filters, amounts, utilization, linked project chart, original create/review/movement | department allocation/funding-source filters and chart, historical utilization trend, exact layout |
+The branch tree has no department module path, and the inspected project/finance model uses project and branch identities, not department associations. A real department allocation requires the canonical department owner and authorization/migration contract; do not label an expense category or branch as a department. Payment methods likewise cannot be inferred from general ledger account kind. No new department or payment-mode facts were fabricated.
+This continuation intentionally did not compile or execute tests, per user instruction; run the existing local QA gate. Compare the desktop video with running web screens and responsive Android views. Source inspection alone cannot establish pixel parity or passing end-to-end tests.

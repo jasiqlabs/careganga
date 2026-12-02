@@ -54,6 +54,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const [from,setFrom]=useState(""),[to,setTo]=useState("");
  const [offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null);
  const [rows,setRows]=useState<Ledger[]>([]);
+ const [detailIndex,setDetailIndex]=useState<number|null>(null);
  const [summary,setSummary]=useState<{incomeMinor:string;expenseMinor:string;
   surplusMinor:string;fundsMinor:string;cashBankMinor:string;assetMinor:string;liabilityMinor:string;cashMinor:string;bankMinor:string}|null>(null);
  const [trends,setTrends]=useState<Trend[]|null>(null);
@@ -82,7 +83,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const load=useCallback(async()=>{
   if(!optionsReady)return;
   const generation=++loadGeneration.current,current=()=>generation===loadGeneration.current;
-  setBusy(true);setError("");setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setRecent(null);setRecentIssue(false);setRows([]);
+  setBusy(true);setError("");setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setRecent(null);setRecentIssue(false);setRows([]);setDetailIndex(null);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("DENIED");
    if(view==="reconciliation"){
@@ -396,6 +397,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
       <Text style={s.muted}>{x.postingDate??""} · {x.description??x.category??""}</Text>
       <Text style={s.text}>Debit: {money(x.netDebitMinor??x.debitMinor??"0")}</Text>
       <Text style={s.text}>Credit: {money(x.netCreditMinor??x.creditMinor??"0")}</Text>
+      {view==="general-ledger"&&<><Action label={detailIndex===i?"Close ledger details":"View ledger details"} secondary onPress={()=>setDetailIndex(v=>v===i?null:i)}/>{detailIndex===i&&<View style={s.card}><Text style={s.heading}>Ledger Entry Details</Text><Text style={s.text}>Category: {x.category??"Unavailable"}</Text><Text style={s.text}>Posting type: {x.postingKind??"Unavailable"}</Text><Text style={s.muted}>Posted journal lines are immutable.</Text></View>}</>}
      </>}
     </View>)}
     {!rows.length&&<Text style={s.muted}>No matching posted lines.</Text>}

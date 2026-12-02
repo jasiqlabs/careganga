@@ -37,6 +37,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
  const [year,setYear]=useState<Year[]>([]),[branches,setBranches]=useState<Branch[]>([]),[projects,setProjects]=useState<ProjectChoice[]>([]);
  const [categories,setCategories]=useState<{code:string;name:string}[]>([]);
  const [selected,setSelected]=useState<Detail|null>(null);
+ const [editorOpen,setEditorOpen]=useState(false),[listLoading,setListLoading]=useState(false);
  const [form,setForm]=useState<Form>(clear());
  const [expenses,setExpenses]=useState<Expense[]>([]);
  const [kind,setKind]=useState("ALLOCATE"),[amount,setAmount]=useState(""),
@@ -52,13 +53,14 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
  const fail=(e:unknown)=>{setError(problem(e));
   if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
  const load=useCallback(async()=>{
-  const generation=++listGeneration.current;setError("");
+  const generation=++listGeneration.current;setError("");setListLoading(true);
   try{
    const x=await request<{budgets:Budget[];nextOffset:number|null}>(token,
     "/api/finance-accounting/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...selection}).toString());
    if(!Array.isArray(x.budgets))throw Error("UNKNOWN");
    if(generation===listGeneration.current){setList(x.budgets);setNext(x.nextOffset);}
-  }catch(e){if(generation===listGeneration.current)fail(e);}
+  }catch(e){if(generation===listGeneration.current){setList([]);setNext(null);fail(e);}}
+  finally{if(generation===listGeneration.current)setListLoading(false);}
  },[token,offset,statusFilter,appliedQuery,selection,onExpired]);
  useEffect(()=>{void load();},[load]);
  const loadOverview=useCallback(async()=>{
@@ -78,14 +80,14 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
   }catch(e){if(alive)fail(e);}})();return()=>{alive=false;};
  },[token,onExpired]);
  useEffect(()=>{const back=BackHandler.addEventListener("hardwareBackPress",()=>{
-  if(selected){setSelected(null);return true;}onExit();return true;});
+  if(busy||pending)return true;if(editorOpen){setEditorOpen(false);setSelected(null);return true;}onExit();return true;});
   return()=>back.remove();
- },[selected,onExit]);
+ },[editorOpen,busy,pending,onExit]);
  async function open(ref:string){
   setBusy(true);setError("");
   try{
    const x=await request<Detail>(token,"/api/finance-accounting/budgets/"+ref);
-   setSelected(x);
+   setSelected(x);setEditorOpen(true);
    if(["DRAFT","RETURNED"].includes(x.status)){
     const branch=branches.find(b=>b.branchRef===x.branchRef);
     setForm({budgetName:x.name,financialYearRef:x.financialYearRef,
@@ -152,7 +154,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
  }
  return <SafeAreaView style={s.screen} edges={["left","right"]}>
   <View style={s.header}><Pressable accessibilityRole="button"
-   onPress={()=>selected?setSelected(null):onExit()}><Text style={s.back}>‹ Back</Text></Pressable>
+   disabled={busy||Boolean(pending)} onPress={()=>{if(editorOpen){setSelected(null);setEditorOpen(false);}else onExit();}}><Text style={s.back}>‹ Back</Text></Pressable>
    <Text accessibilityRole="header" style={s.title}>Budgets & Allocations</Text></View>
   <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
    <Text style={s.muted}>One Foundation budget source and true posted expense utilization.
@@ -178,10 +180,13 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
     <Text style={s.heading}>Budget utilization</Text><View accessibilityRole="progressbar" accessibilityLabel="Posted budget utilization" accessibilityValue={{min:0,max:100,now:Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}} style={{height:10,borderRadius:5,backgroundColor:"#E2E8F0",overflow:"hidden"}}><View style={{height:10,backgroundColor:"#16A34A",width:`${Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}%`}}/></View><Text style={s.muted}>{budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)===null?"No valid approved ceiling":money(overview.utilizedMinor)+" utilized of "+money(overview.totalCeilingMinor)+" approved"}</Text>
    </Card>}
    {overview&&<Card title="Top projects by approved budget">{topProjects.length?topProjects.map((x,i)=><View key={i}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved linked project budgets in this selection.</Text>}</Card>}
-   <Card title="Existing budgets">
+   {canManage&&!editorOpen&&<Action label="+ Create Project Budget" disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setForm(clear());setEditorOpen(true);}}/>}
+   {editorOpen&&<Action label="Back to budgets" secondary disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setEditorOpen(false);}}/>}
+   {!editorOpen&&<Card title="Existing budgets">
     <Action label="Refresh budgets" secondary onPress={()=>{void load();void loadOverview();}}/>
     <Field label="Search budgets" value={query} onChange={v=>setQuery(v.slice(0,80))} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Options label="Financial year" value={selection.yearRef} options={[{ref:"",label:"All"},...year.map(x=>({ref:x.yearRef,label:x.name}))]} onChange={v=>updateFilter("yearRef",v)}/><Options label="Branch" value={selection.branchRef} options={[{ref:"",label:"All"},...branches.map(x=>({ref:x.branchRef,label:x.name}))]} onChange={v=>updateFilter("branchRef",v)}/><Options label="Project" value={selection.projectRef} options={[{ref:"",label:"All"},...projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=>({ref:x.value,label:x.label}))]} onChange={v=>updateFilter("projectRef",v)}/><Options label="Expense category" value={selection.category} options={[{ref:"",label:"All"},...categories.map(x=>({ref:x.code,label:x.name}))]} onChange={v=>updateFilter("category",v)}/><Field label="Min budget (₹)" value={selection.min} onChange={v=>updateFilter("min",v.slice(0,15))} keyboardType="decimal-pad"/><Field label="Max budget (₹)" value={selection.max} onChange={v=>updateFilter("max",v.slice(0,15))} keyboardType="decimal-pad"/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});}}/>
-    {list.map(x=><Pressable accessibilityRole="button" key={x.budgetRef} style={s.card}
+    {listLoading&&<Text style={s.muted}>Loading budgets…</Text>}
+    {!listLoading&&list.map(x=><Pressable accessibilityRole="button" key={x.budgetRef} style={s.card}
       disabled={busy||Boolean(pending)} onPress={()=>void open(x.budgetRef)}>
      <Text style={s.heading}>{x.budgetNumber} · {x.name}</Text>
      <Text style={s.text}>{categories.find(c=>c.code===x.category)?.name??x.category} · {money(x.ceilingMinor)}</Text>
@@ -193,7 +198,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
       onPress={()=>setOffset(v=>Math.max(0,v-40))}/>
      <Action label="Next" secondary disabled={next===null} onPress={()=>setOffset(next??0)}/>
     </View>
-   </Card>
+   </Card>}
    {selected&&<Card title={selected.budgetNumber+" — "+selected.status}>
     {([
      ["Approved ceiling",selected.ceilingMinor],["Allocated (earmarked)",selected.allocatedMinor],
@@ -205,7 +210,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
     {selected.events.slice(0,20).map((x,i)=><Text style={s.muted} key={i}>
      {x.recordedAt.slice(0,10)} · {x.kind} · {money(x.amountMinor)}</Text>)}
    </Card>}
-   {canManage&&<Card title={selected?selected.budgetNumber+" — edit":"Create Foundation budget"}>
+   {canManage&&editorOpen&&<Card title={selected?selected.budgetNumber+" — edit":"Create Foundation budget"}>
     <Action label="New budget" secondary disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setForm(clear());}}/>
     {(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<>
      <Field label="Budget name" value={form.budgetName} onChange={v=>change("budgetName",v)}/>
