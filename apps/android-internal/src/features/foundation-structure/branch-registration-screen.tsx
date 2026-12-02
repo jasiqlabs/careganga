@@ -85,7 +85,8 @@ type BranchDetail = OperatingBranch & {
   evidenceVersions: { fileRef: string; revision: number; classification: string }[];
 };
 
-type BranchAssociation={departmentRef:string;name:string;kind:string;active:boolean;headDisplayName:string|null};
+type BranchAssociation={departmentRef:string;name:string;kind:string;active:boolean;headDisplayName:string|null;description:string;version:number;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headAccountRef:string|null};
+type BranchDepartmentEdit={record:BranchAssociation|null;name:string;kind:string;description:string;openingDate:string;geographyRef:string;parentRef:string;headAccountRef:string;active:boolean};
 type BranchLink={linkRef:string;departmentRef:string;name:string;kind:string;endedAt:string|null};
 type BranchHistory={version:number;changedAt:string};
 type BranchEdit={branchName:string;branchType:string;openingDate:string;postalAddress:string;pinCode:string;latitude:string;longitude:string;officialPhone:string;officialEmail:string;geographyRef:string;managerRef:string};
@@ -204,6 +205,7 @@ export function BranchRegistrationScreen({
   const [operatingTotals, setOperatingTotals] = useState<BranchTotals | null>(null);
   const [selectedOperating, setSelectedOperating] = useState<BranchDetail | null>(null);
   const [branchEdit,setBranchEdit]=useState<BranchEdit|null>(null);
+  const [branchDepartmentEdit,setBranchDepartmentEdit]=useState<BranchDepartmentEdit|null>(null);
   const [branchWrite,setBranchWrite]=useState<BranchWrite|null>(null);
   const [branchAssociations,setBranchAssociations]=useState<BranchAssociation[]>([]);
   const [branchLinks,setBranchLinks]=useState<BranchLink[]>([]);
@@ -374,7 +376,7 @@ export function BranchRegistrationScreen({
     setBusy(true);setMessage("");setBranchWrite(command);
     try{
       await api(token,command.path,command.method,command.body);
-      setBranchWrite(null);setBranchEdit(null);
+      setBranchWrite(null);setBranchEdit(null);setBranchDepartmentEdit(null);
       const detail=await api<BranchDetail>(token,"operating-branches/"+encodeURIComponent(command.branchRef));
       setSelectedOperating(detail);
       await loadBranchAssociations(command.branchRef);await loadOperating();
@@ -977,8 +979,19 @@ export function BranchRegistrationScreen({
                 {(selectedOperating.status==="ACTIVE"?["INACTIVE","CLOSED"]:["ACTIVE","CLOSED"]).map(status=><Pressable key={status} style={styles.button} disabled={busy||!!branchWrite} onPress={()=>Alert.alert("Change operating status","Change status to "+status.toLowerCase()+"?",[{text:"Cancel",style:"cancel"},{text:"Confirm",onPress:()=>changeBranch("branch-workflow/operating-branches/"+selectedOperating.branchRef+"/status","POST",{expectedVersion:selectedOperating.version,status})}])}><Text style={styles.buttonText}>{status==="ACTIVE"?"Activate":status==="INACTIVE"?"Deactivate":"Close branch"}</Text></Pressable>)}
                 <Text style={styles.help}>Application decisions belong to registration review.</Text></View>}
               <View style={styles.card}><Text style={styles.sectionHeading}>Departments and committees</Text>
+                {canManage&&selectedOperating.status==="ACTIVE"&&<Pressable style={styles.button} disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit({record:null,name:"",kind:"DEPARTMENT",description:"",openingDate:"",geographyRef:"",parentRef:"",headAccountRef:"",active:true})}><Text style={styles.buttonText}>New department / committee</Text></Pressable>}
+                {branchDepartmentEdit&&<View style={styles.field}><Text style={styles.label}>{branchDepartmentEdit.record?"Edit branch department":"New branch department"}</Text>
+                  {([["name","Name"],["description","Description"],["openingDate","Opening date (YYYY-MM-DD)"]] as const).map(([key,label])=><View key={key}><Text style={styles.label}>{label}</Text><TextInput style={styles.input} value={branchDepartmentEdit[key]} editable={!busy&&!branchWrite} onChangeText={v=>setBranchDepartmentEdit(old=>old?{...old,[key]:v}:null)}/></View>)}
+                  <NativeCustomDropdown label="Kind" disabled={!!branchDepartmentEdit.record} options={[{value:"DEPARTMENT",label:"Department"},{value:"COMMITTEE",label:"Committee"}]} value={branchDepartmentEdit.kind} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,kind:v}:null)}/>
+                  <NativeCustomDropdown label="Location" options={[{value:"",label:"Not specified"},{value:selectedOperating.geographyRef,label:selectedOperating.areaName??"Branch block"},...(branchDepartmentEdit.record?.geographyRef&&branchDepartmentEdit.record.geographyRef!==selectedOperating.geographyRef?[{value:branchDepartmentEdit.record.geographyRef,label:"Current assigned area"}]:[])]} value={branchDepartmentEdit.geographyRef} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,geographyRef:v}:null)}/>
+                  <NativeCustomDropdown label="Parent" options={[{value:"",label:"None"},...branchAssociations.filter(d=>d.active&&d.departmentRef!==branchDepartmentEdit.record?.departmentRef).map(d=>({value:d.departmentRef,label:d.name})),...(branchDepartmentEdit.record?.parentRef&&!branchAssociations.some(d=>d.departmentRef===branchDepartmentEdit.record?.parentRef)?[{value:branchDepartmentEdit.record.parentRef,label:"Current parent"}]:[])]} value={branchDepartmentEdit.parentRef} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,parentRef:v}:null)}/>
+                  <NativeCustomDropdown label="Head" options={[{value:"",label:"Not assigned"},...managers,...(branchDepartmentEdit.record?.headAccountRef&&!managers.some(m=>m.value===branchDepartmentEdit.record?.headAccountRef)?[{value:branchDepartmentEdit.record.headAccountRef,label:branchDepartmentEdit.record.headDisplayName??"Current head"}]:[])]} value={branchDepartmentEdit.headAccountRef} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,headAccountRef:v}:null)}/>
+                  {!!branchDepartmentEdit.record&&<NativeCustomDropdown label="Status" options={[{value:"ACTIVE",label:"Active"},{value:"INACTIVE",label:"Inactive"}]} value={branchDepartmentEdit.active?"ACTIVE":"INACTIVE"} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,active:v==="ACTIVE"}:null)}/>}
+                  <Pressable style={styles.button} disabled={busy||!!branchWrite||!branchDepartmentEdit.name.trim()} onPress={()=>{const d=branchDepartmentEdit;changeBranch("operating-branches/"+selectedOperating.branchRef+"/departments"+(d.record?"/"+d.record.departmentRef:""),d.record?"PATCH":"POST",{name:d.name,description:d.description,openingDate:d.openingDate||null,geographyRef:d.geographyRef||null,parentRef:d.parentRef||null,headAccountRef:d.headAccountRef||null,...(d.record?{expectedVersion:d.record.version,active:d.active}:{kind:d.kind})});}}><Text style={styles.buttonText}>Save department</Text></Pressable>
+                  <Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit(null)}><Text style={styles.help}>Cancel</Text></Pressable>
+                </View>}
                 {!!associationError&&<Text style={styles.help}>{associationError}</Text>}
-                {branchAssociations.map(d=><View key={d.departmentRef} style={styles.field}><Text style={styles.label}>{d.name}</Text><Text style={styles.help}>{d.kind} · {d.active?"Active":"Inactive"} · {d.headDisplayName??"Not assigned"}</Text></View>)}
+                {branchAssociations.map(d=><View key={d.departmentRef} style={styles.field}><Text style={styles.label}>{d.name}</Text><Text style={styles.help}>{d.kind} · {d.active?"Active":"Inactive"} · {d.headDisplayName??"Not assigned"}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit({record:d,name:d.name,kind:d.kind,description:d.description,openingDate:d.openingDate??"",geographyRef:d.geographyRef??"",parentRef:d.parentRef??"",headAccountRef:d.headAccountRef??"",active:d.active})}><Text style={styles.help}>Edit department</Text></Pressable>}</View>)}
                 {associationNext!==null&&<Pressable style={styles.button} disabled={busy} onPress={()=>void loadBranchAssociations(selectedOperating.branchRef,associationNext)}><Text style={styles.buttonText}>Load more departments</Text></Pressable>}
                 <Text style={styles.sectionHeading}>Foundation department links</Text>
                 {branchLinks.filter(l=>!l.endedAt).map(l=><View key={l.linkRef} style={styles.field}><Text>{l.name}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>Alert.alert("Unlink department","End this department link?",[{text:"Cancel",style:"cancel"},{text:"Unlink",onPress:()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/department-links/"+l.linkRef+"/end","POST",{})}])}><Text style={styles.help}>Unlink</Text></Pressable>}</View>)}
