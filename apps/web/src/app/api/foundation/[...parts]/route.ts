@@ -4,8 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 export const dynamic="force-dynamic";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const actions=new Set(["PROFILE_SAVE","AREA_CREATE","AREA_UPDATE","DEPARTMENT_CREATE",
-  "DEPARTMENT_UPDATE","PARTICIPANT_ADD","PARTICIPANT_END"]);
+  "DEPARTMENT_UPDATE","PARTICIPANT_ADD","PARTICIPANT_END","DEPARTMENT_COMMENT_ADD","DEPARTMENT_DRAFT_SAVE"]);
 function allowed(parts:string[],method:string){
+  if(parts[0]==="department-drafts")return parts.length===1&&method==="POST"||parts.length===2&&UUID.test(parts[1])&&method==="PATCH";
+  if(parts[0]==="department-approvals")return parts.length===4&&parts[1]==="departments"&&UUID.test(parts[2])&&parts[3]==="history"&&method==="GET"||(parts.length===1||parts.length===2&&parts[1]==="creation-options")&&method==="GET"||parts.length===2&&parts[1]==="route"&&method==="POST"||parts.length===4&&UUID.test(parts[2])&&method==="POST"&&((parts[1]==="drafts"&&parts[3]==="submit")||(parts[1]==="cases"&&parts[3]==="decide"));
   if(parts[0]==="branch-access"){
     if(parts.length===2&&parts[1]==="assignments")return method==="GET"||method==="POST";
     if(parts.length===2&&parts[1]==="options")return method==="GET";
@@ -16,6 +18,7 @@ function allowed(parts:string[],method:string){
   if(parts[0]==="operating-branches"){
     if(parts.length===1)return method==="GET";
     if(parts.length===2&&parts[1]==="export")return method==="GET";
+    if(parts.length===3&&parts[1]==="department-associations"&&UUID.test(parts[2]))return method==="GET";
     if(parts.length<2||!UUID.test(parts[1]))return false;
     if(parts.length===2)return method==="GET"||method==="PATCH";
     if(parts.length===3&&["status"].includes(parts[2]))return method==="PATCH";
@@ -69,9 +72,9 @@ function allowed(parts:string[],method:string){
   if(parts.length===2){
     if(parts[0]==="officeholders"&&parts[1]==="options")return method==="GET";
     if(parts[0]==="geography"&&UUID.test(parts[1]))return method==="PATCH";
-    if(parts[0]==="departments"&&UUID.test(parts[1]))return method==="PATCH";
+    if(parts[0]==="departments"&&UUID.test(parts[1]))return method==="GET"||method==="PATCH";
   }
-  if(parts.length===3&&parts[0]==="departments"&&UUID.test(parts[1])&&parts[2]==="participants")
+  if(parts.length===3&&parts[0]==="departments"&&UUID.test(parts[1])&&["participants","comments"].includes(parts[2]))
     return method==="GET"||method==="POST";
   if(parts.length===3&&parts[0]==="changes"&&actions.has(parts[1])&&UUID.test(parts[2]))
     return method==="GET";
@@ -94,7 +97,7 @@ async function proxy(request:NextRequest,parts:string[],method:string){
       const parsed:unknown=await request.json();
       if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw Error("Invalid form");
       body=JSON.stringify(parsed);
-      if(body.length>12000)throw Error("Oversized form");
+      if(body.length>32000)throw Error("Oversized form");
     }catch{return NextResponse.json({message:"Check the form before submitting."},{status:400});}
   }
   const target=new URL("/api/foundation-structure/"+parts.join("/"),backend);

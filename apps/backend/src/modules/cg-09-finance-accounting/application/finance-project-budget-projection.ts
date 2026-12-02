@@ -4,8 +4,8 @@ import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-a
  * Caller establishes current project and finance permissions and branch scope.
  * A missing immutable posted expense proof makes the projection unavailable.
  */
-export async function projectBudgetProjection(tx:PoolClient,a:VerifiedFoundationActor,scope:{all:boolean;branchRefs:string[]},mine:boolean,target:string|null){
- const q=await tx.query<{linked:number;approved:number;ceilingMinor:string;allocatedMinor:string;committedOutstandingMinor:string;utilizedMinor:string;invalid:number}>(`
+export async function projectBudgetProjection(tx:PoolClient,a:VerifiedFoundationActor,scope:{all:boolean;branchRefs:string[]},mine:boolean,target:string|null,department:string|null=null,projectRefs:string[]=[]){
+ const q=await tx.query<{projectRef:string|null;linked:number;approved:number;ceilingMinor:string;allocatedMinor:string;committedOutstandingMinor:string;utilizedMinor:string;invalid:number}>(`
   WITH selected AS(
    SELECT b.id,b.root_realm_id,b.status,b.approved_ceiling_minor,b.branch_id,b.project_ref,b.financial_year_id,b.period_start,b.period_end,b.category_label
    FROM finance_budget b JOIN project p ON p.id=b.project_ref AND p.root_realm_id=b.root_realm_id
@@ -14,6 +14,7 @@ export async function projectBudgetProjection(tx:PoolClient,a:VerifiedFoundation
     AND (b.branch_id IS NULL OR EXISTS(SELECT 1 FROM branch br WHERE br.root_realm_id=b.root_realm_id AND br.id=b.branch_id AND br.status='ACTIVE'))
     AND (NOT $4::boolean OR p.owner_account_ref=$5)
     AND ($6::uuid IS NULL OR p.id=$6)
+    AND ($7::uuid IS NULL OR p.department_ref=$7)
   ), effects AS(
    SELECT e.*,CASE WHEN e.kind<>'UTILIZE' THEN true ELSE EXISTS(
     SELECT 1 FROM journal j JOIN finance_voucher v ON v.root_realm_id=j.root_realm_id AND v.id=j.source_ref
@@ -40,15 +41,17 @@ export async function projectBudgetProjection(tx:PoolClient,a:VerifiedFoundation
     count(*) FILTER(WHERE NOT proven)::int invalid
    FROM effects GROUP BY budget_id
   )
-  SELECT count(*)::int AS linked,count(*) FILTER(WHERE s.status='APPROVED')::int AS approved,
+  SELECT s.project_ref AS "projectRef",count(*)::int AS linked,count(*) FILTER(WHERE s.status='APPROVED')::int AS approved,
    COALESCE(sum(s.approved_ceiling_minor) FILTER(WHERE s.status='APPROVED'),0)::text AS "ceilingMinor",
    COALESCE(sum(m.allocated),0)::text AS "allocatedMinor",
    COALESCE(sum(m.outstanding),0)::text AS "committedOutstandingMinor",
    COALESCE(sum(m.utilized),0)::text AS "utilizedMinor",
    COALESCE(sum(m.invalid+CASE WHEN m.allocated<0 OR m.outstanding<0 THEN 1 ELSE 0 END),0)::int invalid
-  FROM selected s LEFT JOIN movement m ON m.budget_id=s.id`,[a.realmId,scope.all,scope.branchRefs,mine,a.accountId,target]);
- const result=q.rows[0];
- if(!result||result.invalid!==0)throw Error("Original project budget proof requires reconciliation");
- const {invalid,...verified}=result;
- return verified;
+  FROM selected s LEFT JOIN movement m ON m.budget_id=s.id
+  GROUP BY GROUPING SETS((),(s.project_ref))
+  HAVING GROUPING(s.project_ref)=1 OR s.project_ref=ANY($8::uuid[])`,[a.realmId,scope.all,scope.branchRefs,mine,a.accountId,target,department,projectRefs]);
+ const result=q.rows.find(row=>row.projectRef===null);
+ if(!result||result.invalid!==0||q.rows.some(row=>row.invalid!==0))throw Error("Original project budget proof requires reconciliation");
+ const {invalid,projectRef,...verified}=result;
+ return department?{...verified,projectRows:q.rows.filter(row=>row.projectRef!==null).map(({invalid,...row})=>row)}:verified;
 }

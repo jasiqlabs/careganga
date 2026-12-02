@@ -2,7 +2,7 @@
 import {createHash,randomBytes} from "node:crypto";
 import dns from "node:dns";
 try{dns.setDefaultResultOrder?.("ipv4first");}catch{}
-import {readFileSync,readdirSync,mkdirSync,writeFileSync,existsSync,renameSync} from "node:fs";
+import {readFileSync,readdirSync,mkdirSync,writeFileSync,existsSync,renameSync,realpathSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -342,6 +342,14 @@ async function prepareDeployment(){
       await grantUpgradeTablesRuntime(owner,roles.runtimeRole,pending);
       if(pending.some(x=>x.filename==="10010_cg19_application_notifications.sql"))
        await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
+      if(pending.some(x=>x.filename==="10020_cg02_department_business_codes.sql"))
+       await owner.query("GRANT USAGE ON SEQUENCE public.cg02_department_code_seq TO "+ident(roles.runtimeRole));
+      if(pending.some(x=>x.filename==="10023_cg19_department_compliance.sql"))
+       await owner.query("GRANT SELECT,INSERT ON TABLE public.cg19_department_evidence_event TO "+ident(roles.runtimeRole));
+      if(pending.some(x=>x.filename==="10024_cg02_department_drafts_approval.sql")){
+       await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg02_department_draft TO "+ident(roles.runtimeRole));
+       await owner.query("GRANT SELECT,INSERT ON TABLE public.cg02_department_draft_revision TO "+ident(roles.runtimeRole));
+      }
      }
      requireLedger(await ledger(owner),release.current);
     });
@@ -382,7 +390,7 @@ async function upgrade(){
  }));
 }
 export {cleanDump,requireLedger,requirePrefix,disposable,direct,order,assertAtomicUpgrade,validateUpgrades,readRelease,loadBundle,deploymentPlan,assertSameDatabase,prepareDeployment};
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
+if(process.argv[1]&&realpathSync(resolve(process.argv[1]))===realpathSync(fileURLToPath(import.meta.url)))try{
  switch(process.argv[2]){
   case "contract": {const {current}=readRelease({verifyArchive:true});mkdirSync(dirname(contractFile),{recursive:true});writeFileSync(contractFile,JSON.stringify(current)+"\n");break;}
   case "generate": await generate();break;

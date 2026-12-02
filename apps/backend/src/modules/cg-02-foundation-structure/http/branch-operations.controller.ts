@@ -11,12 +11,17 @@ export class BranchOperationsController{
   }
   @Get()
   list(@Headers("authorization")bearer:string,@Query("offset")offset?:string,
-    @Query("status")status?:string,@Query("search")search?:string){
-    return this.operations.list(bearer,this.offset(offset),status,search??"");
+    @Query("status")status?:string,@Query("search")search?:string,@Query("type")type?:string,@Query("state")state?:string,@Query("district")district?:string,@Query("manager")manager?:string,@Query("from")from?:string,@Query("to")to?:string){
+    return this.operations.list(bearer,this.offset(offset),status,search??"",{type,state,district,manager,from,to});
   }
   @Get("export")
   exportPage(@Headers("authorization")bearer:string,@Query("offset")offset?:string){
     return this.operations.exportPage(bearer,this.offset(offset));
+  }
+  @Get("department-associations/:departmentRef")
+  departmentAssociations(@Headers("authorization")bearer:string,@Param("departmentRef")departmentRef:string,
+    @Query("offset")offset?:string,@Query("search")search?:string){
+    return this.operations.departmentAssociations(bearer,departmentRef,this.offset(offset),search??"");
   }
   @Get(":branchRef")
   detail(@Headers("authorization")bearer:string,@Param("branchRef")branchRef:string){

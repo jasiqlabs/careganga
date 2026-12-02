@@ -15,7 +15,7 @@ test("US-001-QA01: Foundation legal/contact details, geography hierarchy and Fou
   const service = backend("src/modules/cg-02-foundation-structure/application/foundation-structure.service.ts");
   const sql = backend("db/migrations/0201_cg02_foundation_structure.sql");
   const webPanel = web("features/foundation-structure/foundation-structure-panel.tsx");
-  const webPage = web("app/(admin)/admin/foundation/page.tsx");
+  const webPage = web("features/foundation-structure/foundation-structure-page.tsx");
 
   // Profile management
   assert.match(service, /async saveProfile\(/);
@@ -43,7 +43,7 @@ test("US-001-QA01: Foundation legal/contact details, geography hierarchy and Fou
 test("US-001-QA02: Revoked, unprivileged or out-of-scope actor denies mutation and prevents private data leaks", () => {
   const service = backend("src/modules/cg-02-foundation-structure/application/foundation-structure.service.ts");
   const controller = backend("src/modules/cg-02-foundation-structure/http/foundation-structure.controller.ts");
-  const webPage = web("app/(admin)/admin/foundation/page.tsx");
+  const webPage = web("features/foundation-structure/foundation-structure-page.tsx");
 
   assert.match(service, /requireAction\(bearer,action\)/);
   assert.match(service, /foundation\.profile\.manage/);
@@ -94,7 +94,7 @@ test("US-001-QA06: Correct screen scope U21-U22 branded tokens, drawers, respons
 
   assert.match(webPanel, /departmentEditorOpen/);
   assert.match(webPanel, /officeholders/);
-  assert.match(webPanel, /departmentDialogRef/);
+  assert.match(webPanel, /cg-reference-dept-editor/);
   assert.match(webPanel, /officeholderSearch/);
 });
 
@@ -304,4 +304,28 @@ test("US-002-QA16: Approved-branch operational updates and immutable approval re
   assert.match(webOps, /mutate\(/);
   assert.match(webOps, /expectedVersion:\s*selected\.version/);
   assert.match(nativeStaff, /BranchStaffAccessNative/);
+});
+
+test("US-002-QA13 extension: department-side branch associations reuse protected branch commands",()=>{
+  const service=backend("src/modules/cg-02-foundation-structure/application/branch-operations.service.ts");
+  const controller=backend("src/modules/cg-02-foundation-structure/http/branch-operations.controller.ts");
+  const foundation=backend("src/modules/cg-02-foundation-structure/application/foundation-structure.service.ts");
+  const proxy=web("app/api/foundation/[...parts]/route.ts");
+  const panel=web("features/foundation-structure/foundation-structure-panel.tsx");
+  const mobile=native("features/foundation-structure/foundation-structure-screen.tsx");
+  assert.match(service,/async departmentAssociations\(/);
+  assert.match(service,/requireAction\(bearer,"foundation.departments.view"\)/);
+  assert.match(service,/currentStaffBranchRefs\(client,actor.realmId,actor.accountId\)/);
+  assert.match(service,/l.foundation_department_id=\$2 AND l.ended_at IS NULL/);
+  assert.match(controller,/@Get\("department-associations\/:departmentRef"\)/);
+  assert.match(proxy,/parts\[1\]==="department-associations"&&UUID.test\(parts\[2\]\)/);
+  assert.match(foundation,/scope_kind='FOUNDATION' AND parent_department_id=\$2/);
+  for(const source of [panel,mobile]){
+    assert.match(source,/operating-branches\/department-associations\//);
+    assert.match(source,/department-links/);
+    assert.match(source,/DEPARTMENT_BRANCH_LINK/);
+    assert.match(source,/DEPARTMENT_BRANCH_UNLINK/);
+    assert.match(source,/await send\(pending\);return;/);
+    assert.match(source,/moreSubdepartments/);
+  }
 });

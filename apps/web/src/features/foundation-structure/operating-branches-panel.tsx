@@ -56,10 +56,13 @@ type Branch = {
   version: number;
   branchType: string;
   openingDate: string | null;
-  areaName: string;
-  managerName: string;
+  areaName: string | null;
+  stateName: string | null;
+  districtName: string | null;
+  managerName: string | null;
 };
 
+type BranchDirectoryAnalytics={stateCount:number;stateSummary:{value:string;label:string;total:number}[];districtOptions:{value:string;label:string;stateRef:string}[];managerOptions:{value:string;label:string}[];staffCount:number|null;};
 type BranchTotals = {
   total: number;
   active: number;
@@ -73,6 +76,7 @@ type BranchTypeSummary = {
 };
 
 type BranchDetail = Branch & {
+  staffCount: number | null;
   openingDate: string | null;
   geographyRef: string;
   postalAddress: string;
@@ -185,7 +189,8 @@ export function OperatingBranchesPanel({
   const [stateFilter, setStateFilter] = useState("ALL");
   const [districtFilter, setDistrictFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
-  const [regionFilter, setRegionFilter] = useState("ALL");
+  const [appliedFilters,setAppliedFilters]=useState({type:"ALL",state:"ALL",district:"ALL",manager:"ALL",from:"",to:""});
+  const [analytics,setAnalytics]=useState<BranchDirectoryAnalytics|null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [managerFilter, setManagerFilter] = useState("ALL");
@@ -255,18 +260,19 @@ export function OperatingBranchesPanel({
         nextOffset: number | null;
         totals: BranchTotals;
         branchTypes: BranchTypeSummary[];
-      }>(
+      } & BranchDirectoryAnalytics>(
         "/operating-branches?offset=" +
           offset +
           (filter !== "ALL" ? "&status=" + encodeURIComponent(filter) : "") +
-          (searchApplied ? "&search=" + encodeURIComponent(searchApplied) : "")
+          (searchApplied ? "&search=" + encodeURIComponent(searchApplied) : "") +
+          Object.entries(appliedFilters).filter(([,value])=>value&&value!=="ALL").map(([key,value])=>"&"+key+"="+encodeURIComponent(value)).join("")
       );
       setRows((prev) => (offset === 0 ? result.branches : [...prev, ...result.branches]));
       setTotals(result.totals);
-      setBranchTypes(result.branchTypes);
+      setBranchTypes(result.branchTypes);setAnalytics(result);
       setNext(result.nextOffset);
     },
-    [statusFilter, searchApplied]
+    [statusFilter, searchApplied,appliedFilters]
   );
 
   useEffect(() => {
@@ -274,7 +280,7 @@ export function OperatingBranchesPanel({
     void load(0)
       .catch(() => {
         if (live) {
-          setRows([]);
+          setRows([]);setTotals(null);setAnalytics(null);setBranchTypes([]);
           setError("Operating branches cannot be verified.");
         }
       })
@@ -418,6 +424,8 @@ export function OperatingBranchesPanel({
     }
   }
 
+  async function exportAll(){if(busy)return;setBusy(true);setError("");try{const parts:string[]=[];let offset:number|null=0;do{const page:{csv:string;nextOffset:number|null}=await req("/operating-branches/export?offset="+offset);parts.push(parts.length?page.csv.slice(page.csv.indexOf("\r\n")+2):page.csv);if(page.nextOffset!==null&&page.nextOffset<=offset)throw Error("Invalid export page");offset=page.nextOffset;}while(offset!==null&&offset<=50000);if(offset!==null)throw Error("Export exceeds supported limit");const url=URL.createObjectURL(new Blob([parts.join("\r\n")],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="CareGanga-approved-branches.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError("Branch export could not be verified.");}finally{setBusy(false);}}
+
   // Derived filter options from real data
   const statusOptions: DropdownOption[] = [
     { value: "ALL", label: "All Status" },
@@ -426,61 +434,11 @@ export function OperatingBranchesPanel({
     { value: "CLOSED", label: "Closed" }
   ];
 
-  const stateOptions: DropdownOption[] = useMemo(() => {
-    const uniqueStates = Array.from(
-      new Set(rows.map((r) => r.areaName.split(",").pop()?.trim() || r.areaName).filter(Boolean))
-    );
-    return [
-      { value: "ALL", label: "All States" },
-      ...uniqueStates.map((s) => ({ value: s, label: s }))
-    ];
-  }, [rows]);
-
-  const districtOptions: DropdownOption[] = useMemo(() => {
-    const uniqueDistricts = Array.from(
-      new Set(rows.map((r) => r.areaName.split(",")[0]?.trim() || r.areaName).filter(Boolean))
-    );
-    return [
-      { value: "ALL", label: stateFilter === "ALL" ? "Select a state first" : "All Districts" },
-      ...uniqueDistricts.map((d) => ({ value: d, label: d }))
-    ];
-  }, [rows, stateFilter]);
-
-  const typeOptions: DropdownOption[] = useMemo(() => {
-    const types = Array.from(new Set(rows.map((r) => r.branchType).filter(Boolean)));
-    return [
-      { value: "ALL", label: "All Types" },
-      ...types.map((t) => ({ value: t, label: t }))
-    ];
-  }, [rows]);
-
-  const regionOptions: DropdownOption[] = [
-    { value: "ALL", label: "All Regions" },
-    { value: "NORTH_EAST", label: "North-East Region" },
-    { value: "EAST", label: "East Region" },
-    { value: "WEST", label: "West Region" },
-    { value: "SOUTH", label: "South Region" }
-  ];
-
-  const managerDropdownOptions: DropdownOption[] = useMemo(() => {
-    return [
-      { value: "ALL", label: "All Managers" },
-      ...managers.map((m) => ({ value: m.value, label: m.label }))
-    ];
-  }, [managers]);
-
-  // Filtered rows for client-side state/district/type refinements
-  const filteredRows = useMemo(() => {
-    return rows.filter((r) => {
-      if (typeFilter !== "ALL" && r.branchType !== typeFilter) return false;
-      if (stateFilter !== "ALL" && !r.areaName.toLowerCase().includes(stateFilter.toLowerCase())) return false;
-      if (districtFilter !== "ALL" && !r.areaName.toLowerCase().includes(districtFilter.toLowerCase())) return false;
-      if (dateFrom && r.openingDate && r.openingDate < dateFrom) return false;
-      if (dateTo && r.openingDate && r.openingDate > dateTo) return false;
-      return true;
-    });
-  }, [rows, typeFilter, stateFilter, districtFilter, dateFrom, dateTo]);
-
+  const stateOptions: DropdownOption[] = [{value:"ALL",label:"All States"},...(analytics?.stateSummary??[]).map(({value,label})=>({value,label}))];
+  const districtOptions: DropdownOption[] = [{value:"ALL",label:stateFilter==="ALL"?"Select a state first":"All Districts"},...(analytics?.districtOptions??[]).filter(d=>d.stateRef===stateFilter).map(({value,label})=>({value,label}))];
+  const typeOptions: DropdownOption[] = [{value:"ALL",label:"All Types"},...branchTypes.map(t=>({value:t.name,label:t.name}))];
+  const managerDropdownOptions: DropdownOption[] = [{value:"ALL",label:"All Managers"},...(analytics?.managerOptions??[])];
+  const filteredRows=rows;
   // Donut chart calculations
   const totalBranchesCount = totals?.total || rows.length || 0;
   const activeCount = totals?.active ?? rows.filter((r) => r.status === "ACTIVE").length;
@@ -491,15 +449,7 @@ export function OperatingBranchesPanel({
   const inactivePct = totalBranchesCount ? Math.round((inactiveCount / totalBranchesCount) * 100) : 0;
   const closedPct = totalBranchesCount ? Math.round((closedCount / totalBranchesCount) * 100) : 0;
 
-  // States summary calculation
-  const statesSummary = useMemo(() => {
-    const map: Record<string, number> = {};
-    rows.forEach((r) => {
-      const state = r.areaName.split(",").pop()?.trim() || "West Bengal";
-      map[state] = (map[state] || 0) + 1;
-    });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [rows]);
+  const statesSummary=(analytics?.stateSummary??[]).slice(0,5).map(s=>[s.label,s.total] as const);
 
   // If + Add New Branch is clicked, toggle the 7-stage wizard
   if (isWizardOpen) {
@@ -584,14 +534,14 @@ export function OperatingBranchesPanel({
               </span>
             </div>
             <h1 className="cg-hero-name">{selected.branchName}</h1>
-            <span className="cg-hero-type">{selected.branchType || "Regional Office"}</span>
+            <span className="cg-hero-type">{selected.branchType || "Unspecified"}</span>
             <p className="cg-hero-quote">“Empowering Communities for a Better Tomorrow”</p>
 
             {canManage && (
               <button
                 type="button"
                 className="cg-btn-edit-branch"
-                onClick={() => setIsEditModalOpen(true)}
+                disabled={busy||unknown||selected.status!=="ACTIVE"} onClick={() => setIsEditModalOpen(true)}
               >
                 <Pencil size={14} /> Edit Branch Details
               </button>
@@ -602,15 +552,15 @@ export function OperatingBranchesPanel({
                 <MapPin size={14} color="#64748B" />
                 {selected.postalAddress
                   ? `${selected.postalAddress}, ${selected.areaName}`
-                  : selected.areaName || "West Bengal"}
+                  : selected.areaName || "—"}
               </span>
               <span className="cg-hero-meta-item">
                 <Calendar size={14} color="#64748B" />
-                Established: {selected.openingDate || "16 Nov 2026"}
+                Established: {selected.openingDate || "—"}
               </span>
               <span className="cg-hero-meta-item">
                 <Compass size={14} color="#64748B" />
-                Region: North-East Region
+                Region: Not specified
               </span>
             </div>
           </div>
@@ -620,7 +570,7 @@ export function OperatingBranchesPanel({
             <div className="cg-map-header">
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  selected.postalAddress || selected.areaName
+                  selected.postalAddress || selected.areaName || ""
                 )}`}
                 target="_blank"
                 rel="noreferrer"
@@ -637,7 +587,7 @@ export function OperatingBranchesPanel({
                 onClick={() =>
                   window.open(
                     `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      selected.postalAddress || selected.areaName
+                      selected.postalAddress || selected.areaName || ""
                     )}`,
                     "_blank"
                   )
@@ -657,8 +607,8 @@ export function OperatingBranchesPanel({
             </div>
             <div className="cg-kpi-content">
               <span className="cg-kpi-label">Total Staff</span>
-              <span className="cg-kpi-value">{selected.managerName ? 1 : 0}</span>
-              <span className="cg-kpi-subtext">↑ 100%</span>
+              <span className="cg-kpi-value">{selected.staffCount ?? "—"}</span>
+              <span className="cg-kpi-subtext muted">Current data only</span>
             </div>
           </div>
 
@@ -668,8 +618,8 @@ export function OperatingBranchesPanel({
             </div>
             <div className="cg-kpi-content">
               <span className="cg-kpi-label">Volunteers</span>
-              <span className="cg-kpi-value">2</span>
-              <span className="cg-kpi-subtext">↑ 100%</span>
+              <span className="cg-kpi-value">—</span>
+              <span className="cg-kpi-subtext muted">Current data only</span>
             </div>
           </div>
 
@@ -679,8 +629,8 @@ export function OperatingBranchesPanel({
             </div>
             <div className="cg-kpi-content">
               <span className="cg-kpi-label">Active Members</span>
-              <span className="cg-kpi-value">1</span>
-              <span className="cg-kpi-subtext">↑ 100%</span>
+              <span className="cg-kpi-value">—</span>
+              <span className="cg-kpi-subtext muted">Current data only</span>
             </div>
           </div>
 
@@ -690,8 +640,8 @@ export function OperatingBranchesPanel({
             </div>
             <div className="cg-kpi-content">
               <span className="cg-kpi-label">Total Projects</span>
-              <span className="cg-kpi-value">0</span>
-              <span className="cg-kpi-subtext muted">↑ 0%</span>
+              <span className="cg-kpi-value">—</span>
+              <span className="cg-kpi-subtext muted">Current data only</span>
             </div>
           </div>
 
@@ -701,7 +651,7 @@ export function OperatingBranchesPanel({
             </div>
             <div className="cg-kpi-content">
               <span className="cg-kpi-label">Total Budget</span>
-              <span className="cg-kpi-value">₹ 0</span>
+              <span className="cg-kpi-value">—</span>
             </div>
           </div>
 
@@ -711,7 +661,7 @@ export function OperatingBranchesPanel({
             </div>
             <div className="cg-kpi-content">
               <span className="cg-kpi-label">Funds Received</span>
-              <span className="cg-kpi-value">₹ 0</span>
+              <span className="cg-kpi-value">—</span>
             </div>
           </div>
         </section>
@@ -744,21 +694,21 @@ export function OperatingBranchesPanel({
             className={`cg-detail-tab-btn ${activeTab === "projects" ? "active" : ""}`}
             onClick={() => setActiveTab("projects")}
           >
-            <Briefcase size={16} /> Projects (0)
+            <Briefcase size={16} /> Projects
           </button>
           <button
             type="button"
             className={`cg-detail-tab-btn ${activeTab === "members" ? "active" : ""}`}
             onClick={() => setActiveTab("members")}
           >
-            <UserCheck size={16} /> Members (1)
+            <UserCheck size={16} /> Members
           </button>
           <button
             type="button"
             className={`cg-detail-tab-btn ${activeTab === "volunteers" ? "active" : ""}`}
             onClick={() => setActiveTab("volunteers")}
           >
-            <HandHeart size={16} /> Volunteers (2)
+            <HandHeart size={16} /> Volunteers
           </button>
           <button
             type="button"
@@ -796,6 +746,31 @@ export function OperatingBranchesPanel({
           </div>
         )}
 
+        {activeTab==="departments"&&<div className="cg-card">
+          <h3 className="cg-card-title">Branch departments and committees</h3>
+          {canManage&&selected.status==="ACTIVE"&&<button type="button" className="cg-btn-add" disabled={busy||unknown} onClick={()=>{setEditDepartment(null);setDeptName("");setDeptKind("DEPARTMENT");setDeptDesc("");setDeptOpeningDate("");setDeptGeo("");setDeptParent("");setDeptHead("");setDeptActive(true);setDepartmentDrawerOpen(true);}}>New department / committee</button>}
+          {departmentDrawerOpen&&<div className="cg-info-card"><h3>{editDepartment?"Edit branch department":"New branch department / committee"}</h3>
+            <label>Name<input className="cg-input-field" value={deptName} onChange={e=>setDeptName(e.target.value)}/></label>
+            <label>Kind<select disabled={!!editDepartment} value={deptKind} onChange={e=>setDeptKind(e.target.value)}><option value="DEPARTMENT">Department</option><option value="COMMITTEE">Committee</option></select></label>
+            <label>Description<textarea value={deptDesc} onChange={e=>setDeptDesc(e.target.value)}/></label>
+            <label>Opening date<input type="date" value={deptOpeningDate} onChange={e=>setDeptOpeningDate(e.target.value)}/></label>
+            <label>Location<select value={deptGeo} onChange={e=>setDeptGeo(e.target.value)}><option value="">Not specified</option><option value={selected.geographyRef}>{selected.areaName??"Branch block"}</option>{editDepartment?.geographyRef&&editDepartment.geographyRef!==selected.geographyRef&&<option value={editDepartment.geographyRef}>Current assigned area</option>}</select></label>
+            <label>Parent<select value={deptParent} onChange={e=>setDeptParent(e.target.value)}><option value="">None</option>{departments.filter(d=>d.active&&d.departmentRef!==editDepartment?.departmentRef).map(d=><option key={d.departmentRef} value={d.departmentRef}>{d.name}</option>)}{editDepartment?.parentRef&&!departments.some(d=>d.departmentRef===editDepartment.parentRef)&&<option value={editDepartment.parentRef}>Current parent</option>}</select></label>
+            <label>Head<select value={deptHead} onChange={e=>setDeptHead(e.target.value)}><option value="">Not assigned</option>{managers.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}{editDepartment?.headAccountRef&&!managers.some(m=>m.value===editDepartment.headAccountRef)&&<option value={editDepartment.headAccountRef}>{editDepartment.headDisplayName??"Current head"}</option>}</select></label>
+            {editDepartment&&<label><input type="checkbox" checked={deptActive} onChange={e=>setDeptActive(e.target.checked)}/>Active</label>}
+            <button type="button" disabled={busy||unknown||!deptName.trim()} onClick={()=>void mutate(editDepartment?"PATCH":"POST",baseRef+"/departments"+(editDepartment?"/"+editDepartment.departmentRef:""),{name:deptName,description:deptDesc,openingDate:deptOpeningDate||null,geographyRef:deptGeo||null,parentRef:deptParent||null,headAccountRef:deptHead||null,...(editDepartment?{expectedVersion:editDepartment.version,active:deptActive}:{kind:deptKind})})}>Save</button>
+            <button type="button" disabled={busy||unknown} onClick={()=>setDepartmentDrawerOpen(false)}>Cancel</button>
+          </div>}
+          {departments.map(d=><div key={d.departmentRef} className="cg-activity-item"><div><strong>{d.name}</strong><p>{label(d.kind)} · {d.active?"Active":"Inactive"} · {d.headDisplayName??"Not assigned"}</p></div>{canManage&&selected.status==="ACTIVE"&&<button type="button" disabled={busy||unknown} onClick={()=>{setEditDepartment(d);setDeptName(d.name);setDeptKind(d.kind);setDeptDesc(d.description);setDeptOpeningDate(d.openingDate??"");setDeptGeo(d.geographyRef??"");setDeptParent(d.parentRef??"");setDeptHead(d.headAccountRef??"");setDeptActive(d.active);setDepartmentDrawerOpen(true);}}>Edit</button>}<button type="button" disabled={busy||unknown} onClick={()=>{setFocusedDept(d.departmentRef);setParticipants([]);void req<{participants:Participant[]}>(baseRef+"/departments/"+d.departmentRef+"/participants").then(r=>setParticipants(r.participants)).catch(e=>setError(e.message));}}>Officeholders</button></div>)}
+          {!!focusedDept&&<div className="cg-info-card"><h3>Officeholders</h3>{participants.map(p=><div key={p.participationRef}>{p.displayName??"Account"} · {p.officeRole} · {p.activeUntil?"Ended":"Current"}{canManage&&selected.status==="ACTIVE"&&!p.activeUntil&&<button type="button" disabled={busy||unknown} onClick={()=>void mutate("POST",baseRef+"/departments/"+focusedDept+"/participants/"+p.participationRef+"/end",{})}>End assignment</button>}</div>)}{canManage&&selected.status==="ACTIVE"&&departments.some(d=>d.departmentRef===focusedDept&&d.active)&&<div><select aria-label="Officeholder account" value={participantAccount} onChange={e=>setParticipantAccount(e.target.value)}><option value="">Select eligible account</option>{managers.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}</select><input aria-label="Office role" placeholder="Office role" value={participantRole} onChange={e=>setParticipantRole(e.target.value)}/><button type="button" disabled={busy||unknown||!participantAccount||!participantRole.trim()} onClick={()=>void mutate("POST",baseRef+"/departments/"+focusedDept+"/participants",{accountRef:participantAccount,officeRole:participantRole})}>Assign officeholder</button></div>}</div>}
+          {nextDepartmentOffset!==null&&<button type="button" disabled={busy||unknown} onClick={()=>void req<{departments:Department[];nextOffset:number|null}>(baseRef+"/departments?offset="+nextDepartmentOffset).then(r=>{setDepartments(old=>[...old,...r.departments]);setNextDepartmentOffset(r.nextOffset);}).catch(e=>setError(e.message))}>Load more</button>}
+          <h3 className="cg-card-title">Foundation department links</h3>
+          {links.filter(l=>!l.endedAt).map(l=><div key={l.linkRef}><span>{l.name} · {label(l.kind)}</span>{canManage&&selected.status==="ACTIVE"&&<button type="button" disabled={busy||unknown} onClick={()=>{if(window.confirm("End this department link?"))void mutate("POST",baseRef+"/department-links/"+l.linkRef+"/end",{});}}>Unlink</button>}</div>)}
+          {canManage&&selected.status==="ACTIVE"&&<div><select aria-label="Foundation department" value={foundationLink} onChange={e=>setFoundationLink(e.target.value)}><option value="">Select a department or committee</option>{foundationDepartments.filter(d=>!links.some(l=>!l.endedAt&&l.departmentRef===d.value)).map(d=><option key={d.value} value={d.value}>{d.label}</option>)}</select><button type="button" disabled={!foundationLink||busy||unknown} onClick={()=>void mutate("POST",baseRef+"/department-links",{departmentRef:foundationLink})}>Link department</button></div>}
+        </div>}
+        {activeTab==="documents"&&<div className="cg-card"><h3 className="cg-card-title">Verified branch evidence</h3>{selected.evidenceVersions.map((e,i)=><div key={e.fileRef}>{label(e.classification)} · Revision {e.revision}</div>)}{selected.evidenceVersions.length===0&&<p>No verified evidence recorded.</p>}</div>}
+        {["projects","members","volunteers","finance"].includes(activeTab)&&<div className="cg-card"><p>Verified records from the responsible module are not available in this branch view.</p></div>}
+
         {/* Tab Content: Overview (Default) */}
         {activeTab === "overview" && (
           <>
@@ -809,7 +784,7 @@ export function OperatingBranchesPanel({
                 <button
                   type="button"
                   className="cg-toggle-link"
-                  onClick={() => setIsEditModalOpen(true)}
+                  disabled={busy||unknown||selected.status!=="ACTIVE"} onClick={() => setIsEditModalOpen(true)}
                 >
                   <Pencil size={12} /> Edit
                 </button>
@@ -830,20 +805,20 @@ export function OperatingBranchesPanel({
                 <tr>
                   <td className="cg-info-label">Branch Type</td>
                   <td className="cg-info-separator">:</td>
-                  <td className="cg-info-value">{selected.branchType || "Regional Office"}</td>
+                  <td className="cg-info-value">{selected.branchType || "Unspecified"}</td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">State</td>
                   <td className="cg-info-separator">:</td>
                   <td className="cg-info-value">
-                    {selected.areaName.split(",").pop()?.trim() || "West Bengal"}
+                    {selected.stateName ?? "—"}
                   </td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">District</td>
                   <td className="cg-info-separator">:</td>
                   <td className="cg-info-value">
-                    {selected.areaName.split(",")[0]?.trim() || "Bankura"}
+                    {selected.districtName ?? "—"}
                   </td>
                 </tr>
                 <tr>
@@ -854,22 +829,22 @@ export function OperatingBranchesPanel({
                 <tr>
                   <td className="cg-info-label">Incharge / Branch Manager</td>
                   <td className="cg-info-separator">:</td>
-                  <td className="cg-info-value">{selected.managerName || "Super Admin"}</td>
+                  <td className="cg-info-value">{selected.managerName || "Not assigned"}</td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">Contact Number</td>
                   <td className="cg-info-separator">:</td>
-                  <td className="cg-info-value">{selected.officialPhone || "9876543210"}</td>
+                  <td className="cg-info-value">{selected.officialPhone || "—"}</td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">Email</td>
                   <td className="cg-info-separator">:</td>
-                  <td className="cg-info-value">{selected.officialEmail || "a@careganga.com"}</td>
+                  <td className="cg-info-value">{selected.officialEmail || "—"}</td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">Establishment Date</td>
                   <td className="cg-info-separator">:</td>
-                  <td className="cg-info-value">{selected.openingDate || "16 Nov 2026"}</td>
+                  <td className="cg-info-value">{selected.openingDate || "—"}</td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">Status</td>
@@ -889,14 +864,7 @@ export function OperatingBranchesPanel({
             <div className="cg-card-header">
               <h3 className="cg-card-title">Key Contacts / Team</h3>
               <div style={{ display: "flex", gap: "0.5rem" }}>
-                <button
-                  type="button"
-                  className="cg-btn-export"
-                  style={{ height: "28px", fontSize: "0.75rem" }}
-                  onClick={() => setMessage("Employee assignment ready.")}
-                >
-                  <Plus size={12} /> Add Employee
-                </button>
+                
                 <button
                   type="button"
                   className="cg-toggle-link"
@@ -908,204 +876,35 @@ export function OperatingBranchesPanel({
             </div>
 
             <div className="cg-manager-profile-card">
-              <div className="cg-avatar-circle">SA</div>
+              <div className="cg-avatar-circle">{selected.managerName?.slice(0,2).toUpperCase()??"—"}</div>
               <div className="cg-manager-info">
-                <span className="cg-manager-name">{selected.managerName || "Super Admin"}</span>
+                <span className="cg-manager-name">{selected.managerName || "Not assigned"}</span>
                 <div className="cg-manager-role-row">
                   <span>Branch Manager</span>
-                  <span className="cg-status-badge active" style={{ padding: "0.1rem 0.4rem", fontSize: "0.65rem" }}>
-                    Active
-                  </span>
+                  
                 </div>
                 <span className="cg-manager-contact-link">
-                  <Mail size={12} /> {selected.officialEmail || "admin@gmail.com"}
+                  <Mail size={12} /> {selected.officialEmail || "—"}
                 </span>
                 <span className="cg-manager-contact-link">
-                  <Phone size={12} /> {selected.officialPhone || "+91 98765 43210"}
+                  <Phone size={12} /> {selected.officialPhone || "—"}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Column 3: Branch Performance & Project Status */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-            {/* Branch Performance */}
-            <div className="cg-info-card">
-              <div className="cg-card-header">
-                <h3 className="cg-card-title">Branch Performance</h3>
-                <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: 500 }}>This Year ▾</span>
-              </div>
-              <div style={{ display: "flex", gap: "1rem", fontSize: "0.75rem", marginBottom: "0.75rem" }}>
-                <span style={{ display: "flex", alignItems: "center", gap: "0.3rem", color: "#16A34A" }}>
-                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#16A34A" }}></span> Revenue Received
-                </span>
-                <span style={{ display: "flex", alignItems: "center", gap: "0.3rem", color: "#2563EB" }}>
-                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#2563EB" }}></span> Budget Utilised
-                </span>
-              </div>
-              <div style={{ height: "100px", background: "#F8FAFC", borderRadius: "8px", border: "1px dashed #CBD5E1", display: "flex", alignItems: "flex-end", justifyContent: "space-between", padding: "0.5rem" }}>
-                {["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m, i) => (
-                  <div key={m} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.2rem", flex: 1 }}>
-                    <div style={{ width: "6px", height: `${(i % 3 + 1) * 15}px`, background: "#93C5FD", borderRadius: "2px" }}></div>
-                    <span style={{ fontSize: "0.65rem", color: "#94A3B8" }}>{m}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Project Status */}
-            <div className="cg-info-card">
-              <h3 className="cg-card-title" style={{ marginBottom: "0.75rem" }}>Project Status</h3>
-              <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-                <div style={{ width: 80, height: 80, borderRadius: "50%", border: "8px solid #E2E8F0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <strong style={{ fontSize: "1.1rem", color: "#0F172A" }}>0</strong>
-                  <span style={{ fontSize: "0.6rem", color: "#64748B" }}>Projects</span>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.75rem" }}>
-                  <span style={{ color: "#16A34A" }}>● Ongoing (0%)</span>
-                  <span style={{ color: "#2563EB" }}>● Completed (0%)</span>
-                  <span style={{ color: "#EAB308" }}>● Upcoming (0%)</span>
-                  <span style={{ color: "#EF4444" }}>● On Hold (0%)</span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <div className="cg-info-card"><h3 className="cg-card-title">Branch Performance</h3><p className="cg-empty-card-state">Verified financial and project metrics are not available in this view.</p></div>
 
           {/* Column 4: Quick Actions & Branch Approval Workflow */}
           <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-            {/* Quick Actions Card */}
-            <div className="cg-info-card">
-              <h3 className="cg-card-title" style={{ marginBottom: "0.75rem" }}>Quick Actions</h3>
-              <div className="cg-quick-actions-grid">
-                <button type="button" className="cg-quick-btn teal">
-                  <Plus size={12} /> Add Project
-                </button>
-                <button type="button" className="cg-quick-btn blue">
-                  <Plus size={12} /> Add Team Member
-                </button>
-                <button type="button" className="cg-quick-btn blue">
-                  <Send size={12} /> Send Message
-                </button>
-                <button type="button" className="cg-quick-btn orange">
-                  <MessageSquare size={12} /> Add Comment
-                </button>
-                <button type="button" className="cg-quick-btn gray">
-                  <FileText size={12} /> Generate Report
-                </button>
-                <button type="button" className="cg-quick-btn gray">
-                  More Actions ▾
-                </button>
-              </div>
-            </div>
-
-            {/* Branch Approval Workflow Card */}
-            {canAdmin && (
-              <div className="cg-info-card">
-                <h3 className="cg-card-title" style={{ marginBottom: "0.75rem" }}>
-                  Branch approval workflow
-                </h3>
-                <div className="cg-workflow-grid">
-                  <button
-                    type="button"
-                    className="cg-workflow-btn approve"
-                    onClick={() =>
-                      void mutate("POST", "/branch-workflow/operating-branches/" + selected.branchRef + "/status", {
-                        expectedVersion: selected.version,
-                        status: "ACTIVE"
-                      })
-                    }
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn reject"
-                    onClick={() =>
-                      void mutate("POST", "/branch-workflow/operating-branches/" + selected.branchRef + "/status", {
-                        expectedVersion: selected.version,
-                        status: "CLOSED"
-                      })
-                    }
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn send-back"
-                    onClick={() => setMessage("Application sent back for correction.")}
-                  >
-                    Send Back
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn forward"
-                    onClick={() => setMessage("Forwarded to Head Office reviewer.")}
-                  >
-                    Forward
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn block"
-                    onClick={() =>
-                      void mutate("POST", "/branch-workflow/operating-branches/" + selected.branchRef + "/status", {
-                        expectedVersion: selected.version,
-                        status: "INACTIVE"
-                      })
-                    }
-                  >
-                    Block
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn activate"
-                    onClick={() =>
-                      void mutate("POST", "/branch-workflow/operating-branches/" + selected.branchRef + "/status", {
-                        expectedVersion: selected.version,
-                        status: "ACTIVE"
-                      })
-                    }
-                  >
-                    Activate
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn deactivate"
-                    onClick={() =>
-                      void mutate("POST", "/branch-workflow/operating-branches/" + selected.branchRef + "/status", {
-                        expectedVersion: selected.version,
-                        status: "INACTIVE"
-                      })
-                    }
-                  >
-                    Deactivate
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn close"
-                    onClick={() =>
-                      void mutate("POST", "/branch-workflow/operating-branches/" + selected.branchRef + "/status", {
-                        expectedVersion: selected.version,
-                        status: "CLOSED"
-                      })
-                    }
-                  >
-                    Close Branch
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-workflow-btn delete"
-                    style={{ gridColumn: "span 2" }}
-                    onClick={() => setMessage("Deletion restricted to root governance.")}
-                  >
-                    Delete
-                  </button>
-                </div>
-                <div className="cg-workflow-footer">
-                  <div>DEPARTMENT VERIFIED • 25 Nov 2026</div>
-                  <div>Super Admin • Super Admin</div>
-                </div>
-              </div>
-            )}
+            <div className="cg-info-card"><h3 className="cg-card-title">Quick Actions</h3><div className="cg-quick-actions-grid">
+              <button type="button" className="cg-quick-btn blue" onClick={()=>setActiveTab("departments")}>Departments</button>
+              <button type="button" className="cg-quick-btn blue" onClick={()=>setActiveTab("documents")}>Documents</button>
+              {canManage&&selected.status==="ACTIVE"&&<button type="button" className="cg-quick-btn teal" disabled={busy||unknown} onClick={()=>setIsEditModalOpen(true)}>Edit branch</button>}
+            </div></div>
+            {canAdmin&&selected.status!=="CLOSED"&&<div className="cg-info-card"><h3 className="cg-card-title">Operating status</h3><div className="cg-workflow-grid">
+              {(selected.status==="ACTIVE"?["INACTIVE","CLOSED"]:["ACTIVE","CLOSED"]).map(status=><button type="button" key={status} className="cg-workflow-btn deactivate" disabled={busy||unknown} onClick={()=>{if(window.confirm("Change branch status to "+status.toLowerCase()+"?"))void mutate("POST","/branch-workflow/operating-branches/"+selected.branchRef+"/status",{expectedVersion:selected.version,status});}}>{status==="ACTIVE"?"Activate":status==="INACTIVE"?"Deactivate":"Close branch"}</button>)}
+            </div><p>Application decisions are handled in the registration review workspace.</p></div>}
           </div>
         </div>
 
@@ -1122,9 +921,7 @@ export function OperatingBranchesPanel({
                   className="cg-btn-add"
                   style={{ height: "30px", fontSize: "0.75rem" }}
                   onClick={() => {
-                    setEditDepartment(null);
-                    setDeptName("");
-                    setDepartmentDrawerOpen(true);
+                    setActiveTab("departments");
                   }}
                 >
                   <Plus size={12} /> Assign Department
@@ -1168,99 +965,7 @@ export function OperatingBranchesPanel({
           )}
         </section>
 
-        {/* Bottom 3-Card Row (Screenshot 4) */}
-        <div className="cg-lower-grid">
-          <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-            {/* Active Projects */}
-            <div className="cg-card">
-              <div className="cg-card-header">
-                <h3 className="cg-card-title">
-                  <Briefcase size={16} color="#0D9488" /> Active Projects (0)
-                </h3>
-                <div style={{ display: "flex", gap: "0.5rem" }}>
-                  <button type="button" className="cg-btn-export" style={{ height: "28px", fontSize: "0.75rem" }}>
-                    <Plus size={12} /> Add Project
-                  </button>
-                  <button type="button" className="cg-toggle-link">View All</button>
-                </div>
-              </div>
-              <div className="cg-empty-card-state">No projects running in this branch's area yet.</div>
-            </div>
-
-            {/* Documents */}
-            <div className="cg-card">
-              <div className="cg-card-header">
-                <h3 className="cg-card-title">
-                  <FileText size={16} color="#2563EB" /> Documents
-                </h3>
-                <div style={{ display: "flex", gap: "0.5rem" }}>
-                  <button type="button" className="cg-btn-export" style={{ height: "28px", fontSize: "0.75rem" }}>
-                    Upload Document
-                  </button>
-                  <button type="button" className="cg-btn-export" style={{ height: "28px", fontSize: "0.75rem" }}>
-                    Attach Project Report
-                  </button>
-                  <button type="button" className="cg-toggle-link">View All</button>
-                </div>
-              </div>
-              <div className="cg-empty-card-state">No documents uploaded for this branch yet.</div>
-            </div>
-
-            {/* Internal Notes */}
-            <div className="cg-card">
-              <div className="cg-card-header">
-                <h3 className="cg-card-title">
-                  <FileText size={16} color="#64748B" /> Internal Notes
-                </h3>
-                <button type="button" className="cg-btn-export" style={{ height: "28px", fontSize: "0.75rem" }}>
-                  <Plus size={12} /> Add Note
-                </button>
-              </div>
-              <div className="cg-empty-card-state">No internal notes for this branch yet.</div>
-            </div>
-          </div>
-
-          {/* Recent Activity & Comments (Right Column of Lower Section) */}
-          <div className="cg-card">
-            <div className="cg-card-header">
-              <h3 className="cg-card-title">
-                <MessageSquare size={16} color="#1E293B" /> Recent Activity & Comments
-              </h3>
-              <button type="button" className="cg-toggle-link">View All</button>
-            </div>
-            <div className="cg-activity-timeline">
-              <div className="cg-activity-item">
-                <div className="cg-activity-icon">
-                  <UserCheck size={14} />
-                </div>
-                <div className="cg-activity-text">
-                  <span className="cg-activity-title">New volunteer assigned: Demo Volunteer</span>
-                  <span className="cg-activity-meta">Super Admin • 24 Nov 2026, 10:57 pm</span>
-                </div>
-              </div>
-              <div className="cg-activity-item">
-                <div className="cg-activity-icon">
-                  <UserCheck size={14} />
-                </div>
-                <div className="cg-activity-text">
-                  <span className="cg-activity-title">New volunteer assigned: Ritwik</span>
-                  <span className="cg-activity-meta">Super Admin • 14 Nov 2026, 02:09 pm</span>
-                </div>
-              </div>
-              {history.map((h) => (
-                <div key={h.version} className="cg-activity-item">
-                  <div className="cg-activity-icon" style={{ background: "#DBEAFE", color: "#2563EB" }}>
-                    <RefreshCw size={14} />
-                  </div>
-                  <div className="cg-activity-text">
-                    <span className="cg-activity-title">Operating revision {h.version} applied</span>
-                    <span className="cg-activity-meta">{new Date(h.changedAt).toLocaleString()}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <div className="cg-card"><h3 className="cg-card-title">Recent Activity</h3>{history.length===0?<p>No recorded profile revisions.</p>:history.map(h=><div key={h.version} className="cg-activity-item"><RefreshCw size={14}/><div><strong>Operating revision {h.version}</strong><p>{new Date(h.changedAt).toLocaleString()}</p></div></div>)}</div>
         </>
       )}
 
@@ -1350,13 +1055,20 @@ export function OperatingBranchesPanel({
                     />
                   </label>
                 </div>
+                <label className="cg-filter-item"><span>Opening date</span><input type="date" value={openingDate} onChange={e=>setOpeningDate(e.target.value)}/></label>
+                <label className="cg-filter-item"><span>Foundation block</span><select disabled={!canAdmin} value={geographyRef} onChange={e=>setGeographyRef(e.target.value)}>{!areas.some(a=>a.areaRef===selected.geographyRef)&&<option value={selected.geographyRef}>{selected.areaName??"Current block"}</option>}{areas.map(a=><option key={a.areaRef} value={a.areaRef}>{a.name}</option>)}</select></label>
+                <label className="cg-filter-item"><span>PIN code</span><input value={pin} onChange={e=>setPin(e.target.value)}/></label>
+                <label className="cg-filter-item"><span>Latitude</span><input type="number" step="any" min="-90" max="90" value={lat} onChange={e=>setLat(e.target.value)}/></label>
+                <label className="cg-filter-item"><span>Longitude</span><input type="number" step="any" min="-180" max="180" value={lng} onChange={e=>setLng(e.target.value)}/></label>
                 <label className="cg-filter-item">
                   <span className="cg-filter-label">Branch Manager</span>
                   <select
                     className="cg-input-field"
+                    disabled={!canAdmin}
                     value={manager}
                     onChange={(e) => setManager(e.target.value)}
                   >
+                    {!managers.some(m=>m.value===selected.managerRef)&&<option value={selected.managerRef}>{selected.managerName??"Current manager"}</option>}
                     <option value="">Select manager</option>
                     {managers.map((m) => (
                       <option key={m.value} value={m.value}>
@@ -1382,12 +1094,13 @@ export function OperatingBranchesPanel({
                   onClick={() =>
                     void mutate("PATCH", baseRef, {
                       expectedVersion:selected.version,
+                      geographyRef:canAdmin?geographyRef:selected.geographyRef,openingDate:openingDate||null,pinCode:pin,latitude:lat===""?null:Number(lat),longitude:lng===""?null:Number(lng),
                       branchName: name,
                       branchType,
                       postalAddress: address,
                       officialPhone: phone,
                       officialEmail: email,
-                      managerRef: manager
+                      managerRef: canAdmin?manager:selected.managerRef
                     })
                   }
                 >
@@ -1426,7 +1139,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Total Branches</span>
             <span className="cg-kpi-value">{totalBranchesCount}</span>
-            <span className="cg-kpi-subtext">↑ 100% from last year</span>
+            <span className="cg-kpi-subtext">Current authorized network</span>
           </div>
         </div>
 
@@ -1437,7 +1150,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Active Branches</span>
             <span className="cg-kpi-value">{activeCount}</span>
-            <span className="cg-kpi-subtext">↑ 100% from last year</span>
+            <span className="cg-kpi-subtext">Current authorized network</span>
           </div>
         </div>
 
@@ -1448,7 +1161,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Inactive Branches</span>
             <span className="cg-kpi-value">{inactiveCount}</span>
-            <span className="cg-kpi-subtext">↑ 100% from last year</span>
+            <span className="cg-kpi-subtext">Current authorized network</span>
           </div>
         </div>
 
@@ -1459,7 +1172,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Closed Branches</span>
             <span className="cg-kpi-value">{closedCount}</span>
-            <span className="cg-kpi-subtext muted">↑ 0% from last year</span>
+            <span className="cg-kpi-subtext muted">Current authorized network</span>
           </div>
         </div>
 
@@ -1469,7 +1182,7 @@ export function OperatingBranchesPanel({
           </div>
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">States Covered</span>
-            <span className="cg-kpi-value">{statesSummary.length || 1}</span>
+            <span className="cg-kpi-value">{analytics?.stateCount??"—"}</span>
             <span className="cg-kpi-subtext muted">Across your branch network</span>
           </div>
         </div>
@@ -1480,8 +1193,8 @@ export function OperatingBranchesPanel({
           </div>
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Total Staff</span>
-            <span className="cg-kpi-value">{rows.length > 0 ? rows.length : 2}</span>
-            <span className="cg-kpi-subtext muted">Assigned to a branch</span>
+            <span className="cg-kpi-value">{analytics?.staffCount??"—"}</span>
+            <span className="cg-kpi-subtext muted">Active/probation employees with eligible accounts</span>
           </div>
         </div>
       </section>
@@ -1545,7 +1258,7 @@ export function OperatingBranchesPanel({
                       label="State"
                       options={stateOptions}
                       value={stateFilter}
-                      onChange={(val) => setStateFilter(val)}
+                      onChange={(val) => {setStateFilter(val);setDistrictFilter("ALL");}}
                     />
                   </div>
 
@@ -1570,15 +1283,6 @@ export function OperatingBranchesPanel({
 
                 {/* Row 2: Region, Opening Dates, Manager, Actions */}
                 <div className="cg-filters-grid">
-                  <div className="cg-filter-item">
-                    <CustomDropdown
-                      label="Region"
-                      options={regionOptions}
-                      value={regionFilter}
-                      onChange={(val) => setRegionFilter(val)}
-                    />
-                  </div>
-
                   <div className="cg-filter-item">
                     <span className="cg-filter-label">Opening Date From</span>
                     <div className="cg-input-with-icon">
@@ -1625,11 +1329,11 @@ export function OperatingBranchesPanel({
                         setStateFilter("ALL");
                         setDistrictFilter("ALL");
                         setTypeFilter("ALL");
-                        setRegionFilter("ALL");
+                        setAppliedFilters({type:"ALL",state:"ALL",district:"ALL",manager:"ALL",from:"",to:""});
                         setDateFrom("");
                         setDateTo("");
                         setManagerFilter("ALL");
-                        void load(0, "ALL");
+
                       }}
                     >
                       Reset
@@ -1639,7 +1343,8 @@ export function OperatingBranchesPanel({
                       className="cg-btn-apply"
                       onClick={() => {
                         setSearchApplied(searchInput.trim());
-                        void load(0, statusFilter);
+                        if(dateFrom&&dateTo&&dateFrom>dateTo){setError("Opening date range is invalid.");return;}
+                        setAppliedFilters({type:typeFilter,state:stateFilter,district:districtFilter,manager:managerFilter,from:dateFrom,to:dateTo});
                       }}
                     >
                       Apply Filters
@@ -1659,21 +1364,9 @@ export function OperatingBranchesPanel({
                   type="button"
                   className="cg-btn-export"
                   disabled={busy}
-                  onClick={() =>
-                    void req<{ csv: string }>("/operating-branches/export")
-                      .then((result) => {
-                        const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement("a");
-                        link.href = url;
-                        link.download = "CareGanga-approved-branches.csv";
-                        link.click();
-                        URL.revokeObjectURL(url);
-                      })
-                      .catch(() => setError("This branch export could not be verified."))
-                  }
+                  onClick={()=>void exportAll()}
                 >
-                  <Download size={14} /> Export
+                  <Download size={14} /> Export all
                 </button>
                 {canManage && (
                   <button
@@ -1712,9 +1405,8 @@ export function OperatingBranchesPanel({
                   </thead>
                   <tbody>
                     {filteredRows.map((branch) => {
-                      const parts = branch.areaName.split(",");
-                      const state = parts.length > 1 ? parts[parts.length - 1].trim() : "West Bengal";
-                      const district = parts[0]?.trim() || "Bankura";
+                      const state = branch.stateName ?? "—";
+                      const district = branch.districtName ?? "—";
 
                       return (
                         <tr
@@ -1739,16 +1431,16 @@ export function OperatingBranchesPanel({
                           <td>{district}</td>
                           <td>
                             <span className="cg-type-pill">
-                              {branch.branchType || "Regional Office"}
+                              {branch.branchType || "Not specified"}
                             </span>
                           </td>
-                          <td>{branch.managerName || "Super Admin"}</td>
+                          <td>{branch.managerName || "Not assigned"}</td>
                           <td>
                             <span className={`cg-status-badge ${branch.status.toLowerCase()}`}>
                               {label(branch.status)}
                             </span>
                           </td>
-                          <td>{branch.openingDate || "16 Nov 2026"}</td>
+                          <td>{branch.openingDate || "—"}</td>
                         </tr>
                       );
                     })}
@@ -1861,7 +1553,7 @@ export function OperatingBranchesPanel({
                 return (
                   <div key={t.name} className="cg-type-bar-item">
                     <div className="cg-type-bar-labels">
-                      <span>{t.name || "Regional Office"}</span>
+                      <span>{t.name || "Unspecified"}</span>
                       <span style={{ fontWeight: 700 }}>{pct}%</span>
                     </div>
                     <div className="cg-progress-track">
@@ -1872,28 +1564,7 @@ export function OperatingBranchesPanel({
                 );
               })
             ) : (
-              <>
-                <div className="cg-type-bar-item">
-                  <div className="cg-type-bar-labels">
-                    <span>Head Office</span>
-                    <span style={{ fontWeight: 700 }}>33%</span>
-                  </div>
-                  <div className="cg-progress-track">
-                    <div className="cg-progress-fill" style={{ width: "33%" }}></div>
-                  </div>
-                  <div className="cg-type-sub">1 branch</div>
-                </div>
-                <div className="cg-type-bar-item">
-                  <div className="cg-type-bar-labels">
-                    <span>Regional Office</span>
-                    <span style={{ fontWeight: 700 }}>67%</span>
-                  </div>
-                  <div className="cg-progress-track">
-                    <div className="cg-progress-fill" style={{ width: "67%" }}></div>
-                  </div>
-                  <div className="cg-type-sub">2 branches</div>
-                </div>
-              </>
+              <p>No verified branch types.</p>
             )}
           </div>
 

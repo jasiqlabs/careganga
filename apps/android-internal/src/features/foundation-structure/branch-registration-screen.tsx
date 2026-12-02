@@ -14,7 +14,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
-import * as DocumentPicker from "expo-document-picker";
+import {File,Paths} from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import * as Location from "expo-location";
 import { careGangaTheme as theme } from "../../../../../packages/design-tokens/src/index";
 import { identityRequest } from "../identity-access/http-client";
 import {
@@ -54,10 +56,13 @@ type OperatingBranch = {
   version: number;
   branchType: string;
   openingDate: string | null;
-  areaName: string;
-  managerName: string;
+  areaName: string | null;
+  stateName: string | null;
+  districtName: string | null;
+  managerName: string | null;
 };
 
+type BranchDirectoryAnalytics={stateCount:number;stateSummary:{value:string;label:string;total:number}[];districtOptions:{value:string;label:string;stateRef:string}[];managerOptions:{value:string;label:string}[];staffCount:number|null;};
 type BranchTotals = {
   total: number;
   active: number;
@@ -66,6 +71,7 @@ type BranchTotals = {
 };
 
 type BranchDetail = OperatingBranch & {
+  staffCount: number | null;
   openingDate: string | null;
   geographyRef: string;
   postalAddress: string;
@@ -79,6 +85,13 @@ type BranchDetail = OperatingBranch & {
   evidenceVersions: { fileRef: string; revision: number; classification: string }[];
 };
 
+type BranchAssociation={departmentRef:string;name:string;kind:string;active:boolean;headDisplayName:string|null;description:string;version:number;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headAccountRef:string|null};
+type BranchDepartmentEdit={record:BranchAssociation|null;name:string;kind:string;description:string;openingDate:string;geographyRef:string;parentRef:string;headAccountRef:string;active:boolean};
+type BranchLink={linkRef:string;departmentRef:string;name:string;kind:string;endedAt:string|null};
+type BranchHistory={version:number;changedAt:string};
+type BranchParticipant={participationRef:string;displayName:string|null;officeRole:string;activeUntil:string|null};
+type BranchEdit={branchName:string;branchType:string;openingDate:string;postalAddress:string;pinCode:string;latitude:string;longitude:string;officialPhone:string;officialEmail:string;geographyRef:string;managerRef:string};
+type BranchWrite={branchRef:string;method:"POST"|"PATCH";path:string;body:Record<string,unknown>};
 type Draft = {
   recordRef: string;
   branchName: string;
@@ -98,7 +111,7 @@ type Detail = Draft & {
 
 type Option = { value: string; label: string; kind?: string };
 type Area = { areaRef: string; name: string; level: string; status: string };
-type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string };
+type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string; path:string;method:"POST"|"PATCH";body:Record<string,unknown>;nextStep:number };
 type Status = {
   status: string;
   branch: { branchCode: string; status: string } | null;
@@ -192,9 +205,24 @@ export function BranchRegistrationScreen({
   const [operatingBranches, setOperatingBranches] = useState<OperatingBranch[]>([]);
   const [operatingTotals, setOperatingTotals] = useState<BranchTotals | null>(null);
   const [selectedOperating, setSelectedOperating] = useState<BranchDetail | null>(null);
+  const [branchEdit,setBranchEdit]=useState<BranchEdit|null>(null);
+  const [branchDepartmentEdit,setBranchDepartmentEdit]=useState<BranchDepartmentEdit|null>(null);
+  const [branchWrite,setBranchWrite]=useState<BranchWrite|null>(null);
+  const [branchAssociations,setBranchAssociations]=useState<BranchAssociation[]>([]);
+  const [branchLinks,setBranchLinks]=useState<BranchLink[]>([]);
+  const [branchHistory,setBranchHistory]=useState<BranchHistory[]>([]);
+  const [focusedBranchDepartment,setFocusedBranchDepartment]=useState("");
+  const [branchParticipants,setBranchParticipants]=useState<BranchParticipant[]>([]);
+  const [participantAccount,setParticipantAccount]=useState("");
+  const [participantRole,setParticipantRole]=useState("");
+  const [associationError,setAssociationError]=useState("");
+  const [associationNext,setAssociationNext]=useState<number|null>(null);
+  const [linkChoice,setLinkChoice]=useState("");
+  const [operatingFilters,setOperatingFilters]=useState({state:"ALL",district:"ALL",manager:"ALL",from:"",to:""});
+  const [appliedFilters,setAppliedFilters]=useState({state:"ALL",district:"ALL",manager:"ALL",from:"",to:""});
   const [operatingSearch, setOperatingSearch] = useState("");
   const [operatingStatusFilter, setOperatingStatusFilter] = useState("ALL");
-  const [operatingDetailTab, setOperatingDetailTab] = useState<
+  const [, setOperatingDetailTab] = useState<
     "overview" | "team" | "departments" | "projects" | "documents"
   >("overview");
 
@@ -212,7 +240,7 @@ export function BranchRegistrationScreen({
   const [officialEmail, setOfficialEmail] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [logos, setLogos] = useState<string[]>([]);
-  const [pickedLogoName, setPickedLogoName] = useState("");
+
   const [registrationFiles, setRegistrationFiles] = useState<string[]>([]);
   const [agreementFiles, setAgreementFiles] = useState<string[]>([]);
   const [extraPhotos, setExtraPhotos] = useState<string[]>([]);
@@ -239,23 +267,25 @@ export function BranchRegistrationScreen({
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [operatingTypeFilter, setOperatingTypeFilter] = useState("ALL");
-  const [selectedDetailTab, setSelectedDetailTab] = useState("OVERVIEW");
+  const [appliedOperatingSearch,setAppliedOperatingSearch]=useState("");
+  const [operatingAnalytics,setOperatingAnalytics]=useState<(BranchDirectoryAnalytics&{branchTypes:{name:string;total:number}[]})|null>(null);
+  const [nextOperatingOffset,setNextOperatingOffset]=useState<number|null>(null);
+
 
   // Load Operating Branches
-  const loadOperating = useCallback(async () => {
+  const loadOperating = useCallback(async (offset=0) => {
     try {
       const res = await api<{
         branches: OperatingBranch[];
         nextOffset: number | null;
-        totals: BranchTotals;
-      }>(token, "operating-branches?offset=0");
-      setOperatingBranches(res.branches || []);
-      setOperatingTotals(res.totals || null);
+        totals: BranchTotals;branchTypes:{name:string;total:number}[];
+      }&BranchDirectoryAnalytics>(token, "operating-branches?offset="+offset+(operatingStatusFilter==="ALL"?"":"&status="+encodeURIComponent(operatingStatusFilter))+(operatingTypeFilter==="ALL"?"":"&type="+encodeURIComponent(operatingTypeFilter))+(appliedOperatingSearch?"&search="+encodeURIComponent(appliedOperatingSearch):"")+Object.entries(appliedFilters).filter(([,v])=>v&&v!=="ALL").map(([k,v])=>"&"+k+"="+encodeURIComponent(v)).join(""));
+      setOperatingBranches(prev=>offset===0?res.branches:[...prev,...res.branches.filter(b=>!prev.some(p=>p.branchRef===b.branchRef))]);
+      setOperatingTotals(res.totals || null);setOperatingAnalytics(res);setNextOperatingOffset(res.nextOffset);
     } catch {
-      // Graceful fallback if operating endpoint is initializing
-      setOperatingBranches([]);
+      setOperatingBranches([]);setOperatingTotals(null);setOperatingAnalytics(null);setNextOperatingOffset(null);setMessage("Operating branches cannot be verified.");
     }
-  }, [token]);
+  }, [token,operatingStatusFilter,operatingTypeFilter,appliedOperatingSearch,appliedFilters]);
 
   // Load Drafts
   const loadDrafts = useCallback(
@@ -315,6 +345,7 @@ export function BranchRegistrationScreen({
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (selectedOperating) {
+        if(branchWrite||busy)return true;
         setSelectedOperating(null);
         return true;
       }
@@ -327,8 +358,48 @@ export function BranchRegistrationScreen({
       return true;
     });
     return () => subscription.remove();
-  }, [selectedOperating, selected, mode, onExit]);
+  }, [selectedOperating, selected, mode, onExit,branchWrite,busy]);
 
+  async function loadBranchAssociations(ref:string,offset=0){
+    try{
+      const base="operating-branches/"+encodeURIComponent(ref);
+      const d=await api<{departments:BranchAssociation[];nextOffset:number|null}>(token,base+"/departments?offset="+offset);
+      setBranchAssociations(old=>offset===0?d.departments:[...old,...d.departments]);
+      setAssociationNext(d.nextOffset);
+      if(offset===0){
+        const [links,history]=await Promise.all([api<{links:BranchLink[]}>(token,base+"/department-links"),api<{history:BranchHistory[]}>(token,base+"/revisions")]);
+        setBranchLinks(links.links);setBranchHistory(history.history);
+      }
+      setAssociationError("");
+    }catch(e){setAssociationError(friendly(e));}
+  }
+  async function loadBranchParticipants(branchRef:string,departmentRef:string){
+    setFocusedBranchDepartment(departmentRef);setBranchParticipants([]);
+    try{const r=await api<{participants:BranchParticipant[]}>(token,"operating-branches/"+branchRef+"/departments/"+departmentRef+"/participants");setBranchParticipants(r.participants);}
+    catch(e){setAssociationError(friendly(e));if(e instanceof Error&&e.message==="EXPIRED")onExpired();}
+  }
+  function beginBranchEdit(b:BranchDetail){
+    setBranchEdit({branchName:b.branchName,branchType:b.branchType,openingDate:b.openingDate??"",postalAddress:b.postalAddress,pinCode:b.pinCode??"",latitude:b.latitude===null?"":String(b.latitude),longitude:b.longitude===null?"":String(b.longitude),officialPhone:b.officialPhone,officialEmail:b.officialEmail,geographyRef:b.geographyRef,managerRef:b.managerRef});
+  }
+  async function sendBranchWrite(command:BranchWrite){
+    if(busy)return;
+    setBusy(true);setMessage("");setBranchWrite(command);
+    try{
+      await api(token,command.path,command.method,command.body);
+      setBranchWrite(null);setBranchEdit(null);setBranchDepartmentEdit(null);
+      const detail=await api<BranchDetail>(token,"operating-branches/"+encodeURIComponent(command.branchRef));
+      setSelectedOperating(detail);
+      await loadBranchAssociations(command.branchRef);if(focusedBranchDepartment)await loadBranchParticipants(command.branchRef,focusedBranchDepartment);await loadOperating();
+      setMessage("Operating branch change confirmed.");
+    }catch(e){
+      if(e instanceof Error&&["DENIED","CONFLICT","INVALID","EXPIRED"].includes(e.message))setBranchWrite(null);
+      setMessage(friendly(e));if(e instanceof Error&&e.message==="EXPIRED")onExpired();
+    }finally{setBusy(false);}
+  }
+  function changeBranch(path:string,method:"POST"|"PATCH",body:Record<string,unknown>){
+    if(!selectedOperating||branchWrite||busy)return;
+    void sendBranchWrite({branchRef:selectedOperating.branchRef,path,method,body:{...body,requestKey:Crypto.randomUUID()}});
+  }
   // Open single operating branch detail
   async function openOperatingDetail(branchRef: string) {
     setBusy(true);
@@ -338,8 +409,8 @@ export function BranchRegistrationScreen({
         token,
         "operating-branches/" + encodeURIComponent(branchRef)
       );
-      setSelectedOperating(detail);
-      setOperatingDetailTab("overview");
+      setSelectedOperating(detail);setBranchEdit(null);setBranchWrite(null);setBranchAssociations([]);setBranchLinks([]);setBranchHistory([]);setLinkChoice("");setFocusedBranchDepartment("");setBranchParticipants([]);setParticipantAccount("");setParticipantRole("");setBranchDepartmentEdit(null);
+      setOperatingDetailTab("overview");await loadBranchAssociations(branchRef);
     } catch (e) {
       setMessage(friendly(e));
       if (e instanceof Error && e.message === "EXPIRED") onExpired();
@@ -428,40 +499,37 @@ export function BranchRegistrationScreen({
     return { reviewAcknowledged: reviewed };
   }
 
-  async function write() {
-    if (pending || busy || !canManage) return;
-    const action = selected ? ("BRANCH_DRAFT_SAVE" as const) : ("BRANCH_DRAFT_CREATE" as const);
-    const requestKey = Crypto.randomUUID();
-    setBusy(true);
-    setMessage("");
-    setPending({ action, requestKey });
-    try {
-      const result = selected
-        ? await api<{ recordRef: string }>(token, "branches/drafts/" + selected.recordRef, "PATCH", {
-            requestKey,
-            expectedVersion: selected.version,
-            step,
-            stage: stage()
-          })
-        : await api<{ recordRef: string }>(token, "branches/drafts", "POST", {
-            requestKey,
-            stage: { branchName: name, branchType, openingDate: openingDate || null }
-          });
-      setPending(null);
-      await loadDrafts();
-      await openDraft(result.recordRef);
-      setMessage("Draft saved. Document and approval verification are still pending.");
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        ["DENIED", "CONFLICT", "INVALID", "EXPIRED"].includes(error.message)
-      )
-        setPending(null);
-      setMessage(friendly(error));
-      if (error instanceof Error && error.message === "EXPIRED") onExpired();
-    } finally {
-      setBusy(false);
-    }
+  const editable=canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status));
+  async function performDraft(command:Pending){
+    if(busy)return null;setBusy(true);setMessage("");setPending(command);
+    try{
+      const result=await api<{recordRef:string;version:number}>(token,command.path,command.method,command.body);
+      setPending(null);await loadDrafts();await openDraft(result.recordRef);setStep(command.nextStep);setMessage("The registration revision was saved.");return result;
+    }catch(e){
+      if(e instanceof Error&&["DENIED","CONFLICT","INVALID","EXPIRED"].includes(e.message))setPending(null);
+      setMessage(friendly(e));if(e instanceof Error&&e.message==="EXPIRED")onExpired();return null;
+    }finally{setBusy(false);}
+  }
+  async function write(advance=false){
+    if(pending||busy||!editable)return null;
+    if(!selected&&step!==1){setMessage("Save basic information first.");return null;}
+    if(step===2&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setMessage("Enter valid coordinates.");return null;}
+    const requestKey=Crypto.randomUUID();
+    return performDraft({action:selected?"BRANCH_DRAFT_SAVE":"BRANCH_DRAFT_CREATE",requestKey,path:selected?"branches/drafts/"+encodeURIComponent(selected.recordRef):"branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:stage()},nextStep:advance?Math.min(7,step+1):step});
+  }
+  async function checkOriginal(){
+    if(!pending||busy)return;const command=pending;setBusy(true);
+    try{const r=await api<{status:string;recordRef:string|null}>(token,"branches/changes/"+command.action+"/"+encodeURIComponent(command.requestKey));
+      if(r.status==="CONFIRMED"&&r.recordRef){setPending(null);await loadDrafts();await openDraft(r.recordRef);setStep(command.nextStep);setMessage("Original draft save confirmed.");}
+      else setMessage("Save not confirmed. Retry the same request.");
+    }catch(e){setMessage(friendly(e));}finally{setBusy(false);}
+  }
+  function resetDraft(){
+    if(busy||pending||submissionKey)return;setMode("WIZARD");setSelected(null);setStep(1);setName("");setBranchType("");setOpeningDate("");setPhone("");setOfficialEmail("");setAddress("");setPin("");setLatitude("");setLongitude("");setArea("");setPhotos([]);setLogos([]);setRegistrationFiles([]);setAgreementFiles([]);setExtraPhotos([]);setManager("");setDepartmentRefs([]);setReviewed(false);setStatus(null);setMessage("");
+  }
+  async function captureLocation(){
+    try{const permission=await Location.requestForegroundPermissionsAsync();if(!permission.granted){setMessage("Location permission denied. Enter coordinates manually.");return;}const p=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});setLatitude(p.coords.latitude.toFixed(6));setLongitude(p.coords.longitude.toFixed(6));setMessage("Device location captured. Confirm it represents the branch.");}
+    catch{setMessage("GPS unavailable. Enter coordinates manually.");}
   }
 
   async function loadStatus(reference: string) {
@@ -473,7 +541,9 @@ export function BranchRegistrationScreen({
   }
 
   async function submit() {
-    if (!selected || !canManage || submissionBusy || pending) return;
+    if (!selected || !editable || !reviewed || submissionBusy || pending || busy) return;
+    const saved=!submissionKey&&selected.stages?.["7"]?.reviewAcknowledged!==true?await write(false):{recordRef:selected.recordRef,version:selected.version};
+    if(!saved)return;
     const k = submissionKey || Crypto.randomUUID();
     setSubmissionKey(k);
     setSubmissionBusy(true);
@@ -481,9 +551,9 @@ export function BranchRegistrationScreen({
     try {
       const result = await api<{ status: string; message?: string }>(
         token,
-        "branch-workflow/registrations/" + encodeURIComponent(selected.recordRef) + "/submit",
+        "branch-workflow/registrations/" + encodeURIComponent(saved.recordRef) + "/submit",
         "POST",
-        { requestKey: k, expectedVersion: selected.version }
+        { requestKey: k, expectedVersion: saved.version }
       );
       setMessage(result.message ?? "The original submission needs verification.");
       if (result.status !== "SUBMISSION_UNCONFIRMED") setSubmissionKey("");
@@ -498,19 +568,7 @@ export function BranchRegistrationScreen({
   }
 
   // Filtered Operating branches
-  const filteredOperating = useMemo(() => {
-    return operatingBranches.filter((b) => {
-      if (operatingStatusFilter !== "ALL" && b.status !== operatingStatusFilter) return false;
-      if (operatingTypeFilter !== "ALL" && b.branchType !== operatingTypeFilter) return false;
-      if (
-        operatingSearch.trim() &&
-        !b.branchName.toLowerCase().includes(operatingSearch.toLowerCase()) &&
-        !b.branchCode.toLowerCase().includes(operatingSearch.toLowerCase())
-      )
-        return false;
-      return true;
-    });
-  }, [operatingBranches, operatingStatusFilter, operatingTypeFilter, operatingSearch]);
+  const filteredOperating=operatingBranches;
 
   const statusDropdownOptions: NativeDropdownOption[] = [
     { value: "ALL", label: "All Status" },
@@ -519,21 +577,23 @@ export function BranchRegistrationScreen({
     { value: "CLOSED", label: "Closed" }
   ];
 
-  const typeDropdownOptions: NativeDropdownOption[] = [
-    { value: "ALL", label: "All Types" },
-    { value: "Head Office", label: "Head Office" },
-    { value: "Regional Office", label: "Regional Office" },
-    { value: "District Office", label: "District Office" },
-    { value: "Field Office", label: "Field Office" },
-    { value: "Service Center", label: "Service Center" }
-  ];
-
-  function exportBranches() {
-    Alert.alert(
-      "Verified Branches Export",
-      `Exported ${filteredOperating.length} verified operating branch records.`
-    );
-    setMessage(`Exported ${filteredOperating.length} verified branch records.`);
+  const typeDropdownOptions: NativeDropdownOption[] = [{value:"ALL",label:"All Types"},...(operatingAnalytics?.branchTypes??[]).map(t=>({value:t.name,label:t.name}))];
+  async function exportBranches(){
+    if(busy)return;setBusy(true);setMessage("");
+    let file:File|undefined;
+    try{
+      if(!await Sharing.isAvailableAsync())throw Error("File sharing is unavailable on this device.");
+      const parts:string[]=[];let offset:number|null=0;
+      do{
+        const page:{csv:string;nextOffset:number|null}=await api(token,"operating-branches/export?offset="+offset);
+        parts.push(parts.length?page.csv.slice(page.csv.indexOf("\r\n")+2):page.csv);
+        if(page.nextOffset!==null&&page.nextOffset<=offset)throw Error("Export could not be verified.");
+        offset=page.nextOffset;
+      }while(offset!==null&&offset<=50000);
+      if(offset!==null)throw Error("Export exceeds the supported limit.");
+      file=new File(Paths.cache,"CareGanga-approved-branches-"+Crypto.randomUUID()+".csv");file.create();await file.write(parts.join("\r\n"));
+      await Sharing.shareAsync(file.uri,{mimeType:"text/csv",dialogTitle:"Export authorized branches"});
+    }catch(e){setMessage(friendly(e));}finally{try{file?.delete();}catch{}setBusy(false);}
   }
 
   const totalBranches = operatingTotals?.total || operatingBranches.length || 0;
@@ -582,6 +642,7 @@ export function BranchRegistrationScreen({
               accessibilityLabel="Back"
               onPress={() => {
                 if (selectedOperating) {
+                  if(branchWrite||busy)return;
                   setSelectedOperating(null);
                   return;
                 }
@@ -651,14 +712,7 @@ export function BranchRegistrationScreen({
                 <Pressable
                   accessibilityRole="button"
                   style={[styles.modeTab, mode === "WIZARD" && styles.modeTabActive]}
-                  onPress={() => {
-                    setMode("WIZARD");
-                    setSelected(null);
-                    setName("");
-                    setBranchType("");
-                    setOpeningDate("");
-                    setStep(1);
-                  }}
+                  onPress={resetDraft} disabled={busy||!!pending||!!submissionKey}
                 >
                   <Text style={[styles.modeTabText, mode === "WIZARD" && styles.modeTabTextActive]}>
                     + New Branch
@@ -689,7 +743,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Total Branches</Text>
                     <Text style={styles.kpiValue}>{totalBranches}</Text>
-                    <Text style={styles.kpiSub}>↑ 100% last year</Text>
+                    <Text style={styles.kpiSub}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -700,7 +754,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Active Branches</Text>
                     <Text style={styles.kpiValue}>{activeBranches}</Text>
-                    <Text style={styles.kpiSub}>↑ 100% last year</Text>
+                    <Text style={styles.kpiSub}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -711,7 +765,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Inactive</Text>
                     <Text style={styles.kpiValue}>{inactiveBranches}</Text>
-                    <Text style={styles.kpiSub}>↑ 100% last year</Text>
+                    <Text style={styles.kpiSub}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -722,7 +776,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Closed</Text>
                     <Text style={styles.kpiValue}>{closedBranches}</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>↑ 0% last year</Text>
+                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -732,7 +786,7 @@ export function BranchRegistrationScreen({
                   </View>
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>States Covered</Text>
-                    <Text style={styles.kpiValue}>1</Text>
+                    <Text style={styles.kpiValue}>{operatingAnalytics?.stateCount??"—"}</Text>
                     <Text style={[styles.kpiSub, { color: "#64748B" }]}>Across your network</Text>
                   </View>
                 </View>
@@ -743,8 +797,8 @@ export function BranchRegistrationScreen({
                   </View>
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Total Staff</Text>
-                    <Text style={styles.kpiValue}>2</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Assigned to branch</Text>
+                    <Text style={styles.kpiValue}>{operatingAnalytics?.staffCount??"—"}</Text>
+                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Active/probation employees</Text>
                   </View>
                 </View>
               </View>
@@ -753,9 +807,9 @@ export function BranchRegistrationScreen({
               <View style={styles.card}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={styles.sectionHeading}>Search & Filter Branches</Text>
-                  <Pressable style={styles.exportBtn} onPress={exportBranches}>
+                  <Pressable style={styles.exportBtn} onPress={()=>void exportBranches()} disabled={busy}>
                     <IconDownload size={14} color="#475569" />
-                    <Text style={styles.exportBtnText}>Export</Text>
+                    <Text style={styles.exportBtnText}>Export all</Text>
                   </Pressable>
                 </View>
                 <View style={styles.searchBar}>
@@ -766,6 +820,7 @@ export function BranchRegistrationScreen({
                     placeholderTextColor="#94A3B8"
                     value={operatingSearch}
                     onChangeText={setOperatingSearch}
+                    onSubmitEditing={()=>setAppliedOperatingSearch(operatingSearch.trim())}
                   />
                 </View>
 
@@ -783,6 +838,12 @@ export function BranchRegistrationScreen({
                     value={operatingTypeFilter}
                     onChange={setOperatingTypeFilter}
                   />
+                  <NativeCustomDropdown label="State" options={[{value:"ALL",label:"All states"},...(operatingAnalytics?.stateSummary??[]).map(s=>({value:s.value,label:s.label}))]} value={operatingFilters.state} onChange={v=>setOperatingFilters(old=>({...old,state:v,district:"ALL"}))}/>
+                  <NativeCustomDropdown label="District" options={[{value:"ALL",label:"All districts"},...(operatingAnalytics?.districtOptions??[]).filter(d=>operatingFilters.state==="ALL"||d.stateRef===operatingFilters.state).map(d=>({value:d.value,label:d.label}))]} value={operatingFilters.district} onChange={v=>setOperatingFilters(old=>({...old,district:v}))}/>
+                  <NativeCustomDropdown label="Manager" options={[{value:"ALL",label:"All managers"},...(operatingAnalytics?.managerOptions??[])]} value={operatingFilters.manager} onChange={v=>setOperatingFilters(old=>({...old,manager:v}))}/>
+                  <TextInput style={styles.input} placeholder="Opening date from (YYYY-MM-DD)" value={operatingFilters.from} onChangeText={v=>setOperatingFilters(old=>({...old,from:v}))}/>
+                  <TextInput style={styles.input} placeholder="Opening date to (YYYY-MM-DD)" value={operatingFilters.to} onChangeText={v=>setOperatingFilters(old=>({...old,to:v}))}/>
+                  <Pressable style={styles.button} disabled={busy} onPress={()=>{setAppliedFilters({...operatingFilters});setAppliedOperatingSearch(operatingSearch.trim());}}><Text style={styles.buttonText}>Apply filters</Text></Pressable>
                 </View>
               </View>
 
@@ -830,39 +891,12 @@ export function BranchRegistrationScreen({
                   </View>
                 </View>
 
-                {/* Branches by Type */}
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSubheading}>Branches by Type</Text>
-                  <View style={styles.typeDistributionRow}>
-                    <View style={styles.typeDistItem}>
-                      <Text style={styles.typeDistLabel}>Head Office (1)</Text>
-                      <Text style={styles.typeDistPercent}>33%</Text>
-                    </View>
-                    <View style={styles.progressBarTrack}>
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#2563EB", flex: 33 }]} />
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#E2E8F0", flex: 67 }]} />
-                    </View>
-                  </View>
-                  <View style={styles.typeDistributionRow}>
-                    <View style={styles.typeDistItem}>
-                      <Text style={styles.typeDistLabel}>Regional Office (2)</Text>
-                      <Text style={styles.typeDistPercent}>67%</Text>
-                    </View>
-                    <View style={styles.progressBarTrack}>
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#4F46E5", flex: 67 }]} />
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#E2E8F0", flex: 33 }]} />
-                    </View>
-                  </View>
+                  {(operatingAnalytics?.branchTypes??[]).map(t=>{const pct=totalBranches?Math.round(100*t.total/totalBranches):0;return <View key={t.name} style={styles.typeDistributionRow}><View style={styles.typeDistItem}><Text style={styles.typeDistLabel}>{t.name} ({t.total})</Text><Text style={styles.typeDistPercent}>{pct}%</Text></View><View style={styles.progressBarTrack}><View style={[styles.progressBarSegment,{backgroundColor:"#4F46E5",flex:pct}]}/><View style={[styles.progressBarSegment,{backgroundColor:"#E2E8F0",flex:100-pct}]}/></View></View>;})}
                 </View>
-
-                {/* Top 5 States */}
-                <View style={styles.analyticsSection}>
-                  <Text style={styles.analyticsSubheading}>Top 5 States</Text>
-                  <View style={styles.stateRow}>
-                    <IconMapPin size={14} color="#64748B" />
-                    <Text style={styles.stateNameText}>West Bengal</Text>
-                    <Text style={styles.stateCountText}>3 branches</Text>
-                  </View>
+                <View style={styles.analyticsSection}><Text style={styles.analyticsSubheading}>Top 5 States</Text>
+                  {(operatingAnalytics?.stateSummary??[]).slice(0,5).map(s=><View key={s.value} style={styles.stateRow}><IconMapPin size={14} color="#64748B"/><Text style={styles.stateNameText}>{s.label}</Text><Text style={styles.stateCountText}>{s.total} branches</Text></View>)}
                 </View>
               </View>
 
@@ -875,13 +909,7 @@ export function BranchRegistrationScreen({
                   {canManage && (
                     <Pressable
                       style={styles.smallAddBtn}
-                      onPress={() => {
-                        setMode("WIZARD");
-                        setName("");
-                        setBranchType("");
-                        setOpeningDate("");
-                        setStep(1);
-                      }}
+                      onPress={resetDraft} disabled={busy||!!pending||!!submissionKey}
                     >
                       <Text style={styles.smallAddBtnText}>+ Add Branch</Text>
                     </Pressable>
@@ -908,14 +936,14 @@ export function BranchRegistrationScreen({
 
                       <View style={styles.branchMetaRow}>
                         <Text style={styles.branchTypePill}>
-                          {branch.branchType || "Regional Office"}
+                          {branch.branchType || "Unspecified"}
                         </Text>
                         <Text style={styles.branchAreaText}>{branch.areaName}</Text>
                       </View>
 
                       <View style={styles.branchFooterRow}>
                         <Text style={styles.branchManagerText}>
-                          Manager: {branch.managerName || "Super Admin"}
+                          Manager: {branch.managerName || "Unassigned"}
                         </Text>
                         <IconChevronRight size={16} color="#94A3B8" />
                       </View>
@@ -924,6 +952,7 @@ export function BranchRegistrationScreen({
                 )}
               </View>
 
+              {nextOperatingOffset!==null&&<Pressable style={styles.button} disabled={busy} onPress={()=>void loadOperating(nextOperatingOffset)}><Text style={styles.buttonText}>Load more branches</Text></Pressable>}
               {/* Staff Access delegation if admin */}
               {canAdmin&&<BranchStaffAccessNative token={token} onExpired={onExpired}/>}
             </>
@@ -932,614 +961,62 @@ export function BranchRegistrationScreen({
           {/* ---------------------------------------------------------------- */}
           {/* MOBILE BRANCH DETAILS VIEW (Screenshots 2, 3, 4)                  */}
           {/* ---------------------------------------------------------------- */}
-          {mode === "OPERATING" && selectedOperating && (
+          {mode==="OPERATING"&&selectedOperating&&(
             <>
-              {/* Hero Card (Screenshots 2-3) */}
               <View style={styles.card}>
-                <View style={styles.heroCodeRow}>
-                  <Text style={styles.heroCodeText}>
-                    {selectedOperating.branchCode || "Pending approval"}
-                  </Text>
-                  {renderStatusBadge(selectedOperating.status)}
-                </View>
-
+                <View style={styles.heroCodeRow}><Text style={styles.heroCodeText}>{selectedOperating.branchCode}</Text>{renderStatusBadge(selectedOperating.status)}</View>
                 <Text style={styles.heroNameText}>{selectedOperating.branchName}</Text>
-                <Text style={styles.heroTypeSubtitle}>
-                  {selectedOperating.branchType || "Regional Office"}
-                </Text>
-                <Text style={styles.heroQuoteText}>
-                  “Empowering Communities for a Better Tomorrow”
-                </Text>
-
-                {canManage && (
-                  <Pressable
-                    style={styles.editBranchBtn}
-                    onPress={() => {
-                      setMode("WIZARD");
-                      setName(selectedOperating.branchName);
-                      setBranchType(selectedOperating.branchType);
-                      setOpeningDate(selectedOperating.openingDate || "");
-                      setAddress(selectedOperating.postalAddress);
-                      setPin(selectedOperating.pinCode || "");
-                      setPhone(selectedOperating.officialPhone);
-                      setOfficialEmail(selectedOperating.officialEmail);
-                      setStep(1);
-                    }}
-                  >
-                    <IconPencil size={14} color="#FFFFFF" />
-                    <Text style={styles.editBranchBtnText}>Edit Branch Details</Text>
-                  </Pressable>
-                )}
-
-                <View style={styles.heroMetaBox}>
-                  <View style={styles.metaRowWithIcon}>
-                    <IconMapPin size={14} color="#64748B" />
-                    <Text style={styles.heroMetaItem}>
-                      {selectedOperating.postalAddress || selectedOperating.areaName}
-                    </Text>
-                  </View>
-                  <View style={styles.metaRowWithIcon}>
-                    <IconCalendar size={14} color="#64748B" />
-                    <Text style={styles.heroMetaItem}>
-                      Established: {selectedOperating.openingDate || "16 Nov 2026"}
-                    </Text>
-                  </View>
-                  <View style={styles.metaRowWithIcon}>
-                    <IconBuilding size={14} color="#64748B" />
-                    <Text style={styles.heroMetaItem}>Region: North-East Region</Text>
-                  </View>
-                </View>
-
-                {/* Map Preview Box */}
-                <View style={styles.mapBox}>
-                  <View style={styles.mapHeaderRow}>
-                    <View style={styles.mapTitleGroup}>
-                      <IconMap size={14} color="#475569" />
-                      <Text style={styles.mapTitleText}>Panchmura · Lalbandh</Text>
-                    </View>
-                    <Pressable
-                      style={styles.openInMapsBtn}
-                      onPress={() =>
-                        Alert.alert(
-                          "Open In Maps",
-                          `Coordinates: ${selectedOperating.latitude ?? 22.97}, ${
-                            selectedOperating.longitude ?? 87.03
-                          }`
-                        )
-                      }
-                    >
-                      <IconExternalLink size={12} color="#2563EB" />
-                      <Text style={styles.openInMapsBtnText}>Open In Maps</Text>
-                    </Pressable>
-                  </View>
-                  <View style={styles.mapCanvasPlaceholder}>
-                    <IconMapPin size={24} color="#EF4444" />
-                    <Text style={styles.mapCanvasText}>
-                      Lat: {selectedOperating.latitude ?? 22.97} · Lon:{" "}
-                      {selectedOperating.longitude ?? 87.03}
-                    </Text>
-                  </View>
-                </View>
+                <Text style={styles.heroTypeSubtitle}>{selectedOperating.branchType||"Not specified"}</Text>
+                <Text style={styles.help}>{[selectedOperating.areaName,selectedOperating.districtName,selectedOperating.stateName].filter(Boolean).join(" · ")||"Location not recorded"}</Text>
+                <Text style={styles.help}>Established: {selectedOperating.openingDate??"—"}</Text>
+                <Text style={styles.help}>{selectedOperating.postalAddress||"Address not recorded"}</Text>
+                {selectedOperating.latitude!==null&&selectedOperating.longitude!==null&&<Text style={styles.help}>Coordinates: {selectedOperating.latitude}, {selectedOperating.longitude}</Text>}
+                {canManage&&selectedOperating.status==="ACTIVE"&&<Pressable style={styles.button} disabled={busy||!!branchWrite} onPress={()=>beginBranchEdit(selectedOperating)}><Text style={styles.buttonText}>Edit branch details</Text></Pressable>}
               </View>
-
-              {/* 6 Metrics Grid (Screenshot 2) */}
-              <View style={styles.kpiGrid}>
-                <View style={styles.kpiCard}>
-                  <View style={[styles.kpiIconWrap, { backgroundColor: "#ECFDF5" }]}>
-                    <IconUsers size={16} color="#059669" />
-                  </View>
-                  <View style={styles.kpiTextGroup}>
-                    <Text style={styles.kpiLabel}>Total Staff</Text>
-                    <Text style={styles.kpiValue}>
-                      {selectedOperating.managerName ? "1" : "0"}
-                    </Text>
-                    <Text style={styles.kpiSub}>↑ 100%</Text>
-                  </View>
-                </View>
-
-                <View style={styles.kpiCard}>
-                  <View style={[styles.kpiIconWrap, { backgroundColor: "#EFF6FF" }]}>
-                    <IconUsers size={16} color="#2563EB" />
-                  </View>
-                  <View style={styles.kpiTextGroup}>
-                    <Text style={styles.kpiLabel}>Volunteers</Text>
-                    <Text style={styles.kpiValue}>2</Text>
-                    <Text style={styles.kpiSub}>↑ 100%</Text>
-                  </View>
-                </View>
-
-                <View style={styles.kpiCard}>
-                  <View style={[styles.kpiIconWrap, { backgroundColor: "#FFF7ED" }]}>
-                    <IconUsers size={16} color="#EA580C" />
-                  </View>
-                  <View style={styles.kpiTextGroup}>
-                    <Text style={styles.kpiLabel}>Active Members</Text>
-                    <Text style={styles.kpiValue}>1</Text>
-                    <Text style={styles.kpiSub}>↑ 100%</Text>
-                  </View>
-                </View>
-
-                <View style={styles.kpiCard}>
-                  <View style={[styles.kpiIconWrap, { backgroundColor: "#F0FDF4" }]}>
-                    <IconBuilding size={16} color="#16A34A" />
-                  </View>
-                  <View style={styles.kpiTextGroup}>
-                    <Text style={styles.kpiLabel}>Total Projects</Text>
-                    <Text style={styles.kpiValue}>0</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>↑ 0%</Text>
-                  </View>
-                </View>
-
-                <View style={styles.kpiCard}>
-                  <View style={[styles.kpiIconWrap, { backgroundColor: "#FAF5FF" }]}>
-                    <IconTrendingUp size={16} color="#9333EA" />
-                  </View>
-                  <View style={styles.kpiTextGroup}>
-                    <Text style={styles.kpiLabel}>Total Budget</Text>
-                    <Text style={styles.kpiValue}>₹ 0</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Allocated</Text>
-                  </View>
-                </View>
-
-                <View style={styles.kpiCard}>
-                  <View style={[styles.kpiIconWrap, { backgroundColor: "#F0FDF4" }]}>
-                    <IconCheckCircle size={16} color="#16A34A" />
-                  </View>
-                  <View style={styles.kpiTextGroup}>
-                    <Text style={styles.kpiLabel}>Funds Received</Text>
-                    <Text style={styles.kpiValue}>₹ 0</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Utilised</Text>
-                  </View>
-                </View>
+              {!!branchWrite&&<View style={styles.card}><Text style={styles.help}>Original change is unconfirmed. Retry with the same request key.</Text><Pressable style={styles.button} disabled={busy} onPress={()=>void sendBranchWrite(branchWrite)}><Text style={styles.buttonText}>Confirm original change</Text></Pressable></View>}
+              {branchEdit&&<View style={styles.card}><Text style={styles.sectionHeading}>Edit branch details</Text>
+                {([["branchName","Branch name"],["branchType","Branch type"],["openingDate","Opening date (YYYY-MM-DD)"],["postalAddress","Postal address"],["pinCode","PIN code"],["latitude","Latitude"],["longitude","Longitude"],["officialPhone","Official phone"],["officialEmail","Official email"]] as const).map(([key,label])=><View key={key} style={styles.field}><Text style={styles.label}>{label}</Text><TextInput style={styles.input} value={branchEdit[key]} editable={!busy&&!branchWrite} onChangeText={v=>setBranchEdit(old=>old?{...old,[key]:v}:null)}/></View>)}
+                {canAdmin&&<><NativeCustomDropdown label="Foundation block" options={[...(!areas.some(a=>a.areaRef===selectedOperating.geographyRef)?[{value:selectedOperating.geographyRef,label:selectedOperating.areaName??"Current block"}]:[]),...areas.map(a=>({value:a.areaRef,label:a.name}))]} value={branchEdit.geographyRef} onChange={v=>setBranchEdit(old=>old?{...old,geographyRef:v}:null)}/><NativeCustomDropdown label="Branch manager" options={[...(!managers.some(m=>m.value===selectedOperating.managerRef)?[{value:selectedOperating.managerRef,label:selectedOperating.managerName??"Current manager"}]:[]),...managers]} value={branchEdit.managerRef} onChange={v=>setBranchEdit(old=>old?{...old,managerRef:v}:null)}/></>}
+                <Pressable style={styles.button} disabled={busy||!!branchWrite} onPress={()=>changeBranch("operating-branches/"+selectedOperating.branchRef,"PATCH",{...branchEdit,expectedVersion:selectedOperating.version,openingDate:branchEdit.openingDate||null,latitude:branchEdit.latitude===""?null:Number(branchEdit.latitude),longitude:branchEdit.longitude===""?null:Number(branchEdit.longitude),geographyRef:canAdmin?branchEdit.geographyRef:selectedOperating.geographyRef,managerRef:canAdmin?branchEdit.managerRef:selectedOperating.managerRef})}><Text style={styles.buttonText}>Save changes</Text></Pressable>
+                <Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchEdit(null)}><Text style={styles.help}>Cancel</Text></Pressable>
+              </View>}
+              <View style={styles.card}><Text style={styles.sectionHeading}>Branch overview</Text>
+                <Text style={styles.help}>Manager: {selectedOperating.managerName??"Not assigned"}</Text><Text style={styles.help}>Official phone: {selectedOperating.officialPhone||"—"}</Text><Text style={styles.help}>Official email: {selectedOperating.officialEmail||"—"}</Text>
+                <Text style={styles.help}>Active/probation staff: {selectedOperating.staffCount??"Unavailable"}</Text>
+                <Text style={styles.help}>Project, member, volunteer and financial metrics are not available in this view.</Text>
               </View>
-
-              {/* 8 Sub-Tabs Row (Screenshot 2) */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.detailTabsScroll}
-              >
-                {[
-                  { key: "OVERVIEW", label: "Overview" },
-                  { key: "TEAM", label: "Team & Roles" },
-                  { key: "DEPARTMENTS", label: "Departments (0)" },
-                  { key: "PROJECTS", label: "Projects (0)" },
-                  { key: "MEMBERS", label: "Members (1)" },
-                  { key: "VOLUNTEERS", label: "Volunteers (2)" },
-                  { key: "FINANCE", label: "Finance & Budget" },
-                  { key: "DOCUMENTS", label: "Documents" }
-                ].map((tb) => {
-                  const active = selectedDetailTab === tb.key;
-                  return (
-                    <Pressable
-                      key={tb.key}
-                      style={[styles.detailTabBtn, active && styles.detailTabBtnActive]}
-                      onPress={() => setSelectedDetailTab(tb.key)}
-                    >
-                      <Text
-                        style={[
-                          styles.detailTabBtnText,
-                          active && styles.detailTabBtnTextActive
-                        ]}
-                      >
-                        {tb.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              {/* OVERVIEW SUB-TAB CONTENT */}
-              {selectedDetailTab === "OVERVIEW" && (
-                <>
-                  {/* Branch Information Key-Value Card (Screenshot 3) */}
-                  <View style={styles.card}>
-                    <Text style={styles.sectionHeading}>Branch Information</Text>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Branch Code:</Text>
-                      <Text style={styles.kvValue}>
-                        {selectedOperating.branchCode || "Pending approval"}
-                      </Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Branch Name:</Text>
-                      <Text style={styles.kvValue}>{selectedOperating.branchName}</Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Branch Type:</Text>
-                      <Text style={styles.kvValue}>
-                        {selectedOperating.branchType || "Regional Office"}
-                      </Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Location:</Text>
-                      <Text style={styles.kvValue}>{selectedOperating.areaName}</Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Address:</Text>
-                      <Text style={styles.kvValue}>
-                        {selectedOperating.postalAddress || "Not specified"}
-                      </Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Manager:</Text>
-                      <Text style={styles.kvValue}>
-                        {selectedOperating.managerName || "Super Admin"}
-                      </Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Contact:</Text>
-                      <Text style={styles.kvValue}>
-                        {selectedOperating.officialPhone || "9876543210"}
-                      </Text>
-                    </View>
-                    <View style={styles.kvRow}>
-                      <Text style={styles.kvLabel}>Email:</Text>
-                      <Text style={styles.kvValue}>
-                        {selectedOperating.officialEmail || "a@careganga.com"}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Key Contacts / Team Card (Screenshot 3) */}
-                  <View style={styles.card}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>Key Contacts / Team</Text>
-                      <View style={{ flexDirection: "row", gap: 6 }}>
-                        <Pressable
-                          style={styles.smallOutlineBtn}
-                          onPress={() => setMessage("View all team members.")}
-                        >
-                          <Text style={styles.smallOutlineBtnText}>View All</Text>
-                        </Pressable>
-                        {canManage && (
-                          <Pressable
-                            style={styles.smallAddBtn}
-                            onPress={() => setMessage("Add Employee to branch.")}
-                          >
-                            <Text style={styles.smallAddBtnText}>+ Add Employee</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    </View>
-
-                    <View style={styles.teamMemberRow}>
-                      <View style={styles.avatarCircle}>
-                        <Text style={styles.avatarInitials}>SA</Text>
-                      </View>
-                      <View style={styles.teamMemberInfo}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <Text style={styles.teamMemberName}>
-                            {selectedOperating.managerName || "Super Admin"}
-                          </Text>
-                          <View style={[styles.badge, styles.badgeActive]}>
-                            <Text style={[styles.badgeText, styles.badgeTextActive]}>Active</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.teamMemberRole}>Branch Manager</Text>
-                        <Text style={styles.teamMemberContact}>admin@gmail.com</Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Branch Performance Visual (Screenshot 3) */}
-                  <View style={styles.card}>
-                    <Text style={styles.sectionHeading}>Branch Performance</Text>
-                    <View style={styles.perfLegendRow}>
-                      <View style={styles.statusPillItem}>
-                        <View style={[styles.dotIndicator, { backgroundColor: "#16A34A" }]} />
-                        <Text style={styles.analyticsItemText}>Revenue Received</Text>
-                      </View>
-                      <View style={styles.statusPillItem}>
-                        <View style={[styles.dotIndicator, { backgroundColor: "#2563EB" }]} />
-                        <Text style={styles.analyticsItemText}>Budget Utilised</Text>
-                      </View>
-                    </View>
-                    <View style={styles.perfChartPlaceholder}>
-                      <IconTrendingUp size={28} color="#94A3B8" />
-                      <Text style={styles.perfChartPlaceholderText}>
-                        Financial metrics verified from accounting ledger
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Project Status Ring Visual (Screenshot 3) */}
-                  <View style={styles.card}>
-                    <Text style={styles.sectionHeading}>Project Status</Text>
-                    <View style={styles.projectStatusBox}>
-                      <View style={styles.projectRingVisual}>
-                        <Text style={styles.projectTotalCount}>0</Text>
-                        <Text style={styles.projectTotalLabel}>Total Projects</Text>
-                      </View>
-                      <View style={styles.projectLegendGroup}>
-                        <View style={styles.statusPillItem}>
-                          <View style={[styles.dotIndicator, { backgroundColor: "#16A34A" }]} />
-                          <Text style={styles.analyticsItemText}>Ongoing (0%)</Text>
-                        </View>
-                        <View style={styles.statusPillItem}>
-                          <View style={[styles.dotIndicator, { backgroundColor: "#2563EB" }]} />
-                          <Text style={styles.analyticsItemText}>Completed (0%)</Text>
-                        </View>
-                        <View style={styles.statusPillItem}>
-                          <View style={[styles.dotIndicator, { backgroundColor: "#CA8A04" }]} />
-                          <Text style={styles.analyticsItemText}>Upcoming (0%)</Text>
-                        </View>
-                        <View style={styles.statusPillItem}>
-                          <View style={[styles.dotIndicator, { backgroundColor: "#DC2626" }]} />
-                          <Text style={styles.analyticsItemText}>On Hold (0%)</Text>
-                        </View>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Quick Actions (Screenshot 3) */}
-                  <View style={styles.card}>
-                    <Text style={styles.sectionHeading}>Quick Actions</Text>
-                    <View style={styles.quickActionsGrid}>
-                      <Pressable
-                        style={[styles.quickActionBtn, { backgroundColor: "#047857" }]}
-                        onPress={() => setMessage("Add project to branch.")}
-                      >
-                        <Text style={styles.quickActionBtnText}>+ Add Project</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.quickActionBtn, { backgroundColor: "#4338CA" }]}
-                        onPress={() => setMessage("Add team member to branch.")}
-                      >
-                        <Text style={styles.quickActionBtnText}>+ Add Team Member</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.quickActionBtn, { backgroundColor: "#2563EB" }]}
-                        onPress={() => setMessage("Message dispatch ready.")}
-                      >
-                        <Text style={styles.quickActionBtnText}>Send Message</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.quickActionBtn, { backgroundColor: "#D97706" }]}
-                        onPress={() => setMessage("Add comment prompt.")}
-                      >
-                        <Text style={styles.quickActionBtnText}>+ Add Comment</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.quickActionBtn, { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1" }]}
-                        onPress={() => setMessage("Report generation queued.")}
-                      >
-                        <Text style={[styles.quickActionBtnText, { color: "#334155" }]}>Generate Report</Text>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.quickActionBtn, { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1" }]}
-                        onPress={() => setMessage("More actions menu.")}
-                      >
-                        <Text style={[styles.quickActionBtnText, { color: "#334155" }]}>More Actions</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  {/* Full 9-Button Branch Approval Workflow (Screenshot 3) */}
-                  {canAdmin && (
-                    <View style={styles.card}>
-                      <Text style={styles.sectionHeading}>Branch approval workflow</Text>
-                      <View style={styles.workflowGrid}>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#16A34A" }]}
-                          onPress={() => setMessage("Branch marked Approved.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Approve</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#DC2626" }]}
-                          onPress={() => setMessage("Branch rejected.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Reject</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#D97706" }]}
-                          onPress={() => setMessage("Branch sent back.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Send Back</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#2563EB" }]}
-                          onPress={() => setMessage("Branch forwarded.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Forward</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#DC2626" }]}
-                          onPress={() => setMessage("Branch blocked.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Block</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#0D9488" }]}
-                          onPress={() => setMessage("Branch Activated.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Activate</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#475569" }]}
-                          onPress={() => setMessage("Branch Deactivated.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Deactivate</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#1E293B" }]}
-                          onPress={() => setMessage("Branch closed.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Close Branch</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[styles.workflowBtn, { backgroundColor: "#B91C1C", minWidth: "100%" }]}
-                          onPress={() => setMessage("Branch delete request logged.")}
-                        >
-                          <Text style={styles.workflowBtnText}>Delete</Text>
-                        </Pressable>
-                      </View>
-                      <Text style={styles.verifiedFooter}>
-                        DEPARTMENT VERIFIED · 25 Nov 2026 · Super Admin · Super Admin
-                      </Text>
-                    </View>
-                  )}
-
-                  {/* 5 Bottom Sub-Cards (Screenshot 4) */}
-
-                  {/* 1. Departments Under Branch */}
-                  <View style={styles.card}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>Departments Under Branch (0)</Text>
-                      <View style={{ flexDirection: "row", gap: 6 }}>
-                        <Pressable
-                          style={styles.smallOutlineBtn}
-                          onPress={() => setMessage("View all departments.")}
-                        >
-                          <Text style={styles.smallOutlineBtnText}>View All</Text>
-                        </Pressable>
-                        {canManage && (
-                          <Pressable
-                            style={styles.smallAddBtn}
-                            onPress={() => setMessage("Assign department dialog.")}
-                          >
-                            <Text style={styles.smallAddBtnText}>+ Assign Department</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    </View>
-                    <Text style={styles.emptyCardText}>
-                      No departments assigned to this branch yet.
-                    </Text>
-                  </View>
-
-                  {/* 2. Active Projects */}
-                  <View style={styles.card}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>Active Projects (0)</Text>
-                      <View style={{ flexDirection: "row", gap: 6 }}>
-                        <Pressable
-                          style={styles.smallOutlineBtn}
-                          onPress={() => setMessage("View all projects.")}
-                        >
-                          <Text style={styles.smallOutlineBtnText}>View All</Text>
-                        </Pressable>
-                        {canManage && (
-                          <Pressable
-                            style={styles.smallAddBtn}
-                            onPress={() => setMessage("Add project dialog.")}
-                          >
-                            <Text style={styles.smallAddBtnText}>+ Add Project</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    </View>
-                    <Text style={styles.emptyCardText}>
-                      No projects running in this branch's area yet.
-                    </Text>
-                  </View>
-
-                  {/* 3. Documents */}
-                  <View style={styles.card}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>Documents</Text>
-                      <Pressable
-                        style={styles.smallOutlineBtn}
-                        onPress={() => setMessage("View all documents.")}
-                      >
-                        <Text style={styles.smallOutlineBtnText}>View All</Text>
-                      </Pressable>
-                    </View>
-                    <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-                      <Pressable
-                        style={styles.docActionBtn}
-                        onPress={() => setMessage("Upload document selected.")}
-                      >
-                        <IconFileText size={14} color="#2563EB" />
-                        <Text style={styles.docActionBtnText}>Upload Document</Text>
-                      </Pressable>
-                      <Pressable
-                        style={styles.docActionBtn}
-                        onPress={() => setMessage("Attach report selected.")}
-                      >
-                        <IconFileText size={14} color="#16A34A" />
-                        <Text style={[styles.docActionBtnText, { color: "#16A34A" }]}>
-                          Attach Project Report
-                        </Text>
-                      </Pressable>
-                    </View>
-                    <Text style={[styles.emptyCardText, { marginTop: 8 }]}>
-                      No documents uploaded for this branch yet.
-                    </Text>
-                  </View>
-
-                  {/* 4. Internal Notes */}
-                  <View style={styles.card}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>Internal Notes</Text>
-                      <Pressable
-                        style={styles.smallAddBtn}
-                        onPress={() => setMessage("Add note dialog.")}
-                      >
-                        <Text style={styles.smallAddBtnText}>+ Add Note</Text>
-                      </Pressable>
-                    </View>
-                    <Text style={styles.emptyCardText}>
-                      No internal notes for this branch yet.
-                    </Text>
-                  </View>
-
-                  {/* 5. Recent Activity & Comments */}
-                  <View style={styles.card}>
-                    <View style={styles.cardHeaderRow}>
-                      <Text style={styles.sectionHeading}>Recent Activity & Comments</Text>
-                      <Pressable
-                        style={styles.smallOutlineBtn}
-                        onPress={() => setMessage("View all activities.")}
-                      >
-                        <Text style={styles.smallOutlineBtnText}>View All</Text>
-                      </Pressable>
-                    </View>
-                    <View style={styles.activityFeedList}>
-                      <View style={styles.activityFeedItem}>
-                        <View style={[styles.activityAvatar, { backgroundColor: "#DCFCE7" }]}>
-                          <IconUsers size={14} color="#16A34A" />
-                        </View>
-                        <View style={styles.activityFeedContent}>
-                          <Text style={styles.activityFeedTitle}>
-                            New volunteer assigned: Demo Volunteer
-                          </Text>
-                          <Text style={styles.activityFeedMeta}>
-                            Super Admin · 24 Nov 2026, 10:57 pm
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.activityFeedItem}>
-                        <View style={[styles.activityAvatar, { backgroundColor: "#DCFCE7" }]}>
-                          <IconUsers size={14} color="#16A34A" />
-                        </View>
-                        <View style={styles.activityFeedContent}>
-                          <Text style={styles.activityFeedTitle}>
-                            New volunteer assigned: Ritwik
-                          </Text>
-                          <Text style={styles.activityFeedMeta}>
-                            Super Admin · 14 Nov 2026, 02:09 pm
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  </View>
-                </>
-              )}
-
-              {/* Close Button */}
-              <Pressable
-                style={styles.closeDetailBtn}
-                onPress={() => setSelectedOperating(null)}
-              >
-                <Text style={styles.closeDetailBtnText}>Back to Locations List</Text>
-              </Pressable>
+              {canAdmin&&selectedOperating.status!=="CLOSED"&&<View style={styles.card}><Text style={styles.sectionHeading}>Operating status</Text>
+                {(selectedOperating.status==="ACTIVE"?["INACTIVE","CLOSED"]:["ACTIVE","CLOSED"]).map(status=><Pressable key={status} style={styles.button} disabled={busy||!!branchWrite} onPress={()=>Alert.alert("Change operating status","Change status to "+status.toLowerCase()+"?",[{text:"Cancel",style:"cancel"},{text:"Confirm",onPress:()=>changeBranch("branch-workflow/operating-branches/"+selectedOperating.branchRef+"/status","POST",{expectedVersion:selectedOperating.version,status})}])}><Text style={styles.buttonText}>{status==="ACTIVE"?"Activate":status==="INACTIVE"?"Deactivate":"Close branch"}</Text></Pressable>)}
+                <Text style={styles.help}>Application decisions belong to registration review.</Text></View>}
+              <View style={styles.card}><Text style={styles.sectionHeading}>Departments and committees</Text>
+                {canManage&&selectedOperating.status==="ACTIVE"&&<Pressable style={styles.button} disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit({record:null,name:"",kind:"DEPARTMENT",description:"",openingDate:"",geographyRef:"",parentRef:"",headAccountRef:"",active:true})}><Text style={styles.buttonText}>New department / committee</Text></Pressable>}
+                {branchDepartmentEdit&&<View style={styles.field}><Text style={styles.label}>{branchDepartmentEdit.record?"Edit branch department":"New branch department"}</Text>
+                  {([["name","Name"],["description","Description"],["openingDate","Opening date (YYYY-MM-DD)"]] as const).map(([key,label])=><View key={key}><Text style={styles.label}>{label}</Text><TextInput style={styles.input} value={branchDepartmentEdit[key]} editable={!busy&&!branchWrite} onChangeText={v=>setBranchDepartmentEdit(old=>old?{...old,[key]:v}:null)}/></View>)}
+                  <NativeCustomDropdown label="Kind" disabled={!!branchDepartmentEdit.record} options={[{value:"DEPARTMENT",label:"Department"},{value:"COMMITTEE",label:"Committee"}]} value={branchDepartmentEdit.kind} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,kind:v}:null)}/>
+                  <NativeCustomDropdown label="Location" options={[{value:"",label:"Not specified"},{value:selectedOperating.geographyRef,label:selectedOperating.areaName??"Branch block"},...(branchDepartmentEdit.record?.geographyRef&&branchDepartmentEdit.record.geographyRef!==selectedOperating.geographyRef?[{value:branchDepartmentEdit.record.geographyRef,label:"Current assigned area"}]:[])]} value={branchDepartmentEdit.geographyRef} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,geographyRef:v}:null)}/>
+                  <NativeCustomDropdown label="Parent" options={[{value:"",label:"None"},...branchAssociations.filter(d=>d.active&&d.departmentRef!==branchDepartmentEdit.record?.departmentRef).map(d=>({value:d.departmentRef,label:d.name})),...(branchDepartmentEdit.record?.parentRef&&!branchAssociations.some(d=>d.departmentRef===branchDepartmentEdit.record?.parentRef)?[{value:branchDepartmentEdit.record.parentRef,label:"Current parent"}]:[])]} value={branchDepartmentEdit.parentRef} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,parentRef:v}:null)}/>
+                  <NativeCustomDropdown label="Head" options={[{value:"",label:"Not assigned"},...managers,...(branchDepartmentEdit.record?.headAccountRef&&!managers.some(m=>m.value===branchDepartmentEdit.record?.headAccountRef)?[{value:branchDepartmentEdit.record.headAccountRef,label:branchDepartmentEdit.record.headDisplayName??"Current head"}]:[])]} value={branchDepartmentEdit.headAccountRef} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,headAccountRef:v}:null)}/>
+                  {!!branchDepartmentEdit.record&&<NativeCustomDropdown label="Status" options={[{value:"ACTIVE",label:"Active"},{value:"INACTIVE",label:"Inactive"}]} value={branchDepartmentEdit.active?"ACTIVE":"INACTIVE"} onChange={v=>setBranchDepartmentEdit(old=>old?{...old,active:v==="ACTIVE"}:null)}/>}
+                  <Pressable style={styles.button} disabled={busy||!!branchWrite||!branchDepartmentEdit.name.trim()} onPress={()=>{const d=branchDepartmentEdit;changeBranch("operating-branches/"+selectedOperating.branchRef+"/departments"+(d.record?"/"+d.record.departmentRef:""),d.record?"PATCH":"POST",{name:d.name,description:d.description,openingDate:d.openingDate||null,geographyRef:d.geographyRef||null,parentRef:d.parentRef||null,headAccountRef:d.headAccountRef||null,...(d.record?{expectedVersion:d.record.version,active:d.active}:{kind:d.kind})});}}><Text style={styles.buttonText}>Save department</Text></Pressable>
+                  <Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit(null)}><Text style={styles.help}>Cancel</Text></Pressable>
+                </View>}
+                {!!associationError&&<Text style={styles.help}>{associationError}</Text>}
+                {branchAssociations.map(d=><View key={d.departmentRef} style={styles.field}><Text style={styles.label}>{d.name}</Text><Text style={styles.help}>{d.kind} · {d.active?"Active":"Inactive"} · {d.headDisplayName??"Not assigned"}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>setBranchDepartmentEdit({record:d,name:d.name,kind:d.kind,description:d.description,openingDate:d.openingDate??"",geographyRef:d.geographyRef??"",parentRef:d.parentRef??"",headAccountRef:d.headAccountRef??"",active:d.active})}><Text style={styles.help}>Edit department</Text></Pressable>}<Pressable disabled={busy||!!branchWrite} onPress={()=>void loadBranchParticipants(selectedOperating.branchRef,d.departmentRef)}><Text style={styles.help}>Officeholders</Text></Pressable></View>)}
+                {!!focusedBranchDepartment&&<View style={styles.field}><Text style={styles.sectionHeading}>Officeholders</Text>
+                  {branchParticipants.map(p=><View key={p.participationRef}><Text style={styles.label}>{p.displayName??"Account"}</Text><Text style={styles.help}>{p.officeRole} · {p.activeUntil?"Ended":"Current"}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&!p.activeUntil&&<Pressable disabled={busy||!!branchWrite} onPress={()=>Alert.alert("End assignment","End this officeholder assignment?",[{text:"Cancel",style:"cancel"},{text:"End",onPress:()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/departments/"+focusedBranchDepartment+"/participants/"+p.participationRef+"/end","POST",{})}])}><Text style={styles.help}>End assignment</Text></Pressable>}</View>)}
+                  {canManage&&selectedOperating.status==="ACTIVE"&&branchAssociations.some(d=>d.departmentRef===focusedBranchDepartment&&d.active)&&<><NativeCustomDropdown label="Eligible officeholder" options={managers} value={participantAccount} onChange={setParticipantAccount}/><TextInput style={styles.input} placeholder="Office role" value={participantRole} onChangeText={setParticipantRole}/><Pressable style={styles.button} disabled={busy||!!branchWrite||!participantAccount||!participantRole.trim()} onPress={()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/departments/"+focusedBranchDepartment+"/participants","POST",{accountRef:participantAccount,officeRole:participantRole})}><Text style={styles.buttonText}>Assign officeholder</Text></Pressable></>}
+                </View>}
+                {associationNext!==null&&<Pressable style={styles.button} disabled={busy} onPress={()=>void loadBranchAssociations(selectedOperating.branchRef,associationNext)}><Text style={styles.buttonText}>Load more departments</Text></Pressable>}
+                <Text style={styles.sectionHeading}>Foundation department links</Text>
+                {branchLinks.filter(l=>!l.endedAt).map(l=><View key={l.linkRef} style={styles.field}><Text>{l.name}</Text>{canManage&&selectedOperating.status==="ACTIVE"&&<Pressable disabled={busy||!!branchWrite} onPress={()=>Alert.alert("Unlink department","End this department link?",[{text:"Cancel",style:"cancel"},{text:"Unlink",onPress:()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/department-links/"+l.linkRef+"/end","POST",{})}])}><Text style={styles.help}>Unlink</Text></Pressable>}</View>)}
+                {canManage&&selectedOperating.status==="ACTIVE"&&<><NativeCustomDropdown label="Foundation department" options={departments.filter(d=>!branchLinks.some(l=>!l.endedAt&&l.departmentRef===d.value))} value={linkChoice} onChange={setLinkChoice}/><Pressable style={styles.button} disabled={busy||!!branchWrite||!linkChoice} onPress={()=>changeBranch("operating-branches/"+selectedOperating.branchRef+"/department-links","POST",{departmentRef:linkChoice})}><Text style={styles.buttonText}>Link department</Text></Pressable></>}
+              </View>
+              <View style={styles.card}><Text style={styles.sectionHeading}>Verified branch evidence</Text>{selectedOperating.evidenceVersions.map(e=><Text key={e.fileRef} style={styles.help}>{e.classification.replace(/_/g," ")} · Revision {e.revision}</Text>)}</View>
+              <View style={styles.card}><Text style={styles.sectionHeading}>Recent activity</Text>{branchHistory.map(h=><View key={h.version}><Text style={styles.label}>Operating revision {h.version}</Text><Text style={styles.help}>{new Date(h.changedAt).toLocaleString()}</Text></View>)}</View>
+              <Pressable style={styles.closeDetailBtn} disabled={busy||!!branchWrite} onPress={()=>setSelectedOperating(null)}><Text style={styles.closeDetailBtnText}>Back to Locations List</Text></Pressable>
             </>
           )}
 
-          {/* ---------------------------------------------------------------- */}
           {/* TAB 2: DRAFTS LIST                                                */}
           {/* ---------------------------------------------------------------- */}
           {mode === "DRAFTS" && (
@@ -1587,7 +1064,7 @@ export function BranchRegistrationScreen({
                   </Text>
                   <View style={[styles.badge, styles.badgeActive]}>
                     <Text style={[styles.badgeText, styles.badgeTextActive]}>
-                      {Math.round((step / 7) * 100)}% Complete
+                      {Math.round(100*Object.keys(selected?.stages??{}).filter(k=>/^[1-7]$/.test(k)).length/7)}% Saved
                     </Text>
                   </View>
                 </View>
@@ -1601,12 +1078,12 @@ export function BranchRegistrationScreen({
                   {titles.map((title, index) => {
                     const num = index + 1;
                     const isActive = step === num;
-                    const isCompleted = step > num;
+                    const isCompleted = !!selected?.stages?.[String(num)];
                     return (
                       <Pressable
                         key={title}
                         accessibilityRole="button"
-                        onPress={() => setStep(num)}
+                        onPress={() => setStep(num)} disabled={busy||!!pending||!!submissionKey||(!selected&&num>1)||(!!selected&&num>selected.currentStep+1)}
                         style={[
                           styles.wizardStepItem,
                           isActive && styles.wizardStepItemActive,
@@ -1714,62 +1191,12 @@ export function BranchRegistrationScreen({
                         placeholderTextColor="#94A3B8"
                       />
                     </View>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>Branch Photo / Logo *</Text>
-                      <View
-                        style={{
-                          borderWidth: 1.5,
-                          borderStyle: "dashed",
-                          borderColor: pickedLogoName ? "#16A34A" : "#CBD5E1",
-                          borderRadius: 10,
-                          padding: 14,
-                          backgroundColor: pickedLogoName ? "#F0FDF4" : "#F8FAFC",
-                          alignItems: "center",
-                          gap: 8
-                        }}
-                      >
-                        <Text style={{ fontSize: 12, fontWeight: "600", color: pickedLogoName ? "#15803D" : "#475569", textAlign: "center" }}>
-                          {pickedLogoName ? `Selected: ${pickedLogoName}` : "Select official branch photo or logo (JPG, PNG, WebP)"}
-                        </Text>
-                        <Pressable
-                          style={{
-                            paddingHorizontal: 16,
-                            paddingVertical: 8,
-                            borderRadius: 8,
-                            backgroundColor: "#FFFFFF",
-                            borderWidth: 1,
-                            borderColor: "#CBD5E1",
-                            minHeight: 40,
-                            justifyContent: "center"
-                          }}
-                          onPress={() => {
-                            void (async () => {
-                              try {
-                                const res = await DocumentPicker.getDocumentAsync({
-                                  type: ["image/jpeg", "image/png", "image/webp"],
-                                  multiple: false,
-                                  copyToCacheDirectory: true
-                                });
-                                if (!res.canceled && res.assets?.[0]) {
-                                  const asset = res.assets[0];
-                                  setPickedLogoName(asset.name);
-                                  setMessage(`Selected "${asset.name}"`);
-                                }
-                              } catch {
-                                setMessage("Could not open image picker.");
-                              }
-                            })();
-                          }}
-                        >
-                          <Text style={{ fontSize: 13, fontWeight: "700", color: "#334155" }}>Choose File</Text>
-                        </Pressable>
-                      </View>
-                    </View>
+                    <View style={styles.field}><Text style={styles.label}>Branch photo / logo</Text>{selected&&editable?<><BranchNativeUploader token={token} onExpired={onExpired} registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_PHOTO" disabled={busy||!!pending} onVerified={ref=>setPhotos(old=>old.includes(ref)?old:[...old,ref])}/><BranchNativeUploader token={token} onExpired={onExpired} registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_LOGO" disabled={busy||!!pending} onVerified={ref=>setLogos(old=>old.includes(ref)?old:[...old,ref])}/></>:<Text>Save basic information as a draft first to attach private images.</Text>}<Text>Verified attachments selected: {photos.length+logos.length}</Text></View>
                   </View>
                 )}
 
                 {step === 2 && (
-                  <View style={{ gap: 10, marginTop: 6 }}>
+                  <View style={{ gap: 10, marginTop: 6 }}><NativeCustomDropdown label="Foundation block" options={areas.map(a=>({value:a.areaRef,label:a.name+" ("+a.level+")"}))} value={area} onChange={setArea}/><Pressable style={styles.button} disabled={busy||!editable} onPress={()=>void captureLocation()}><Text style={styles.buttonText}>Use device location</Text></Pressable><Text style={styles.help}>Confirm GPS coordinates or enter them manually.</Text>
                     <View style={styles.field}>
                       <Text style={styles.label}>Full Postal Address *</Text>
                       <TextInput
@@ -1940,7 +1367,7 @@ export function BranchRegistrationScreen({
                     <Text style={styles.summaryStatusLabel}>Setup Status</Text>
                     <View style={styles.summaryStatusPill}>
                       <View style={[styles.dotIndicator, { backgroundColor: "#CA8A04" }]} />
-                      <Text style={styles.summaryStatusPillText}>Draft</Text>
+                      <Text style={styles.summaryStatusPillText}>{status?.status??selected?.status??"Unsaved"}</Text>
                     </View>
                     <Text style={[styles.summaryStatusLabel, { marginTop: 6 }]}>Branch Code</Text>
                     <Text style={styles.summaryCodeText}>Auto-generated after approval</Text>
@@ -1964,7 +1391,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.summaryKvRow}>
                     <Text style={styles.summaryKvKey}>Assigned Manager</Text>
                     <Text style={styles.summaryKvVal}>
-                      {manager ? (managers.find((m) => m.value === manager)?.label || manager) : "Not assigned"}
+                      {manager ? (managers.find((m) => m.value === manager)?.label || "Assigned account") : "Not assigned"}
                     </Text>
                   </View>
                 </View>
@@ -2054,14 +1481,16 @@ export function BranchRegistrationScreen({
                 </View>
               </View>
 
+              {pending&&<View style={styles.card}><Text style={styles.help}>Original draft save is unconfirmed.</Text><Pressable style={styles.button} disabled={busy} onPress={()=>void checkOriginal()}><Text style={styles.buttonText}>Check original save</Text></Pressable><Pressable style={styles.button} disabled={busy} onPress={()=>void performDraft(pending)}><Text style={styles.buttonText}>Retry same request</Text></Pressable></View>}
+              {selected&&<View style={styles.card}><Text style={styles.sectionHeading}>Application status</Text><Text>{status?.status??selected.status}</Text>{status?.branch&&<Text>{status.branch.branchCode}</Text>}{status?.approval&&<><Text>{status.approval.reference} · {status.approval.status}</Text>{status.approval.history.map((v,i)=><Text key={i}>{v.action} — {v.remarks}</Text>)}</>}<Pressable style={styles.button} disabled={busy||!!pending} onPress={()=>void loadStatus(selected.recordRef).catch(e=>setMessage(friendly(e)))}><Text style={styles.buttonText}>Refresh status</Text></Pressable></View>}
               {/* Wizard Bottom Actions */}
               <View style={styles.wizardActionsCard}>
                 <View style={styles.wizardActionsRow}>
                   {canManage && (
                     <Pressable
                       style={[styles.wizardBtnDraft, busy && styles.disabled]}
-                      disabled={busy}
-                      onPress={() => void write()}
+                      disabled={busy||!!pending||!!submissionKey||!editable}
+                      onPress={() => void write(false)}
                     >
                       <Text style={styles.wizardBtnDraftText}>Save Draft</Text>
                     </Pressable>
@@ -2077,7 +1506,7 @@ export function BranchRegistrationScreen({
                   {step < 7 ? (
                     <Pressable
                       style={styles.wizardBtnPrimary}
-                      onPress={() => setStep((x) => x + 1)}
+                      disabled={busy||!!pending||!!submissionKey||!editable} onPress={() => void write(true)}
                     >
                       <Text style={styles.wizardBtnPrimaryText}>Save & Continue →</Text>
                     </Pressable>
@@ -2089,7 +1518,7 @@ export function BranchRegistrationScreen({
                           { backgroundColor: "#16A34A", borderColor: "#16A34A" },
                           (busy || submissionBusy) && styles.disabled
                         ]}
-                        disabled={busy || submissionBusy}
+                        disabled={busy||submissionBusy||!!pending||!editable||!reviewed}
                         onPress={() => void submit()}
                       >
                         <Text style={styles.wizardBtnPrimaryText}>Submit for Review</Text>
