@@ -357,7 +357,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     </>}
    </View>}
   </ScrollView>
-  <Modal visible={mode!==null} animationType="slide" onRequestClose={()=>setMode(null)}>
+  <Modal visible={mode!==null} animationType="slide" onRequestClose={()=>{if(!busy)setMode(null);}}>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:11,paddingBottom:70}}>
     <Text style={{fontSize:21,fontWeight:"800",color:"#0F172A"}}>{mode==="edit"?"Edit Beneficiary":"Add New Beneficiary – Submission Form"}</Text>
     <Button outline label="Back to Beneficiaries" disabled={busy} onPress={()=>setMode(null)}/><Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>1. Basic Information</Text>
