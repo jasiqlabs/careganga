@@ -6,8 +6,8 @@ import {identityRequest} from "../identity-access/http-client";
 import {FinanceVoucherDraftScreen} from "./finance-voucher-draft-screen";
 import type {FinanceYear,FinanceBranch} from "./finance-setup-editor";
 
-export function FinanceVoucherOnlyScreen({token,canManage,canViewEvidence,canUploadEvidence,canPost,canVerifyPayment,onExit,onExpired}:{
- token:string;canManage:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;
+export function FinanceVoucherOnlyScreen({token,canManage,canLinkClaims=false,canViewEvidence,canUploadEvidence,canPost,canVerifyPayment,onExit,onExpired}:{
+ token:string;canManage:boolean;canLinkClaims?:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;
  canPost:boolean;canVerifyPayment:boolean;onExit:()=>void;onExpired:()=>void
 }){
  const [ready,setReady]=useState<{years:FinanceYear[];branches:FinanceBranch[]}|null>(null);
@@ -38,7 +38,7 @@ export function FinanceVoucherOnlyScreen({token,canManage,canViewEvidence,canUpl
   return()=>sub.remove();
  },[ready,onExit]);
  if(ready)return <FinanceVoucherDraftScreen token={token}
-  years={ready.years} branches={ready.branches} canManage={canManage} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence}
+  years={ready.years} branches={ready.branches} canManage={canManage} canLinkClaims={canLinkClaims} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence}
    canPost={canPost} canVerifyPayment={canVerifyPayment}
   onClose={onExit} onExpired={onExpired}/>;
  return <SafeAreaView style={styles.safe} edges={["left","right"]}>

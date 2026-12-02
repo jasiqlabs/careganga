@@ -47,7 +47,7 @@ export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBil
  token:string;canCreate:boolean;canView:boolean;canUploadBill?:boolean;allowanceMode?:boolean;canManage?:boolean;onExit:()=>void;onExpired:()=>void
 }){
  const [claims,setClaims]=useState<Claim[]>([]);
- const [managedOpen,setManagedOpen]=useState(canManage&&!allowanceMode);
+ const [managedOpen,setManagedOpen]=useState(canManage&&(!allowanceMode||(!canView&&!canCreate)));
  const [overview,setOverview]=useState<AllowanceOverview|null>(null),[appliedSearch,setAppliedSearch]=useState("");
  const readGeneration=useRef(0),writeInFlight=useRef(false);
  const [eligible,setEligible]=useState(false),[search,setSearch]=useState(""),[filter,setFilter]=useState("ALL"),[drawer,setDrawer]=useState(false);

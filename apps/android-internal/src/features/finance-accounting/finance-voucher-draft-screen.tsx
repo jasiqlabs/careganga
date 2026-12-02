@@ -14,20 +14,21 @@ type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:str
  paymentAccountKind:"CASH"|"BANK"|null;projectLabel?:string|null;expenseCategory?:string|null};
 type Line={description:string;quantity:string;unitRate:string;unit:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
+type ClaimChoice={claimRef:string;claimNumber:string;category:string;amountMinor:string;version:number};
 type Draft={voucherRef:string;voucherNumber:string;version:number;status:string;
  header:{details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
  postingDate?:string;payeeName?:string;purpose?:string;paymentAccountRef?:string|null;
- debitAccountRef?:string|null;creditAccountRef?:string|null};
+ debitAccountRef?:string|null;creditAccountRef?:string|null;expenseClaimRef?:string|null;expenseClaimVersion?:number|null};
  lines:{description:string;quantity:number;unitRateMinor:string;unit?:string}[];
  taxMinor:string;chargesMinor:string};
 type Pending={key:string;path:string;method:"POST"|"PATCH";payload:Record<string,unknown>};
 type Props={token:string;years:readonly FinanceYear[];branches:readonly FinanceBranch[];
- canManage:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;
+ canManage:boolean;canLinkClaims?:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;
  canPost:boolean;canVerifyPayment:boolean;
  onClose:()=>void;onExpired:()=>void};
 const line=():Line=>({description:"",quantity:"1",unitRate:"",unit:""});
 const empty=()=>({type:"EXPENSE",financialYearRef:"",branchRef:"",projectRef:"",postingDate:"",payeeName:"",
- purpose:"",paymentAccountRef:"",debitAccountRef:"",creditAccountRef:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
+ purpose:"",paymentAccountRef:"",debitAccountRef:"",creditAccountRef:"",expenseClaimRef:"",expenseClaimVersion:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
 function money(v:string){try{const n=BigInt(v),x=n<0n?-n:n;return(n<0n?"−":"")+"₹"+
  (x/100n).toLocaleString("en-IN")+"."+(x%100n).toString().padStart(2,"0");}catch{return"Amount unavailable";}}
 function decimal(v:string){try{const n=BigInt(v);return(n/100n).toString()+"."+(n%100n).toString().padStart(2,"0");}catch{return"0.00";}}
@@ -54,7 +55,7 @@ function Select({label,value,options,onChange}:{label:string;value:string;
  return <NativeCustomDropdown label={label} value={value} options={options} onChange={onChange}
   searchable={options.length>7} placeholder={value?"Previously selected option":"Select…"}/>;
 }
-export function FinanceVoucherDraftScreen({token,years,branches,canManage,canViewEvidence,canUploadEvidence,canPost,canVerifyPayment,onClose,onExpired}:Props){
+export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLinkClaims=false,canViewEvidence,canUploadEvidence,canPost,canVerifyPayment,onClose,onExpired}:Props){
  const [drafts,setDrafts]=useState<Voucher[]>([]);
  const [dashboard,setDashboard]=useState<{total:number;pending:number;approved:number;rejected:number;paid:number;posted:number;totalMinor:string}|null>(null);
  const [workflowRef,setWorkflowRef]=useState("");
@@ -83,6 +84,22 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [accountError,setAccountError]=useState("");
  const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
  useEffect(()=>{let live=true;setProjects([]);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[token,onExpired]);
+ const [claimOptions,setClaimOptions]=useState<ClaimChoice[]>([]);
+ const [claimSearch,setClaimSearch]=useState("");
+ const [claimError,setClaimError]=useState("");
+ useEffect(()=>{
+  if(!editing||!canLinkClaims)return;
+  let live=true;
+  void(async()=>{try{
+   const res=await identityRequest("/api/finance-accounting/claims/approved-options?q="+encodeURIComponent(claimSearch),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   if(res.status===401){onExpired();return;}
+   if(!res.ok)throw Error(await reason(res));
+   const raw=await res.json();
+   if(!Array.isArray(raw?.claims))throw Error("Approved claim choices are unavailable.");
+   if(live){setClaimOptions(raw.claims);setClaimError("");}
+  }catch(e){if(live){setClaimOptions([]);setClaimError(e instanceof Error?e.message:"Approved claim choices are unavailable.");}}})();
+  return()=>{live=false;};
+ },[editing,canLinkClaims,claimSearch,token,onExpired]);
  const [accountMore,setAccountMore]=useState(false);
  const [paymentAccounts,setPaymentAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;branchRef:string|null;branchName:string|null}>>([]);
  const [paymentError,setPaymentError]=useState("");
@@ -186,12 +203,13 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
    const d=await res.json() as Draft;
    if(!d||!["DRAFT","RETURNED"].includes(d.status)||!Array.isArray(d.lines))
     throw Error("This voucher is no longer editable. Refresh its latest status.");
+   if(d.header.expenseClaimRef&&!canLinkClaims)throw Error("A finance claim manager must revise this linked voucher.");
    setTarget({ref:d.voucherRef,number:d.voucherNumber,version:d.version});
    setForm({type:d.header.type??"EXPENSE",financialYearRef:d.header.financialYearRef??"",
     branchRef:d.header.branchRef??"",projectRef:d.header.projectRef??"",postingDate:d.header.postingDate??"",
     payeeName:d.header.payeeName??"",purpose:d.header.purpose??"",
     paymentAccountRef:d.header.paymentAccountRef??"",
-    debitAccountRef:d.header.debitAccountRef??"",creditAccountRef:d.header.creditAccountRef??"",
+    debitAccountRef:d.header.debitAccountRef??"",creditAccountRef:d.header.creditAccountRef??"",expenseClaimRef:d.header.expenseClaimRef??"",expenseClaimVersion:String(d.header.expenseClaimVersion??""),
     tax:decimal(d.taxMinor),charges:decimal(d.chargesMinor),vendorType:d.header.details?.vendorType??"",gstNumber:d.header.details?.gstNumber??"",vendorAddress:d.header.details?.vendorAddress??"",referenceNumber:d.header.details?.referenceNumber??"",invoiceNumber:d.header.details?.invoiceNumber??"",referenceDate:d.header.details?.referenceDate??"",remarks:d.header.details?.remarks??"",taxPercent:d.header.details?.taxPercent??""});
    setItems(d.lines.map(l=>({description:l.description,quantity:String(l.quantity),
     unitRate:decimal(l.unitRateMinor),unit:l.unit??""})));
@@ -216,6 +234,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
    lines:items.map(it=>({description:it.description,quantity:Number(it.quantity),unitRate:it.unitRate,...(it.unit.trim()?{unit:it.unit.trim()}:{})})),
    ...(form.branchRef?{branchRef:form.branchRef,branchVersion:b?.version}:{}),
    ...(form.type==="EXPENSE"&&form.projectRef?{projectRef:form.projectRef}:{}),
+   ...(form.expenseClaimRef?{expenseClaimRef:form.expenseClaimRef,expenseClaimVersion:Number(form.expenseClaimVersion)}:{}),
    ...(target?{expectedVersion:target.version}:{})};
  }
  async function save(original:Pending){
@@ -241,6 +260,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  }
  function submit(){
   if(busy||pending||!canManage)return;
+  if(form.expenseClaimRef&&(!canLinkClaims||!["EXPENSE","PAYMENT"].includes(form.type))){setProblem("A linked reimbursement requires an expense or payment voucher and claim management permission.");return;}
   if(form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)){setProblem("Choose a currently available project or clear it.");return;}
   if(items.some(it=>!/^[1-9][0-9]{0,5}$/.test(it.quantity)||Number(it.quantity)>1000000)){
    setProblem("Enter each item quantity as a whole number between 1 and 1,000,000.");return;
@@ -396,7 +416,15 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
     <View style={s.card}><Text style={s.bold}>Reference Details</Text>
 <TextField label="Reference No. (optional)" maxLength={80} value={form.referenceNumber} update={v=>update("referenceNumber",v)}/>
 <TextField label="Invoice No. (optional)" maxLength={80} value={form.invoiceNumber} update={v=>update("invoiceNumber",v)}/>
-<TextField label="Reference date YYYY-MM-DD (optional)" maxLength={10} value={form.referenceDate} update={v=>update("referenceDate",v)}/></View>
+<TextField label="Reference date YYYY-MM-DD (optional)" maxLength={10} value={form.referenceDate} update={v=>update("referenceDate",v)}/>
+    {canLinkClaims&&(["EXPENSE","PAYMENT"].includes(form.type)||!!form.expenseClaimRef)&&<>
+     <TextField label="Find approved reimbursement" maxLength={80} value={claimSearch} update={setClaimSearch} placeholder="Claim number, category or purpose"/>
+     <Select label="Original approved claim (optional)" value={form.expenseClaimRef}
+      options={[{value:"",label:"Independent voucher — no claim"},...(form.expenseClaimRef&&!claimOptions.some(c=>c.claimRef===form.expenseClaimRef)?[{value:form.expenseClaimRef,label:"Previously selected approved claim"}]:[]),...claimOptions.map(c=>({value:c.claimRef,label:c.claimNumber+" · "+c.category+" · "+money(c.amountMinor)}))]}
+      onChange={v=>{if(v===form.expenseClaimRef)return;if(target&&form.expenseClaimRef){setProblem("The original claim source cannot be changed after saving.");return;}const c=claimOptions.find(x=>x.claimRef===v);setForm(old=>({...old,expenseClaimRef:c?.claimRef??"",expenseClaimVersion:c?String(c.version):""}));setProblem("");}}/>
+     {!!claimError&&<Text accessibilityRole="alert" style={s.hint}>{claimError}</Text>}
+     <Text style={s.hint}>The voucher amount must match the approved claim exactly. Approval and payment are separate.</Text>
+    </>}</View>
     <TextField label="Voucher purpose *" maxLength={500} value={form.purpose}
      update={v=>update("purpose",v)}/>
     <Text style={s.bold}>Item Details</Text>

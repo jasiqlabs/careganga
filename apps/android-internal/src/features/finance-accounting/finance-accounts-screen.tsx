@@ -15,7 +15,7 @@ type Account={accountRef:string;name:string;code:string;groupName:string;kind:st
 type Setup=FinanceSetup & {accounts:Account[];years:Year[];
   openingJournals:{journalRef:string;yearName:string;postingDate:string;amountMinor:string}[];
   canManageFoundationFinance:boolean;nextOffset:number|null;categorySummary?:{category:string;balanceMinor:string;accountCount:string}[];chartSummary?:{kind:string;label:string;balanceMinor:string}[]};
-type Props={token:string;canManage:boolean;canPost:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean;canReverse:boolean;onExit:()=>void;onExpired:()=>void};
+type Props={token:string;canManage:boolean;canPost:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canLinkClaims?:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean;canReverse:boolean;onExit:()=>void;onExpired:()=>void};
 function inr(minor:string):string{
  try{
   const n=BigInt(minor),abs=n<0n?-n:n;
@@ -33,7 +33,7 @@ function viewError(status:number):string{
 /** US-001 native read-only counterpart to the original U35/U36 Admin Web
  * account overview; no second finance editor and no raw technical identifiers.
  */
-export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,canManageVouchers,canViewEvidence,canUploadEvidence,canVerifyPayment,canReverse,onExit,onExpired}:Props){
+export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,canManageVouchers,canLinkClaims=false,canViewEvidence,canUploadEvidence,canVerifyPayment,canReverse,onExit,onExpired}:Props){
  const [data,setData]=useState<Setup|null>(null);
  const canFoundation=Boolean(data?.canManageFoundationFinance);
  const [offset,setOffset]=useState(0);
@@ -122,7 +122,7 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
   return()=>{active=false;};
  },[category,token,manualRefresh,onExpired]);
  if(voucherOpen&&data)return <FinanceVoucherDraftScreen token={token}
-   years={data.years} branches={data.branches} canManage={canManageVouchers} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence}
+   years={data.years} branches={data.branches} canManage={canManageVouchers} canLinkClaims={canLinkClaims} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence}
    canPost={canPost} canVerifyPayment={canVerifyPayment}
    onClose={()=>setVoucherOpen(false)} onExpired={onExpired}/>;
  if(reversingJournal&&data)return <FinanceNativeManualReversal token={token}

@@ -1469,7 +1469,7 @@ export function StaffAuthenticationScreen() {
     return (
       renderInShell(<ScreenErrorBoundary onExit={closeVouchers}>
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
-          <FinanceVoucherOnlyScreen token={token}
+          <FinanceVoucherOnlyScreen token={token} canLinkClaims={roleActions.includes("finance.claims.manage")}
             canManage={roleActions.includes("finance.vouchers.manage")}
             canViewEvidence={roleActions.includes("documents.files.view")}
             canUploadEvidence={roleActions.includes("documents.files.manage") && roleActions.includes("documents.files.view")}
@@ -1483,7 +1483,7 @@ export function StaffAuthenticationScreen() {
     return (
       renderInShell(<ScreenErrorBoundary onExit={closeFinance}>
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
-          <FinanceAccountsScreen token={token} canManage={roleActions.includes("finance.accounts.manage")} canPost={roleActions.includes("finance.journals.post")} canReverse={roleActions.includes("finance.journals.post") && roleActions.includes("approvals.review")} canViewVouchers={roleActions.includes("finance.vouchers.view")} canManageVouchers={roleActions.includes("finance.vouchers.manage")} canViewEvidence={roleActions.includes("documents.files.view")} canUploadEvidence={roleActions.includes("documents.files.manage") && roleActions.includes("documents.files.view")} canVerifyPayment={roleActions.includes("approvals.review") && roleActions.includes("documents.files.view")} onExit={closeFinance} onExpired={expireSession} />
+          <FinanceAccountsScreen token={token} canLinkClaims={roleActions.includes("finance.claims.manage")} canManage={roleActions.includes("finance.accounts.manage")} canPost={roleActions.includes("finance.journals.post")} canReverse={roleActions.includes("finance.journals.post") && roleActions.includes("approvals.review")} canViewVouchers={roleActions.includes("finance.vouchers.view")} canManageVouchers={roleActions.includes("finance.vouchers.manage")} canViewEvidence={roleActions.includes("documents.files.view")} canUploadEvidence={roleActions.includes("documents.files.manage") && roleActions.includes("documents.files.view")} canVerifyPayment={roleActions.includes("approvals.review") && roleActions.includes("documents.files.view")} onExit={closeFinance} onExpired={expireSession} />
         </Suspense>
       </ScreenErrorBoundary>, "finance", closeFinance)
     );

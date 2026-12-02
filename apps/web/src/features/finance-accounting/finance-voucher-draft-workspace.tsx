@@ -247,6 +247,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  }
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!canManage||busy||pending)return;
+  if(form.expenseClaimRef&&(!canLinkClaims||!["EXPENSE","PAYMENT"].includes(form.type))){setNotice("A linked reimbursement requires an expense or payment voucher and claim management permission.");return;}
   if(form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)){setNotice("Choose a currently available project or clear it.");return;}
   const invalid=items.some(l=>!/^([1-9][0-9]{0,5})$/.test(l.quantity));
   if(invalid){setNotice("Enter each item's whole-unit quantity between 1 and 1,000,000.");return;}
@@ -446,7 +447,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
 <label className="cg-fin-field">Reference No. (optional)<input maxLength={80} value={form.referenceNumber} onChange={e=>field("referenceNumber",e.target.value)}/></label>
 <label className="cg-fin-field">Invoice No. (optional)<input maxLength={80} value={form.invoiceNumber} onChange={e=>field("invoiceNumber",e.target.value)}/></label>
 <label className="cg-fin-field">Reference date (optional)<input type="date" value={form.referenceDate} onChange={e=>field("referenceDate",e.target.value)}/></label>
-     {canLinkClaims&&["EXPENSE","PAYMENT"].includes(form.type)&&
+     {canLinkClaims&&(["EXPENSE","PAYMENT"].includes(form.type)||!!form.expenseClaimRef)&&
       <div className="cg-fin-field">
        <label htmlFor="cg-fin-claim-search">Original approved reimbursement (optional)</label>
        <input id="cg-fin-claim-search" maxLength={80} value={claimSearch}
@@ -455,6 +456,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        <label htmlFor="cg-fin-original-claim">Link this voucher to an approved claim</label>
        <select id="cg-fin-original-claim" value={form.expenseClaimRef}
         onChange={e=>{
+         if(e.target.value===form.expenseClaimRef)return;
+         if(target&&form.expenseClaimRef){setNotice("The original claim source cannot be changed after saving.");return;}
          const option=claimOptions.find(x=>x.claimRef===e.target.value);
          setForm(v=>({...v,expenseClaimRef:option?.claimRef??"",
           expenseClaimVersion:option?String(option.version):""}));
