@@ -107,8 +107,8 @@ export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBil
    if(!raw||typeof raw!=="object"||!("confirmed" in raw)||raw.confirmed!==true||
      !("status" in raw)||raw.status!=="DRAFT")
     throw Error("Could not confirm the claim. Check its status before retrying.");
-   setForm(clear());setUncertain(false);setKey(null);setCorrection(null);
-   if(allowanceMode&&"claimRef" in raw&&typeof raw.claimRef==="string"&&canUploadBill){setOpenedBill(raw.claimRef);setDrawer(false);setOffset(0);setFilter("DRAFT");setSearch("");setAppliedSearch("");}
+   setForm(clear());setUncertain(false);setKey(null);setCorrection(null);setDrawer(false);setOffset(0);setFilter("ALL");setSearch("");setAppliedSearch("");
+   if("claimRef" in raw&&typeof raw.claimRef==="string"&&canUploadBill){setOpenedBill(raw.claimRef);setDrawer(false);setOffset(0);setFilter("DRAFT");setSearch("");setAppliedSearch("");}
    setMessage(correction?"Corrected draft saved under the original claim number. Reattach a freshly scanned bill.":"Draft saved. A verified bill and separate approval are required before payment.");
    void refresh();
   }catch(e){
@@ -120,7 +120,7 @@ export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBil
     if(status.ok){
      const raw:unknown=await status.json();
      if(raw&&typeof raw==="object"&&"confirmed" in raw&&raw.confirmed===true&&"status" in raw&&typeof raw.status==="string"){
-      setForm(clear());setUncertain(false);setKey(null);setCorrection(null);
+      setForm(clear());setUncertain(false);setKey(null);setCorrection(null);setDrawer(false);setOffset(0);
       setMessage("Original request confirmed. Refresh for its current approval and payment status.");
       void refresh();return;
      }

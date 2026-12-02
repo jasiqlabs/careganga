@@ -40,8 +40,8 @@ function csvCell(s:string){
  const clean=s.replace(/[\r\n]/g," ").replace(/"/g,'""');
  return '"'+(/^\s*[=+\-@]/.test(clean)?"'"+clean:clean)+'"';
 }
-export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],initialView="summary",entryTitle="Financial Statements & Ledger"}:{
- canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];initialView?:"summary"|"general-ledger";entryTitle?:string}){
+export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],canOpenJournal=false,initialView="summary",entryTitle="Financial Statements & Ledger"}:{
+ canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];canOpenJournal?:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string}){
  const [view,setView]=useState<View>(initialView);
  const [years,setYears]=useState<Year[]>([]);
  const [accounts,setAccounts]=useState<Account[]>([]);
@@ -354,7 +354,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   {!optionsReady&&!error&&<p role="status">Checking permitted financial report options…</p>}
   {busy&&<p role="status">Loading current financial report…</p>}
   {!["summary","reconciliation"].includes(view)&&<div className="cg-fin-table-wrap">
-   <div className="cg-fin-toolbar"><h3>{view.replaceAll("-"," ").toUpperCase()}</h3>
+   <div className="cg-fin-toolbar"><h3>{view.replaceAll("-"," ").toUpperCase()}</h3>{view==="general-ledger"&&canOpenJournal&&<a href="/admin/finance?view=journals">+ Add Ledger Entry</a>}
     <button type="button" disabled={busy||!optionsReady||(!allBranches&&!branch)} onClick={()=>void exportFull()}>
      Export all filtered rows (CSV)</button>
     <button type="button" disabled={!rows.length||busy||!optionsReady||(!allBranches&&!branch)} onClick={exportCurrent}>

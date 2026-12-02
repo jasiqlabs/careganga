@@ -478,7 +478,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
     {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td>
      <td>{v.counterpartyName??"Not yet submitted"}</td>
      <td>{format(v.totalMinor)}</td><td>{v.status==="ISSUED"?"Issued — not proof of payment":v.status==="CREDITED"?"Credited — history kept":v.status}</td>
-     <td><button type="button" onClick={()=>void openInvoice(v)}>Open</button></td></tr>)}
+     <td><button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>void openInvoice(v)}>Open</button></td></tr>)}
    </tbody></table>
    {!rows.length&&!error&&<p className="cg-fin-empty">No invoices match the selected filters.</p>}
    <div className="cg-fin-paging">

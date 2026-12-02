@@ -66,7 +66,7 @@ function Field({name,label,form,onChange,type="text",required=false,children,fai
     {failure?.message}</small>}
  </label>;
 }
-export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVouchers,canManageVouchers,canViewEvidence,canUploadEvidence,canVerifyPayment}:{canManage:boolean;canPost:boolean;canReverse:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean}){
+export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVouchers,canManageVouchers,canViewEvidence,canUploadEvidence,canVerifyPayment,initialTab="accounts"}:{initialTab?:"accounts"|"journals";canManage:boolean;canPost:boolean;canReverse:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean}){
  const [data,setData]=useState<Setup|null>(null);
  const canFoundation=Boolean(data?.canManageFoundationFinance);
  const [error,setError]=useState("");
@@ -76,7 +76,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
  const [filters,setFilters]=useState(emptyFilters);
  const [appliedFilters,setAppliedFilters]=useState(emptyFilters);
  const [offset,setOffset]=useState(0);
- const [tab,setTab]=useState<"accounts"|"groups"|"years"|"opening"|"journals"|"vouchers">("accounts");
+ const [tab,setTab]=useState<"accounts"|"groups"|"years"|"opening"|"journals"|"vouchers">(initialTab);
  const [drawer,setDrawer]=useState<FormKind|null>(null);
  const [form,setForm]=useState<Record<string,string>>(blank());
  const [failure,setFailure]=useState<SafeFailure|null>(null);

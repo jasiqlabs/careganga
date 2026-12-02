@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState,useRef} from "react";
+import {budgetUtilization} from "../../../../../packages/api-contracts/src/finance-preview";
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Branch={branchRef:string;name:string;version:number};
@@ -23,8 +24,8 @@ const clean=():Form=>({budgetName:"",financialYearRef:"",branchRef:"",
  branchVersion:null,projectRef:"",category:"",periodStart:"",periodEnd:"",
  fundingNote:"Foundation budget authorization",ceiling:"",items:[]});
 const currency=(value:string)=>{try{
- const n=BigInt(value);return "₹"+(n/100n).toLocaleString("en-IN")+
- "."+(n%100n).toString().padStart(2,"0");
+ const n=BigInt(value),a=n<0n?-n:n;return (n<0n?"−":"")+"₹"+(a/100n).toLocaleString("en-IN")+
+ "."+(a%100n).toString().padStart(2,"0");
 }catch{return "Not available";}};
 const rupees=(v:string)=>(BigInt(v)/100n).toString()+"."+
  (BigInt(v)%100n).toString().padStart(2,"0");
@@ -163,6 +164,7 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  }
  function update(key:keyof Form,value:string){setForm(v=>({...v,[key]:value}));setNotice("");}
  const meter=selected?Math.max(0,Number(selected.ceilingMinor)):1;
+ const utilization=overview?budgetUtilization(overview.cards.utilizedMinor,overview.cards.totalCeilingMinor):null;
  return <section className="cg-fin-manual">
   <div className="cg-fin-toolbar"><div><h1>Budgets & Fund Allocation</h1>
    <p>Original approved ceilings and source-backed commitments. A budget is not cash received.</p></div>
@@ -188,8 +190,10 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
       <div><p className="cg-fin-tile-label">{k}</p><strong>{v}</strong></div>
     </article>)}
    </div>
+   <article className="cg-fin-voucher-chart"><h4>Budget Utilization</h4>{utilization!==null?<><progress aria-label="Posted budget utilization" value={utilization} max={100}/><p>{currency(overview.cards.utilizedMinor)} utilized of {currency(overview.cards.totalCeilingMinor)} approved</p></>:<p>No valid approved ceiling.</p>}</article>
    <p className="cg-fin-help">{overview.explanation}</p>
   </div>}
+  {selected&&<div className="cg-fin-card"><h3>{selected.name}</h3><p>Project: {selected.projectLabel??"General budget"}</p><p>Period: {selected.start} to {selected.end} · {selected.status}</p></div>}
   <div className="cg-fin-voucher-tiles">
    {(selected?[
     ["Approved ceiling",selected.ceilingMinor],["Allocated (earmarked)",selected.allocatedMinor],

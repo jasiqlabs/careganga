@@ -327,7 +327,7 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
     <Action label="Refresh invoices" secondary onPress={()=>{void load();void loadDashboard();}}/>
     <Field label="Search invoices" value={query} onChange={setQuery} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}/>
     {list.map(v=><Pressable key={v.invoiceRef} accessibilityRole="button"
-     onPress={()=>void open(v)} style={s.card}>
+     disabled={busy||Boolean(pending)} onPress={()=>void open(v)} style={s.card}>
      <Text style={s.heading}>{v.invoiceNumber}</Text>
      <Text style={s.text}>{v.counterpartyName??"Incomplete draft"} · {money(v.totalMinor)}</Text>
      <Text style={s.muted}>{v.status==="ISSUED"?"Issued, not proof of payment":v.status}</Text>
@@ -339,8 +339,8 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
     </View>
    </Card>
    {canManage&&<Card title={current?current.number:"Create an invoice"}>
-    <Action label="Create new invoice" secondary onPress={()=>{setCurrent(null);setForm(empty());
-     setStage("INFO");setPending(null);}}/>
+    <Action label="Create new invoice" secondary disabled={busy||Boolean(pending)} onPress={()=>{setCurrent(null);setForm(empty());
+     setStage("INFO");}}/>
     {(!current||["DRAFT","RETURNED"].includes(current.status))&&<>
      <Options label="Invoice wizard stage" value={stage}
       options={[{ref:"INFO",label:"1. Information"},{ref:"ITEMS",label:"2. Items"},

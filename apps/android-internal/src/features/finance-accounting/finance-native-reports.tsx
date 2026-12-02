@@ -47,7 +47,8 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const [years,setYears]=useState<Year[]>([]),[accounts,setAccounts]=useState<Account[]>([]);
  const [year,setYear]=useState(""),[account,setAccount]=useState("");
  const [branches,setBranches]=useState<Branch[]>([]),[branch,setBranch]=useState("");
- const [allBranches,setAllBranches]=useState(true);
+ const [allBranches,setAllBranches]=useState(false);
+ const [optionsReady,setOptionsReady]=useState(false);
  const [from,setFrom]=useState(""),[to,setTo]=useState("");
  const [offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null);
  const [rows,setRows]=useState<Ledger[]>([]);
@@ -75,9 +76,11 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const problemView=(e:unknown)=>{setError(problem(e));
   if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
  const load=useCallback(async()=>{
+  if(!optionsReady)return;
   const generation=++loadGeneration.current,current=()=>generation===loadGeneration.current;
   setBusy(true);setError("");setSummary(null);setTrends(null);setTrendIssue(false);setRows([]);
   try{
+   if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("DENIED");
    if(view==="reconciliation"){
     const [b,m]=await Promise.all([
      request<{banks:Bank[]}>(token,"/api/finance-accounting/reports/reconciliation/banks"),
@@ -117,14 +120,14 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    }
   }catch(e){if(current()){problemView(e);setRows([]);}}
   finally{if(current())setBusy(false);}
- },[token,view,year,branch,account,from,to,offset,onExpired]);
+ },[token,view,year,branch,account,from,to,offset,onExpired,optionsReady,allBranches]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{let alive=true;void(async()=>{
   try{
    const opts=await request<{years:Year[];accounts:Account[];branches:Branch[];allBranches:boolean}>(token,
     "/api/finance-accounting/reports/options");
    if(alive){setYears(opts.years);setAccounts(opts.accounts);setBranches(opts.branches);
-     setAllBranches(opts.allBranches===true);
+     setAllBranches(opts.allBranches===true);setOptionsReady(true);
      if(opts.allBranches!==true)setBranch(current=>opts.branches.some(x=>x.branchRef===current)?current:(opts.branches[0]?.branchRef??""));
     }
   }catch(e){if(alive)problemView(e);}})();return()=>{alive=false;};

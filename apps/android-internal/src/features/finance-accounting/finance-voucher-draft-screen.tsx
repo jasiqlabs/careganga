@@ -6,6 +6,7 @@ import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/ind
 import {identityRequest} from "../identity-access/http-client";
 import {FinanceVoucherNativeEvidence} from "./finance-voucher-native-evidence";
 import {FinanceVoucherNativePayment} from "./finance-voucher-native-payment";
+import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-preview";
 import type {FinanceYear,FinanceBranch} from "./finance-setup-editor";
 type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:string;payeeName:string;
  purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;
@@ -74,6 +75,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
  const [form,setForm]=useState(empty());
  const [items,setItems]=useState<Line[]>([line()]);
+ const preview=voucherPreview(items,form.tax,form.charges);
  const [paymentSearch,setPaymentSearch]=useState("");
  const [accountSearch,setAccountSearch]=useState("");
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
@@ -377,8 +379,9 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
      update={v=>update("payeeName",v)}/>
     <TextField label="Voucher purpose *" maxLength={500} value={form.purpose}
      update={v=>update("purpose",v)}/>
+    <Text style={s.bold}>Item Details</Text>
     {items.map((it,i)=><View key={i} style={s.card}>
-     <View style={s.actions}><Text style={s.bold}>Item {i+1}</Text>
+     <View style={s.actions}><Text style={s.bold}>Item {i+1}</Text><Text style={s.money}>{preview.lines[i]===null?"Amount pending":money(String(preview.lines[i]))}</Text>
       {items.length>1&&<Pressable accessibilityRole="button"
        onPress={()=>setItems(v=>v.filter((_,n)=>n!==i))}><Text style={s.link}>Remove</Text></Pressable>}
      </View>
@@ -393,6 +396,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
      onPress={()=>setItems(v=>[...v,line()])}><Text style={s.plain}>+ Add voucher item</Text></Pressable>}
     <TextField label="Tax amount (₹)" maxLength={16} value={form.tax} update={v=>update("tax",v)}/>
     <TextField label="Other charges (₹)" maxLength={16} value={form.charges} update={v=>update("charges",v)}/>
+    <View style={s.card}><Text style={s.bold}>Amount Summary</Text>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><View key={String(label)} style={s.actions}><Text style={s.hint}>{label}</Text><Text style={s.money}>{value===null?"Enter valid amounts":money(String(value))}</Text></View>)}<Text style={s.hint}>Preview only; Finance recalculates on save.</Text></View>
     <Text style={s.hint}>A saved draft is not an approved financial voucher or verified payment.</Text>
    </>}
    {!!problem&&<View style={s.notice} accessibilityRole="alert"><Text style={s.noticeText}>{problem}</Text></View>}

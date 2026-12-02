@@ -99,8 +99,8 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
    if(!result||typeof result!=="object"||!("confirmed" in result)||
       result.confirmed!==true||!("status" in result)||result.status!=="DRAFT")
     throw Error("The claim save could not be verified. Check its status before retrying.");
-   setForm(empty());setUncertain(false);setPendingKey(null);setCorrection(null);setOffset(0);setDrawer(false);
-   if(allowanceMode&&"claimRef" in result&&typeof result.claimRef==="string"&&canUploadBill){setOpenClaim(result.claimRef);setDrawer(false);setFilter("DRAFT");setSearch("");setAppliedSearch("");}
+   setForm(empty());setUncertain(false);setPendingKey(null);setCorrection(null);setOffset(0);setDrawer(false);setFilter("ALL");setSearch("");setAppliedSearch("");
+   if("claimRef" in result&&typeof result.claimRef==="string"&&canUploadBill){setOpenClaim(result.claimRef);setDrawer(false);setFilter("DRAFT");setSearch("");setAppliedSearch("");}
    setFeedback(correction?"Returned claim corrected as a new original revision. Upload a fresh scanned bill before resubmitting.":"Expense claim draft saved. A verified bill and separate review are required before any payment or posting.");
    void refresh();
   }catch(e){

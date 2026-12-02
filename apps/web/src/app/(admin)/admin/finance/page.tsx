@@ -7,7 +7,8 @@ import {UnavailablePage} from "../../../../shared/unavailable-page";
 import {AccessDeniedView} from "../../../../shared/access-denied-view";
 export const dynamic="force-dynamic";
 
-export default async function FinancePage(){
+export default async function FinancePage({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
+ const params=await searchParams;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const backend=process.env.BACKEND_URL;
@@ -45,7 +46,7 @@ export default async function FinancePage(){
     canViewFoundation={actions.includes("foundation.profile.view")}
     canViewBranches={actions.includes("foundation.branches.view")}
     canViewFinance={true} canViewVouchers={actions.includes("finance.vouchers.view")}/>
-   <main className="workspace"><FinanceAccountsWorkspace
+   <main className="workspace"><FinanceAccountsWorkspace initialTab={params.view==="journals"?"journals":"accounts"}
     canManage={actions.includes("finance.accounts.manage")}
     canPost={actions.includes("finance.journals.post")}
     canReverse={actions.includes("finance.journals.post")&&actions.includes("approvals.review")}

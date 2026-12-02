@@ -3,6 +3,7 @@ import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
 import {FinanceVoucherSubmissionTools,type VoucherWorkflowRow} from "./finance-voucher-submission-tools";
 import {FinanceVoucherPaymentTools} from "./finance-voucher-payment-tools";
 import {FinanceVoucherDashboard} from "./finance-voucher-dashboard";
+import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-preview";
 
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
 type Branch={branchRef:string;name:string;code:string;version:number};
@@ -66,6 +67,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
  const [form,setForm]=useState(initial());
  const [items,setItems]=useState<Item[]>([item()]);
+ const preview=voucherPreview(items,form.tax,form.charges);
  const [claimOptions,setClaimOptions]=useState<ClaimOption[]>([]);
  const [claimSearch,setClaimSearch]=useState("");
  const [claimError,setClaimError]=useState("");
@@ -436,8 +438,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
      <label className="cg-fin-field">Purpose *
       <textarea required minLength={3} maxLength={500} rows={3}
        value={form.purpose} onChange={e=>field("purpose",e.target.value)}/></label>
+     <h3>Item Details</h3>
      {items.map((it,index)=><div key={index} className="cg-fin-journal-line">
-      <div className="cg-fin-journal-line-head"><strong>Item {index+1}</strong>
+      <div className="cg-fin-journal-line-head"><strong>Item {index+1}</strong><span>{preview.lines[index]===null?"Amount pending":money(String(preview.lines[index]))}</span>
        {items.length>1&&<button type="button"
         onClick={()=>setItems(v=>v.filter((_,i)=>i!==index))}>Remove</button>}
       </div>
@@ -463,6 +466,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        <input value={form.charges} maxLength={16} inputMode="decimal"
         onChange={e=>field("charges",e.target.value)}/></label>
      </div>
+     <section className="cg-fin-card" aria-label="Amount summary"><h3>Amount Summary</h3><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section>
      <p className="cg-fin-help">Money will not be posted from this draft. A genuine verified reviewer decision and required evidence are needed before any later financial effect.</p>
      {notice&&<div className="cg-fin-notice" role="alert"><p>{notice}</p></div>}
      {pending&&<div className="cg-fin-pending">

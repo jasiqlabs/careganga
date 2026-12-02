@@ -13,7 +13,7 @@ type Account={accountRef:string;name:string;code:string;groupName:string;kind:st
   bankLabel:string|null;maskedDetails:string|null;version:number};
 type Setup=FinanceSetup & {accounts:Account[];years:Year[];
   openingJournals:{journalRef:string;yearName:string;postingDate:string;amountMinor:string}[];
-  canManageFoundationFinance:boolean;nextOffset:number|null};
+  canManageFoundationFinance:boolean;nextOffset:number|null;categorySummary?:{category:string;balanceMinor:string;accountCount:string}[]};
 type Props={token:string;canManage:boolean;canPost:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean;canReverse:boolean;onExit:()=>void;onExpired:()=>void};
 function inr(minor:string):string{
  try{
@@ -130,7 +130,7 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
    <Pressable accessibilityRole="button" accessibilityLabel="Back to Foundation"
     hitSlop={12} style={s.back} onPress={onExit}><Text style={s.backText}>‹ Back</Text></Pressable>
    <View style={s.headerTitle}><Text style={s.eyebrow}>FOUNDATION / FINANCE</Text>
-    <Text style={s.title} accessibilityRole="header">Accounts & Years</Text></View>
+    <Text style={s.title} accessibilityRole="header">Accounts</Text></View>
    <Pressable accessibilityRole="button" accessibilityLabel="Refresh finance records"
     disabled={busy} style={s.back} onPress={()=>{void reload();setManualRefresh(n=>n+1);}}>
     <Text style={s.backText}>Refresh</Text></Pressable>
@@ -157,7 +157,7 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
     {canPost&&<Pressable style={s.create} accessibilityRole="button"
      onPress={()=>setEditor({kind:"manual"})}><Text style={s.createText}>+ General Journal</Text></Pressable>}
     {canViewVouchers&&<Pressable style={s.create} accessibilityRole="button"
-     onPress={()=>setVoucherOpen(true)}><Text style={s.createText}>Voucher Drafts</Text></Pressable>}
+     onPress={()=>setVoucherOpen(true)}><Text style={s.createText}>Voucher Entry & Approval</Text></Pressable>}
    </View>
    {busy&&<View style={s.state}><ActivityIndicator color={theme.primary}/>
     <Text style={s.subtext}>Checking current finance records…</Text></View>}
@@ -165,6 +165,7 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
     <Pressable onPress={()=>void reload()} style={s.retry} accessibilityRole="button">
      <Text style={s.retryText}>Try again</Text></Pressable></View>}
    {!busy&&data&&category==="ACCOUNTS"&&<>
+    {Array.isArray(data.categorySummary)&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{data.categorySummary.map(row=><View key={row.category} style={[s.card,{flexBasis:"46%",flexGrow:1}]}><Text style={s.meta}>{row.category[0]+row.category.slice(1).toLowerCase()}</Text><Text style={s.amount}>{inr(row.balanceMinor)}</Text><Text style={s.meta}>{row.accountCount} accounts</Text></View>)}</View>}
     {!data.accounts.length?<Text style={s.empty}>There are no financial accounts on this page. Ask your Finance Administrator to create accounts in CareGanga Admin.</Text>:
      data.accounts.map(a=><View style={s.card} key={a.accountRef}>
       <View style={s.line}><Text style={s.cardTitle} numberOfLines={2}>{a.name}</Text>
