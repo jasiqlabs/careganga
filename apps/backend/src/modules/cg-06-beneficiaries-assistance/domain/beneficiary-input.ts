@@ -25,9 +25,25 @@ const genders=["MALE","FEMALE","OTHER","NOT_SPECIFIED"] as const;
 const ageGroups=["CHILD","ADULT","SENIOR","NOT_SPECIFIED"] as const;
 const consentKinds=["SELF","GUARDIAN","REPRESENTATIVE"] as const;
 const lifecycles=["ACTIVE","INACTIVE"] as const;
-export type ProfileExtras={alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null};
+export type ProfileExtras={dateOfBirth?:string|null;alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null};
+/** Date-only, calculated in Foundation's operational timezone. No stored numeric age. */
+export function ageOnDate(dob:string,asOf=new Date(Date.now()+19800000).toISOString().slice(0,10)){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(dob)||dob.startsWith("0000"))throw invalid();
+ const parsed=new Date(dob+"T00:00:00Z");
+ if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==dob||dob>asOf)throw invalid();
+ const years=Number(asOf.slice(0,4))-Number(dob.slice(0,4))-(asOf.slice(5)<dob.slice(5)?1:0);
+ if(years<0||years>130)throw invalid();
+ return years;
+}
+export function profileAgeGroup(v:{ageGroup:typeof ageGroups[number];consentKind:typeof consentKinds[number];representative:string|null},dob:string|null|undefined){
+ const age=dob?ageOnDate(dob):null;
+ const group=age===null?v.ageGroup:age<18?"CHILD":age>=60?"SENIOR":"ADULT";
+ if(group==="CHILD"&&(v.consentKind!=="GUARDIAN"||!v.representative))throw invalid();
+ return group;
+}
 export function parseProfileExtras(x:Record<string,unknown>):ProfileExtras{
  const out:ProfileExtras={};
+ if("dateOfBirth" in x){if(x.dateOfBirth===null||x.dateOfBirth==="")out.dateOfBirth=null;else {const value=text(x.dateOfBirth,10,10);ageOnDate(value);out.dateOfBirth=value;}}
  if("alternateMobile" in x){const v=x.alternateMobile;if(v===null||v==="")out.alternateMobile=null;else {const value=text(v,2,16);if(!/^\+[1-9][0-9]{7,14}$/.test(value))throw invalid();out.alternateMobile=value;}}
  if("email" in x){const v=x.email;if(v===null||v==="")out.email=null;else {const value=text(v,2,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw invalid();out.email=value;}}
  if("village" in x){const v=x.village;if(v===null||v==="")out.village=null;else {const value=text(v,2,160);out.village=value;}}
@@ -40,7 +56,7 @@ export function parseProfileExtras(x:Record<string,unknown>):ProfileExtras{
 }
 export type Profile=ReturnType<typeof parseProfile>;
 export function parseProfile(raw:unknown,create:boolean){
- const x=fields(raw,["requestKey","expectedRevision","branchRef","name","contactMobile","representativeName","representativeContact","stateRef","districtRef","blockRef","beneficiaryCategory","beneficiaryType","gender","ageGroup","consentKind","consentPurpose","consentAcknowledged","alternateMobile","email","village","address","motherName","guardianOccupation","annualFamilyIncome","incomeGroup"]);
+ const x=fields(raw,["requestKey","expectedRevision","branchRef","name","contactMobile","representativeName","representativeContact","stateRef","districtRef","blockRef","beneficiaryCategory","beneficiaryType","gender","ageGroup","consentKind","consentPurpose","consentAcknowledged","alternateMobile","email","village","address","motherName","guardianOccupation","annualFamilyIncome","incomeGroup","dateOfBirth"]);
  if(!create&&x.branchRef!==undefined)throw invalid(); // Scope transfer is never a silent profile edit.
  if(x.consentAcknowledged!==true)throw invalid();
  const contact=x.contactMobile===null||x.contactMobile===undefined||x.contactMobile===""?null:text(x.contactMobile,8,16);
@@ -48,7 +64,9 @@ export function parseProfile(raw:unknown,create:boolean){
  const representativeContact=x.representativeContact===null||x.representativeContact===undefined||x.representativeContact===""?null:text(x.representativeContact,8,16);
  if(contact&&!/^\+[1-9][0-9]{7,14}$/.test(contact)||representativeContact&&!/^\+[1-9][0-9]{7,14}$/.test(representativeContact))throw invalid();
  const ageGroup=option(x.ageGroup??"NOT_SPECIFIED",ageGroups),consentKind=option(x.consentKind,consentKinds);
- if(ageGroup==="CHILD"&&consentKind!=="GUARDIAN"||consentKind!=="SELF"&&!representative)throw invalid();
+ const extras=parseProfileExtras(x);
+ if(consentKind!=="SELF"&&!representative)throw invalid();
+ profileAgeGroup({ageGroup,consentKind,representative},extras.dateOfBirth);
  const state=ref(x.stateRef),district=optionalRef(x.districtRef),block=optionalRef(x.blockRef);
  if(block&&!district)throw invalid();
  return {key:ref(x.requestKey),expected:create?null:revision(x.expectedRevision),
@@ -56,7 +74,7 @@ export function parseProfile(raw:unknown,create:boolean){
    name:text(x.name,2,160),contact,representative,representativeContact,
    state,district,block,category:optionalText(x.beneficiaryCategory,60),beneficiaryType:text(x.beneficiaryType,2,60),
    gender:option(x.gender??"NOT_SPECIFIED",genders),ageGroup,consentKind,
-   purpose:text(x.consentPurpose,5,240),...parseProfileExtras(x)};
+   purpose:text(x.consentPurpose,5,240),...extras};
 }
 export function parseChange(raw:unknown){
  const v=fields(raw,["requestKey","expectedRevision","lifecycle","reason"]);
