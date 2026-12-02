@@ -49,6 +49,7 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
  const [list,setList]=useState<Invoice[]>([]);
  const [dashboard,setDashboard]=useState<InvoiceDashboard|null>(null);
  const [current,setCurrent]=useState<{ref:string;number:string;version:number;status:string}|null>(null);
+ const [editorOpen,setEditorOpen]=useState(false);
  const [cancelSource,setCancelSource]=useState("");
  const [protectedEligible,setProtectedEligible]=useState(false);
  const canCancelPosted=canCancel&&protectedEligible;
@@ -124,9 +125,9 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
   return()=>{live=false;};
  },[token,onExpired]);
  useEffect(()=>{const back=BackHandler.addEventListener("hardwareBackPress",()=>{
-  if(current){setCurrent(null);return true;}onExit();return true;});
+  if(busy||pending)return true;if(editorOpen){setEditorOpen(false);setCurrent(null);return true;}onExit();return true;});
   return()=>back.remove();
- },[current,onExit]);
+ },[editorOpen,busy,pending,onExit]);
  const change=<K extends keyof Form,>(field:K,value:Form[K])=>{
   setForm(old=>({...old,[field]:value}));setNotice("");
  };
@@ -166,7 +167,7 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
     "/api/finance-accounting/invoices/drafts/"+inv.invoiceRef);
    const i=detail.draft.info??{},p=detail.draft.payment??{},m=detail.draft.items??{};
    setCurrent({ref:detail.invoiceRef,number:detail.invoiceNumber,
-    version:detail.version,status:detail.status});setStage("INFO");setPending(null);
+    version:detail.version,status:detail.status});setStage("INFO");setPending(null);setEditorOpen(true);
    const lines=Array.isArray(m.rows)?m.rows as Array<Record<string,unknown>>:[];
    setForm({financialYearRef:String(i.financialYearRef??""),branchRef:String(i.branchRef??""),
     branchVersion:typeof i.branchVersion==="number"?i.branchVersion:null,
@@ -323,6 +324,8 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
      {name}: {value}</Text>)}
     <Text style={s.muted}>{dashboard.explanation}</Text>
    </Card>}
+   {canManage&&!editorOpen&&<Action label="+ Create Invoice" disabled={busy||Boolean(pending)} onPress={()=>{setCurrent(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}/>}
+   {editorOpen&&<Action label="Back to invoices" secondary disabled={busy||Boolean(pending)} onPress={()=>{setEditorOpen(false);setCurrent(null);}}/>}
    <Card title="Invoice register">
     <Action label="Refresh invoices" secondary onPress={()=>{void load();void loadDashboard();}}/>
     <Field label="Search invoices" value={query} onChange={setQuery} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}/>
@@ -338,7 +341,7 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
      <Action label="Next" secondary disabled={next===null} onPress={()=>setOffset(next??0)}/>
     </View>
    </Card>
-   {canManage&&<Card title={current?current.number:"Create an invoice"}>
+   {canManage&&editorOpen&&<Card title={current?current.number:"Create an invoice"}>
     <Action label="Create new invoice" secondary disabled={busy||Boolean(pending)} onPress={()=>{setCurrent(null);setForm(empty());
      setStage("INFO");}}/>
     {(!current||["DRAFT","RETURNED"].includes(current.status))&&<>

@@ -8,8 +8,8 @@ export class FinanceExpenseClaimController{
  @Get("dashboard")
  dashboard(@Headers("authorization")bearer:string){return this.claims.dashboard(bearer);}
  @Get("managed")
- managed(@Headers("authorization")bearer:string,@Query("offset")offset?:string){
-  return this.claims.managed(bearer,offset);
+ managed(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string){
+  return this.claims.managed(bearer,offset,status,q);
  }
  @Get("approved-options")
  approvedOptions(@Headers("authorization")bearer:string,@Query("q")q?:string){

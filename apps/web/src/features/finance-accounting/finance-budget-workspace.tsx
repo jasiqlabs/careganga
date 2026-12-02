@@ -5,7 +5,7 @@ type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string}
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Branch={branchRef:string;name:string;version:number};
 type Budget={budgetRef:string;budgetNumber:string;name:string;category:string;status:string;
- ceilingMinor:string;version:number;periodStart:string;periodEnd:string;projectLabel?:string|null};
+ ceilingMinor:string;version:number;periodStart:string;periodEnd:string;projectLabel?:string|null;utilizedMinor?:string;committedOutstandingMinor?:string;availableMinor?:string};
 type Detail={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
  category:string;ceilingMinor:string;financialYearRef:string;branchRef:string|null;projectRef?:string|null;projectLabel?:string|null;
  start:string;end:string;allocatedMinor:string;committedOutstandingMinor:string;
@@ -205,11 +205,11 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}>Reset</button></div></form>
   <div className="cg-fin-table-wrap"><h3>Budget Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Budget</th><th>Category</th>
-    <th>Project</th><th>Period</th><th>Ceiling</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    <th>Project</th><th>Period</th><th>Ceiling</th><th>Utilized</th><th>Committed</th><th>Available</th><th>Utilization</th><th>Status</th><th>Action</th></tr></thead><tbody>
     {budgets.map(b=><tr key={b.budgetRef}><td>{b.budgetNumber} · {b.name}</td>
      <td>{categories.find(c=>c.code===b.category)?.name??b.category}</td><td>{b.projectLabel??"General budget"}</td><td>{b.periodStart} to {b.periodEnd}</td>
-     <td>{currency(b.ceilingMinor)}</td><td>{b.status}</td>
-     <td><button type="button" onClick={()=>void open(b.budgetRef)}>Open</button></td></tr>)}
+     <td>{currency(b.ceilingMinor)}</td><td>{b.utilizedMinor==null?"Unavailable":currency(b.utilizedMinor)}</td><td>{b.committedOutstandingMinor==null?"Unavailable":currency(b.committedOutstandingMinor)}</td><td>{b.availableMinor==null?"Unavailable":currency(b.availableMinor)}</td><td>{b.utilizedMinor==null||budgetUtilization(b.utilizedMinor,b.ceilingMinor)===null?"—":budgetUtilization(b.utilizedMinor,b.ceilingMinor)+"%"}</td><td>{b.status}</td>
+     <td><button type="button" disabled={busy||Boolean(pending)} onClick={()=>void open(b.budgetRef)}>Open</button></td></tr>)}
    </tbody></table>
    {!budgets.length&&<p className="cg-fin-empty">No budgets match the selected filters.</p>}
    <div className="cg-fin-paging">

@@ -11,7 +11,7 @@ type Year={yearRef:string;name:string;status:string;startOn:string;endOn:string}
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Branch={branchRef:string;name:string;version:number};
 type Budget={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
- category:string;ceilingMinor:string;periodStart:string;periodEnd:string;projectLabel?:string|null};
+ category:string;ceilingMinor:string;periodStart:string;periodEnd:string;projectLabel?:string|null;utilizedMinor?:string;committedOutstandingMinor?:string;availableMinor?:string};
 type Detail={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
  category:string;ceilingMinor:string;financialYearRef:string;branchRef:string|null;projectRef?:string|null;projectLabel?:string|null;
  start:string;end:string;allocatedMinor:string;committedOutstandingMinor:string;
@@ -170,7 +170,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
      ["Over-budget",money(overview.overBudgetMinor)]
     ] as [string,string][]).map(([label,value])=>
      <Text key={label} style={s.text}>{label}: {value}</Text>)}
-    <Text style={s.heading}>Budget utilization</Text><View accessibilityRole="progressbar" accessibilityLabel="Posted budget utilization" accessibilityValue={{min:0,max:100,now:budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0}} style={{height:10,borderRadius:5,backgroundColor:"#E2E8F0",overflow:"hidden"}}><View style={{height:10,backgroundColor:"#16A34A",width:(budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)+"%"}}/></View><Text style={s.muted}>{budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)===null?"No valid approved ceiling":money(overview.utilizedMinor)+" utilized of "+money(overview.totalCeilingMinor)+" approved"}</Text>
+    <Text style={s.heading}>Budget utilization</Text><View accessibilityRole="progressbar" accessibilityLabel="Posted budget utilization" accessibilityValue={{min:0,max:100,now:budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0}} style={{height:10,borderRadius:5,backgroundColor:"#E2E8F0",overflow:"hidden"}}><View style={{height:10,backgroundColor:"#16A34A",width:`${budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0}%`}}/></View><Text style={s.muted}>{budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)===null?"No valid approved ceiling":money(overview.utilizedMinor)+" utilized of "+money(overview.totalCeilingMinor)+" approved"}</Text>
    </Card>}
    <Card title="Existing budgets">
     <Action label="Refresh budgets" secondary onPress={()=>{void load();void loadOverview();}}/>
@@ -179,7 +179,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
       disabled={busy||Boolean(pending)} onPress={()=>void open(x.budgetRef)}>
      <Text style={s.heading}>{x.budgetNumber} · {x.name}</Text>
      <Text style={s.text}>{categories.find(c=>c.code===x.category)?.name??x.category} · {money(x.ceilingMinor)}</Text>
-     <Text style={s.muted}>{x.periodStart} to {x.periodEnd} · {x.status}</Text><Text style={s.text}>Project: {x.projectLabel??"General budget"}</Text>
+     <Text style={s.muted}>{x.periodStart} to {x.periodEnd} · {x.status}</Text><Text style={s.text}>Project: {x.projectLabel??"General budget"}</Text><Text style={s.text}>Utilized {money(x.utilizedMinor)} · Committed {money(x.committedOutstandingMinor)}</Text><Text style={s.text}>Available {money(x.availableMinor)}</Text>
     </Pressable>)}
     {!list.length&&<Text style={s.muted}>No original Foundation budgets.</Text>}
     <View style={s.row}>

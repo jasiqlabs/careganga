@@ -56,6 +56,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
   surplusMinor:string;fundsMinor:string;cashBankMinor:string}|null>(null);
  const [trends,setTrends]=useState<Trend[]|null>(null);
  const [trendIssue,setTrendIssue]=useState(false);
+ const [recent,setRecent]=useState<Ledger[]|null>(null),[recentIssue,setRecentIssue]=useState(false);
  const loadGeneration=useRef(0);
  const [trial,setTrial]=useState<{totalDebitMinor:string;totalCreditMinor:string;balanced:boolean}|null>(null);
  const [banks,setBanks]=useState<Bank[]>([]);
@@ -78,7 +79,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const load=useCallback(async()=>{
   if(!optionsReady)return;
   const generation=++loadGeneration.current,current=()=>generation===loadGeneration.current;
-  setBusy(true);setError("");setSummary(null);setTrends(null);setTrendIssue(false);setRows([]);
+  setBusy(true);setError("");setSummary(null);setTrends(null);setTrendIssue(false);setRecent(null);setRecentIssue(false);setRows([]);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("DENIED");
    if(view==="reconciliation"){
@@ -95,6 +96,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     if(!current())return;
     setSummary(value);setRows([]);setNext(null);
     try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
+    try{const raw=await request<{lines:Ledger[]}>(token,"/api/finance-accounting/reports/general-ledger?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());if(!Array.isArray(raw.lines))throw Error("UNKNOWN");if(current())setRecent(raw.lines.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
    }else{
     if(view==="trial-balance"&&!year){setRows([]);setTrial(null);
      setError("Select the financial year before calculating a trial balance.");return;}
@@ -362,6 +364,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
      onPress={()=>void exportFull()}/>
    </Card>}
    {view==="summary"&&summary&&<Card title="Monthly posted trends">{trendIssue?<Text style={s.alert}>Trend unavailable. Refresh the report.</Text>:!trends?<Text style={s.muted}>Loading trends…</Text>:!trends.length?<Text style={s.muted}>No posted transactions in this selection.</Text>:trends.map(m=><View key={m.month} style={s.card}><Text style={s.heading}>{m.month}</Text><Text style={s.text}>Income {money(m.incomeMinor)} · Expenses {money(m.expenseMinor)}</Text><Text style={s.text}>Cash/bank debits {money(m.cashInMinor)} · Credits {money(m.cashOutMinor)}</Text></View>)}<Text style={s.muted}>Latest 12 active months. Cash and bank movements include internal transfers.</Text></Card>}
+   {view==="summary"&&summary&&<Card title="Recent Posted Transactions">{recentIssue?<Text style={s.alert}>Recent ledger entries are unavailable.</Text>:recent===null?<Text style={s.muted}>Loading recent entries…</Text>:!recent.length?<Text style={s.muted}>No posted entries in this selection.</Text>:recent.map((x,i)=><View key={i} style={s.card}><Text style={s.heading}>{x.accountName}</Text><Text style={s.muted}>{x.postingDate} · {x.description}</Text><Text style={s.text}>Debit {money(x.debitMinor)} · Credit {money(x.creditMinor)}</Text></View>)}<Action label="View ledger" secondary onPress={()=>{setView("general-ledger");setOffset(0);}}/></Card>}
    {view==="trial-balance"&&trial&&<Card title="Original balanced trial">
     <Text style={s.text}>Total debits: {money(trial.totalDebitMinor)}</Text>
     <Text style={s.text}>Total credits: {money(trial.totalCreditMinor)}</Text>

@@ -643,10 +643,11 @@ export class FinanceExpenseClaimService{
   return {cards:totals.rows[0],monthly:months.rows,categories:categories.rows,
    explanation:"Claim request totals include drafts. They do not represent posted expenses or verified payments."};
  }
- async managed(bearer:string,offsetInput?:string){
+ async managed(bearer:string,offsetInput?:string,status="ALL",q=""){
   const actor=await this.sessions.requireAction(bearer,"finance.claims.manage");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    return invalid("FINANCE_CLAIM_FILTER_INVALID","offset");
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].includes(status)||typeof q!=="string"||q.length>80)return invalid("FINANCE_CLAIM_FILTER_INVALID");
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{
    claimRef:string;claimNumber:string;category:string;purpose:string;expenseDate:string;
@@ -664,8 +665,9 @@ export class FinanceExpenseClaimService{
    "LEFT JOIN expense_claim_voucher_link ml ON ml.root_realm_id=c.root_realm_id "+
    "AND ml.claim_id=c.id AND ml.link_kind='PAYOUT' "+
    "LEFT JOIN finance_voucher mv ON mv.id=ml.voucher_id AND mv.root_realm_id=c.root_realm_id "+
-   "WHERE c.root_realm_id=$1 ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET $2",
-   [actor.realmId,offset]);
+   "WHERE c.root_realm_id=$1 AND ($3::text='ALL' OR c.status::text=$3) "+
+   "AND ($4::text='' OR strpos(lower(c.claim_number||' '||c.category_label||' '||c.purpose),lower($4))>0) ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET $2",
+   [actor.realmId,offset,status,q.trim()]);
   return {claims:rows.rows.slice(0,30),nextOffset:rows.rows.length>30?offset+30:null};
  }
 

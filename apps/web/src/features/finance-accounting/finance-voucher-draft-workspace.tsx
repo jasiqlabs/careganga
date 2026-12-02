@@ -466,7 +466,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        <input value={form.charges} maxLength={16} inputMode="decimal"
         onChange={e=>field("charges",e.target.value)}/></label>
      </div>
-     <section className="cg-fin-card" aria-label="Amount summary"><h3>Amount Summary</h3><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section>
+     <section className="cg-fin-card" aria-label="Amount summary"><h3>Amount Summary</h3><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section>
      <p className="cg-fin-help">Money will not be posted from this draft. A genuine verified reviewer decision and required evidence are needed before any later financial effect.</p>
      {notice&&<div className="cg-fin-notice" role="alert"><p>{notice}</p></div>}
      {pending&&<div className="cg-fin-pending">

@@ -61,6 +61,8 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  const [trends,setTrends]=useState<Trend[]|null>(null);
  const [trendIssue,setTrendIssue]=useState(false);
  const [ledgerDetail,setLedgerDetail]=useState<Ledger|null>(null);
+ const [recent,setRecent]=useState<Ledger[]|null>(null);
+ const [recentIssue,setRecentIssue]=useState(false);
  const [trialTotal,setTrialTotal]=useState<{debit:string;credit:string;balanced:boolean}|null>(null);
  const [banks,setBanks]=useState<Bank[]>([]);
  const [bank,setBank]=useState("");
@@ -102,7 +104,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   if(!optionsReady)return;
   const generation=++reportGeneration.current;
   const current=()=>generation===reportGeneration.current;
-  setBusy(true);setError("");setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
+  setBusy(true);setError("");setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setRecent(null);setRecentIssue(false);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("No permitted branch is available for this report.");
    if(view==="reconciliation"){
@@ -126,7 +128,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(!data||typeof data.incomeMinor!=="string")throw Error("Posted GL summary unavailable.");
     if(!current())return;
     setSummary(data);setRows([]);setNext(null);
-    try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}
+    await Promise.all([ (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}})(),(async()=>{try{const r=await fetch("/api/finance/reports/general-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})()]);
    }else{
     if(view==="trial-balance"&&!year){
      setRows([]);setNext(null);setError("Select a financial year to calculate the trial balance.");return;
@@ -346,6 +348,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     {quickActions.length>0&&<article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-toolbar-actions">{quickActions.map(a=><a key={a.href} href={a.href}>{a.label}</a>)}</div></article>}
    </div>
    <p className="cg-fin-help">Latest 12 months with posted entries. Cash and bank movements include internal transfers.</p>
+   <article className="cg-fin-table-wrap"><div className="cg-fin-toolbar"><h3>Recent Posted Transactions</h3><button type="button" onClick={()=>{setView("general-ledger");setOffset(0);}}>View ledger</button></div><p className="cg-fin-help">Journal lines, not a count of unique payments.</p>{recentIssue?<p role="alert">Recent ledger entries are unavailable.</p>:recent===null?<p role="status">Loading recent entries…</p>:!recent.length?<p>No posted entries in this selection.</p>:<table className="cg-fin-table"><thead><tr><th>Date</th><th>Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{recent.map((x,i)=><tr key={i}><td>{x.postingDate}</td><td>{x.accountName}</td><td>{x.description}</td><td>{format(x.debitMinor)}</td><td>{format(x.creditMinor)}</td></tr>)}</tbody></table>}</article>
   </>}
   {view==="trial-balance"&&trialTotal&&<p role="status">
    Total debit {format(trialTotal.debit)} · total credit {format(trialTotal.credit)} ·

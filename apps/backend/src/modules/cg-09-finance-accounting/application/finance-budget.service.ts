@@ -91,6 +91,23 @@ type Command={digest:string;budget_id:string;version:number;result_status:string
 type Input={budgetName:string;financialYearRef:string;branchRef:string|null;
  branchVersion:number|null;category:string;periodStart:string;periodEnd:string;
  fundingNote:string;ceilingMinor:string;items:BudgetItem[];projectRef?:string};
+/** Shared reversal-aware budget event projection for dashboard and scoped register. */
+const budgetMovementSql=
+ "movement AS(SELECT root_realm_id,budget_id,"+
+   "(COALESCE(SUM(amount_minor) FILTER(WHERE kind='ALLOCATE'),0)-"+
+   "COALESCE(SUM(amount_minor) FILTER(WHERE kind='DEALLOCATE'),0)) AS allocated,"+
+   "COALESCE(SUM(amount_minor) FILTER(WHERE kind='COMMIT'),0) AS committed,"+
+   "COALESCE(SUM(amount_minor) FILTER(WHERE kind='RELEASE'),0) AS released,"+
+   "COALESCE(SUM(CASE WHEN ev.kind='UTILIZE' AND "+
+   "NOT EXISTS(SELECT 1 FROM journal reversal WHERE reversal.root_realm_id=ev.root_realm_id "+
+   "AND reversal.reversal_of_id=ev.source_journal_id "+
+   "AND reversal.posting_kind='REVERSAL' AND reversal.status='POSTED') THEN ev.amount_minor ELSE 0 END),0) AS utilized,"+
+   "COALESCE(SUM(CASE WHEN ev.kind='UTILIZE' AND "+
+   "NOT EXISTS(SELECT 1 FROM journal reversal WHERE reversal.root_realm_id=ev.root_realm_id "+
+   "AND reversal.reversal_of_id=ev.source_journal_id "+
+   "AND reversal.posting_kind='REVERSAL' AND reversal.status='POSTED') THEN ev.commitment_applied_minor ELSE 0 END),0) AS applied "+
+ "FROM finance_budget_event ev WHERE ev.root_realm_id=$1 GROUP BY ev.root_realm_id,ev.budget_id)";
+
 @Injectable()
 export class FinanceBudgetService{
  constructor(@Inject(DATABASE)private readonly db:Pool,
@@ -462,8 +479,8 @@ export class FinanceBudgetService{
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{budgetRef:string;budgetNumber:string;
    name:string;status:string;version:number;category:string;ceilingMinor:string;
-   branchRef:string|null;periodStart:string;periodEnd:string}>(
-   "SELECT id AS \"budgetRef\",budget_number AS \"budgetNumber\","+
+   branchRef:string|null;periodStart:string;periodEnd:string;utilizedMinor:string;committedOutstandingMinor:string;availableMinor:string}>(
+   "WITH "+budgetMovementSql+", page AS (SELECT id,root_realm_id,created_at,approved_ceiling_minor,id AS \"budgetRef\",budget_number AS \"budgetNumber\","+
    "budget_name AS name,status,version,category_label AS category,"+
    "approved_ceiling_minor::text AS \"ceilingMinor\",branch_id AS \"branchRef\","+
    "period_start::text AS \"periodStart\",period_end::text AS \"periodEnd\",project_ref AS \"projectRef\",project_label AS \"projectLabel\" "+
@@ -471,7 +488,11 @@ export class FinanceBudgetService{
    "AND ($3::boolean OR branch_id=ANY($4::uuid[])) "+
    "AND ($5::text='ALL' OR status::text=$5) "+
    "AND ($6::text='' OR strpos(lower(budget_number),lower($6))>0 OR strpos(lower(budget_name),lower($6))>0 OR strpos(lower(COALESCE(project_label,'')),lower($6))>0) "+
-   "ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET $2",
+   "ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET $2) "+
+   "SELECT p.\"budgetRef\",p.\"budgetNumber\",p.name,p.status,p.version,p.category,p.\"ceilingMinor\",p.\"branchRef\",p.\"periodStart\",p.\"periodEnd\",p.\"projectRef\",p.\"projectLabel\","+ 
+   "COALESCE(m.utilized,0)::text AS \"utilizedMinor\",GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))::text AS \"committedOutstandingMinor\","+ 
+   "(p.approved_ceiling_minor-GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))-COALESCE(m.utilized,0))::text AS \"availableMinor\" "+
+   "FROM page p LEFT JOIN movement m ON m.root_realm_id=p.root_realm_id AND m.budget_id=p.id ORDER BY p.created_at DESC,p.id DESC",
    [actor.realmId,offset,scope.all,scope.branchRefs,statusInput,q.trim()]);
   return {budgets:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null};
  }
@@ -485,20 +506,7 @@ export class FinanceBudgetService{
    returned:number;rejected:number;archived:number;totalCeilingMinor:string;
    allocatedMinor:string;committedOutstandingMinor:string;utilizedMinor:string;
    availableMinor:string;overBudgetMinor:string}>(
-   "WITH movement AS(SELECT root_realm_id,budget_id,"+
-   "(COALESCE(SUM(amount_minor) FILTER(WHERE kind='ALLOCATE'),0)-"+
-   "COALESCE(SUM(amount_minor) FILTER(WHERE kind='DEALLOCATE'),0)) AS allocated,"+
-   "COALESCE(SUM(amount_minor) FILTER(WHERE kind='COMMIT'),0) AS committed,"+
-   "COALESCE(SUM(amount_minor) FILTER(WHERE kind='RELEASE'),0) AS released,"+
-   "COALESCE(SUM(CASE WHEN ev.kind='UTILIZE' AND "+
-   "NOT EXISTS(SELECT 1 FROM journal reversal WHERE reversal.root_realm_id=ev.root_realm_id "+
-   "AND reversal.reversal_of_id=ev.source_journal_id "+
-   "AND reversal.posting_kind='REVERSAL' AND reversal.status='POSTED') THEN ev.amount_minor ELSE 0 END),0) AS utilized,"+
-   "COALESCE(SUM(CASE WHEN ev.kind='UTILIZE' AND "+
-   "NOT EXISTS(SELECT 1 FROM journal reversal WHERE reversal.root_realm_id=ev.root_realm_id "+
-   "AND reversal.reversal_of_id=ev.source_journal_id "+
-   "AND reversal.posting_kind='REVERSAL' AND reversal.status='POSTED') THEN ev.commitment_applied_minor ELSE 0 END),0) AS applied "+
-   "FROM finance_budget_event ev WHERE ev.root_realm_id=$1 GROUP BY ev.root_realm_id,ev.budget_id),"+
+   "WITH "+budgetMovementSql+","+
    "fact AS(SELECT b.status,b.approved_ceiling_minor,"+
    "COALESCE(m.allocated,0) AS allocated,"+
    "GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0)) AS outstanding,"+

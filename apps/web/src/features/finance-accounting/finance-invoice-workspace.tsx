@@ -53,6 +53,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
  const [inventoryReceipts,setInventoryReceipts]=useState<InventoryReceiptOption[]>([]);
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [active,setActive]=useState<Active|null>(null);
+ const [editorOpen,setEditorOpen]=useState(false);
  const [stage,setStage]=useState<Stage>("INFO");
  const [form,setForm]=useState<Form>(empty());
  const [notice,setNotice]=useState("");
@@ -156,7 +157,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
     taxAccountRef:String(p.taxAccountRef??""),
     terms:String(p.terms??v.terms),notes:String(p.notes??"")
    }));
-   setPending(null);setStage("INFO");
+   setPending(null);setStage("INFO");setEditorOpen(true);
   }catch(e){setError(errorMessage(e));}
   finally{setBusy(false);}
  }
@@ -256,14 +257,14 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
  return <section className="cg-fin-manual">
   <div className="cg-fin-toolbar"><div><h1>Invoices & Receipts</h1>
    <p>Original Foundation financial invoices. Approved, posted, issued and paid are different states.</p>
-  </div><button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button></div>
+  </div><div className="cg-fin-toolbar-actions"><button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button>{canManage&&!editorOpen&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}>+ Create Invoice</button>}{editorOpen&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setEditorOpen(false);setActive(null);}}>Back to Invoices</button>}</div></div>
   {notice&&<p role="status" className="cg-fin-notice">{notice}</p>}
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {pending&&<div className="cg-fin-card"><p>The previous invoice operation is unconfirmed.
    Check the original request before submitting another financial action.</p>
    <button type="button" disabled={busy} onClick={()=>void checkPending()}>Check existing request</button>
   </div>}
-  {dashboard&&<div className="cg-fin-voucher-dashboard">
+  {!editorOpen&&dashboard&&<div className="cg-fin-voucher-dashboard">
    <div className="cg-fin-voucher-tiles">
     {[
       {title:"Total invoices",value:String(dashboard.cards.total)},
@@ -294,7 +295,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
    </div>
    <p className="cg-fin-help">{dashboard.explanation}</p>
   </div>}
-  {canManage&&<section className="cg-fin-card">
+  {canManage&&editorOpen&&<section className="cg-fin-card">
    <div className="cg-fin-toolbar"><h3>{active?active.number:"Create invoice"}</h3>
     <button type="button" disabled={busy||Boolean(pending)} onClick={()=>{
      setActive(null);setForm(empty());setStage("INFO");setNotice("");setError("");}}>
@@ -472,7 +473,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
      onClick={()=>{setFilter(key);setOffset(0);}}>{label}</button>)}
   </div>
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");}}>Reset</button></div></form>
-  <div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
+  {(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Counterparty</th>
     <th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>
     {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td>
@@ -485,7 +486,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel}:{
     <button type="button" disabled={offset===0} onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
     <button type="button" disabled={nextOffset===null} onClick={()=>setOffset(nextOffset??0)}>Next</button>
    </div>
-  </div>
+  </div>}
+  {editorOpen&&!canManage&&active&&<article className="cg-fin-card"><h3>{active.number}</h3><p>{active.status}</p><p>{form.counterpartyName} · {form.invoiceDate}</p><p>{form.purpose}</p>{["ISSUED","CREDITED"].includes(active.status)&&<InvoiceDocumentLink refId={active.ref}/>}</article>}
  </section>;
 }
 function InvoiceDocumentLink({refId}:{refId:string}){

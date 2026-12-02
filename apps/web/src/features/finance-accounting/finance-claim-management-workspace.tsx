@@ -25,6 +25,7 @@ export function FinanceClaimManagementWorkspace(){
  const [dashboardError,setDashboardError]=useState("");
  const [dashboardTick,setDashboardTick]=useState(0);
  const [offset,setOffset]=useState(0);
+ const [statusFilter,setStatusFilter]=useState("ALL"),[query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
  const [next,setNext]=useState<number|null>(null);
  const [focused,setFocused]=useState<Claim|null>(null);
  const [vouchers,setVouchers]=useState<Voucher[]>([]);
@@ -39,7 +40,7 @@ export function FinanceClaimManagementWorkspace(){
   setDashboardTick(v=>v+1);
   setLoading(true);setError("");
   try{
-   const res=await fetch("/api/finance/claims/managed?offset="+offset,{cache:"no-store"});
+   const res=await fetch("/api/finance/claims/managed?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}),{cache:"no-store"});
    if(!res.ok)throw Error(await failure(res));
    const raw:unknown=await res.json();
    if(!raw||typeof raw!=="object"||!("claims" in raw)||!Array.isArray(raw.claims))
@@ -49,7 +50,7 @@ export function FinanceClaimManagementWorkspace(){
   }catch(e){setClaims([]);setNext(null);setError(e instanceof Error?e.message:
    "The reimbursement register is unavailable.");}
   finally{setLoading(false);}
- },[offset]);
+ },[offset,statusFilter,appliedQuery]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{
   let active=true;
@@ -167,6 +168,7 @@ export function FinanceClaimManagementWorkspace(){
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {feedback&&<p role="status" className="cg-fin-notice">{feedback}</p>}
   {loading&&<p role="status">Checking current reimbursement records…</p>}
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search expense claims<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
    <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Purpose</th>
     <th>Amount</th><th>Review</th><th>Payable</th><th>Payout</th><th>Action</th></tr></thead>
