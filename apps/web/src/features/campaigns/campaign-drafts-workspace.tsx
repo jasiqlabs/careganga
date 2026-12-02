@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./campaigns-reference-ui.module.css";
-import {Megaphone,Filter,Target,CheckCircle,Clock,CheckSquare,XCircle,Eye,Plus,Image as ImageIcon,CalendarDays,MapPin,Users,ArrowLeft,UserPlus,Upload,Pencil,Headphones,Save,Send} from "lucide-react";
+import {Megaphone,Filter,Target,CheckCircle,Clock,CheckSquare,XCircle,Eye,Plus,Image as ImageIcon,CalendarDays,MapPin,Users,ArrowLeft,UserPlus,Upload,Pencil,Headphones,Save,Send,MoreHorizontal} from "lucide-react";
 import {CampaignBannerPanel,CampaignSupportingDocumentsPanel} from "./campaign-banner-panel";
 const steps=["Basic Details","Project & Category","Team & Assignment","Budget & Targets","Documents & Media","Review & Submit"];
 type Row={raisedMinor?:string|null;donationCount?:number|null;publicationVersion?:string;publicationEnabled?:boolean;publicLive?:boolean;ref:string;code:string;title:string;category:string;status:string;version:number;revision:number;
@@ -283,28 +283,39 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false,canReview
      </div>
      {loading&&<p role="status">Verifying current campaign records…</p>}
      {!loading&&!rows.length&&<p className={styles.emptyCampaign}>No campaigns match the current filters.</p>}
-     <div style={{display:"grid",gap:10,marginTop:12}}>
-      {rows.map(row=><article key={row.ref} className={styles.campaignCard}>
-       <div className={styles.campaignCardTop}>
-        <div className={styles.campaignCardTitle}><strong>{row.title}</strong>
-         <p style={{margin:"4px 0",color:"var(--cg-muted)"}}>{row.code} · <span className={styles.statusPill} data-state={row.publicLive?"LIVE":row.status}>{row.status==="APPROVED"?(row.publicLive?"Live on Website":row.publicationEnabled?"Approved · Not currently live":"Approved · Not Published"):row.status.replaceAll("_"," ")}</span> · {row.category}{(row.steps?.basic as {organizer?:string}|undefined)?.organizer?" · "+(row.steps?.basic as {organizer?:string}).organizer:""}{row.goalMinor?" · Goal ₹"+minorToRupees(row.goalMinor):""}</p></div>
-        <div className={styles.campaignCardActions}>
+     {rows.length>0&&<div className={styles.campaignTableScroll} tabIndex={0} role="region" aria-label="Campaign table, scroll horizontally for additional columns">
+      <table className={styles.campaignTable}>
+       <thead><tr>{["Campaign","Status","Website","Category","Goal","Raised","Donations","Progress","Actions"].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead>
+       <tbody>{rows.map(row=>{
+        const percent=row.raisedMinor!=null&&row.goalMinor!=null&&BigInt(row.goalMinor)>0n?Number(BigInt(row.raisedMinor)*10000n/BigInt(row.goalMinor))/100:null;
+        const organizer=(row.steps?.basic as {organizer?:string}|undefined)?.organizer;
+        const status=({APPROVED:"Approved",CLOSED:"Completed",WITHDRAWN:"Cancelled",SUBMITTED:"Pending review",RETURNED:"Returned for correction"} as Record<string,string>)[row.status]??row.status.replaceAll("_"," ").toLowerCase().replace(/^./,v=>v.toUpperCase());
+        return <tr key={row.ref}>
+         <td className={styles.campaignNameCell}><strong>{row.title}</strong><small>{row.code}</small>{organizer&&<small>{organizer}</small>}</td>
+         <td><span className={styles.statusPill} data-state={row.status}>{status}</span></td>
+         <td><span className={styles.statusPill} data-state={row.publicLive?"LIVE":"OFFLINE"}>{row.publicLive?"Live":row.publicationEnabled?"Not currently live":"Not published"}</span></td>
+         <td>{row.category}</td>
+         <td className={styles.campaignAmount}>{row.goalMinor==null?"—":"₹"+minorToRupees(row.goalMinor)}</td>
+         <td className={styles.campaignAmount+" "+styles.raisedValue}>{row.raisedMinor==null?"—":"₹"+minorToRupees(row.raisedMinor)}</td>
+         <td className={styles.campaignCount}>{row.donationCount??"—"}</td>
+         <td className={styles.campaignProgressCell}>{percent===null?"—":<><span>{percent.toLocaleString("en-IN",{maximumFractionDigits:2})}%</span><progress max={100} value={Math.max(0,Math.min(100,percent))} aria-label={"Funding progress for "+row.title}/></>}</td>
+         <td><div className={styles.campaignTableActions}>
          <button type="button" className={styles.campaignAction} disabled={busy||!!pending.current||!!submitPending.current||!!lifecyclePending.current}
           onClick={()=>void open(row)}><Eye size={14}/>{canManage?"Open campaign":"View details"}</button>
          {canManage&&(row.status==="APPROVED"||row.status==="PAUSED"||row.status==="DRAFT"||row.status==="RETURNED")&&
-          <>{(row.status==="APPROVED"?[row.publicationEnabled?"UNPUBLISH":"PUBLISH","PAUSE","CLOSE","WITHDRAW"]:
+          <details className={styles.campaignMore} open={lifecyclePending.current?.ref===row.ref?true:undefined}><summary aria-label={"More actions for "+row.title}><MoreHorizontal size={16}/><span>More</span></summary><div className={styles.campaignMenu}>{(row.status==="APPROVED"?[row.publicationEnabled?"UNPUBLISH":"PUBLISH","PAUSE","CLOSE","WITHDRAW"]:
             row.status==="PAUSED"?["RESUME","CLOSE","WITHDRAW",...(row.publicationEnabled?["UNPUBLISH"]:[])]:["WITHDRAW"]).map(action=>
            <button key={action} type="button" className={styles.campaignAction} data-action={action} disabled={busy||!!pending.current||!!submitPending.current||
              !!lifecyclePending.current&&(lifecyclePending.current.ref!==row.ref||lifecyclePending.current.action!==action)}
             onClick={()=>void lifecycle(row,action as "PAUSE"|"RESUME"|"CLOSE"|"WITHDRAW"|"PUBLISH"|"UNPUBLISH")}>
             {lifecyclePending.current?.ref===row.ref&&lifecyclePending.current.action===action?"Retry ":""}
             {action==="PUBLISH"?"Publish Live":action==="UNPUBLISH"?"Unpublish":action==="WITHDRAW"?"Cancel / withdraw":action==="PAUSE"?"Pause":action==="RESUME"?"Resume":"Complete"}
-           </button>)}</>}
-        </div>
-       </div>
-       <div className={styles.campaignMetrics}><div><small>Fundraising goal</small><strong>{row.goalMinor==null?"—":"₹"+minorToRupees(row.goalMinor)}</strong></div><div><small>Raised from verified donations</small><strong className={styles.raisedValue}>{row.raisedMinor==null?"—":"₹"+minorToRupees(row.raisedMinor)}</strong></div><div><small>Contributions</small><strong>{row.donationCount??"—"}</strong></div><div><small>Funding progress</small>{row.raisedMinor!=null&&row.goalMinor!=null&&BigInt(row.goalMinor)>0n?<progress max={100} value={Math.min(100,Number(BigInt(row.raisedMinor)*10000n/BigInt(row.goalMinor))/100)} aria-label={"Funding progress for "+row.title}/>:<strong>—</strong>}</div></div>
-      </article>)}
-     </div>
+           </button>)}</div></details>}
+         </div></td>
+        </tr>;
+       })}</tbody>
+      </table>
+     </div>}
      <div style={{...actions,marginTop:12}}>
       {offset>0&&<button type="button" onClick={()=>setOffset(v=>Math.max(0,v-25))} disabled={busy}>Previous page</button>}
       {hasMore&&<button type="button" onClick={()=>setOffset(v=>v+25)} disabled={busy}>Next page</button>}
@@ -316,7 +327,7 @@ export function CampaignDraftsWorkspace({canManage,initialCreate=false,canReview
       <p>Approved campaigns: {summary?.active??"—"}</p>
       <p>Currently published campaigns: {summary?.publicCount??"—"}</p>
       <p>Awaiting verification: {canReview?<a className={styles.inlineLink} href="/admin/campaigns/verification?status=SUBMITTED">View pending review</a>:summary?<button type="button" className={styles.inlineLink} onClick={()=>{setOffset(0);setStatusFilter("SUBMITTED");}}>View submitted campaigns</button>:"Not available"}</p>
-      <p>Publish approved campaigns directly from their campaign card.</p></>}</section>
+      <p>Publish approved campaigns directly from the Actions column.</p></>}</section>
      <section className={styles.sideCard}><h3>Funding Overview (₹)</h3>
       <div className={styles.fundingLine}><span>Total Goal</span><strong>{summary?"₹"+minorToRupees(summary.goalMinor):"—"}</strong></div>
       <div className={styles.fundingLine}><span>Raised so far (verified net):</span><strong>{summary?.raisedMinor!=null?"₹"+minorToRupees(summary.raisedMinor):"—"}</strong></div>

@@ -454,3 +454,21 @@ test("CG07 verification has a standalone permission-gated workspace and protecte
  assert.match(ui,/currentPassword:password/);assert.match(ui,/expectedRevision:cmd.revision/);
  assert.match(ui,/requestKey:cmd.key/);
 });
+
+test("Campaign listing uses one accessible table with backend funding and unchanged lifecycle actions",()=>{
+ const web=root("apps/web/src/features/campaigns/campaign-drafts-workspace.tsx");
+ const css=root("apps/web/src/features/campaigns/campaigns-reference-ui.module.css");
+ assert.match(web,/<table className=\{styles.campaignTable\}>/);
+ assert.match(web,/<tr key=\{row.ref\}>/);
+ assert.match(web,/scope="col"/);
+ assert.match(web,/row.raisedMinor/);
+ assert.match(web,/row.donationCount/);
+ assert.match(web,/row.publicLive/);
+ assert.match(web,/row.publicationEnabled/);
+ assert.match(web,/onClick=\{\(\)=>void open\(row\)\}/);
+ assert.match(web,/onClick=\{\(\)=>void lifecycle\(row,action/);
+ assert.match(web,/lifecyclePending.current.ref!==row.ref/);
+ assert.match(web,/More actions for/);
+ assert.doesNotMatch(web,/<article key=\{row.ref\} className=\{styles.campaignCard\}>/);
+ assert.match(css,/\.campaignTableScroll\{overflow-x:auto/);
+});

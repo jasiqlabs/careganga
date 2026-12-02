@@ -270,7 +270,7 @@ test("US002-QA16: signed payment outage stays queued until original protected CG
  assert.match(status,/RECONCILIATION_PENDING/);
  assert.match(controller,/@Get\("reconcile-queue"\)/);
  assert.match(web,/refreshReconciliations/);
- assert.match(web,/No signed provider success/);
+ assert.match(web,/Payment not yet verified/);
  assert.match(proxy,/online\/reconcile-queue/);
 });
 
@@ -971,4 +971,26 @@ test("Automatic receipt worker shares original receipt issuance and retries with
  const proxy=root("apps/web/src/app/api/donations/[[...parts]]/route.ts");
  const ui=root("apps/web/src/features/campaigns/donation-finance-actions.tsx");
  assert.match(proxy,/online\/automation/);assert.match(ui,/Save automation policy/);
+});
+
+test("Donation verification exposes permission-aware guided workflows without remounting existing forms",()=>{
+ const page=root("apps/web/src/features/campaigns/donation-admin-workspace.tsx");
+ const actions=root("apps/web/src/features/campaigns/donation-finance-actions.tsx");
+ const bank=root("apps/web/src/features/campaigns/donation-bank-panel.tsx");
+ const css=root("apps/web/src/features/campaigns/donation-verification.module.css");
+ assert.match(page,/initialManualMethod!=="CASH"&&canBank\?"bank"/);
+ assert.match(page,/allowed:canRecord&&canReview/);
+ assert.match(page,/allowed:canBank/);
+ assert.match(page,/allowed:canIssue/);
+ assert.match(page,/hidden=\{activeWorkflow.key!=="cash"\}/);
+ assert.match(page,/hidden=\{activeWorkflow.key!=="bank"\}/);
+ assert.match(page,/workflow=\{activeWorkflow.key\}/);
+ assert.match(page,/What happens next\?/);
+ for(const flow of ["online","refunds","receipts","automation"])assert.ok(actions.includes('hidden={workflow!=="'+flow+'"}'),flow);
+ assert.match(actions,/setFeedbackWorkflow\(workflow\)/);
+ assert.match(actions,/!!onlineKey.current\|\|!\/\^CG-DON/);
+ assert.match(actions,/!!autoPending.current/);
+ assert.match(actions,/requestKey:refundConfirmKey.current/);
+ assert.match(bank,/admin\/finance\/reports/);
+ assert.match(css,/\[hidden\].*display:none!important/);
 });
