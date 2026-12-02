@@ -461,43 +461,55 @@
   flex-shrink: 0;
 }
 
+.sidePairRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
 .sideLabel {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.74rem;
-  font-weight: 700;
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 600;
   color: #374151;
 }
 
 .sideLabel input,
 .sideLabel select {
   width: 100%;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  padding: 0.42rem 0.55rem;
+  height: 34px !important;
+  min-height: 34px !important;
+  border: 1px solid #d1d5db !important;
+  border-radius: 8px !important;
+  padding: 0.2rem 0.55rem !important;
+  box-shadow: none !important;
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.76rem !important;
   color: #111827;
-  background: #ffffff;
+  background: #ffffff !important;
 }
 
 .sidebarActions {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 
 .applyBtn {
   width: 100%;
-  background: linear-gradient(90deg, #0b6e31 0%, #085425 100%);
-  color: #ffffff;
-  border: none;
-  border-radius: 10px;
-  padding: 0.58rem;
+  height: 36px !important;
+  min-height: 36px !important;
+  background: linear-gradient(90deg, #0b6e31 0%, #085425 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 0 0.75rem !important;
+  box-shadow: none !important;
   font-family: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
   cursor: pointer;
 }
 
@@ -507,10 +519,16 @@
 
 .resetLink {
   text-align: center;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: #0b6e31;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #4b5563 !important;
   text-decoration: none;
+  margin-top: 0.15rem;
+}
+
+.resetLink:hover {
+  color: #111827 !important;
+  text-decoration: underline;
 }
 
 /* Right Content */
@@ -1192,14 +1210,15 @@
   border-radius: 8px !important;
   background: #ffffff !important;
   box-shadow: none !important;
-  padding: 0.42rem 0.6rem !important;
-  min-height: 36px !important;
+  padding: 0.2rem 0.55rem !important;
+  height: 34px !important;
+  min-height: 34px !important;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.35rem;
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   color: #111827 !important;
   cursor: pointer;

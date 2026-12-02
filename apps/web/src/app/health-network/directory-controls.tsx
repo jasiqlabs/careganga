@@ -404,50 +404,58 @@ export function HealthNetworkSidebar(props: SidebarProps) {
                   placeholder="e.g. General Medicine"
                 />
               </label>
-              <label className={styles.sideLabel}>
-                <span>Min fee (₹)</span>
-                <input
-                  name="minFee"
-                  inputMode="numeric"
-                  type="number"
-                  min={0}
-                  max={9999999}
-                  defaultValue={props.minFee}
-                />
-              </label>
-              <label className={styles.sideLabel}>
-                <span>Max fee (₹)</span>
-                <input
-                  name="maxFee"
-                  inputMode="numeric"
-                  type="number"
-                  min={0}
-                  max={9999999}
-                  defaultValue={props.maxFee}
-                />
-              </label>
-              <label className={styles.sideLabel}>
-                <span>Min experience (yrs)</span>
-                <input
-                  name="minExperience"
-                  inputMode="numeric"
-                  type="number"
-                  min={0}
-                  max={70}
-                  defaultValue={props.minExperience}
-                />
-              </label>
-              <label className={styles.sideLabel}>
-                <span>Max experience (yrs)</span>
-                <input
-                  name="maxExperience"
-                  inputMode="numeric"
-                  type="number"
-                  min={0}
-                  max={70}
-                  defaultValue={props.maxExperience}
-                />
-              </label>
+              <div className={styles.sidePairRow}>
+                <label className={styles.sideLabel}>
+                  <span>Min fee (₹)</span>
+                  <input
+                    name="minFee"
+                    inputMode="numeric"
+                    type="number"
+                    min={0}
+                    max={9999999}
+                    placeholder="0"
+                    defaultValue={props.minFee}
+                  />
+                </label>
+                <label className={styles.sideLabel}>
+                  <span>Max fee (₹)</span>
+                  <input
+                    name="maxFee"
+                    inputMode="numeric"
+                    type="number"
+                    min={0}
+                    max={9999999}
+                    placeholder="Any"
+                    defaultValue={props.maxFee}
+                  />
+                </label>
+              </div>
+              <div className={styles.sidePairRow}>
+                <label className={styles.sideLabel}>
+                  <span>Min exp (yrs)</span>
+                  <input
+                    name="minExperience"
+                    inputMode="numeric"
+                    type="number"
+                    min={0}
+                    max={70}
+                    placeholder="0"
+                    defaultValue={props.minExperience}
+                  />
+                </label>
+                <label className={styles.sideLabel}>
+                  <span>Max exp (yrs)</span>
+                  <input
+                    name="maxExperience"
+                    inputMode="numeric"
+                    type="number"
+                    min={0}
+                    max={70}
+                    placeholder="Any"
+                    defaultValue={props.maxExperience}
+                  />
+                </label>
+              </div>
             </>
           )}
         </div>
