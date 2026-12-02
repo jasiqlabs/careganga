@@ -19507,9 +19507,47 @@ button:disabled {
   font-weight: 600;
   cursor: pointer;
 }
-.cg14-btn-green:hover:not(:disabled) {
+.cg14-btn-green:hover:not(:disabled),
+.role-workspace .cg14-btn-green:hover:not(:disabled),
+.cg-hcard-body .cg14-btn-green:hover:not(:disabled),
+.cg-health-workspace .cg14-btn-green:hover:not(:disabled),
+.role-workspace [role="tab"][aria-selected="true"].cg14-btn-green:hover:not(:disabled),
+.cg-health-workspace [role="tab"][aria-selected="true"].cg14-btn-green:hover:not(:disabled) {
   background: #0B532A;
   border-color: #0B532A;
+  color: #FFFFFF;
+}
+.role-workspace .cg14-btn-green,
+.cg-hcard-body .cg14-btn-green,
+.cg-health-workspace .cg14-btn-green,
+.role-workspace [role="tab"][aria-selected="true"].cg14-btn-green,
+.cg-health-workspace [role="tab"][aria-selected="true"].cg14-btn-green {
+  background: #0F6E38;
+  border-color: #0F6E38;
+  color: #FFFFFF;
+}
+.role-workspace .cg-hbtn-outline:hover:not(:disabled),
+.cg-hcard-body .cg-hbtn-outline:hover:not(:disabled),
+.cg-health-workspace .cg-hbtn-outline:hover:not(:disabled) {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+  color: #0B3D24;
+}
+.cg14-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cg14-form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 760px) {
+  .cg14-form-grid-2,
+  .cg14-form-grid-3 {
+    grid-template-columns: 1fr;
+  }
 }
 .cg14-btn-green:disabled {
   opacity: .55;

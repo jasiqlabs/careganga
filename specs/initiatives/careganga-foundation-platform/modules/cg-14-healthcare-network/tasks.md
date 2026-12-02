@@ -161,6 +161,13 @@ Dependencies: US-002 (actual verified active CG-14 center/account, delivered bas
 
 ## Execution progress
 
+### 2 Dec 2026 — Manual Web QA Walkthrough (in progress on `feature/careganga-cg14-healthcare-qa-20261201-1517`)
+- **B01 / US-001-QA01, QA03, QA09 (PASS — Web Admin):** Created `Kashi Seva Health Clinic Pvt Ltd` (`CG-KASHI-01`, `CLINIC`) with 2 pending centers (`KASHI-X` *Kashi Seva Clinic X (Varanasi)*, `KASHI-Y` *Kashi Seva Clinic Y (Sarnath)*) using live CG-02 State/District/Block geography, PIN, and operating hours; saved as `PENDING`.
+- **B02 / US-001-QA02, QA04, US-002-QA01 (PASS — Web Admin):** Assigned center representative `Rahul sharma` (`Pending draft editor`) to `KASHI-Y`, uploaded & ClamAV-verified CG-19 provider registration proof (`HEALTH_PROVIDER_REGISTRATION`), submitted `CG-AP-657331`, independently approved & applied via separate `System Administrator` reviewer session (`Owner Completed` → Provider `VERIFIED`). *(Fixed 12s proxy timeout to 45s on `confirm`/`download` in `apps/web/src/app/api/documents/[...parts]/route.ts`.)*
+- **B03 / US-002-QA01, QA04, QA08 (PASS — Web Admin):** Submitted `KASHI-X` (`CG-AP-657332`), independently approved & applied via `System Administrator` (`Owner Completed` → `VERIFIED`), enabled center access (`Access: Enabled`), and published (`Listing: Published`, slug `lakhnow`) while keeping `KASHI-Y` `PENDING`. *(Fixed `centerRepresentatives()` 404 on `SUBMITTED`/`RETURNED` centers in `health-network.service.ts` + rebuilt backend; fixed blue tab override & `.cg14-form-grid-2`/`3` CSS in `globals.css`.)*
+- **B04 / US-002-QA07 (PASS — Web Admin):** Withdrew public listing for `KASHI-X` (`"Center public listing withdrawn."` → `Listing: Not published`).
+- **Next:** Re-publish `KASHI-X` (`lakhnow`), B05 (Doctor registration, verification, multi-center fees & clinician link), B06–B08.
+
 ### 1 Dec 2026 — CG-14 QA & bug-fix checkpoint (branch `feature/careganga-cg14-healthcare-qa-20261201-1517`)
 - **Builds & typechecks (PASS):** `npm run build -w apps/backend` (re-run after final backend edits), `npm run build -w apps/web` (`next build`), `npx tsc --noEmit -p apps/android-public/tsconfig.json`, and `npx tsc --noEmit -p apps/android-internal/tsconfig.json` all exited 0.
 - **Source verifiers (PASS):** Fixed false `SOURCE_GAP` in `scripts/verify-cg14-source.mjs` to recognize `isAllowedOrigin(request)` in `apps/web/src/app/api/health-network/[...parts]/route.ts`; `npm run verify:cg14-source` now **90/90** and `npm run verify:cg14-us004-us005-source` **29/29**.

@@ -642,7 +642,7 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
               </div>
             </form>}
 
-            <div style={{display:"flex",flexWrap:"wrap",gap:"8px",borderBottom:"1px solid #E2E8F0",paddingBottom:"10px"}} role="tablist" aria-label="Provider detail sections">
+            <div style={{display:"flex",flexWrap:"wrap",gap:"10px",borderBottom:"1px solid #E2E8F0",paddingBottom:"12px"}} role="tablist" aria-label="Provider detail sections">
               <button type="button" role="tab" aria-selected={detailTab==="locations"}
                 className={detailTab==="locations"?"cg14-btn-green":"cg-hbtn-outline"}
                 onClick={()=>setDetailTab("locations")}>
@@ -660,14 +660,15 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
               </button>}
             </div>
 
-            {detailTab==="locations"&&<div style={{display:"grid",gap:"12px"}}>
-              <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"8px"}}>
-                <div style={{display:"flex",flexWrap:"wrap",gap:"6px"}}>
+            {detailTab==="locations"&&<div style={{display:"grid",gap:"14px"}}>
+              <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"10px"}}>
+                <div style={{display:"flex",flexWrap:"wrap",gap:"10px"}}>
                   {selected.centers.map(c=><button key={c.centerRef} type="button"
                     className={center?.centerRef===c.centerRef?"cg14-btn-green":"cg-hbtn-outline"}
+                    style={{gap:"8px"}}
                     onClick={()=>setActiveCenterRef(c.centerRef)}>
-                    <Building2 size={14} aria-hidden="true"/> {c.name}
-                    <span className={statusBadgeClass(c.status)} style={{marginLeft:"4px"}}>{c.status.replaceAll("_"," ")}</span>
+                    <Building2 size={14} aria-hidden="true"/> <span>{c.name}</span>
+                    <span className={statusBadgeClass(c.status)} style={center?.centerRef===c.centerRef?{background:"#FFFFFF",color:"#0B3D24"}:undefined}>{c.status.replaceAll("_"," ")}</span>
                   </button>)}
                 </div>
                 {canManage&&["PENDING","VERIFIED"].includes(selected.provider.status)&&
