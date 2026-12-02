@@ -124,14 +124,13 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
  return <section className="cg-fin-manual" aria-label={allowanceMode?"Employee allowances":"Foundation expense claims"}>
   <div className="cg-fin-toolbar"><div><h1>{allowanceMode?"My Allowance Requests":"Expense Claims"}</h1>
    <p>{allowanceMode?"Request an allowance against your current approved employment and branch.":"Your actual Foundation reimbursements."} Saving a draft does not create an approved expense, payable or payment.</p>
-   </div><button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button></div>
+   </div><div className="cg-fin-toolbar-actions"><button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button>{allowCreate&&<button type="button" className="primary" disabled={saving||uncertain} onClick={()=>setDrawer(v=>!v)}>{drawer?"Back to claims":allowanceMode?"Request Allowance":"+ Submit Expense Claim"}</button>}</div></div>
   {feedback&&<p role="status" className="cg-fin-notice">{feedback}</p>}
   {notice&&<p role="alert" className="cg-fin-notice">{notice}</p>}
   {allowanceMode&&overview&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,145px),1fr))",gap:10,marginBottom:12}}>{[{label:"Total requested",amount:overview.requestedMinor},{label:"Pending review",amount:overview.pendingMinor},{label:"Payment received (verified)",amount:overview.paidMinor},{label:"Rejected",amount:overview.rejectedMinor}].map(x=><article key={x.label} style={{padding:14,border:"1px solid var(--cg-border)",borderRadius:10,background:"#fff"}}><small>{x.label}</small><h3 style={{margin:"6px 0"}}>{money(x.amount)}</h3></article>)}</div>}
-  {allowCreate&&<button type="button" className="primary" disabled={saving||uncertain} onClick={()=>setDrawer(v=>!v)}>{drawer?"Close request form":allowanceMode?"Request Allowance":"+ Submit Expense Claim"}</button>}
-  {allowCreate&&drawer&&<div className="cg-fin-drawer">
+  {allowCreate&&drawer&&<div className="cg-fin-card cg-claim-editor">
    <h3>{correction?"Correct "+correction.number+" (new revision)":allowanceMode?"Request Allowance":"New expense claim draft"}</h3>
-   <form className="cg-fin-form" onSubmit={e=>void save(e)}>
+   <form className="cg-fin-form cg-claim-editor-form" onSubmit={e=>void save(e)}>
     <label className="cg-fin-field">Expense category *
      <input required minLength={2} maxLength={80} disabled={saving||uncertain} value={form.category}
       onChange={e=>change("category",e.target.value)} placeholder="e.g. Travel"/>
@@ -156,9 +155,9 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
      {saving?"Checking the draft…":uncertain?"Retry original request":correction?"Save corrected claim draft":"Save claim draft"}</button>
    </form>
   </div>}
-  {canView&&<div className="cg-fin-table-wrap">
+  {canView&&<div className="cg-fin-table-wrap" hidden={drawer}>
    <h3>{allowanceMode?"My allowance requests":"My expense claims"}</h3>
-   {(!allowanceMode||eligible)&&<div className="cg-fin-form">{allowanceMode&&<p>Totals cover all allowance records for your current employment; drafts are excluded from requested amounts.</p>}<label className="cg-fin-field">Search claims<input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Claim, category or purpose"/></label><button type="button" disabled={saving||uncertain} onClick={()=>{setOffset(0);setAppliedSearch(search);}}>Search</button><label className="cg-fin-field">Status<select value={filter} disabled={saving||uncertain} onChange={e=>{setOffset(0);setFilter(e.target.value);}}>{filters.map(v=><option key={v} value={v}>{filterLabel(v)}</option>)}</select></label></div>}
+   {(!allowanceMode||eligible)&&<div className="cg-fin-filters">{allowanceMode&&<p>Totals cover all allowance records for your current employment; drafts are excluded from requested amounts.</p>}<label className="cg-fin-field">Search claims<input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Claim, category or purpose"/></label><button type="button" disabled={saving||uncertain} onClick={()=>{setOffset(0);setAppliedSearch(search);}}>Search</button><label className="cg-fin-field">Status<select value={filter} disabled={saving||uncertain} onChange={e=>{setOffset(0);setFilter(e.target.value);}}>{filters.map(v=><option key={v} value={v}>{filterLabel(v)}</option>)}</select></label></div>}
    {loading&&<p className="cg-module-loading" role="status">Loading current claim records…</p>}
    {!loading&&<table className="cg-fin-table"><thead><tr>
     <th>Claim No.</th><th>Expense date</th><th>Category</th><th>Purpose</th>

@@ -126,6 +126,7 @@ export function BranchDraftPanel({
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [selected, setSelected] = useState<Detail | null>(null);
   const [step, setStep] = useState(1);
+  const [registrationView,setRegistrationView]=useState<"wizard"|"drafts"|"approvals">("wizard");
 
   // Step 1 & 2 Form Fields
   const [draftName, setDraftName] = useState("");
@@ -385,9 +386,15 @@ export function BranchDraftPanel({
       {/* Notices */}
       {loading && <p role="status" className="cg-module-loading">Checking permitted Foundation branches...</p>}
       {pending&&<div role="alert"><p>Original save is unconfirmed.</p><button type="button" disabled={busy} onClick={()=>void checkOriginal()}>Check original save</button><button type="button" disabled={busy} onClick={()=>void performDraft(pending)}>Retry same request</button></div>}
-      <section className="cg-wizard-form-card"><h2>Branch registrations</h2><button type="button" className="cg-btn-draft" disabled={busy||!!pending||!!submitKey||!canManage} onClick={resetDraft}>New draft</button>{drafts.length===0?<p>No saved registrations.</p>:drafts.map(d=><button type="button" className="cg-btn-draft" key={d.recordRef} disabled={busy||!!pending||!!submitKey} onClick={()=>void open(d.recordRef)}>{d.branchName} · {d.status.replaceAll("_"," ")} · Step {d.currentStep}</button>)}{nextOffset!==null&&<button type="button" disabled={busy} onClick={()=>void load(nextOffset)}>Load more registrations</button>}</section>
+      <div className="cg-fin-toolbar-actions cg-reference-view-switch" role="group" aria-label="Branch registration views">
+        {([["wizard","Register Branch"],["drafts","Saved Registrations"],...(canReview?[["approvals","Branch Approvals"]]:[])] as ["wizard"|"drafts"|"approvals",string][]).map(([key,label])=><button type="button" key={key} aria-pressed={registrationView===key} disabled={busy||!!pending||!!submitKey||submissionBusy} onClick={()=>setRegistrationView(key)}>{label}</button>)}
+      </div>
+      <div hidden={registrationView!=="drafts"}>
+      <section className="cg-wizard-form-card"><h2>Branch registrations</h2><button type="button" className="cg-btn-draft" disabled={busy||!!pending||!!submitKey||!canManage} onClick={()=>{resetDraft();setRegistrationView("wizard");}}>New draft</button>{drafts.length===0?<p>No saved registrations.</p>:drafts.map(d=><button type="button" className="cg-btn-draft" key={d.recordRef} disabled={busy||!!pending||!!submitKey} onClick={()=>{setRegistrationView("wizard");void open(d.recordRef);}}>{d.branchName} · {d.status.replaceAll("_"," ")} · Step {d.currentStep}</button>)}{nextOffset!==null&&<button type="button" disabled={busy} onClick={()=>void load(nextOffset)}>Load more registrations</button>}</section>
       {selected&&<section className="cg-wizard-form-card"><h2>Application status</h2><p>{registrationStatus?.status??selected.status}</p>{registrationStatus?.branch&&<p>Branch code: {registrationStatus.branch.branchCode}</p>}{registrationStatus?.approval&&<><p>Approval: {registrationStatus.approval.reference} · {registrationStatus.approval.status}</p>{registrationStatus.approval.history.map((v,i)=><p key={i}>{v.action} — {v.remarks}</p>)}</>}<button type="button" disabled={busy||!!pending} onClick={()=>void loadStatus(selected.recordRef).catch(()=>setError("Approval status unavailable."))}>Refresh status</button><BranchEvidenceHistory registrationRef={selected.recordRef} canRevoke={canReview&&!busy&&!pending}/></section>}
-      {canReview&&<BranchApprovalInbox/>}
+
+      </div>
+      {canReview&&<div hidden={registrationView!=="approvals"}><BranchApprovalInbox/></div>}
       {!!error && (
         <div style={{ background: "#FEE2E2", color: "#B91C1C", padding: "0.75rem 1rem", borderRadius: "8px" }}>
           {error}
@@ -400,7 +407,7 @@ export function BranchDraftPanel({
       )}
 
       {/* Main 2-Column Layout */}
-      <div className="cg-wizard-layout">
+      <div className="cg-wizard-layout" hidden={registrationView!=="wizard"}>
         {/* LEFT COLUMN: Stepper + Form */}
         <div className="cg-wizard-left-col">
           {/* Top 7-Step Stepper Card */}
@@ -800,12 +807,12 @@ export function BranchDraftPanel({
               <div className="cg-setup-status-box">
                 <span className="cg-status-subhead">Setup Status</span>
                 <span className="cg-status-draft-badge">
-                  <Clock size={14} color="#64748B" /> Draft
+                  <Clock size={14} color="#64748B" /> {registrationStatus?.status??selected?.status??"Draft"}
                 </span>
                 <span className="cg-code-hint">
                   Branch Code <Copy size={11} />
                 </span>
-                <span style={{ fontSize: "0.7rem", color: "#64748B" }}>Auto-generated after approval</span>
+                <span style={{ fontSize: "0.7rem", color: "#64748B" }}>{registrationStatus?.branch?.branchCode??"Auto-generated after approval"}</span>
               </div>
             </div>
 
@@ -873,7 +880,7 @@ export function BranchDraftPanel({
                 </div>
                 <div className="cg-metric-counter-content">
                   <span className="cg-metric-counter-title">Departments</span>
-                  <span className="cg-metric-counter-val">{departments.length} of 2</span>
+                  <span className="cg-metric-counter-val">{departments.length} selected</span>
                 </div>
               </div>
 
@@ -883,7 +890,7 @@ export function BranchDraftPanel({
                 </div>
                 <div className="cg-metric-counter-content">
                   <span className="cg-metric-counter-title">Employees</span>
-                  <span className="cg-metric-counter-val">0 of 6</span>
+                  <span className="cg-metric-counter-val">After activation</span>
                 </div>
               </div>
 
@@ -893,7 +900,7 @@ export function BranchDraftPanel({
                 </div>
                 <div className="cg-metric-counter-content">
                   <span className="cg-metric-counter-title">Volunteers</span>
-                  <span className="cg-metric-counter-val">0 of 6</span>
+                  <span className="cg-metric-counter-val">After activation</span>
                 </div>
               </div>
 
@@ -903,7 +910,7 @@ export function BranchDraftPanel({
                 </div>
                 <div className="cg-metric-counter-content">
                   <span className="cg-metric-counter-title">Active Projects</span>
-                  <span className="cg-metric-counter-val">0 of 3</span>
+                  <span className="cg-metric-counter-val">After activation</span>
                 </div>
               </div>
             </div>

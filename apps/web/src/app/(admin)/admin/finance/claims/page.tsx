@@ -2,8 +2,7 @@ import {cookies} from "next/headers";
 import Link from "next/link";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
-import {FinanceExpenseClaimWorkspace} from "../../../../../features/finance-accounting/finance-expense-claim-workspace";
-import {FinanceClaimManagementWorkspace} from "../../../../../features/finance-accounting/finance-claim-management-workspace";
+import {FinanceExpenseManagementPage} from "../../../../../features/finance-accounting/finance-expense-management-page";
 import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {AccessDeniedView} from "../../../../../shared/access-denied-view";
 export const dynamic="force-dynamic";
@@ -54,8 +53,7 @@ export default async function FinanceExpenseClaimsPage(){
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={true}/>
    <main className="workspace">
-    {(canCreate||canView)&&<FinanceExpenseClaimWorkspace canCreate={canCreate} canView={canView}/>}
-    {canManage&&<FinanceClaimManagementWorkspace/>}
+    <FinanceExpenseManagementPage canCreate={canCreate} canView={canView} canManage={canManage}/>
    </main>
   </div>;
  }catch(e){

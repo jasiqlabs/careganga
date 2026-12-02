@@ -360,7 +360,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
     </form>}
     <div className="cg-fin-tabs" role="tablist" aria-label="Financial setup sections">
      {([
-      ["accounts","Accounts"],["groups","Account Groups"],["years","Financial Years"],["opening","Opening Entries"],["journals","General Journal"],...(canViewVouchers?[["vouchers","Voucher Drafts"] as const]:[])
+      ["accounts","Account Summary"],["groups","Account Groups"],["years","Financial Years"],["opening","Opening Entries"],["journals","Transactions"],...(canViewVouchers?[["vouchers","Voucher Drafts"] as const]:[])
      ] as const).map(([key,title])=><button role="tab" aria-selected={tab===key}
       className={tab===key?"is-active":""} key={key} onClick={()=>setTab(key)}
       type="button">{title}</button>)}
@@ -431,11 +431,6 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
      </div>
      {!countTotal&&<p className="cg-fin-empty">Create your first account to see its category.</p>}
     </section>
-    {Array.isArray(data.chartSummary)&&<>
-     <AccountAmountChart title="Expense by Head" rows={data.chartSummary.filter(x=>x.kind==="EXPENSE_HEAD")}/>
-     <AccountAmountChart title="Balance by Account Type" rows={data.chartSummary.filter(x=>x.kind==="ACCOUNT_KIND")}/>
-     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method.</p>
-    </>}
     <section className="cg-fin-rail-card">
      <h2>Cash & Bank Accounts</h2>
      <p>Accounts on the current page. Bank numbers remain masked.</p>
@@ -456,6 +451,12 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
       <p className="cg-fin-empty">No opening entries have been posted yet.</p>}
     </section>
    </aside></div>
+   {tab==="accounts"&&<div className="cg-fin-voucher-charts cg-account-analysis">    {Array.isArray(data.chartSummary)&&<>
+     <AccountAmountChart title="Expense by Head" rows={data.chartSummary.filter(x=>x.kind==="EXPENSE_HEAD")}/>
+     <AccountAmountChart title="Balance by Account Type" rows={data.chartSummary.filter(x=>x.kind==="ACCOUNT_KIND")}/>
+     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method.</p>
+    </>}
+</div>}
   </>}
   {statusConfirm&&<div className="drawer-backdrop" role="presentation">
    <section className="role-drawer cg-fin-drawer" role="dialog" aria-modal="true"

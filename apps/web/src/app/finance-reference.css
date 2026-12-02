@@ -90,3 +90,24 @@
 .shell > .workspace .cg-fin-quick-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .shell > .workspace .cg-fin-quick-actions a {display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px;text-align:center;border:1px solid #dce7f0;border-radius:8px;background:#f8fafc;color:#174675;text-decoration:none;font-size:12px;font-weight:600}
 .shell > .workspace .cg-fin-quick-actions a:hover {background:#eaf3fa;border-color:#92b6d1}
+
+/* Reference workflow views: keep protected commands mounted, show only the selected workspace. */
+.cg-wizard-page [hidden],.cg-expense-management [hidden],.cg-fin-manual [hidden]{display:none!important}
+.cg-reference-view-switch{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.cg-reference-view-switch button{padding:8px 12px;border:1px solid #dbe2ea;border-radius:6px;background:white;color:#334155;font-size:12px;font-weight:600;cursor:pointer}
+.cg-reference-view-switch button[aria-pressed="true"]{background:#1749de;color:white;border-color:#1749de}
+.cg-reference-view-switch button:disabled{opacity:.55;cursor:not-allowed}
+.cg-dept-approval-disclosure>summary{cursor:pointer;font-size:13px;font-weight:700;color:#243b64}
+.cg-dept-approval-disclosure[open]>summary{margin-bottom:12px}
+.cg-dept-approval-disclosure>.cg-reference-dept-card{border:0;box-shadow:none;padding:0}
+.cg-budget-editor .cg-budget-stage[data-stage="0"],.cg-claim-editor .cg-claim-editor-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.cg-budget-editor .cg-budget-stage[data-stage="0"]>.cg-fin-field:first-child,.cg-claim-editor-form>:is(p,button),.cg-claim-editor-form>.cg-fin-field:has(textarea){grid-column:1/-1}
+.cg-budget-editor .cg-budget-stage[data-stage="1"]{display:grid;gap:12px;max-width:100%}
+.cg-budget-editor .cg-budget-item{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:10px;padding:12px;border:1px solid #e2e8f0;border-radius:8px}
+.cg-budget-editor .cg-budget-stage[data-stage="2"] textarea{min-height:100px}
+.cg-budget-editor .cg-fin-form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.cg-budget-editor .cg-fin-form-actions button,.cg-claim-editor-form>button{width:auto;justify-self:end}
+.cg-claim-editor{max-width:980px;width:100%;box-sizing:border-box;padding:18px}
+.cg-account-analysis>.cg-fin-help{grid-column:1/-1}
+.cg-expense-management{display:grid;gap:12px;min-width:0}
+@media(max-width:760px){.cg-budget-editor .cg-budget-stage[data-stage="0"],.cg-claim-editor .cg-claim-editor-form,.cg-budget-editor .cg-budget-item{grid-template-columns:minmax(0,1fr)}.cg-reference-view-switch button{min-height:44px}}

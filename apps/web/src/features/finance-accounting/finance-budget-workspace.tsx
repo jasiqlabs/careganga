@@ -235,7 +235,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef}:{canManage:
    <article className="cg-fin-voucher-chart"><h4>Budget by Department</h4>{overview.departmentTotals?.length?overview.departmentTotals.map((x,i)=><div key={i}><strong>{x.label}</strong><p>{currency(x.ceilingMinor)} approved · {currency(x.utilizedMinor)} utilized</p><progress aria-label={x.label+" utilization"} value={Math.max(0,Math.min(100,budgetUtilization(x.utilizedMinor,x.ceilingMinor)??0))} max={100}/></div>):<p>No approved department budgets in this selection.</p>}<p className="cg-fin-help">Based on the current project-to-department mapping; unmapped budgets remain separate.</p></article>
 </div>   <p className="cg-fin-help">{overview.explanation} Overview reflects year, branch, project, category and amount filters; search and status refine the register only.</p>
 </>}</>}
-  {canManage&&editorOpen&&<section className="cg-fin-card">
+  {canManage&&editorOpen&&<section className="cg-fin-card cg-budget-editor">
    <div className="cg-fin-toolbar"><h3>{selected?selected.budgetNumber:"Create Budget"}</h3>
     <button type="button" disabled={busy||Boolean(pending)}
      onClick={()=>{setSelected(null);setForm(clean());setStage(0);setError("");}}>
@@ -246,7 +246,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef}:{canManage:
       onClick={()=>setStage(i)}>{i+1}. {name}</button>)}
    </div>
    {(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<>
-    {stage===0&&<div className="cg-fin-form">
+    {stage===0&&<div className="cg-fin-form cg-budget-stage" data-stage="0">
      <label className="cg-fin-field">Budget name
       <input maxLength={160} value={form.budgetName} onChange={e=>update("budgetName",e.target.value)}/></label>
      <label className="cg-fin-field">Financial year
@@ -271,16 +271,16 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef}:{canManage:
       {k==="periodStart"?"Period begins":"Period ends"}
       <input type="date" value={form[k]} onChange={e=>update(k,e.target.value)}/></label>)}
     </div>}
-    {stage===1&&<div className="cg-fin-form">
+    {stage===1&&<div className="cg-fin-form cg-budget-stage" data-stage="1">
      <label className="cg-fin-field">Approved budget ceiling in rupees
       <input inputMode="decimal" value={form.ceiling} onChange={e=>update("ceiling",e.target.value)}/></label>
      <p className="cg-fin-help">Ceiling is the requested authorization amount.
       Allocated, committed and utilized amounts are recorded separately only after protected approval.</p>
-     <div className="cg-fin-toolbar"><h4>Original CG09 itemized budget</h4>
+     <div className="cg-fin-toolbar"><h4>Budget item breakdown</h4>
       <button type="button" disabled={form.items.length>=30}
        onClick={()=>setForm(v=>({...v,items:[...v.items,{description:"",quantity:"1",unitRate:""}]}))}>Add budget line</button>
      </div>
-     {form.items.map((line,i)=><div key={i} className="cg-fin-form">
+     {form.items.map((line,i)=><div key={i} className="cg-fin-form cg-budget-item">
       <label className="cg-fin-field">Item description
        <input maxLength={200} value={line.description}
         onChange={e=>setForm(v=>({...v,items:v.items.map((x,j)=>
@@ -299,13 +299,13 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef}:{canManage:
      <p className="cg-fin-help">When itemized, the sum of quantity × unit rate
       must equal the approved ceiling. Unrecorded quantities are never inferred.</p>
     </div>}
-    {stage===2&&<div className="cg-fin-form">
+    {stage===2&&<div className="cg-fin-form cg-budget-stage" data-stage="2">
      <label className="cg-fin-field">Funding note (not proof of received cash)
       <textarea maxLength={250} value={form.fundingNote}
        onChange={e=>update("fundingNote",e.target.value)}/></label>
      <p>Project and donor funding options appear only when their original source modules exist.</p>
     </div>}
-    {stage===3&&<div><p>{form.budgetName} · {categories.find(c=>c.code===form.category)?.name??form.category} · {form.periodStart} to {form.periodEnd}</p>
+    {stage===3&&<div className="cg-fin-card"><h4>Review budget information</h4><p>{form.budgetName} · {categories.find(c=>c.code===form.category)?.name??form.category} · {form.periodStart} to {form.periodEnd}</p>
      <p>Requested ceiling: {form.ceiling} rupees</p>
      <button className="primary" type="button" disabled={busy||Boolean(pending)}
       onClick={save}>Save original budget draft</button>
@@ -313,6 +313,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef}:{canManage:
       onClick={()=>void execute(selected.budgetRef+"/submit","POST",
        {expectedVersion:selected.version})}>Submit for protected budget approval</button>}
     </div>}
+    <div className="cg-fin-form-actions"><button type="button" disabled={busy||Boolean(pending)||stage===0} onClick={()=>setStage(v=>Math.max(0,v-1))}>Previous</button>{stage<3&&<button className="primary" type="button" disabled={busy||Boolean(pending)} onClick={()=>setStage(v=>Math.min(3,v+1))}>Next: {["Budget Information","Fund Allocation","Notes","Review & Submit"][stage+1]}</button>}</div>
    </>}
    {selected?.status==="SUBMITTED"&&<button type="button" disabled={busy||Boolean(pending)}
     onClick={()=>void execute(selected.budgetRef+"/reconcile","POST",{})}>

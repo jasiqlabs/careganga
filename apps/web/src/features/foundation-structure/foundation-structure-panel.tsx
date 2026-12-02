@@ -1468,7 +1468,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
 
           </>}
           {/* Full-page department information editor; original protected command contract retained. */}
-          {!departmentEditorOpen&&!focusedDept&&<DepartmentDrafts key={detailRevision} blocked={busy||Boolean(pending)} canManage={can("foundation.departments.manage")} canViewDocuments={can("documents.files.view")} canManageDocuments={can("documents.files.manage")} onEdit={resumeDepartmentDraft} onSave={(path,action,body)=>save("POST",path,action,body)}/>}
+          {!departmentEditorOpen&&!focusedDept&&<details className="cg-reference-dept-card cg-dept-approval-disclosure" open={undefined}><summary>Drafts &amp; Approval Workflow</summary><DepartmentDrafts key={detailRevision} blocked={busy||Boolean(pending)} canManage={can("foundation.departments.manage")} canViewDocuments={can("documents.files.view")} canManageDocuments={can("documents.files.manage")} onEdit={resumeDepartmentDraft} onSave={(path,action,body)=>save("POST",path,action,body)}/></details>}
           {can("foundation.departments.manage") && departmentEditorOpen && (
             <section className="cg-reference-dept-editor" aria-labelledby="foundation-department-editor-title">
               <form
