@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import {UserMinus,Users} from "lucide-react";
 type Person={affiliationRef:string;name:string;status:string;version:number};
 export function CenterRepresentatives({centerRef,refresh=0,canRevoke}:{
   centerRef:string;refresh?:number;canRevoke:boolean
@@ -39,15 +40,25 @@ export function CenterRepresentatives({centerRef,refresh=0,canRevoke}:{
     }catch(e){setError(e instanceof Error?e.message:"Revocation outcome uncertain.");}
     finally{setBusy(false);}
   }
-  return <section className="form-section">
-    <h4>Center representatives</h4>
+  return <div className="cg14-subbox">
+    <div className="cg14-subbox-head">
+      <span><Users size={15} aria-hidden="true"/> Center representatives</span>
+      <span className="cg-hbadge cg-hbadge--pending">{people.length}</span>
+    </div>
     {!!error&&<p role="alert" className="notice error">{error}</p>}
     {!!notice&&<p role="status" className="notice">{notice}</p>}
-    {people.length===0&&<p>No representatives have been assigned yet.</p>}
-    {people.map(person=><div key={person.affiliationRef} className="toolbar">
-      <span>{person.name} — {person.status==="REVOKED"?"Access revoked":"Pending draft editor"}</span>
-      {canRevoke&&person.status!=="REVOKED"&&<button type="button"
-        disabled={busy} onClick={()=>void revoke(person)}>Revoke edit access</button>}
-    </div>)}
-  </section>;
+    {people.length===0&&<p className="muted" style={{margin:0,fontSize:".82rem"}}>No representatives have been assigned yet.</p>}
+    <div style={{display:"grid",gap:"8px"}}>
+      {people.map(person=><div key={person.affiliationRef} style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"10px 12px",border:"1px solid #E2E8F0",borderRadius:"10px",background:"#FFFFFF"}}>
+        <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px"}}>
+          <strong style={{fontSize:".86rem",color:"#111827"}}>{person.name}</strong>
+          <span className={person.status==="REVOKED"?"cg-hbadge cg-hbadge--suspended":"cg-hbadge cg-hbadge--verified"}>
+            {person.status==="REVOKED"?"Access revoked":"Pending draft editor"}
+          </span>
+        </div>
+        {canRevoke&&person.status!=="REVOKED"&&<button type="button" className="cg-hbtn-outline"
+          disabled={busy} onClick={()=>void revoke(person)}><UserMinus size={14} aria-hidden="true"/> Revoke edit access</button>}
+      </div>)}
+    </div>
+  </div>;
 }
