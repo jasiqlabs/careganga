@@ -21,3 +21,5 @@
 .workspace :is(button,a,input,select,textarea):focus-visible{outline:2px solid #5144ed;outline-offset:2px}
 @media(max-width:950px){.selector{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.selector{grid-template-columns:1fr}.flowChoice{min-height:58px;padding:10px}.guide{padding:12px;gap:12px}.guide ol{gap:9px;align-items:flex-start;flex-direction:column}.operations button{max-width:100%;white-space:normal}.next{padding:12px}}
+
+.operations .progressNotice{padding:10px 13px;border:1px solid #e0e7ff;border-radius:8px;background:#f5f7ff;color:#4338ca;max-width:none;font-size:12px}
