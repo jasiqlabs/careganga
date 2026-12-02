@@ -16,14 +16,14 @@ type Row={
  beneficiary_type:string;gender:string;age_group:string;consent_kind:string;
  consent_purpose:string;consent_acknowledged_at:Date;consent_revoked_at:Date|null;
  verification_state:string;lifecycle_state:string;profile_revision:number;
- verification_case_ref:string|null;alternate_mobile:string|null;private_email:string|null;village_label:string|null;private_address:string|null;mother_name:string|null;guardian_occupation:string|null;annual_family_income:string|null;income_group:string|null;date_of_birth:string|null;created_by:string;created_at:Date;updated_at:Date;
+ verification_case_ref:string|null;alternate_mobile:string|null;private_email:string|null;village_label:string|null;private_address:string|null;mother_name:string|null;guardian_occupation:string|null;annual_family_income:string|null;income_group:string|null;date_of_birth:string|null;identity_proof_type:string|null;identity_proof_last_four:string|null;created_by:string;created_at:Date;updated_at:Date;
 };
 type Scope={all:boolean;branches:{value:string;label:string}[]};
 const digest=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const columns="id,root_realm_id,branch_scope_id,display_ref,private_name,contact_mobile,representative_name,"+
  "representative_contact,state_ref,district_ref,block_ref,beneficiary_category,beneficiary_type,gender,age_group,consent_kind,"+
  "consent_purpose,consent_acknowledged_at,consent_revoked_at,verification_state,lifecycle_state,"+
- "profile_revision,verification_case_ref,created_by,created_at,updated_at,alternate_mobile,private_email,village_label,private_address,mother_name,guardian_occupation,annual_family_income,income_group,date_of_birth::text AS date_of_birth";
+ "profile_revision,verification_case_ref,created_by,created_at,updated_at,alternate_mobile,private_email,village_label,private_address,mother_name,guardian_occupation,annual_family_income,income_group,date_of_birth::text AS date_of_birth,identity_proof_type,identity_proof_last_four";
 @Injectable()
 export class BeneficiariesService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService,
@@ -72,7 +72,7 @@ export class BeneficiariesService{
  }
  private privateExtras(r:Row){
   const revoked=r.consent_revoked_at!==null;
-  return {dateOfBirth:revoked?null:r.date_of_birth??null,alternateMobile:revoked?null:r.alternate_mobile??null,email:revoked?null:r.private_email??null,village:revoked?null:r.village_label??null,address:revoked?null:r.private_address??null,motherName:revoked?null:r.mother_name??null,guardianOccupation:revoked?null:r.guardian_occupation??null,annualFamilyIncome:revoked?null:r.annual_family_income??null,incomeGroup:revoked?null:r.income_group??null};
+  return {identityProofType:revoked?null:r.identity_proof_type??null,identityProofLastFour:revoked?null:r.identity_proof_last_four??null,dateOfBirth:revoked?null:r.date_of_birth??null,alternateMobile:revoked?null:r.alternate_mobile??null,email:revoked?null:r.private_email??null,village:revoked?null:r.village_label??null,address:revoked?null:r.private_address??null,motherName:revoked?null:r.mother_name??null,guardianOccupation:revoked?null:r.guardian_occupation??null,annualFamilyIncome:revoked?null:r.annual_family_income??null,incomeGroup:revoked?null:r.income_group??null};
  }
  private async area(tx:PoolClient,a:Actor,branch:string|null,state:string,district:string|null,block:string|null){
   await this.branches.beneficiaryBlock(tx,a,state,district,block);
@@ -181,10 +181,10 @@ export class BeneficiariesService{
    const r=(await tx.query<Row>("INSERT INTO beneficiary "+
     "(root_realm_id,branch_scope_id,display_ref,private_name,contact_mobile,representative_name,"+
     "representative_contact,state_ref,district_ref,block_ref,beneficiary_category,beneficiary_type,gender,age_group,consent_kind,"+
-    "consent_purpose,consent_acknowledged_at,created_by,updated_by,alternate_mobile,private_email,village_label,private_address,mother_name,guardian_occupation,annual_family_income,income_group,date_of_birth) "+
-    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp(),$17,$17,$18,$19,$20,$21,$22, $23,$24,$25,$26) RETURNING "+columns,
+    "consent_purpose,consent_acknowledged_at,created_by,updated_by,alternate_mobile,private_email,village_label,private_address,mother_name,guardian_occupation,annual_family_income,income_group,date_of_birth,identity_proof_type,identity_proof_last_four) "+
+    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp(),$17,$17,$18,$19,$20,$21,$22, $23, $24,$25,$26,$27,$28) RETURNING "+columns,
     [a.realmId,v.branch,display,v.name,v.contact,v.representative,v.representativeContact,v.state,v.district,
-     v.block,v.category,v.beneficiaryType,v.gender,profileAgeGroup(v,v.dateOfBirth),v.consentKind,v.purpose,a.accountId,v.alternateMobile??null,v.email??null,v.village??null,v.address??null,v.motherName??null,v.guardianOccupation??null,v.annualFamilyIncome??null,v.incomeGroup??null,v.dateOfBirth??null])).rows[0];
+     v.block,v.category,v.beneficiaryType,v.gender,profileAgeGroup(v,v.dateOfBirth),v.consentKind,v.purpose,a.accountId,v.alternateMobile??null,v.email??null,v.village??null,v.address??null,v.motherName??null,v.guardianOccupation??null,v.annualFamilyIncome??null,v.incomeGroup??null,v.dateOfBirth??null,v.identityProofType??null,v.identityProofLastFour??null])).rows[0];
    return this.recorded(tx,a,v.key,"CREATE",hash,r);
   });
  }
@@ -199,12 +199,12 @@ export class BeneficiariesService{
    await this.area(tx,a,before.branch_scope_id,v.state,v.district,v.block);
    const r=(await tx.query<Row>("UPDATE beneficiary SET private_name=$3,contact_mobile=$4,representative_name=$5,"+
     "representative_contact=$6,state_ref=$7,district_ref=$8,beneficiary_type=$9,gender=$10,age_group=$11,block_ref=$16,beneficiary_category=$17,"+
-    "alternate_mobile=CASE WHEN $18::boolean THEN $19::text ELSE alternate_mobile END,private_email=CASE WHEN $20::boolean THEN $21::text ELSE private_email END,village_label=CASE WHEN $22::boolean THEN $23::text ELSE village_label END,private_address=CASE WHEN $24::boolean THEN $25::text ELSE private_address END,mother_name=CASE WHEN $26::boolean THEN $27::text ELSE mother_name END,guardian_occupation=CASE WHEN $28::boolean THEN $29::text ELSE guardian_occupation END,annual_family_income=CASE WHEN $30::boolean THEN $31::numeric ELSE annual_family_income END,income_group=CASE WHEN $32::boolean THEN $33::text ELSE income_group END,date_of_birth=CASE WHEN $34::boolean THEN $35::date ELSE date_of_birth END,"+
+    "alternate_mobile=CASE WHEN $18::boolean THEN $19::text ELSE alternate_mobile END,private_email=CASE WHEN $20::boolean THEN $21::text ELSE private_email END,village_label=CASE WHEN $22::boolean THEN $23::text ELSE village_label END,private_address=CASE WHEN $24::boolean THEN $25::text ELSE private_address END,mother_name=CASE WHEN $26::boolean THEN $27::text ELSE mother_name END,guardian_occupation=CASE WHEN $28::boolean THEN $29::text ELSE guardian_occupation END,annual_family_income=CASE WHEN $30::boolean THEN $31::numeric ELSE annual_family_income END,income_group=CASE WHEN $32::boolean THEN $33::text ELSE income_group END,date_of_birth=CASE WHEN $34::boolean THEN $35::date ELSE date_of_birth END,identity_proof_type=CASE WHEN $36::boolean THEN $37::text ELSE identity_proof_type END,identity_proof_last_four=CASE WHEN $36::boolean THEN $38::text ELSE identity_proof_last_four END,"+
     "consent_kind=$12,consent_purpose=$13,consent_acknowledged_at=clock_timestamp(),"+
     "verification_state='DRAFT',verification_case_ref=NULL,profile_revision=profile_revision+1,"+
     "updated_by=$14,updated_at=clock_timestamp() WHERE root_realm_id=$1 AND id=$2 AND profile_revision=$15 "+
     "RETURNING "+columns,[a.realmId,target,v.name,v.contact,v.representative,v.representativeContact,
-    v.state,v.district,v.beneficiaryType,v.gender,profileAgeGroup(v,v.dateOfBirth===undefined?before.date_of_birth:v.dateOfBirth),v.consentKind,v.purpose,a.accountId,v.expected,v.block,v.category,v.alternateMobile!==undefined,v.alternateMobile??null,v.email!==undefined,v.email??null,v.village!==undefined,v.village??null,v.address!==undefined,v.address??null,v.motherName!==undefined,v.motherName??null,v.guardianOccupation!==undefined,v.guardianOccupation??null,v.annualFamilyIncome!==undefined,v.annualFamilyIncome??null,v.incomeGroup!==undefined,v.incomeGroup??null,v.dateOfBirth!==undefined,v.dateOfBirth??null])).rows[0];
+    v.state,v.district,v.beneficiaryType,v.gender,profileAgeGroup(v,v.dateOfBirth===undefined?before.date_of_birth:v.dateOfBirth),v.consentKind,v.purpose,a.accountId,v.expected,v.block,v.category,v.alternateMobile!==undefined,v.alternateMobile??null,v.email!==undefined,v.email??null,v.village!==undefined,v.village??null,v.address!==undefined,v.address??null,v.motherName!==undefined,v.motherName??null,v.guardianOccupation!==undefined,v.guardianOccupation??null,v.annualFamilyIncome!==undefined,v.annualFamilyIncome??null,v.incomeGroup!==undefined,v.incomeGroup??null,v.dateOfBirth!==undefined,v.dateOfBirth??null,v.identityProofType!==undefined,v.identityProofType??null,v.identityProofLastFour??null])).rows[0];
    if(!r)throw conflict();
    return this.recorded(tx,a,v.key,"EDIT",hash,r);
   });
@@ -294,7 +294,7 @@ export class BeneficiariesService{
    const r=await this.row(tx,a,id);
    let links:{ref:string;projectRef:string;projectName:string}[]=[];
    try{
-    if(r.consent_revoked_at!==null)return {...this.view(r),...this.privateExtras(r),age:null,projectLinks:[]};
+    if(r.consent_revoked_at!==null)return {...this.view(r),...this.privateExtras(r),age:null,registeredBy:null,lastSubmittedBy:null,projectLinks:[]};
     await this.identity.assertCurrent(tx,a,"projects.view");
     links=(await tx.query<{ref:string;projectRef:string;projectName:string}>(
      "SELECT l.id AS ref,l.project_ref AS \"projectRef\",p.title AS \"projectName\" "+
@@ -303,7 +303,9 @@ export class BeneficiariesService{
      "AND p.branch_ref IS NOT DISTINCT FROM $3::uuid ORDER BY p.title,l.id LIMIT 100",
      [a.realmId,r.id,r.branch_scope_id])).rows;
    }catch(e){if(!(e instanceof ForbiddenException))throw e;}
-   return {...this.view(r),...this.privateExtras(r),age:r.date_of_birth?ageOnDate(r.date_of_birth):null,projectLinks:links};
+   const actors=(await tx.query<{registeredBy:string|null;lastSubmittedBy:string|null}>(`SELECT (SELECT display_name FROM account WHERE realm_id=$1 AND id=$3) AS "registeredBy",
+    (SELECT a.display_name FROM cg06_beneficiary_review_snapshot s JOIN account a ON a.realm_id=s.root_realm_id AND a.id=s.submitted_by WHERE s.root_realm_id=$1 AND s.beneficiary_id=$2 ORDER BY s.source_revision DESC LIMIT 1) AS "lastSubmittedBy"`,[a.realmId,r.id,r.created_by])).rows[0];
+   return {...this.view(r),...this.privateExtras(r),age:r.date_of_birth?ageOnDate(r.date_of_birth):null,...actors,projectLinks:links};
   });
  }
  /** CG-06 original source read/transition for CG-03. Never author an approval here. */

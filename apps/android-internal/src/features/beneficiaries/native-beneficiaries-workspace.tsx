@@ -8,7 +8,7 @@ import {identityRequest} from "../identity-access/http-client";
 import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
 type Option={value:string;label:string};
 type Options={canManageFoundation:boolean;canFilterProjects:boolean;branches:Option[];states:Option[];districts:Option[];blocks:Option[]};
-type Item={dateOfBirth?:string|null;age?:number|null;alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null;ref:string;reference:string;name:string;contactMobile:string|null;representativeName:string|null;
+type Item={identityProofType?:string|null;identityProofLastFour?:string|null;registeredBy?:string|null;lastSubmittedBy?:string|null;dateOfBirth?:string|null;age?:number|null;alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null;ref:string;reference:string;name:string;contactMobile:string|null;representativeName:string|null;
  representativeContact:string|null;branchRef:string|null;stateRef:string;districtRef:string|null;blockRef:string|null;beneficiaryCategory:string|null;beneficiaryType:string;
  gender:string;ageGroup:string;consentKind:string;consentPurpose:string|null;consentRevoked:boolean;
  verification:string;lifecycle:string;revision:number;projectLinks?:{ref:string;projectRef:string;projectName:string}[]};
@@ -16,6 +16,7 @@ type Summary={total:number;male:number;female:number;children:number;active:numb
 const metrics:[keyof Summary,string][]=[["total","Total Beneficiaries"],["male","Male"],["female","Female"],["children","Children"],["active","Active"],["verified","Verified"]];
 const agePreview=(dob:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(dob)||dob.startsWith("0000"))return null;const d=new Date(dob+"T00:00:00Z"),today=new Date(Date.now()+19800000).toISOString().slice(0,10);if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==dob||dob>today)return null;const age=Number(today.slice(0,4))-Number(dob.slice(0,4))-(today.slice(5)<dob.slice(5)?1:0);return age>=0&&age<=130?age:null;};
 function validateIntake(v:Form):string{
+ if(!!v.identityProofType.trim()!==!!v.identityProofLastFour.trim()||v.identityProofLastFour&&!/^[A-Za-z0-9]{4}$/.test(v.identityProofLastFour.trim())||v.identityProofType.trim().toLowerCase()==="aadhaar"&&!/^\d{4}$/.test(v.identityProofLastFour.trim()))return "Enter the proof type and last four characters only, or leave both blank.";
  if(v.dateOfBirth&&agePreview(v.dateOfBirth)===null)return "Enter a valid date of birth, or leave it blank.";
  if(v.dateOfBirth&&(agePreview(v.dateOfBirth)??18)<18&&v.consentKind!=="GUARDIAN")return "A child requires guardian consent.";
  if(v.name.trim().length<2)return "Enter the beneficiary name (at least 2 characters).";
@@ -41,13 +42,13 @@ type VerificationHistory={decision:string;sourceRevision:number;at:string};
 type ReviewInfo={status:string;caseNumber:string|null;revision?:number;canReview:boolean;caseRef:string|null;
  sourceRevision:number;sourceVerification:string;allowedDecisions?:string[];requiresCurrentPassword?:boolean;
  decisions?:{action:string;remarks:string;at:string}[]};
-type Form={dateOfBirth:string;alternateMobile:string;email:string;village:string;address:string;motherName:string;guardianOccupation:string;annualFamilyIncome:string;incomeGroup:string;branchRef:string;name:string;contactMobile:string;representativeName:string;representativeContact:string;
+type Form={identityProofType:string;identityProofLastFour:string;dateOfBirth:string;alternateMobile:string;email:string;village:string;address:string;motherName:string;guardianOccupation:string;annualFamilyIncome:string;incomeGroup:string;branchRef:string;name:string;contactMobile:string;representativeName:string;representativeContact:string;
  stateRef:string;districtRef:string;blockRef:string;beneficiaryCategory:string;beneficiaryType:string;gender:string;ageGroup:string;consentKind:string;
  consentPurpose:string;consentAcknowledged:boolean};
-const blank=():Form=>({dateOfBirth:"",alternateMobile:"",email:"",village:"",address:"",motherName:"",guardianOccupation:"",annualFamilyIncome:"",incomeGroup:"",branchRef:"",name:"",contactMobile:"",representativeName:"",representativeContact:"",
+const blank=():Form=>({identityProofType:"",identityProofLastFour:"",dateOfBirth:"",alternateMobile:"",email:"",village:"",address:"",motherName:"",guardianOccupation:"",annualFamilyIncome:"",incomeGroup:"",branchRef:"",name:"",contactMobile:"",representativeName:"",representativeContact:"",
  stateRef:"",districtRef:"",blockRef:"",beneficiaryCategory:"",beneficiaryType:"",gender:"NOT_SPECIFIED",ageGroup:"NOT_SPECIFIED",consentKind:"SELF",
  consentPurpose:"Foundation beneficiary assistance",consentAcknowledged:false});
-const fromItem=(x:Item):Form=>({...blank(),branchRef:x.branchRef??"",name:x.name,contactMobile:x.contactMobile??"",dateOfBirth:x.dateOfBirth??"",alternateMobile:x.alternateMobile??"",email:x.email??"",village:x.village??"",address:x.address??"",motherName:x.motherName??"",guardianOccupation:x.guardianOccupation??"",annualFamilyIncome:x.annualFamilyIncome??"",incomeGroup:x.incomeGroup??"",
+const fromItem=(x:Item):Form=>({...blank(),branchRef:x.branchRef??"",name:x.name,contactMobile:x.contactMobile??"",dateOfBirth:x.dateOfBirth??"",identityProofType:x.identityProofType??"",identityProofLastFour:x.identityProofLastFour??"",alternateMobile:x.alternateMobile??"",email:x.email??"",village:x.village??"",address:x.address??"",motherName:x.motherName??"",guardianOccupation:x.guardianOccupation??"",annualFamilyIncome:x.annualFamilyIncome??"",incomeGroup:x.incomeGroup??"",
  representativeName:x.representativeName??"",representativeContact:x.representativeContact??"",stateRef:x.stateRef,
  districtRef:x.districtRef??"",blockRef:x.blockRef??"",beneficiaryCategory:x.beneficiaryCategory??"",beneficiaryType:x.beneficiaryType,gender:x.gender,ageGroup:x.ageGroup,
  consentKind:x.consentKind,consentPurpose:x.consentPurpose??"",consentAcknowledged:true});
@@ -200,15 +201,20 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
   }catch(e){setError(e instanceof Error?e.message:"Could not check possible matches");}
   finally{setCheckingDuplicates(false);}
  };
- const save=async()=>{if(busy||!mode||!draft.consentAcknowledged)return;setBusy(true);setError("");
+ const save=async(submitAfterSave=false)=>{if(busy||!mode||!draft.consentAcknowledged||!canManage||submitAfterSave&&!canSubmitVerification)return;setBusy(true);setError("");
   const fieldIssue=validateIntake(draft);if(fieldIssue){setError(fieldIssue);setBusy(false);return;}
   const body:Record<string,unknown>={...draft,requestKey:commandKey,branchRef:draft.branchRef||null,
    contactMobile:draft.contactMobile||null,representativeName:draft.representativeName||null,
    representativeContact:draft.representativeContact||null,districtRef:draft.districtRef||null};
   if(mode==="edit"){delete body.branchRef;body.expectedRevision=selected?.revision;}
   try{
-   const x=await api<{ref:string}>(mode==="edit"?"/"+selected?.ref:"",mode==="edit"?"PATCH":"POST",body);
-   setMode(null);reload();await select(x.ref);setNotice("Saved privately. Independent verification is separate.");
+   const x=await api<{ref:string;revision:number}>(mode==="edit"?"/"+selected?.ref:"",mode==="edit"?"PATCH":"POST",body);
+   setMode(null);reload();
+   if(submitAfterSave){const key=Crypto.randomUUID();let message="",issue="";
+    try{const result=await api<{caseNumber:string}>("/"+x.ref+"/submit-verification","POST",{requestKey:key,expectedRevision:x.revision});message="Saved and submitted for independent verification: "+result.caseNumber;}
+    catch(e){issue=e instanceof Error?e.message:"Verification submission not confirmed.";message="Profile saved. Check its verification status before retrying.";}
+    await select(x.ref);if(issue){setSubmitKey(key);setError(issue);}setNotice(message);reload();
+   }else{await select(x.ref);setNotice("Beneficiary saved as draft. Add required project links or evidence, then submit for verification.");}
   }catch(e){setError(e instanceof Error?e.message:"Could not confirm save. Recheck before retrying.");}
   finally{setBusy(false);}
  };
@@ -299,7 +305,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     <Text>{selected.reference}</Text>
     <Text>Verification: {capitalize(selected.verification)}</Text>
     <Text>Lifecycle: {capitalize(selected.lifecycle)}</Text>
-    <Text>Contact: {selected.contactMobile??"Not recorded / restricted"}</Text>{!selected.consentRevoked&&<Text>Date of birth: {selected.dateOfBirth??"Not recorded"} · Age: {selected.age??"Not recorded"}</Text>}{!selected.consentRevoked&&<View><Text>Alternate mobile (with country code): {selected.alternateMobile??"Not recorded"}</Text><Text>Email: {selected.email??"Not recorded"}</Text><Text>Village / Area: {selected.village??"Not recorded"}</Text><Text>Full address: {selected.address??"Not recorded"}</Text><Text>Mother's name (optional): {selected.motherName??"Not recorded"}</Text><Text>Guardian occupation: {selected.guardianOccupation??"Not recorded"}</Text><Text>Annual family income (₹): {selected.annualFamilyIncome??"Not recorded"}</Text><Text>Income group (optional): {selected.incomeGroup??"Not recorded"}</Text></View>}
+    <Text>Contact: {selected.contactMobile??"Not recorded / restricted"}</Text>{!selected.consentRevoked&&<><Text>Identity proof: {selected.identityProofType??"Not recorded"} {selected.identityProofLastFour?"•••• "+selected.identityProofLastFour:""}</Text><Text>Registered by: {selected.registeredBy??"—"} · Last submitted by: {selected.lastSubmittedBy??"Not submitted"}</Text></>}{!selected.consentRevoked&&<Text>Date of birth: {selected.dateOfBirth??"Not recorded"} · Age: {selected.age??"Not recorded"}</Text>}{!selected.consentRevoked&&<View><Text>Alternate mobile (with country code): {selected.alternateMobile??"Not recorded"}</Text><Text>Email: {selected.email??"Not recorded"}</Text><Text>Village / Area: {selected.village??"Not recorded"}</Text><Text>Full address: {selected.address??"Not recorded"}</Text><Text>Mother's name (optional): {selected.motherName??"Not recorded"}</Text><Text>Guardian occupation: {selected.guardianOccupation??"Not recorded"}</Text><Text>Annual family income (₹): {selected.annualFamilyIncome??"Not recorded"}</Text><Text>Income group (optional): {selected.incomeGroup??"Not recorded"}</Text></View>}
     <Text>Beneficiary type: {selected.beneficiaryType}</Text><Text>Category: {selected.beneficiaryCategory??"Not specified"}</Text>
     <Text>Consent: {selected.consentRevoked?"Withdrawn":capitalize(selected.consentKind)}</Text>
     {canReadEvidence&&!selected.consentRevoked&&selected.lifecycle==="ACTIVE"&&<NativeProjectCoverPanel key={selected.ref+":"+selected.revision} projectRef={selected.ref} version={selected.revision} sourceKind="beneficiary" token={token} onExpired={onExpired} canUpload={canUploadEvidence&&(canManage||canDeliverAssistance)}/>}
@@ -395,7 +401,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     <Select title="District (optional)" selected={draft.districtRef}
      items={[{value:"",label:"Not selected"},...districts]} onSelect={x=>setDraft(v=>({...v,districtRef:x,blockRef:""}))}/>
      {draft.districtRef!==""&&<Select title="Block / location (optional)" selected={draft.blockRef} items={[{value:"",label:"Not selected"},...blocks]} onSelect={x=>change("blockRef",x)}/>}
-    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>4. Additional Details &amp; Consent</Text><Text style={labelStyle}>Mother's name (optional)</Text><TextInput accessibilityLabel="Mother's name (optional)" value={draft.motherName} maxLength={160} onChangeText={v=>change("motherName",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Guardian occupation</Text><TextInput accessibilityLabel="Guardian occupation" value={draft.guardianOccupation} maxLength={160} onChangeText={v=>change("guardianOccupation",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Annual family income (₹)</Text><TextInput accessibilityLabel="Annual family income (₹)" value={draft.annualFamilyIncome} maxLength={15} onChangeText={v=>change("annualFamilyIncome",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Income group (optional)</Text><TextInput accessibilityLabel="Income group (optional)" value={draft.incomeGroup} maxLength={80} onChangeText={v=>change("incomeGroup",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>4. Additional Details &amp; Consent</Text><Text style={labelStyle}>Identity proof type (optional)</Text><TextInput accessibilityLabel="Identity proof type" maxLength={40} value={draft.identityProofType} onChangeText={v=>change("identityProofType",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Last four characters only</Text><TextInput accessibilityLabel="Last four identity proof characters" maxLength={4} value={draft.identityProofLastFour} onChangeText={v=>change("identityProofLastFour",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text>Do not enter a full identity number.</Text><Text style={labelStyle}>Mother's name (optional)</Text><TextInput accessibilityLabel="Mother's name (optional)" value={draft.motherName} maxLength={160} onChangeText={v=>change("motherName",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Guardian occupation</Text><TextInput accessibilityLabel="Guardian occupation" value={draft.guardianOccupation} maxLength={160} onChangeText={v=>change("guardianOccupation",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Annual family income (₹)</Text><TextInput accessibilityLabel="Annual family income (₹)" value={draft.annualFamilyIncome} maxLength={15} onChangeText={v=>change("annualFamilyIncome",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Income group (optional)</Text><TextInput accessibilityLabel="Income group (optional)" value={draft.incomeGroup} maxLength={80} onChangeText={v=>change("incomeGroup",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>
     <Select title="Consent given by" selected={draft.consentKind}
      items={enumOptions(["SELF","GUARDIAN","REPRESENTATIVE"])} onSelect={x=>change("consentKind",x)}/>
     {draft.consentKind!=="SELF"&&<>
@@ -412,8 +418,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
      <Text>{draft.consentAcknowledged?"☑":"☐"} Beneficiary or authorized guardian acknowledged the stated purpose.</Text>
     </Pressable>
     {!!error&&<Text style={{color:"#B91C1C"}}>{error}</Text>}
-    <View style={{padding:12,borderRadius:10,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:6}}><Text style={{fontWeight:"700"}}>Beneficiary Summary</Text><Text>{draft.name||"Name not entered"} · {draft.beneficiaryType||"Type not entered"}</Text><Text>Consent: {draft.consentAcknowledged?"Acknowledged":"Not acknowledged"}</Text><Text>Save the profile before project links, documents, assistance or independent verification.</Text></View>{busy?<ActivityIndicator/>:<Button label={mode==="edit"?"Save Changes":"Save Beneficiary"} disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name}
-     onPress={()=>void save()}/>}
+    <View style={{padding:12,borderRadius:10,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:6}}><Text style={{fontWeight:"700"}}>Beneficiary Summary</Text><Text>{draft.name||"Name not entered"} · {draft.beneficiaryType||"Type not entered"}</Text><Text>Consent: {draft.consentAcknowledged?"Acknowledged":"Not acknowledged"}</Text><Text>Save the profile before project links, documents, assistance or independent verification.</Text></View>{busy?<ActivityIndicator/>:<><Button label={mode==="edit"?"Save Changes as Draft":"Save as Draft"} disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name} onPress={()=>void save()}/>{canSubmitVerification&&<Button label="Save & Submit" disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name} onPress={()=>void save(true)}/>}</>}
    </ScrollView>
   </Modal>
  </View>;

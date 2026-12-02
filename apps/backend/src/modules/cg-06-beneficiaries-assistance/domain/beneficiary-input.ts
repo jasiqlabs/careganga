@@ -25,7 +25,7 @@ const genders=["MALE","FEMALE","OTHER","NOT_SPECIFIED"] as const;
 const ageGroups=["CHILD","ADULT","SENIOR","NOT_SPECIFIED"] as const;
 const consentKinds=["SELF","GUARDIAN","REPRESENTATIVE"] as const;
 const lifecycles=["ACTIVE","INACTIVE"] as const;
-export type ProfileExtras={dateOfBirth?:string|null;alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null};
+export type ProfileExtras={identityProofType?:string|null;identityProofLastFour?:string|null;dateOfBirth?:string|null;alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null};
 /** Date-only, calculated in Foundation's operational timezone. No stored numeric age. */
 export function ageOnDate(dob:string,asOf=new Date(Date.now()+19800000).toISOString().slice(0,10)){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(dob)||dob.startsWith("0000"))throw invalid();
@@ -43,6 +43,7 @@ export function profileAgeGroup(v:{ageGroup:typeof ageGroups[number];consentKind
 }
 export function parseProfileExtras(x:Record<string,unknown>):ProfileExtras{
  const out:ProfileExtras={};
+ if("identityProofType" in x||"identityProofLastFour" in x){if(!("identityProofType" in x)||!("identityProofLastFour" in x))throw invalid();const kind=optionalText(x.identityProofType,40),suffix=optionalText(x.identityProofLastFour,4);if((kind===null)!==(suffix===null)||suffix&&(!/^[A-Za-z0-9]{4}$/.test(suffix)||kind?.toLowerCase()==="aadhaar"&&!/^\d{4}$/.test(suffix)))throw invalid();out.identityProofType=kind;out.identityProofLastFour=suffix?.toUpperCase()??null;}
  if("dateOfBirth" in x){if(x.dateOfBirth===null||x.dateOfBirth==="")out.dateOfBirth=null;else {const value=text(x.dateOfBirth,10,10);ageOnDate(value);out.dateOfBirth=value;}}
  if("alternateMobile" in x){const v=x.alternateMobile;if(v===null||v==="")out.alternateMobile=null;else {const value=text(v,2,16);if(!/^\+[1-9][0-9]{7,14}$/.test(value))throw invalid();out.alternateMobile=value;}}
  if("email" in x){const v=x.email;if(v===null||v==="")out.email=null;else {const value=text(v,2,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw invalid();out.email=value;}}
@@ -56,7 +57,7 @@ export function parseProfileExtras(x:Record<string,unknown>):ProfileExtras{
 }
 export type Profile=ReturnType<typeof parseProfile>;
 export function parseProfile(raw:unknown,create:boolean){
- const x=fields(raw,["requestKey","expectedRevision","branchRef","name","contactMobile","representativeName","representativeContact","stateRef","districtRef","blockRef","beneficiaryCategory","beneficiaryType","gender","ageGroup","consentKind","consentPurpose","consentAcknowledged","alternateMobile","email","village","address","motherName","guardianOccupation","annualFamilyIncome","incomeGroup","dateOfBirth"]);
+ const x=fields(raw,["requestKey","expectedRevision","branchRef","name","contactMobile","representativeName","representativeContact","stateRef","districtRef","blockRef","beneficiaryCategory","beneficiaryType","gender","ageGroup","consentKind","consentPurpose","consentAcknowledged","alternateMobile","email","village","address","motherName","guardianOccupation","annualFamilyIncome","incomeGroup","dateOfBirth","identityProofType","identityProofLastFour"]);
  if(!create&&x.branchRef!==undefined)throw invalid(); // Scope transfer is never a silent profile edit.
  if(x.consentAcknowledged!==true)throw invalid();
  const contact=x.contactMobile===null||x.contactMobile===undefined||x.contactMobile===""?null:text(x.contactMobile,8,16);
