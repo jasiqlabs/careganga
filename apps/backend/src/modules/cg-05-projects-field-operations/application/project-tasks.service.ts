@@ -43,7 +43,7 @@ const overdue="t.due_at<(now() AT TIME ZONE 'Asia/Kolkata')::date AND t.status I
 const upcoming="t.due_at>=(now() AT TIME ZONE 'Asia/Kolkata')::date AND t.status IN('ASSIGNED','IN_PROGRESS')";
 const projection=`t.id AS ref,t.task_code AS code,t.project_id AS "projectRef",p.title AS project,p.code_norm AS "projectCode",t.title,t.task_type AS "taskType",
  t.description,t.priority,t.planned_start::text AS "startDate",t.due_at::text AS "dueDate",t.status,CASE WHEN t.assignee_volunteer_ref IS NOT NULL THEN 'VOLUNTEER' ELSE t.assignee_kind END AS "assigneeKind",
- a.display_name AS assignee,p.location_label AS location,b.name AS branch,t.version,t.updated_at AS "updatedAt",
+ a.display_name AS assignee,COALESCE(NULLIF(t.location_label,''),p.location_label) AS location,t.location_label AS "taskLocation",CASE WHEN t.status='COMPLETED' THEN 100 WHEN t.status IN('DRAFT','ASSIGNED') AND t.progress_percent IS NULL THEN 0 ELSE t.progress_percent END AS "progressPercent",b.name AS branch,t.version,t.updated_at AS "updatedAt",
  t.completed_at AS "completedAt",(${overdue}) IS TRUE AS overdue,(${live}) AS "assignmentCurrent"`;
 
 @Injectable()
@@ -148,7 +148,7 @@ export class ProjectTasksService {
    await this.identity.assertCurrent(tx,a,"projects.tasks.view");const prior=await this.replay(tx,a,v.key,hash,"CREATE",target);if(prior)return prior;
    const p=await this.parent(tx,a,target);await this.manageParent(tx,a,p);this.due(p,v.dueDate,v.startDate);
    const b=await this.binding(tx,a,p,v.kind,v.target);
-   const t=(await tx.query<Task>("INSERT INTO project_task(root_realm_id,project_id,title,task_type,description,priority,planned_start,due_at,status,assignee_kind,assignee_account_ref,assignee_employee_ref,assignee_branch_ref,assignee_volunteer_ref,assigned_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CASE WHEN $11::uuid IS NULL THEN NULL ELSE now() END,$15) RETURNING *",[a.realmId,p.id,v.title,v.taskType,v.description,v.priority,v.startDate,v.dueDate,b.account?"ASSIGNED":"DRAFT",b.kind,b.account,b.employee,b.branch,b.volunteer,a.accountId])).rows[0];
+   const t=(await tx.query<Task>("INSERT INTO project_task(root_realm_id,project_id,title,task_type,description,priority,planned_start,due_at,status,assignee_kind,assignee_account_ref,assignee_employee_ref,assignee_branch_ref,assignee_volunteer_ref,assigned_at,created_by,location_label,progress_percent) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CASE WHEN $11::uuid IS NULL THEN NULL ELSE now() END,$15,$16,0) RETURNING *",[a.realmId,p.id,v.title,v.taskType,v.description,v.priority,v.startDate,v.dueDate,b.account?"ASSIGNED":"DRAFT",b.kind,b.account,b.employee,b.branch,b.volunteer,a.accountId,v.location??""])).rows[0];
    return this.event(tx,a,t,v.key,hash,"CREATE",null);
   });
  }
@@ -158,7 +158,7 @@ export class ProjectTasksService {
    await this.identity.assertCurrent(tx,a,"projects.tasks.view");const prior=await this.replay(tx,a,v.key,hash,"EDIT",undefined,target);if(prior)return prior;
    const {p,t,canManage}=await this.get(tx,a,target,true);if(!canManage)throw new ForbiddenException("Task editing unavailable");
    if(t.version!==v.expected)throw stale();this.due(p,v.dueDate,v.startDate);
-   const next=(await tx.query<Task>("UPDATE project_task SET title=$3,task_type=$4,description=$5,priority=$6,planned_start=$7,due_at=$8,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$9 RETURNING *",[a.realmId,t.id,v.title,v.taskType,v.description,v.priority,v.startDate,v.dueDate,v.expected])).rows[0];
+   const next=(await tx.query<Task>("UPDATE project_task SET title=$3,task_type=$4,description=$5,priority=$6,planned_start=$7,due_at=$8,location_label=COALESCE($10::text,location_label),version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$9 RETURNING *",[a.realmId,t.id,v.title,v.taskType,v.description,v.priority,v.startDate,v.dueDate,v.expected,v.location??null])).rows[0];
    if(!next)throw stale();return this.event(tx,a,next,v.key,hash,"EDIT",t.status);
   });
  }
@@ -179,9 +179,9 @@ export class ProjectTasksService {
    const prior=await this.replay(tx,a,v.key,hash,"PROGRESS",undefined,target);if(prior)return prior;
    const {p,t,canManage,canProgress}=await this.get(tx,a,target,true);
    if(v.status==="CANCELLED"?!canManage:!canProgress)throw new ForbiddenException("This task action is not currently permitted");
-   if(t.version!==v.expected||!taskTransition(t.status,v.status))throw stale();
+   if(t.version!==v.expected||!taskTransition(t.status,v.status)&&!(t.status==="IN_PROGRESS"&&v.status==="IN_PROGRESS"&&v.progressPercent!==undefined))throw stale();
    if(v.status!=="CANCELLED")this.due(p,t.due_at,t.planned_start);
-   const next=(await tx.query<Task>("UPDATE project_task SET status=$3,completed_at=CASE WHEN $3='COMPLETED' THEN now() ELSE NULL END,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$4 RETURNING *",[a.realmId,t.id,v.status,v.expected])).rows[0];
+   const next=(await tx.query<Task>("UPDATE project_task SET status=$3,completed_at=CASE WHEN $3='COMPLETED' THEN now() ELSE NULL END,progress_percent=CASE WHEN $3='COMPLETED' THEN 100 WHEN $3='IN_PROGRESS' THEN COALESCE($5::smallint,progress_percent,0) ELSE progress_percent END,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$4 RETURNING *",[a.realmId,t.id,v.status,v.expected,v.progressPercent??null])).rows[0];
    if(!next)throw stale();return this.event(tx,a,next,v.key,hash,"PROGRESS",t.status,v.reason);
   });
  }
@@ -267,7 +267,7 @@ export class ProjectTasksService {
    const scope=`t.root_realm_id=$1 AND (p.branch_ref IS NULL OR b.status='ACTIVE') AND
    ((NOT $5::boolean AND ((p.branch_ref IS NULL AND ($2::boolean OR p.owner_account_ref=$4)) OR p.branch_ref=ANY($3::uuid[]))) OR (t.assignee_account_ref=$4 AND ${live}))`;
    const values=[a.realmId,s.all,s.branches.map(b=>b.value),a.accountId,mine,projectId,q,type,priority,status,assignee,location,from,to,startFrom,startTo];
-   const filter=" AND ($6::uuid IS NULL OR t.project_id=$6) AND ($7='' OR strpos(lower(t.title),$7)>0 OR strpos(lower(t.description),$7)>0 OR strpos(lower(t.task_code),$7)>0 OR strpos(lower(p.title),$7)>0 OR strpos(lower(p.code_norm),$7)>0) AND ($8='' OR lower(t.task_type)=lower($8)) AND ($9='ALL' OR t.priority=$9) AND ($10='ALL' OR t.status=$10) AND ($11='' OR strpos(lower(COALESCE(a.display_name,'')),$11)>0) AND ($12='' OR strpos(lower(p.location_label),$12)>0) AND ($13::date IS NULL OR t.due_at>=$13) AND ($14::date IS NULL OR t.due_at<=$14) AND ($15::date IS NULL OR t.planned_start>=$15) AND ($16::date IS NULL OR t.planned_start<=$16)";
+   const filter=" AND ($6::uuid IS NULL OR t.project_id=$6) AND ($7='' OR strpos(lower(t.title),$7)>0 OR strpos(lower(t.description),$7)>0 OR strpos(lower(t.task_code),$7)>0 OR strpos(lower(p.title),$7)>0 OR strpos(lower(p.code_norm),$7)>0) AND ($8='' OR lower(t.task_type)=lower($8)) AND ($9='ALL' OR t.priority=$9) AND ($10='ALL' OR t.status=$10) AND ($11='' OR strpos(lower(COALESCE(a.display_name,'')),$11)>0) AND ($12='' OR strpos(lower(COALESCE(NULLIF(t.location_label,''),p.location_label)),$12)>0) AND ($13::date IS NULL OR t.due_at>=$13) AND ($14::date IS NULL OR t.due_at<=$14) AND ($15::date IS NULL OR t.planned_start>=$15) AND ($16::date IS NULL OR t.planned_start<=$16)";
    const tabFilter=tab==="MY"?" AND t.assignee_account_ref=$4 AND "+live:tab==="OVERDUE"?" AND "+overdue:tab==="UPCOMING"?" AND "+upcoming:["COMPLETED","IN_PROGRESS","CANCELLED"].includes(tab)?" AND t.status='"+tab+"'":"";
    const where=" WHERE "+scope+filter;
    const mayManage=!summaryOnly&&!exporting&&await this.has(tx,a,"projects.tasks.manage");
@@ -283,7 +283,7 @@ export class ProjectTasksService {
    const overdueItems=summaryOnly?[]:(await tx.query("SELECT "+projection+joins+where+" AND "+overdue+" ORDER BY t.due_at,t.id LIMIT 5",values)).rows;
    const recent=(await tx.query("SELECT t.id AS ref,t.task_code AS code,t.title,e.event_kind AS action,e.new_status AS status,e.occurred_at AS at,actor.display_name AS actor,e.redacted_reason AS reason"+joins+" JOIN project_task_event e ON e.root_realm_id=t.root_realm_id AND e.task_id=t.id JOIN account actor ON actor.realm_id=e.root_realm_id AND actor.id=e.actor_ref"+where+" ORDER BY e.occurred_at DESC,e.id DESC LIMIT 8",values)).rows;
    const filterScope=[a.realmId,s.all,s.branches.map(b=>b.value),a.accountId,mine];
-   const choices=summaryOnly?{projects:[],types:[],assignees:[],locations:[]}:(await tx.query(`WITH permitted AS (SELECT p.id AS project_id,p.title AS project,t.task_type,a.display_name AS assignee,p.location_label AS location`+joins+" WHERE "+scope+`)
+   const choices=summaryOnly?{projects:[],types:[],assignees:[],locations:[]}:(await tx.query(`WITH permitted AS (SELECT p.id AS project_id,p.title AS project,t.task_type,a.display_name AS assignee,COALESCE(NULLIF(t.location_label,''),p.location_label) AS location`+joins+" WHERE "+scope+`)
     SELECT (SELECT COALESCE(jsonb_agg(x),'[]'::jsonb) FROM (SELECT DISTINCT project_id AS value,project AS label FROM permitted ORDER BY project,project_id LIMIT 100) x) AS projects,
     (SELECT COALESCE(jsonb_agg(x.task_type),'[]'::jsonb) FROM (SELECT DISTINCT task_type FROM permitted ORDER BY task_type LIMIT 100) x) AS types,
     (SELECT COALESCE(jsonb_agg(x.assignee),'[]'::jsonb) FROM (SELECT DISTINCT assignee FROM permitted WHERE assignee IS NOT NULL ORDER BY assignee LIMIT 100) x) AS assignees,

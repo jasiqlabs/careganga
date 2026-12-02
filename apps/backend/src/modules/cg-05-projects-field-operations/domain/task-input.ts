@@ -3,11 +3,11 @@ export const taskStatuses=["DRAFT","ASSIGNED","IN_PROGRESS","COMPLETED","CANCELL
 export type TaskStatus=typeof taskStatuses[number];
 export const taskAssigneeKinds=["UNASSIGNED","ACCOUNT","EMPLOYEE","VOLUNTEER"] as const;
 export type TaskAssigneeKind=typeof taskAssigneeKinds[number];
-const workKeys=["title","taskType","description","priority","startDate","dueDate"] as const;
+const workKeys=["title","taskType","description","priority","startDate","dueDate","location"] as const;
 const assigneeKeys=["assigneeKind","assigneeRef"] as const;
 function work(x:Record<string,unknown>){
  const startDate=date(x.startDate),dueDate=date(x.dueDate);if(startDate&&dueDate&&startDate>dueDate)throw invalid();
- return {title:clean(x.title,2,160),taskType:clean(x.taskType,1,80),description:clean(x.description??"",0,2000),priority:choice(x.priority,priorities),startDate,dueDate};
+ return {title:clean(x.title,2,160),taskType:clean(x.taskType,1,80),description:clean(x.description??"",0,2000),priority:choice(x.priority,priorities),startDate,dueDate,...("location" in x?{location:clean(x.location??"",0,250)}:{})};
 }
 function assignee(x:Record<string,unknown>){
  const kind=choice(x.assigneeKind,taskAssigneeKinds),target=optionalRef(x.assigneeRef);
@@ -26,7 +26,11 @@ export function parseTaskAssign(raw:unknown){
  return {key:ref(x.requestKey),expected:version(x.expectedVersion),...a,reason:clean(x.reason,3,500)};
 }
 export function parseTaskProgress(raw:unknown){
- const x=fields(raw,["requestKey","expectedVersion","status","reason"]);return {key:ref(x.requestKey),expected:version(x.expectedVersion),status:choice(x.status,["IN_PROGRESS","COMPLETED","CANCELLED"] as const),reason:clean(x.reason??"",x.status==="CANCELLED"?3:0,500)};
+ const x=fields(raw,["requestKey","expectedVersion","status","reason","progressPercent"]);
+ const status=choice(x.status,["IN_PROGRESS","COMPLETED","CANCELLED"] as const);
+ const percent=x.progressPercent;
+ if("progressPercent" in x&&(status!=="IN_PROGRESS"||typeof percent!=="number"||!Number.isSafeInteger(percent)||percent<0||percent>99))throw invalid();
+ return {key:ref(x.requestKey),expected:version(x.expectedVersion),status,reason:clean(x.reason??"",status==="CANCELLED"?3:0,500),...("progressPercent" in x?{progressPercent:percent as number}:{})};
 }
 export function taskTransition(from:TaskStatus,to:TaskStatus){
  const graph:Record<TaskStatus,readonly TaskStatus[]>={DRAFT:[],ASSIGNED:["IN_PROGRESS","CANCELLED"],IN_PROGRESS:["COMPLETED","CANCELLED"],COMPLETED:[],CANCELLED:[]};
