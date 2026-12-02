@@ -177,7 +177,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialPr
     <Action label="Check same request" secondary disabled={busy} onPress={()=>void status()}/>
     <Action label="Retry exactly this request" disabled={busy} onPress={()=>void execute(pending)}/>
    </Card>}
-   {overview&&<Card title="Foundation budget overview">
+   {!editorOpen&&overview&&<Card title="Foundation budget overview">
     {([
      ["All budgets",String(overview.total)],["Submitted",String(overview.submitted)],
      ["Approved",String(overview.approved)],
@@ -188,10 +188,10 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialPr
      ["Available",money(overview.availableMinor)],
      ["Over-budget",money(overview.overBudgetMinor)]
     ] as [string,string][]).map(([label,value])=>
-     <Text key={label} style={s.text}>{label}: {value}</Text>)}
+     <View key={label} style={[s.row,{justifyContent:"space-between"}]}><Text style={s.muted}>{label}</Text><Text style={s.heading}>{value}</Text></View>)}
     <Text style={s.heading}>Budget utilization</Text><View accessibilityRole="progressbar" accessibilityLabel="Posted budget utilization" accessibilityValue={{min:0,max:100,now:Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}} style={{height:10,borderRadius:5,backgroundColor:"#E2E8F0",overflow:"hidden"}}><View style={{height:10,backgroundColor:"#16A34A",width:`${Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}%`}}/></View><Text style={s.muted}>{budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)===null?"No valid approved ceiling":money(overview.utilizedMinor)+" utilized of "+money(overview.totalCeilingMinor)+" approved"}</Text>
    </Card>}
-   {overview&&<Card title="Top projects by approved budget">{topProjects.length?topProjects.map((x,i)=><View key={i}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved linked project budgets in this selection.</Text>}</Card>}
+   {!editorOpen&&overview&&<Card title="Top projects by approved budget">{topProjects.length?topProjects.map((x,i)=><View key={i}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved linked project budgets in this selection.</Text>}</Card>}
    {!editorOpen&&overview&&<Card title="Budget by Department">{departmentTotals.length?departmentTotals.map((x,i)=><View key={i} style={s.card}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved department budgets in this selection.</Text>}<Text style={s.muted}>Current mapped project department; unmapped budgets remain separate.</Text></Card>}
    {canManage&&!editorOpen&&<Action label="+ Create Project Budget" disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setForm(clear());setEditorOpen(true);}}/>}
    {editorOpen&&<Action label="Back to budgets" secondary disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setEditorOpen(false);}}/>}
@@ -243,7 +243,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialPr
      <Field label="Period ends (YYYY-MM-DD)" value={form.periodEnd} onChange={v=>change("periodEnd",v)}/>
      <Field label="Approved ceiling requested (₹)" value={form.ceiling} keyboardType="decimal-pad"
       onChange={v=>change("ceiling",v)}/>
-     <Text style={s.heading}>Original CG09 budget items</Text>
+     <Text style={s.heading}>Budget item breakdown</Text>
      <Action label="Add budget item" secondary disabled={form.items.length>=30}
       onPress={()=>setForm(v=>({...v,items:[...v.items,{description:"",quantity:"1",unitRate:""}]}))}/>
      {form.items.map((line,i)=><Card key={i}>

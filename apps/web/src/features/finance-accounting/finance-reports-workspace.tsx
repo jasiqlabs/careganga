@@ -314,10 +314,10 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   a.href=href;a.download="CareGanga-"+view+"-visible-page.csv";a.click();
   URL.revokeObjectURL(href);
  }
- return <section className="cg-fin-manual">
+ return <section className="cg-fin-manual cg-reference-reports" data-view={view}>
   <div className="cg-fin-toolbar"><div><h1>{entryTitle}</h1>
    <p>Track posted income, expenses, account movements and financial statements.</p></div>
-   <button type="button" disabled={busy||!optionsReady} onClick={()=>void load()}>Refresh</button></div>
+   <div className="cg-fin-toolbar-actions"><button type="button" disabled={busy||!optionsReady} onClick={()=>void load()}>Refresh</button>{view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}</div></div>
   {error&&<p className="cg-fin-notice" role="alert">{error}</p>}
   {notice&&<p className="cg-fin-notice" role="status">{notice}</p>}
   {pending&&<p role="alert" className="cg-fin-card">
@@ -332,8 +332,15 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     aria-current={key===view?"page":undefined} disabled={busy||!!pending||!!uploadRef} onClick={()=>{setView(key);setOffset(0);}}>
     {name}</button>)}
   </div>
-  {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-tiles">{[["Posted lines",ledgerTotals.lineCount],["Journals",ledgerTotals.journalCount],["Total debit",format(ledgerTotals.debitMinor)],["Total credit",format(ledgerTotals.creditMinor)],["Net debit movement",format((BigInt(ledgerTotals.debitMinor)-BigInt(ledgerTotals.creditMinor)).toString())],["Today (IST)",ledgerTotals.todayCount]].map(([label,value])=><article className="cg-fin-voucher-tile" key={label}><div><p>{label}</p><strong>{value}</strong></div></article>)}</div>}
-  {view!=="reconciliation"&&<div className="cg-fin-filters">
+  {view==="summary"&&summary&&<div className="cg-fin-voucher-tiles">
+   {([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
+    ["Recognized surplus",summary.surplusMinor],["Fund balances",summary.fundsMinor],
+    ["Cash + Bank net",summary.cashBankMinor],["Assets (net movement)",summary.assetMinor],["Liabilities (net movement)",summary.liabilityMinor],["Cash (net movement)",summary.cashMinor],["Bank (net movement)",summary.bankMinor]] as [string,string][]).map(([name,amt])=>
+    <article className="cg-fin-voucher-tile cg-reference-fin-metric" key={name}>
+     <span aria-hidden="true" className="cg-fin-metric-icon">{name.includes("income")?"↗":name.includes("expenses")?"↘":"₹"}</span><div><p>{name}</p><strong>{format(amt)}</strong></div></article>)}
+  </div>}
+  {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-tiles">{[["Posted lines",ledgerTotals.lineCount],["Journals",ledgerTotals.journalCount],["Total debit",format(ledgerTotals.debitMinor)],["Total credit",format(ledgerTotals.creditMinor)],["Net debit movement",format((BigInt(ledgerTotals.debitMinor)-BigInt(ledgerTotals.creditMinor)).toString())],["Today (IST)",ledgerTotals.todayCount]].map(([label,value])=><article className="cg-fin-voucher-tile cg-reference-fin-metric" key={label}><span className="cg-fin-metric-icon" aria-hidden="true">{label.includes("debit")?"↗":label.includes("credit")?"↘":"▤"}</span><div><p>{label}</p><strong>{value}</strong></div></article>)}</div>}
+  {view!=="reconciliation"&&<div className="cg-fin-filters cg-reference-report-filters"><h3>Advanced Search &amp; Filters</h3>
    {view==="general-ledger"&&<><label className="cg-fin-field">Search ledger<input maxLength={80} value={ledgerSearch} placeholder="Account or description" onChange={e=>{setLedgerSearch(e.target.value);setOffset(0);}}/></label><label className="cg-fin-field">Entry side<select value={ledgerSide} onChange={e=>{setLedgerSide(e.target.value);setOffset(0);}}><option value="">All entries</option><option value="DEBIT">Debit</option><option value="CREDIT">Credit</option></select></label></>}
    <label className="cg-fin-field">Financial year
     <select value={year} onChange={e=>{setYear(e.target.value);setOffset(0);}}>
@@ -359,14 +366,6 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setProjectRef("");setPaymentMode("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
   </div>}
   {view==="summary"&&summary&&<p className="cg-fin-help">All amounts reflect the selected period and branch. Net movements are not opening or closing balances.</p>}
-  {view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}
-  {view==="summary"&&summary&&<div className="cg-fin-voucher-tiles">
-   {([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
-    ["Recognized surplus",summary.surplusMinor],["Fund balances",summary.fundsMinor],
-    ["Cash + Bank net",summary.cashBankMinor],["Assets (net movement)",summary.assetMinor],["Liabilities (net movement)",summary.liabilityMinor],["Cash (net movement)",summary.cashMinor],["Bank (net movement)",summary.bankMinor]] as [string,string][]).map(([name,amt])=>
-    <article className="cg-fin-voucher-tile" key={name}>
-     <div><p>{name}</p><strong>{format(amt)}</strong></div></article>)}
-  </div>}
   {view==="summary"&&summary&&<>
    <div className="cg-fin-voucher-charts">
     <TrendPanel title="Income vs Expenses Overview" data={trends} failed={trendIssue} series={[["incomeMinor","Income","#16a34a"],["expenseMinor","Expenses","#dc2626"]]}/>
@@ -391,8 +390,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     <button type="button" disabled={!rows.length||busy||!optionsReady||(!allBranches&&!branch)} onClick={exportCurrent}>
      Export visible page (CSV)</button></div>
    <table className="cg-fin-table"><thead><tr>
-    <th>{view==="trial-balance"?"Account":"Date / Account"}</th>
-    <th>{view==="trial-balance"?"Category":"Original journal detail"}</th>
+    {view==="general-ledger"?<><th>Date</th><th>Account code</th><th>Account name</th><th>Category</th><th>Description</th><th>Posting type</th></>:<><th>{view==="trial-balance"?"Account":"Date / Account"}</th><th>{view==="trial-balance"?"Category":"Original journal detail"}</th></>}
     <th>Debit</th><th>Credit</th>{view==="general-ledger"&&<th>Action</th>}</tr></thead><tbody>
     {rows.map((entry,i)=>{
      if(view==="receivables"){
@@ -409,8 +407,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      }
      if(view==="general-ledger"){
       const x=entry as Ledger;
-      return <tr key={i}><td>{x.postingDate} · {x.accountCode} {x.accountName}</td>
-       <td>{x.description} · {x.postingKind}</td><td>{format(x.debitMinor)}</td>
+      return <tr key={i}><td>{x.postingDate}</td><td>{x.accountCode}</td><td>{x.accountName}</td><td>{x.category}</td><td>{x.description}</td><td>{x.postingKind}</td><td>{format(x.debitMinor)}</td>
        <td>{format(x.creditMinor)}</td><td><button type="button" onClick={()=>setLedgerDetail(x)}>View</button></td></tr>;
      }
      const x=entry as Book;
@@ -424,6 +421,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     <button type="button" disabled={next===null||busy} onClick={()=>setOffset(next??0)}>Next</button>
    </div>
   </div>}
+  {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-charts"><article className="cg-fin-voucher-chart"><h4>Debit vs Credit</h4><div className="cg-ledger-balance-bar" aria-label="Filtered debit and credit totals">{[["Debit",ledgerTotals.debitMinor],["Credit",ledgerTotals.creditMinor]].map(([label,value])=><div key={label}><span>{label}</span><strong>{format(value)}</strong><progress max={100} value={Number(BigInt(value)*10000n/(BigInt(ledgerTotals.debitMinor)+BigInt(ledgerTotals.creditMinor)||1n))/100}/></div>)}</div></article><article className="cg-fin-voucher-chart"><h4>Ledger Activity</h4><p>{ledgerTotals.journalCount} posted journals</p><p>{ledgerTotals.todayCount} posted lines today (IST)</p><p>{ledgerTotals.lineCount} matching lines</p></article><article className="cg-fin-voucher-chart"><h4>Quick Reports</h4><div className="cg-fin-toolbar-actions">{(["trial-balance","day-book","cash-book","bank-book"] as const).map(k=><button key={k} type="button" onClick={()=>{setView(k);setOffset(0);}}>{k.replaceAll("-"," ")}</button>)}</div></article></div>}
   {ledgerDetail&&view==="general-ledger"&&<div className="drawer-backdrop" role="presentation"><section className="role-drawer cg-fin-drawer" role="dialog" aria-modal="true" aria-label="Ledger entry details"><div className="cg-fin-drawer-header"><h2>Ledger Entry Details</h2><button type="button" aria-label="Close ledger details" onClick={()=>setLedgerDetail(null)}>×</button></div><dl>{[["Date",ledgerDetail.postingDate],["Account",ledgerDetail.accountCode+" · "+ledgerDetail.accountName],["Category",ledgerDetail.category],["Description",ledgerDetail.description],["Posting type",ledgerDetail.postingKind],["Debit",format(ledgerDetail.debitMinor)],["Credit",format(ledgerDetail.creditMinor)],["Status","Posted"]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg-fin-help">This posted journal line is immutable.</p></section></div>}
   {view==="reconciliation"&&<div className="cg-fin-card">
    <h3>Real Bank Statement Matching</h3>

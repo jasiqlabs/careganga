@@ -47,19 +47,22 @@ const voucherReportFilters=(projectInput?:string,modeInput?:string)=>{
 };
 // Only posted original vouchers and their immutable reversal journals have this provenance.
 // A bank account is not evidence of a verified payment method.
-const voucherReportClause=(projectParam:number,modeParam:number)=>`
- AND ((${projectParam}::uuid IS NULL AND ${modeParam}::text IS NULL) OR EXISTS(
+const voucherReportClause=(projectParam:number,modeParam:number)=>{
+ const projectArg="$"+projectParam,modeArg="$"+modeParam;
+ return `
+ AND ((${projectArg}::uuid IS NULL AND ${modeArg}::text IS NULL) OR EXISTS(
   SELECT 1 FROM finance_voucher_posting vp
   JOIN finance_voucher v ON v.id=vp.voucher_id AND v.root_realm_id=vp.root_realm_id
   WHERE vp.root_realm_id=j.root_realm_id AND vp.journal_id=COALESCE(j.reversal_of_id,j.id)
-   AND (${projectParam}::uuid IS NULL OR v.project_ref=${projectParam})
-   AND (${modeParam}::text IS NULL OR EXISTS(
+   AND (${projectArg}::uuid IS NULL OR v.project_ref=${projectArg})
+   AND (${modeArg}::text IS NULL OR EXISTS(
     SELECT 1 FROM finance_voucher_payment_verification pv
     WHERE pv.root_realm_id=vp.root_realm_id AND pv.voucher_id=vp.voucher_id
      AND pv.voucher_revision=vp.voucher_revision AND pv.status='VERIFIED'
-     AND pv.method=${modeParam}
+     AND pv.method=${modeArg}
    ))
  ))`;
+};
 @Injectable()
 export class FinanceReportsService{
  constructor(@Inject(DATABASE) private readonly db:Pool,

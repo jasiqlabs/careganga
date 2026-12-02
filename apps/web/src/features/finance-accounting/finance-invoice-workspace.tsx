@@ -273,7 +273,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    Check the original request before submitting another financial action.</p>
    <button type="button" disabled={busy} onClick={()=>void checkPending()}>Check existing request</button>
   </div>}
-  {!editorOpen&&dashboard&&<div className="cg-fin-voucher-dashboard">
+  {!editorOpen&&dashboard&&<div className="cg-fin-voucher-dashboard cg-invoice-dashboard">
    <div className="cg-fin-voucher-tiles">
     {[
       {title:"Total invoices",value:String(dashboard.cards.total)},
@@ -290,8 +290,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      <div><p className="cg-fin-tile-label">{x.title}</p><strong>{x.value}</strong></div>
     </div>)}
    </div>
-   <div className="cg-fin-voucher-charts">
-    <article className="cg-fin-voucher-chart"><h4>Monthly invoice trend</h4>
+   <details className="cg-fin-voucher-chart cg-invoice-trend"><summary>Monthly invoice trend</summary>
+    <article>
       <div className="cg-fin-month-bars" role="img" aria-label="Actual monthly invoice count">
        {dashboard.monthly.map(m=><div key={m.month} className="cg-fin-month">
         <span style={{height:Math.max(4,100*m.count/
@@ -301,7 +301,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
        </div>)}
       </div>
     </article>
-   </div>
+   </details>
    <p className="cg-fin-help">{dashboard.explanation}</p>
   </div>}
   {canManage&&editorOpen&&<section className="cg-fin-card cg-fin-invoice-editor">
@@ -471,7 +471,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
     </div>}
    </section>
   </div>}
-  <div className="cg-fin-toolbar-actions" role="group" aria-label="Invoice status tabs">
+  {(!editorOpen||!canManage)&&<div className="cg-fin-toolbar-actions" role="group" aria-label="Invoice status tabs">
    {[
     ["ALL","All"],["DRAFT","Drafts"],["SUBMITTED","Pending Verification"],
     ["APPROVED","Approved"],["POSTED","Posted"],
@@ -480,7 +480,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    ].map(([key,label])=><button type="button" key={key}
      aria-current={filter===key?"page":undefined}
      onClick={()=>{setFilter(key);setOffset(0);}}>{label}</button>)}
-  </div>
+  </div>}
   {(!editorOpen||!canManage)&&<form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");}}>Reset</button></div></form>}
   {(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Counterparty</th>
