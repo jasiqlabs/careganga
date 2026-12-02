@@ -7,9 +7,10 @@ const missing=()=>new Response(null,{status:404,headers:{"Cache-Control":"privat
 /** Same real CG01 session and CG19 owner proof as image preview.
  * Private PDF/video bytes never receive a shareable signed URL or cache.
  */
-export async function GET(_req:Request,ctx:Ctx){
+export async function GET(req:Request,ctx:Ctx){
  const {fileRef}=await ctx.params;
  if(!UUID.test(fileRef))return missing();
+ const forceDownload=new URL(req.url).searchParams.get("download")==="1";
  const token=(await cookies()).get("cg_staff_session")?.value;
  const backend=process.env.BACKEND_URL;
  if(!token||!backend)return missing();
@@ -27,11 +28,11 @@ export async function GET(_req:Request,ctx:Ctx){
   if(bytes.byteLength<1||bytes.byteLength>max)return missing();
   return new Response(bytes,{status:200,headers:{
    "Content-Type":type,"Content-Length":String(bytes.byteLength),
-   "Content-Disposition":type==="application/pdf"?"attachment":"inline",
+   "Content-Disposition":forceDownload?"attachment":"inline",
    "Cache-Control":"private, no-store",
+   "X-Frame-Options":"SAMEORIGIN",
    "X-Robots-Tag":"noindex, nofollow, noarchive",
-   "Cross-Origin-Resource-Policy":"same-origin","X-Content-Type-Options":"nosniff",
-   "Content-Security-Policy":"default-src 'none'; sandbox"
+   "Cross-Origin-Resource-Policy":"same-origin","X-Content-Type-Options":"nosniff"
   }});
  }catch{return missing();}
 }

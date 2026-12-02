@@ -229,13 +229,15 @@ export function CmsCompliance({section,assets,privateDraft=false}:{
  const safeDocument=(a:Asset)=>a.role==="DOCUMENT"&&(privateDraft? /^\/api\/cms-file-preview\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i : /^\/api\/public\/content\/media\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i).test(a.src);
  const proof=assets.find(safeDocument),supported=!privateDraft&&f.verification==="VERIFIED"&&!!proof;
  const draftVerification=privateDraft&&f.verification==="VERIFIED";
- const documents=Array.isArray(f.documents)?f.documents.slice(0,6).flatMap((raw,i)=>{
+ const allDocuments=Array.isArray(f.documents)?f.documents.slice(0,6).flatMap((raw,i)=>{
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return [];
   const record=raw as Record<string,unknown>;
   if(!text(record.title).trim()||!/^\d{4}-\d{2}-\d{2}$/.test(text(record.asOfDate)))return [];
   const document=assets.find(a=>a.order===i&&safeDocument(a));
   return document?[{record,document}]:[];
  }):[];
+ const eightGDocs=allDocuments.filter(d=>text(d.record.type)==="80G");
+ const documents=eightGDocs.length>0?eightGDocs:allDocuments;
  return <section className="cg-site-content cg-site-legal cg-site-ngo-child">
   <nav className="cg-site-ngo-child-breadcrumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true"> › </span><span>NGO Information</span><span aria-hidden="true"> › </span><span>Legal &amp; Registration</span><span aria-hidden="true"> › </span><span aria-current="page">80G Tax Benefit</span></nav>
   <div className="cg-site-ngo-80g-intro"><div className="cg-site-ngo-80g-intro-copy">

@@ -1,5 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft,CheckCircle2,Clock,FileCheck2,RefreshCw} from "lucide-react";
+import {HealthSelect} from "./health-select";
 type Case={caseRef:string;reference:string;title:string;status:string;revision:number};
 type Content={description:string;services:string[];facilities:string[];
  hoursNote:string;publicEmail:string;faqs:{question:string;answer:string}[];
@@ -111,63 +114,107 @@ export function CenterContentReviewInbox({canPublish}:{canPublish:boolean}){
    e instanceof Error?e.message:"Withdrawal outcome unconfirmed.");}
   finally{setBusy(false);}
  }
- return <section className="role-workspace">
-  <header className="topbar"><div><h1>Center content reviews</h1>
-   <p>Independent CG-03 verification of each immutable center presentation.
-    Only Foundation approvers can decide; the submitter cannot approve.</p>
-  </div></header>
-  {!!error&&<p className="notice error" role="alert">{error}</p>}
-  {!!notice&&<p className="notice" role="status">{notice}</p>}
-  <div className="toolbar">
-   <button type="button" disabled={busy} onClick={()=>{void load();if(detail)void select(detail.caseRef);}}>
-    Refresh original review</button>
+ return <section className="role-workspace cg-health-workspace">
+  <div className="cg-hstats-grid" aria-label="Content review summary">
+   <div className="cg-hstat-card cg-hstat-card--green">
+    <div className="cg-hstat-icon cg-hstat-icon--green"><FileCheck2 size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Loaded Cases</span>
+     <strong className="cg-hstat-value">{cases.length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--amber">
+    <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Awaiting Review</span>
+     <strong className="cg-hstat-value">{cases.filter(c=>["SUBMITTED","IN_REVIEW"].includes(c.status)).length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--blue">
+    <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Approved / Completed</span>
+     <strong className="cg-hstat-value">{cases.filter(c=>["PENDING_OWNER","OWNER_COMPLETED"].includes(c.status)).length}</strong>
+    </div>
+   </div>
   </div>
-  {cases.length===0&&<p>No content review cases currently visible.</p>}
-  <div className="toolbar">
-   {cases.map(c=><button type="button" key={c.caseRef}
-    aria-pressed={detail?.caseRef===c.caseRef}
-    onClick={()=>void select(c.caseRef)}>
-    {c.reference} · {c.title} · {c.status.replaceAll("_"," ")}</button>)}
+  <div className="cg14-reg-card">
+   <div className="cg14-reg-head">
+    <h2 style={{margin:0,color:"#fff",fontSize:".92rem",display:"flex",alignItems:"center",gap:"7px"}}><FileCheck2 size={16} aria-hidden="true"/> Center content reviews</h2>
+    <div className="cg-hcard-actions">
+     <button type="button" className="cg-hpill-btn" disabled={busy} onClick={()=>{void load();if(detail)void select(detail.caseRef);}}>
+      <RefreshCw size={13} aria-hidden="true"/> Refresh original review</button>
+     <Link className="cg-hpill-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers" style={{padding:".32rem .55rem"}}><ArrowLeft size={16} aria-hidden="true"/></Link>
+    </div>
+   </div>
+   <div className="cg14-reg-body">
+    <p className="muted" style={{margin:0,fontSize:".8rem"}}>Independent CG-03 verification of each immutable center presentation. Only Foundation approvers can decide; the submitter cannot approve.</p>
+    {!!error&&<p className="notice error" role="alert">{error}</p>}
+    {!!notice&&<p className="notice" role="status">{notice}</p>}
+    {cases.length===0&&<p style={{margin:0,fontSize:".82rem",color:"#6B7280"}}>No content review cases currently visible.</p>}
+    {cases.length>0&&<div className="toolbar">
+     {cases.map(c=><button type="button" className="cg-hbtn-outline" key={c.caseRef}
+      aria-pressed={detail?.caseRef===c.caseRef}
+      onClick={()=>void select(c.caseRef)}>
+      {c.reference} · {c.title} · {c.status.replaceAll("_"," ")}</button>)}
+    </div>}
+   </div>
   </div>
-  {detail&&<article className="form-section">
-   <h2>{detail.title}</h2>
-   <p>Review: {detail.reference} · {detail.status.replaceAll("_"," ")}</p>
-   {!detail.content&&<p>This review is not awaiting another decision.
+  {detail&&<article className="cg-hcard">
+   <div className="cg-hcard-header">
+    <h2>{detail.title}</h2>
+    <span className="cg-hbadge cg-hbadge--submitted">{detail.status.replaceAll("_"," ")}</span>
+   </div>
+   <div className="cg-hcard-body" style={{display:"grid",gap:"12px"}}>
+   <p style={{margin:0}}>Review: <strong>{detail.reference}</strong> · {detail.status.replaceAll("_"," ")}</p>
+   {!detail.content&&<p style={{margin:0}}>This review is not awaiting another decision.
     Refresh the original center status to check its outcome.</p>}
    {canPublish&&["PENDING_OWNER","OWNER_COMPLETED"].includes(detail.status)&&
-    <label>Confirm publication change with your current Foundation password
-     <input type="password" autoComplete="current-password"
-      value={publicationPassword} disabled={busy}
-      onChange={e=>setPublicationPassword(e.target.value)}/>
-    </label>}
+    <div className="cg14-subbox">
+     <label className="cg14-field" style={{maxWidth:"360px"}}>
+      <span>Confirm publication change with your current Foundation password</span>
+      <input type="password" autoComplete="new-password" placeholder="Min 8 characters"
+       value={publicationPassword} disabled={busy}
+       onChange={e=>setPublicationPassword(e.target.value)}/>
+     </label>
+    </div>}
    {detail.status==="PENDING_OWNER"&&canPublish&&
-     <button type="button" className="primary" disabled={busy||uncertain||publicationPassword.length<8}
+     <div><button type="button" className="cg14-btn-green" disabled={busy||uncertain||publicationPassword.length<8}
       onClick={()=>void publish()}>
-      Publish independently approved content
-     </button>}
+      <CheckCircle2 size={14} aria-hidden="true"/> Publish independently approved content
+     </button></div>}
    {detail.status==="OWNER_COMPLETED"&&detail.isCurrentPublished&&canPublish&&
-     <button type="button" disabled={busy||uncertain||publicationPassword.length<8}
+     <div><button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||publicationPassword.length<8}
       onClick={()=>void withdraw()}>
       Withdraw currently published center presentation
-     </button>}
+     </button></div>}
    {detail.status==="OWNER_COMPLETED"&&!detail.isCurrentPublished&&
-    <p role="status">This reviewed version is not currently published.
+    <p role="status" style={{margin:0}}>This reviewed version is not currently published.
      Only the current approved presentation can be withdrawn.</p>}
    {detail.content&&<>
-    <h3>Submitted content (read-only)</h3>
-    <p>{detail.content.description}</p>
-    <h4>Declared services</h4>
-    <ul>{detail.content.services.map(x=><li key={x}>{x}</li>)}</ul>
-    <h4>Facilities</h4>
-    <ul>{detail.content.facilities.map(x=><li key={x}>{x}</li>)}</ul>
-    <p>Working hours note: {detail.content.hoursNote||"Not provided"}</p>
-    <p>Public contact email: {detail.content.publicEmail||"Not provided"}</p>
-    {detail.content.media.length>0&&<>
-     <h4>Submitted, scanned center photos</h4>
-     <p>Images are sourced only from this immutable CG-03 review, verified by CG-19.
-      Missing or withdrawn rights show no image.</p>
-     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,250px),1fr))",gap:12}}>
-      {detail.content.media.map(file=><figure key={file}>
+    <div className="cg14-subbox">
+     <div className="cg14-subbox-head"><span>Submitted content (read-only)</span></div>
+     <p style={{margin:0,fontSize:".83rem"}}>{detail.content.description}</p>
+     <div className="cg14-form-grid-4">
+      <div><strong style={{fontSize:".76rem",color:"#374151"}}>Declared services</strong>
+       <ul style={{margin:"4px 0 0",paddingLeft:"18px",fontSize:".8rem"}}>{detail.content.services.map(x=><li key={x}>{x}</li>)}</ul>
+      </div>
+      <div><strong style={{fontSize:".76rem",color:"#374151"}}>Facilities</strong>
+       <ul style={{margin:"4px 0 0",paddingLeft:"18px",fontSize:".8rem"}}>{detail.content.facilities.map(x=><li key={x}>{x}</li>)}</ul>
+      </div>
+      <div><strong style={{fontSize:".76rem",color:"#374151"}}>Working hours note</strong>
+       <p style={{margin:"4px 0 0",fontSize:".8rem"}}>{detail.content.hoursNote||"Not provided"}</p>
+      </div>
+      <div><strong style={{fontSize:".76rem",color:"#374151"}}>Public contact email</strong>
+       <p style={{margin:"4px 0 0",fontSize:".8rem"}}>{detail.content.publicEmail||"Not provided"}</p>
+      </div>
+     </div>
+    </div>
+    {detail.content.media.length>0&&<div className="cg14-subbox">
+     <div className="cg14-subbox-head"><span>Submitted, scanned center photos</span></div>
+     <p style={{margin:0,fontSize:".77rem",color:"#4B5563"}}>Images are sourced only from this immutable CG-03 review, verified by CG-19.</p>
+     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:12}}>
+      {detail.content.media.map(file=><figure key={file} style={{margin:0}}>
        {/* eslint-disable-next-line @next/next/no-img-element */}
        <img loading="lazy" width="450" height="280" alt="Submitted facility photo for independent review"
         style={{width:"100%",height:"auto",borderRadius:10}}
@@ -175,31 +222,41 @@ export function CenterContentReviewInbox({canPublish}:{canPublish:boolean}){
          encodeURIComponent(detail.caseRef)+"/photos/"+encodeURIComponent(file)}/>
       </figure>)}
      </div>
-    </>}
-    <h4>Center questions</h4>
-    {detail.content.faqs.map((f,i)=><div key={i}>
-     <p><strong>{f.question}</strong></p><p>{f.answer}</p>
-    </div>)}
-    <div className="form-grid">
-     <label>Review decision
-      <select value={action} onChange={e=>{
-       setAction(e.target.value as "APPROVE"|"RETURN"|"REJECT");key.current="";}}>
-       <option value="APPROVE">Approve this frozen version</option>
-       <option value="RETURN">Return for correction</option>
-       <option value="REJECT">Reject</option>
-      </select></label>
-     <label>Reviewer remarks (optional)
-      <textarea value={remarks} maxLength={500} rows={3}
-       onChange={e=>{setRemarks(e.target.value);key.current="";}}/></label>
-     <label>Confirm with your current Foundation password
-      <input type="password" autoComplete="current-password" value={password}
-       onChange={e=>{setPassword(e.target.value);key.current="";}}/></label>
+    </div>}
+    {detail.content.faqs.length>0&&<div className="cg14-subbox">
+     <div className="cg14-subbox-head"><span>Center questions</span></div>
+     {detail.content.faqs.map((f,i)=><div key={i}>
+      <p style={{margin:0,fontSize:".82rem"}}><strong>{f.question}</strong></p><p style={{margin:"2px 0 0",fontSize:".8rem",color:"#4B5563"}}>{f.answer}</p>
+     </div>)}
+    </div>}
+    <div className="cg14-form-grid-4">
+     <div className="cg14-field">
+      <span>Review decision</span>
+      <HealthSelect size="sm" ariaLabel="Review decision" value={action}
+       options={[
+        {value:"APPROVE",label:"Approve this frozen version"},
+        {value:"RETURN",label:"Return for correction"},
+        {value:"REJECT",label:"Reject"}
+       ]}
+       onChange={v=>{setAction(v as "APPROVE"|"RETURN"|"REJECT");key.current="";}}/>
+     </div>
+     <label className="cg14-field">
+      <span>Confirm with your current Foundation password *</span>
+      <input type="password" autoComplete="new-password" placeholder="Min 8 characters" value={password}
+       onChange={e=>{setPassword(e.target.value);key.current="";}}/>
+     </label>
+     <label className="cg14-field" style={{gridColumn:"span 2"}}>
+      <span>Reviewer remarks (optional)</span>
+      <input value={remarks} maxLength={500} placeholder="Optional review note"
+       onChange={e=>{setRemarks(e.target.value);key.current="";}}/>
+     </label>
     </div>
-    <button type="button" className="primary" disabled={busy||uncertain||password.length<8}
-     onClick={()=>void decide()}>{busy?"Confirming…":"Record independent decision"}</button>
+    <div><button type="button" className="cg14-btn-green" disabled={busy||uncertain||password.length<8}
+     onClick={()=>void decide()}><CheckCircle2 size={14} aria-hidden="true"/> {busy?"Confirming…":"Record independent decision"}</button></div>
    </>}
-   {uncertain&&<p role="alert">Your last decision could have succeeded.
+   {uncertain&&<p className="notice error" role="alert">Your last decision could have succeeded.
     Reopen the original review to check before retrying.</p>}
+   </div>
   </article>}
  </section>;
 }

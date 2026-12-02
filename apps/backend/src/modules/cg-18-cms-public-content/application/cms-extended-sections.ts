@@ -425,7 +425,7 @@ export function validateExtendedPage(kind:string,sections:readonly EditorialSect
   return error("healthcareFinancialClaims");
  if(kind==="CONTACT"&&!types.some(v=>v==="RICH_TEXT"))
   return error("sections");
- if(kind==="POLICY"&&(sections.length<1||sections.length>12||
+ if(kind==="POLICY"&&(sections.length<1||sections.length>32||
   types.some(t=>t!=="RICH_TEXT")||assets.length>0))
   return error("sections");
 }

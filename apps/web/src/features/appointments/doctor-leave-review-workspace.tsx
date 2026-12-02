@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft,CalendarOff,RefreshCw,ShieldCheck} from "lucide-react";
 type Case={caseRef:string;reference:string;status:string;revision:number;title:string};
 type Detail=Case&{doctorName?:string;startAt?:string;endAt?:string;
  reason?:string;requiresIndependentReviewer:true};
@@ -100,17 +102,24 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
   }finally{setBusy(false);}
  }
  return <section className="role-workspace" aria-labelledby="doctor-leave-heading">
-  <h1 id="doctor-leave-heading">Doctor Leave & Schedule Approvals</h1>
-  <p>CareGanga keeps the review decision and actual doctor-time blocking separate.
-   Pending leave never silently cancels an existing booking.</p>
+  <header className="topbar">
+   <div>
+    <h1 id="doctor-leave-heading">Doctor Leave &amp; Schedule Approvals</h1>
+    <p>CareGanga keeps the review decision and actual doctor-time blocking separate.
+     Pending leave never silently cancels an existing booking.</p>
+   </div>
+   <div className="cg-htopbar-actions">
+    <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void load()}><RefreshCw size={15} aria-hidden="true"/> Refresh original cases</button>
+    <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+   </div>
+  </header>
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  <div className="toolbar"><button type="button" disabled={busy}
-   onClick={()=>void load()}>Refresh original cases</button></div>
   {uncertain&&<p role="alert">The result is uncertain. Refresh original
    leave status before submitting a different request.</p>}
-  {canReview&&<div className="form-section">
-   <h2>Independent CG-03 reviewer</h2>
+  {canReview&&<div className="cg-hcard">
+   <div className="cg-hcard-header"><h2><ShieldCheck size={17} aria-hidden="true"/> Independent CG-03 reviewer</h2></div>
+   <div className="cg-hcard-body">
    {cases.length===0&&<p>No original doctor leave reviews available.</p>}
    <div className="toolbar">{cases.map(c=><button type="button"
      key={c.caseRef} disabled={busy}
@@ -146,12 +155,14 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
        onClick={()=>void decide()}>Record independent CG-03 decision</button>
      </div>}
    </section>}
+   </div>
   </div>}
-  {canManage&&<div className="form-section">
-   <h2>Apply independently approved doctor leave</h2>
+  {canManage&&<div className="cg-hcard">
+   <div className="cg-hcard-header"><h2><CalendarOff size={17} aria-hidden="true"/> Apply independently approved doctor leave</h2></div>
+   <div className="cg-hcard-body">
    <p>Foundation schedule management does not provide the independent
     reviewer permission. Only previously approved original cases appear below.</p>
-   <label>Current Foundation password for protected leave application
+   <label className="field" style={{maxWidth:"26rem",marginBottom:".9rem"}}>Current Foundation password for protected leave application
     <input type="password" autoComplete="current-password" value={publishPassword}
      disabled={busy} onChange={e=>setPublishPassword(e.target.value)}/>
    </label>
@@ -190,6 +201,7 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
        Apply approved leave</button></td>
     </tr>)}</tbody>
    </table></div>
+   </div>
   </div>}
  </section>;
 }

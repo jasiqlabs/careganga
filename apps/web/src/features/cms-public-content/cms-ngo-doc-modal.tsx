@@ -112,14 +112,11 @@ export function CmsNgoDocModalButton({
                   onError={() => setImgFailed(true)}
                 />
               ) : (
-                <div className="cg-site-ngo-doc-preview-fallback">
-                  <FileText size={40} aria-hidden="true" />
-                  <strong>{title}</strong>
-                  <p>
-                    Use <strong>Open Original</strong> or <strong>Download</strong> below to view
-                    the complete original document.
-                  </p>
-                </div>
+                <iframe
+                  src={src}
+                  title={title}
+                  className="cg-site-ngo-doc-preview-frame"
+                />
               )}
             </div>
 
@@ -136,7 +133,7 @@ export function CmsNgoDocModalButton({
                 >
                   <ExternalLink size={14} aria-hidden="true" /> Open Original
                 </a>
-                <a href={src} download className="cg-site-ngo-doc-btn-outline">
+                <a href={src.includes("?")?`${src}&download=1`:`${src}?download=1`} download className="cg-site-ngo-doc-btn-outline">
                   <Download size={14} aria-hidden="true" /> Download
                 </a>
                 <button

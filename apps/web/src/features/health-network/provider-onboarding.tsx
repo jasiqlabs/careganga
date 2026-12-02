@@ -1,9 +1,11 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import Link from "next/link";
+import {ArrowLeft,Building2,CheckCircle2,ClipboardCheck,Clock,Eye,MapPin,Plus,Save,Search,Trash2} from "lucide-react";
 import {blankCenter,CenterEditor,type CenterDraft} from "./center-editor";
 import {HealthEvidenceUploader} from "./health-evidence-uploader";
 import {CenterRepresentatives} from "./center-representatives";
+import {HealthSelect} from "./health-select";
 type ProviderDraft={providerCode:string;legalName:string;providerType:string;
  contactName:string;contactPhone:string;contactEmail:string;registrationRef:string};
 type Row={providerRef:string;code:string;name:string;type:string;
@@ -18,6 +20,12 @@ type CenterDetail={centerRef:string;version:number;center:CenterDraft};
 const types=[["HOSPITAL","Hospital"],["CLINIC","Clinic"],
  ["DIAGNOSTIC_LAB","Diagnostic lab"],["PHARMACY","Pharmacy"],
  ["NURSING","Nursing center"],["OTHER","Other provider"]] as const;
+function statusBadgeClass(status:string){
+  if(["VERIFIED","ENABLED","PUBLISHED","ACTIVE"].includes(status))return "cg-hbadge cg-hbadge--verified";
+  if(["SUBMITTED","RETURNED"].includes(status))return "cg-hbadge cg-hbadge--submitted";
+  if(["SUSPENDED","REJECTED","DISABLED"].includes(status))return "cg-hbadge cg-hbadge--suspended";
+  return "cg-hbadge cg-hbadge--pending";
+}
 const emptyProvider=():ProviderDraft=>({providerCode:"",legalName:"",providerType:"CLINIC",
  contactName:"",contactPhone:"",contactEmail:"",registrationRef:""});
 async function api<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",body?:object):Promise<T>{
@@ -31,38 +39,51 @@ async function api<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",body?:object
       raw.message:"Healthcare request cannot be confirmed."),{status:response.status});
   return raw as T;
 }
-function ProviderFields({value,onChange}:{value:ProviderDraft;
- onChange:(next:ProviderDraft)=>void}){
+function ProviderFields({value,onChange,disabled=false}:{value:ProviderDraft;
+ onChange:(next:ProviderDraft)=>void;disabled?:boolean}){
   const provider=value,setProvider=onChange;
-  return <div className="form-grid">
-        <label className="field">Provider code
-          <input required maxLength={24} value={provider.providerCode}
+  return <div className="cg14-form-grid-4">
+        <label className="cg14-field">
+          <span>Provider code *</span>
+          <input required maxLength={24} disabled={disabled} value={provider.providerCode}
+            placeholder="E.g. CG-PROV-01"
             onChange={e=>setProvider({...provider,providerCode:e.target.value.toUpperCase()})}/>
         </label>
-        <label className="field">Legal organization name
-          <input required maxLength={180} value={provider.legalName}
+        <label className="cg14-field">
+          <span>Legal organization name *</span>
+          <input required maxLength={180} disabled={disabled} value={provider.legalName}
+            placeholder="Registered hospital or clinic name"
             onChange={e=>setProvider({...provider,legalName:e.target.value})}/>
         </label>
-        <label className="field">Organization type
-          <select value={provider.providerType} onChange={e=>setProvider({
-            ...provider,providerType:e.target.value})}>
-            {types.map(([key,label])=><option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <label className="field">Contact person
-          <input required maxLength={120} value={provider.contactName}
+        <div className="cg14-field">
+          <span>Organization type *</span>
+          <HealthSelect size="sm" ariaLabel="Organization type"
+            value={provider.providerType} disabled={disabled}
+            options={types.map(([key,label])=>({value:key,label}))}
+            onChange={v=>setProvider({...provider,providerType:v})}/>
+        </div>
+        <label className="cg14-field">
+          <span>Contact person *</span>
+          <input required maxLength={120} disabled={disabled} value={provider.contactName}
+            placeholder="Full name"
             onChange={e=>setProvider({...provider,contactName:e.target.value})}/>
         </label>
-        <label className="field">Registered contact number
-          <input required type="tel" maxLength={16} value={provider.contactPhone}
+        <label className="cg14-field">
+          <span>Registered contact number *</span>
+          <input required type="tel" maxLength={16} disabled={disabled} value={provider.contactPhone}
+            placeholder="10-digit mobile number"
             onChange={e=>setProvider({...provider,contactPhone:e.target.value})}/>
         </label>
-        <label className="field">Email (optional)
-          <input type="email" maxLength={180} value={provider.contactEmail}
+        <label className="cg14-field">
+          <span>Email (optional)</span>
+          <input type="email" maxLength={180} disabled={disabled} value={provider.contactEmail}
+            placeholder="contact@example.com"
             onChange={e=>setProvider({...provider,contactEmail:e.target.value})}/>
         </label>
-        <label className="field">Registration reference (optional)
-          <input maxLength={120} value={provider.registrationRef}
+        <label className="cg14-field">
+          <span>Registration reference (optional)</span>
+          <input maxLength={120} disabled={disabled} value={provider.registrationRef}
+            placeholder="Govt / clinic reg. no."
             onChange={e=>setProvider({...provider,registrationRef:e.target.value})}/>
         </label>
       </div>;
@@ -419,12 +440,12 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
     <header className="topbar"><div><h1>Healthcare providers</h1>
       <p>Register organizations and centers, review private evidence and publish only independently verified services.</p></div>
       <div className="toolbar cg-module-header-actions">
-      {canVerify&&<Link href="/admin/health-network/reviews">Review submitted registrations</Link>}
-      {canManage&&<button className="primary" type="button" disabled={busy||uncertain||detailLoading||mode==="create"} onClick={()=>{
+      {canVerify&&<Link className="cg-hbtn-outline" href="/admin/health-network/reviews"><ClipboardCheck size={16} aria-hidden="true"/> Review submitted registrations</Link>}
+      {canManage&&<button className="cg-hbtn-green" type="button" disabled={busy||uncertain||detailLoading||mode==="create"} onClick={()=>{
         detailRequest.current++;activeProvider.current="";setMode("create");setSelected(null);setCenterEditor(null);
         setProvider(emptyProvider());setCenters([blankCenter()]);
         setError("");setNotice("");setUncertain(false);key.current="";
-      }}>Add provider</button>}
+      }}><Plus size={16} aria-hidden="true"/> Add provider</button>}
       </div>
     </header>
     {loading&&<p role="status" className="cg-module-loading">Loading current providers…</p>}
@@ -434,71 +455,146 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
       A change may have been saved. Check the original provider list before submitting it again.
       <button type="button" onClick={()=>{setUncertain(false);void loadList();}}>Refresh original records</button>
     </div>}
-    {mode==="create"&&canManage&&<form onSubmit={event=>void submitCreate(event)} className="form">
-      <h2>Provider registration</h2>
-      <p className="muted">Enter the organization details, then add each operating center. Verification is a separate step.</p>
-      <fieldset className="form-section" disabled={busy||uncertain}>
-        <legend>1. Organization and contact details</legend>
-        <ProviderFields value={provider} onChange={setProvider}/>
-      </fieldset>
-      <h3>2. Operating centers ({centers.length})</h3>
-      {centers.map((center,index)=><section key={index} className="form-section">
-        <h3>{index+1}. {center.displayName.trim()||"New operating center"}</h3>
-        <CenterEditor value={center} disabled={busy||uncertain} onChange={value=>
-          setCenters(prev=>prev.map((x,i)=>i===index?value:x))}/>
-        {centers.length>1&&<button type="button" disabled={busy||uncertain}
-          onClick={()=>{if(window.confirm("Remove this unsaved center?"))setCenters(prev=>prev.filter((_,i)=>i!==index));}}>Remove center</button>}
-      </section>)}
-      <div className="toolbar">
-        <button type="button" disabled={busy||uncertain||centers.length>=10}
-          onClick={()=>setCenters(prev=>[...prev,blankCenter()])}>Add another center</button>
-        <button type="submit" className="primary" disabled={busy||uncertain}>
-          {busy?"Saving…":"Save pending provider"}</button>
-        <button type="button" disabled={busy||uncertain} onClick={()=>{if(window.confirm("Discard this unsaved provider registration?"))setMode("list");}}>Cancel</button>
+    {mode==="create"&&canManage&&<form onSubmit={event=>void submitCreate(event)} className="cg14-reg-wrap">
+      <div className="cg14-reg-top">
+        <div>
+          <h2 style={{margin:0,fontSize:"1.15rem",fontWeight:700,color:"#111827"}}>Provider registration</h2>
+          <p className="muted" style={{margin:"2px 0 0",fontSize:".8rem"}}>Step 1: Fill organization details. Step 2: Add operating center(s). Verification happens separately.</p>
+        </div>
+        <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
+          onClick={()=>{if(window.confirm("Discard this unsaved provider registration?"))setMode("list");}}>
+          <ArrowLeft size={15} aria-hidden="true"/> Back to list</button>
+      </div>
+
+      <div className="cg14-reg-card">
+        <div className="cg14-reg-head">
+          <h3><Building2 size={16} aria-hidden="true"/> 1. Organization &amp; contact details</h3>
+        </div>
+        <div className="cg14-reg-body">
+          <ProviderFields value={provider} disabled={busy||uncertain} onChange={setProvider}/>
+        </div>
+      </div>
+
+      {centers.map((center,index)=><div key={index} className="cg14-reg-card">
+        <div className="cg14-reg-head">
+          <h3><MapPin size={16} aria-hidden="true"/> 2.{index+1} {center.displayName.trim()||"Operating center"} ({index+1} of {centers.length})</h3>
+          {centers.length>1&&<button type="button" className="cg14-del-head" disabled={busy||uncertain}
+            onClick={()=>{if(window.confirm("Remove this unsaved center?"))setCenters(prev=>prev.filter((_,i)=>i!==index));}}>
+            <Trash2 size={13} aria-hidden="true"/> Remove center</button>}
+        </div>
+        <div className="cg14-reg-body">
+          <CenterEditor value={center} disabled={busy||uncertain} onChange={value=>
+            setCenters(prev=>prev.map((x,i)=>i===index?value:x))}/>
+        </div>
+      </div>)}
+
+      <div className="cg14-reg-savebar">
+        <span style={{fontSize:".76rem",color:"#4B5563"}}>Saved as pending draft until verified by Foundation reviewer.</span>
+        <div className="cg14-reg-savebar-actions">
+          <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||centers.length>=10}
+            onClick={()=>setCenters(prev=>[...prev,blankCenter()])}><Plus size={15} aria-hidden="true"/> Add another center</button>
+          <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
+            onClick={()=>{if(window.confirm("Discard this unsaved provider registration?"))setMode("list");}}>Cancel</button>
+          <button type="submit" className="cg14-btn-green" disabled={busy||uncertain}>
+            <Save size={15} aria-hidden="true"/> {busy?"Saving…":"Save pending provider"}</button>
+        </div>
       </div>
     </form>}
     {mode==="list"&&<>
-      <form className="form-section" onSubmit={e=>{
+      <div className="cg-hstats-grid" aria-label="Loaded provider summary" aria-busy={loading}>
+        <div className="cg-hstat-card cg-hstat-card--green">
+          <div className="cg-hstat-icon cg-hstat-icon--green"><Building2 size={20} aria-hidden="true"/></div>
+          <div className="cg-hstat-meta">
+            <span className="cg-hstat-label">Loaded Providers</span>
+            <strong className="cg-hstat-value">{loading?"—":list.length}</strong>
+          </div>
+        </div>
+        <div className="cg-hstat-card cg-hstat-card--blue">
+          <div className="cg-hstat-icon cg-hstat-icon--blue"><MapPin size={20} aria-hidden="true"/></div>
+          <div className="cg-hstat-meta">
+            <span className="cg-hstat-label">Total Centers</span>
+            <strong className="cg-hstat-value">{loading?"—":list.reduce((sum,x)=>sum+x.centerCount,0)}</strong>
+          </div>
+        </div>
+        <div className="cg-hstat-card cg-hstat-card--green">
+          <div className="cg-hstat-icon cg-hstat-icon--green"><CheckCircle2 size={20} aria-hidden="true"/></div>
+          <div className="cg-hstat-meta">
+            <span className="cg-hstat-label">Verified Providers</span>
+            <strong className="cg-hstat-value">{loading?"—":list.filter(x=>x.status==="VERIFIED").length}</strong>
+          </div>
+        </div>
+        <div className="cg-hstat-card cg-hstat-card--amber">
+          <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={20} aria-hidden="true"/></div>
+          <div className="cg-hstat-meta">
+            <span className="cg-hstat-label">Pending / In Review</span>
+            <strong className="cg-hstat-value">{loading?"—":list.filter(x=>["PENDING","SUBMITTED","RETURNED"].includes(x.status)).length}</strong>
+          </div>
+        </div>
+      </div>
+      <form className="cg14-reg-card" onSubmit={e=>{
         e.preventDefault();if(!busy&&!uncertain&&!detailLoading)setAppliedListSearch(listSearch.trim());
       }}>
-        <h2>Find healthcare providers</h2>
-        <div className="form-grid">
-          <label className="field">Organization name or provider code
-            <input type="search" maxLength={80} value={listSearch}
-              onChange={e=>setListSearch(e.target.value)}
-              placeholder="Search registered organizations"/>
-          </label>
-          <label className="field">Registration status
-            <select value={listStatus} disabled={busy||uncertain||detailLoading} onChange={e=>setListStatus(e.target.value)}>
-              <option value="ALL">All statuses</option>
-              <option value="PENDING">Pending draft</option>
-              <option value="SUBMITTED">Submitted for review</option>
-              <option value="RETURNED">Returned for corrections</option>
-              <option value="REJECTED">Rejected</option>
-              <option value="VERIFIED">Verified</option>
-              <option value="SUSPENDED">Suspended</option>
-            </select>
-          </label>
+        <div className="cg14-reg-head">
+          <h3><Search size={16} aria-hidden="true"/> Find healthcare providers</h3>
+          {!loading&&<span style={{fontSize:".74rem",opacity:.9}}>{list.length} loaded{nextListOffset!==null?" · more available":""}</span>}
         </div>
-        <div className="toolbar">
-          <button type="submit" className="primary" disabled={busy||uncertain||detailLoading}>Apply search</button>
-          <button type="button" disabled={busy||uncertain||detailLoading} onClick={()=>{
-            setListStatus("ALL");setListSearch("");setAppliedListSearch("");
-          }}>Reset filters</button>
+        <div className="cg14-reg-body">
+          <div className="cg14-filter-bar">
+            <label className="cg14-field" style={{flex:"2 1 240px"}}>
+              <span>Organization name or provider code</span>
+              <input type="search" maxLength={80} value={listSearch}
+                onChange={e=>setListSearch(e.target.value)}
+                placeholder="Search registered organizations…"/>
+            </label>
+            <div className="cg14-field" style={{flex:"1 1 190px"}}>
+              <span>Registration status</span>
+              <HealthSelect size="sm" ariaLabel="Registration status" value={listStatus}
+                disabled={busy||uncertain||detailLoading} onChange={setListStatus}
+                options={[
+                  {value:"ALL",label:"All statuses"},
+                  {value:"PENDING",label:"Pending draft"},
+                  {value:"SUBMITTED",label:"Submitted for review"},
+                  {value:"RETURNED",label:"Returned for corrections"},
+                  {value:"REJECTED",label:"Rejected"},
+                  {value:"VERIFIED",label:"Verified"},
+                  {value:"SUSPENDED",label:"Suspended"}
+                ]}/>
+            </div>
+            <div className="cg14-filter-actions">
+              <button type="submit" className="cg14-btn-green" disabled={busy||uncertain||detailLoading}><Search size={14} aria-hidden="true"/> Apply search</button>
+              <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||detailLoading} onClick={()=>{
+                setListStatus("ALL");setListSearch("");setAppliedListSearch("");
+              }}>Reset</button>
+            </div>
+          </div>
         </div>
-        {!loading&&<p role="status" className="muted">
-          {list.length} matching providers loaded{nextListOffset!==null?" — more available":""}.
-        </p>}
       </form>
       {!loading&&list.length===0&&
         <p className="cg-module-empty" role="status">No providers match the current filters. Reset filters or register a provider.</p>}
-      <div className="table-wrap"><table><thead><tr><th>Organization</th><th>Type</th>
-        <th>Centers</th><th>Status</th><th>Action</th></tr></thead><tbody>
-        {list.map(x=><tr key={x.providerRef}><td>{x.name}</td><td>{x.type}</td>
-          <td>{x.centerCount}</td><td>{x.status.replaceAll("_"," ")}</td><td>
-            <button type="button" disabled={busy||uncertain||detailLoading||loading} onClick={()=>void open(x.providerRef)}>View draft</button>
-          </td></tr>)}
-      </tbody></table></div>
+      <div className="cg14-reg-card">
+        <div className="cg14-reg-head">
+          <h3><Building2 size={16} aria-hidden="true"/> Provider Directory ({list.length})</h3>
+          <div className="cg-hcard-actions">
+            {canVerify&&<Link className="cg-hpill-btn" href="/admin/health-network/reviews"><ClipboardCheck size={14} aria-hidden="true"/> Review Queue</Link>}
+            {canManage&&<button type="button" className="cg-hpill-btn cg-hpill-btn--mint" disabled={busy||uncertain||detailLoading} onClick={()=>{
+              detailRequest.current++;activeProvider.current="";setMode("create");setSelected(null);setCenterEditor(null);
+              setProvider(emptyProvider());setCenters([blankCenter()]);
+              setError("");setNotice("");setUncertain(false);key.current="";
+            }}><Plus size={14} aria-hidden="true"/> Add provider</button>}
+          </div>
+        </div>
+        <div className="table-wrap cg14-dir-table-wrap"><table className="role-table cg14-dir-table"><thead><tr><th>Organization</th><th>Type</th>
+          <th>Centers</th><th>Status</th><th style={{textAlign:"right"}}>Action</th></tr></thead><tbody>
+          {list.map(x=><tr key={x.providerRef}>
+            <td data-label="Organization"><strong>{x.name}</strong></td>
+            <td data-label="Type"><span className="cg14-type-tag">{x.type.replaceAll("_"," ")}</span></td>
+            <td data-label="Centers"><strong style={{fontVariantNumeric:"tabular-nums"}}>{x.centerCount}</strong></td>
+            <td data-label="Status"><span className={statusBadgeClass(x.status)}>{x.status.replaceAll("_"," ")}</span></td>
+            <td data-label="Action" style={{textAlign:"right"}}>
+              <button type="button" className="cg14-view-btn" disabled={busy||uncertain||detailLoading||loading} onClick={()=>void open(x.providerRef)}><Eye size={14} aria-hidden="true"/> View draft</button>
+            </td></tr>)}
+        </tbody></table></div>
+      </div>
       {nextListOffset!==null&&<div className="toolbar">
         <button type="button" disabled={listPageLoading||loading}
           onClick={()=>void loadMoreProviders()}>

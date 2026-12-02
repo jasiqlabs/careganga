@@ -85,7 +85,7 @@ export class MembershipApprovalService{
   return {source:s.source_snapshot.record as Record<string,unknown>,files:files.map(f=>({classification:f.classification,fileRef:f.fileRef,fileVersion:f.fileVersion,verified:!f.revoked&&f.currentVersion===f.fileVersion&&f.actualHash===f.sha256&&f.scan==="CLEAN_VERIFIED"}))};
  }
  async inbox(token:string,q:unknown){
-  const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo","branch","state","feeClass"]);
+  const a=await this.reviewer(token),x=object(q,["status","offset","q","category","payment","submittedFrom","submittedTo","branch","state","feeClass","plan"]);
   const status=pick(x.status??"ALL",["ALL","PENDING","SUBMITTED","IN_REVIEW","APPROVED","PENDING_OWNER","RETURNED","REJECTED","OWNER_COMPLETED"] as const,"status");
   const category=pick(x.category??"ALL",["ALL","ANNUAL","LIFETIME","HONORARY","STUDENT","OTHER"] as const,"membership category");
   const payment=pick(x.payment??"ALL",["ALL","NOT_DUE","PENDING","GATEWAY_CAPTURED","AWAITING_BANK_VERIFICATION","VERIFIED","REFUND_PENDING","REFUND_AWAITING_BANK_VERIFICATION","REFUNDED"] as const,"payment status");
@@ -97,6 +97,7 @@ export class MembershipApprovalService{
    if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==v)throw new BadRequestException("Choose a valid "+label+" date.");
    return v;
   };
+  const plan=plain(x.plan??"",0,100,"membership plan");
   const from=submittedDate(x.submittedFrom,"start"),to=submittedDate(x.submittedTo,"end");
   const branch=x.branch?uuid(x.branch):null,state=x.state?uuid(x.state):null,feeClass=pick(x.feeClass??"ALL",["ALL","GENERAL","PAID"] as const,"fee category");
   if(from&&to&&from>to)throw new BadRequestException("The start date must be on or before the end date.");
@@ -104,7 +105,7 @@ export class MembershipApprovalService{
    await this.authority(tx,a);
    const sql=[
     'SELECT c.id AS "caseRef",c.case_number AS reference,app.application_ref AS "applicationNumber",c.account_name_snapshot AS name,c.status,c.revision,c.submitted_at AS "submittedAt",',
-    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.accepted_fee_minor::text AS "feeMinor",app.contact_mobile AS mobile,app.city,geo.display_name AS state,dist.display_name AS district',
+    'c.proposer_id<>$2 AND c.status=\'SUBMITTED\' AS "canDecide",v.name AS plan,v.category,pay.status AS "paymentStatus",app.accepted_fee_minor::text AS "feeMinor",app.contact_mobile AS mobile,app.contact_email AS email,app.city,geo.display_name AS state,dist.display_name AS district',
     'FROM cg03_case c',
     'JOIN membership_application app ON app.root_realm_id=c.realm_id AND app.id=c.membership_application_id',
     'JOIN membership_tier_version v ON v.root_realm_id=app.root_realm_id AND v.id=app.tier_version_id',
@@ -134,9 +135,10 @@ export class MembershipApprovalService{
     "AND ($10::uuid IS NULL OR app.branch_ref=$10)",
     "AND ($11::uuid IS NULL OR app.state_ref=$11)",
     "AND ($12='ALL' OR ($12='GENERAL' AND app.accepted_fee_minor=0) OR ($12='PAID' AND app.accepted_fee_minor>0))",
+    "AND ($13='' OR v.name=$13)",
     "ORDER BY c.submitted_at DESC,c.id DESC LIMIT 26 OFFSET $9"
    ].join(" ");
-   const rows=(await tx.query(sql,[a.realmId,a.accountId,status,term,category,payment,from,to,offset,branch,state,feeClass])).rows;
+   const rows=(await tx.query(sql,[a.realmId,a.accountId,status,term,category,payment,from,to,offset,branch,state,feeClass,plan])).rows;
    const stats=(await tx.query<{
     total:number;pending:number;approved:number;rejected:number;today:number;average_hours:string|null;
    }>([

@@ -859,8 +859,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      options={kinds.filter(k=>!sectionKind||k===sectionKind).map(k=>({value:k,label:k==="COMPLIANCE"?"80G / registration":k.replaceAll("_"," ")}))}
     />
     {draft.kind==="POLICY"&&<>
-     <p>Only Foundation-approved original legal wording may be published.
-      This editor does not generate or assume any policy text.</p>
+     <p>The initial footer policies are published automatically. Edit the content below and use the existing approval and publication workflow to publish updates.</p>
      <CustomDropdown
       id="cg-ext-draft-policy"
       label="Original footer policy"
@@ -889,7 +888,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
      const change=(key:string,value:unknown)=>setField(index,key,value);
      return <fieldset key={section.kind+"-"+index}>
       <legend>{section.kind==="IMPACT_GROUP"?"Impact: "+groupName.replaceAll("_"," "):
-       section.kind.replaceAll("_"," ")}</legend>
+       draft.kind==="POLICY"?"Policy section "+(index+1):section.kind.replaceAll("_"," ")}</legend>
       {typeof f.sourceEventRef==="string"?<p><strong>{str(f.heading)}</strong> · {str(f.category)}<br/>{str(f.body)}</p>:section.kind==="COMPLIANCE_FACTS"?null:<Field name="Heading" value={f.heading} onChange={v=>change("heading",v)}/>}
       {section.kind==="HERO"&&<>
        <Field name={draft.kind==="PARTNERS"?"Corporate partnership hero subtitle":"Healthcare hero subtitle"} value={f.subtitle}
@@ -1350,18 +1349,19 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
       </>}
       {section.kind==="RICH_TEXT"&&<>
        <Field name={draft.kind==="POLICY"?"Client-approved legal paragraph":"Introduction"} value={f.body} large onChange={v=>change("body",v)}/>
+       {draft.kind==="POLICY"&&<>{index===0&&<Field name="Governance badge" value={f.eyebrow} onChange={v=>change("eyebrow",v)}/>}<Field name="Additional bullet points (one per line)" large value={Array.isArray(f.highlights)?f.highlights.join("\n"):""} onChange={v=>change("highlights",v.split("\n").filter(x=>x.trim()).slice(0,6))}/>{index===0&&<><Field name="Policy effective date" value={f.policyEffectiveDate} onChange={v=>change("policyEffectiveDate",v)}/><Field name="Policy version" value={f.policyVersion} onChange={v=>change("policyVersion",v)}/><Field name="Contact card title" value={f.policyContactTitle} onChange={v=>change("policyContactTitle",v)}/><Field name="Contact card explanation" large value={f.policyContactBody} onChange={v=>change("policyContactBody",v)}/><Field name="Contact email" value={f.policyContactEmail} onChange={v=>change("policyContactEmail",v)}/></>}{canManage&&<div className="cg-cms-actions">{[-1,1].map(shift=><button key={shift} type="button" disabled={index+shift<0||index+shift>=draft.sections.length} onClick={()=>setDraft(d=>{const rows=[...d.sections];const metadataKeys=["policyEffectiveDate","policyVersion","policyContactTitle","policyContactBody","policyContactEmail"];const meta=Object.fromEntries(metadataKeys.filter(k=>rows[0].fields[k]!==undefined).map(k=>[k,rows[0].fields[k]]));const badge=rows[0].fields.eyebrow;[rows[index],rows[index+shift]]=[rows[index+shift],rows[index]];return {...d,sections:rows.map((r,i)=>{const fields={...r.fields};metadataKeys.forEach(k=>delete fields[k]);fields.eyebrow=i===0?badge:"";if(i===0)Object.assign(fields,meta);return {...r,order:i,fields};})};})}>{shift<0?"Move earlier":"Move later"}</button>)}</div>}</>}
        {draft.kind==="PARTNERS"&&<><Field name="Section label" value={f.eyebrow} onChange={v=>change("eyebrow",v)}/><Field name="Highlights (one per line, up to four)" large value={Array.isArray(f.highlights)?f.highlights.join("\n"):""} onChange={v=>change("highlights",v.split("\n").map(x=>x.trim()).filter(Boolean).slice(0,4))}/></>}
        </>}
       {section.kind==="RICH_TEXT"&&draft.kind==="POLICY"&&canManage&&
        draft.sections.length>1&&<button type="button" onClick={()=>setDraft(d=>({
-        ...d,sections:d.sections.filter((_,j)=>j!==index).map((sec,j)=>({...sec,order:j}))
+        ...d,sections:d.sections.filter((_,j)=>j!==index).map((sec,j)=>({...sec,order:j,fields:j===0&&index===0?{...sec.fields,...Object.fromEntries(Object.entries(d.sections[0].fields).filter(([key])=>key==="eyebrow"||key.startsWith("policy")))}:sec.fields}))
        }))}>Remove this policy section</button>}
      </fieldset>;
     })}
     {draft.kind==="PARTNERS"&&canManage&&draft.sections.length<8&&<button type="button" onClick={()=>setDraft(d=>({...d,sections:[...d.sections,{kind:"RICH_TEXT",order:Math.max(0,...d.sections.map(sec=>sec.order))+1,fields:{heading:"",body:"",eyebrow:"",variant:"STANDARD",highlights:[]}}]}))}>Add partnership text section</button>}
-    {draft.kind==="POLICY"&&canManage&&draft.sections.length<12&&
+    {draft.kind==="POLICY"&&canManage&&draft.sections.length<32&&
      <button type="button" onClick={()=>setDraft(d=>({...d,sections:[...d.sections,{
-      kind:"RICH_TEXT",order:d.sections.length,fields:{heading:"",body:"",
+      kind:"RICH_TEXT",order:Math.max(-1,...d.sections.map(sec=>sec.order))+1,fields:{heading:"",body:"",
        eyebrow:"",variant:"STANDARD",highlights:[]}}]}))}>
       Add legal text section</button>}
     {selected&&selected.status!=="DRAFT"&&draft.kind!=="POLICY"&&canManage&&!draft.sections.some(s=>typeof s.fields.sourceEventRef==="string")&&
