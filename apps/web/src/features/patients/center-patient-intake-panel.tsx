@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {Info,UserPlus} from "lucide-react";
 import {HealthSelect} from "../health-network/health-select";
 type Consent={available:boolean;version:string|null;text:string|null};
 type Result={virtualPatientId:string;firstName:string;lastName:string;
@@ -135,14 +136,20 @@ export function CenterPatientIntakePanel({centerRef}:{centerRef:string}){
  }
  if(!ready)return <p role="status" className="muted">Checking patient-intake permission…</p>;
  if(!allowed)return null;
- return <div className="cg14-subbox" aria-label="Center-assisted provisional patient intake">
-  <div className="cg14-subbox-head">
-    <div>
-      <h4>Register a provisional patient</h4>
-      <p className="muted">For permitted reception staff at this center. Enter only the patient&apos;s minimum
-       details after explaining the approved consent. This is not a verified patient
-       identity, an appointment, a government ID or permission to view clinical files.</p>
+ return <section className="cg14-settlement-card" aria-label="Center-assisted provisional patient intake">
+  <div className="cg14-settlement-head">
+    <div className="cg14-settlement-title">
+      <div className="cg14-settlement-title-icon" aria-hidden="true">
+        <UserPlus size={18} strokeWidth={2}/>
+      </div>
+      <h3>Register a provisional patient</h3>
     </div>
+  </div>
+  <div className="cg14-status-banner" style={{marginBottom:"14px"}}>
+    <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+    <span>For permitted reception staff at this center. Enter only the patient&apos;s minimum
+     details after explaining the approved consent. This is not a verified patient
+     identity, an appointment, a government ID or permission to view clinical files.</span>
   </div>
   {message&&<p role="status" className="notice" aria-live="polite">{message}</p>}
   {result?<div role="status" className="cg14-subbox" style={{display:"flex",flexDirection:"column",gap:"12px"}}>
@@ -265,5 +272,5 @@ export function CenterPatientIntakePanel({centerRef}:{centerRef:string}){
     </div>
    </div>}
   </div>}
- </div>;
+ </section>;
 }

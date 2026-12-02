@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {CalendarCheck,Info} from "lucide-react";
 import {ConsultationContribution} from "../healthcare-assistance/consultation-contribution";
 import {HealthSelect} from "../health-network/health-select";
 
@@ -231,14 +232,20 @@ export function CenterAssistedConsultationBooking({centerRef}:{centerRef:string}
  };
  if(loading)return <p role="status" className="muted">Checking current receptionist permission…</p>;
  if(!permission)return null;
- return <div className="cg14-subbox" aria-label="Reception-assisted consultation booking">
-  <div className="cg14-subbox-head">
-    <div>
-      <h4>Book a consultation for a verified patient</h4>
-      <p className="muted">Only your assigned center and current verified doctor schedules are available.
-       The patient must separately authorize one reservation from their own account.
-       The patient amount is shown after the actual contribution policy check; no payment is collected here.</p>
+ return <section className="cg14-settlement-card" aria-label="Reception-assisted consultation booking">
+  <div className="cg14-settlement-head">
+    <div className="cg14-settlement-title">
+      <div className="cg14-settlement-title-icon" aria-hidden="true">
+        <CalendarCheck size={18} strokeWidth={2}/>
+      </div>
+      <h3>Book a consultation for a verified patient</h3>
     </div>
+  </div>
+  <div className="cg14-status-banner" style={{marginBottom:"14px"}}>
+    <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+    <span>Only your assigned center and current verified doctor schedules are available.
+     The patient must separately authorize one reservation from their own account.
+     The patient amount is shown after the actual contribution policy check; no payment is collected here.</span>
   </div>
   {!!message&&<p role="status" className="notice" aria-live="polite">{message}</p>}
   {booking?<div className="cg14-subbox" role="status" style={{display:"flex",flexDirection:"column",gap:"10px"}}>
@@ -334,5 +341,5 @@ export function CenterAssistedConsultationBooking({centerRef}:{centerRef:string}
     </div>
    </div>}
   </>}
- </div>;
+ </section>;
 }

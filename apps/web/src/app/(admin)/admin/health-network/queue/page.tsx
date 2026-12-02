@@ -32,7 +32,10 @@ export default async function CenterQueuePage(){
   if(!allowed.has("health.visits.manage"))return <AccessDeniedView reason="Your current role cannot manage visits at a healthcare center." accountHref="/admin"/>;
   return <HealthcareAdminShell active="healthVisitQueue"
     actor={{displayName:person.displayName,roleName:person.roleName}}
-    actions={allowed}><p><Link href="/admin">Back to my account</Link></p>
+    actions={allowed}>
+    <div className="toolbar" style={{justifyContent:"flex-end",marginBottom:"10px"}}>
+     <Link className="cg-hbtn-outline" href="/admin">Back to my account</Link>
+    </div>
     <CenterVisitQueue/>
   </HealthcareAdminShell>;
  }catch(e){

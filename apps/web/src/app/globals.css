@@ -20120,3 +20120,209 @@ label.cg-hbtn-outline {
   100% { background-position: -200% 0; }
 }
 
+/* ==========================================================================
+   CG-15 Patient & Booking Management Command Center
+   ========================================================================== */
+.cg15-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (max-width: 1280px) {
+  .cg15-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 768px) {
+  .cg15-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .cg15-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.cg15-kpi-card {
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid #E2E8F0;
+}
+.cg15-kpi-card--blue { background: linear-gradient(135deg, #EFF6FF 0%, #F8FBFF 100%); border-color: #BFDBFE; }
+.cg15-kpi-card--green { background: linear-gradient(135deg, #ECFDF5 0%, #F6FEF9 100%); border-color: #A7F3D0; }
+.cg15-kpi-card--amber { background: linear-gradient(135deg, #FFFBEB 0%, #FFFEFA 100%); border-color: #FDE68A; }
+.cg15-kpi-card--purple { background: linear-gradient(135deg, #F5F3FF 0%, #FAF8FF 100%); border-color: #DDD6FE; }
+.cg15-kpi-card--slate { background: linear-gradient(135deg, #F1F5F9 0%, #F8FAFC 100%); border-color: #CBD5E1; }
+.cg15-kpi-card--coral { background: linear-gradient(135deg, #FFF7ED 0%, #FFFAF5 100%); border-color: #FED7AA; }
+
+.cg15-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cg15-kpi-icon--blue { background: rgba(37, 99, 235, 0.12); color: #2563EB; }
+.cg15-kpi-icon--green { background: rgba(4, 120, 87, 0.12); color: #047857; }
+.cg15-kpi-icon--amber { background: rgba(217, 119, 6, 0.14); color: #D97706; }
+.cg15-kpi-icon--purple { background: rgba(124, 58, 237, 0.12); color: #7C3AED; }
+.cg15-kpi-icon--slate { background: rgba(71, 85, 105, 0.12); color: #475569; }
+.cg15-kpi-icon--coral { background: rgba(234, 88, 12, 0.12); color: #EA580C; }
+
+.cg15-kpi-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cg15-kpi-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1.25;
+}
+.cg15-kpi-val {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+.cg15-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1120px) {
+  .cg15-main-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.cg15-records-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 14px;
+}
+@media (max-width: 820px) {
+  .cg15-records-split { grid-template-columns: minmax(0, 1fr); }
+}
+.cg15-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 540px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.cg15-record-card {
+  width: 100%;
+  text-align: left;
+  background: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.cg15-record-card:hover:not(:disabled) {
+  border-color: #93C5FD !important;
+  background: #F8FAFC !important;
+}
+.cg15-record-card[aria-pressed="true"] {
+  background: #EFF6FF !important;
+  border-color: #3B82F6 !important;
+  border-left: 4px solid #2563EB !important;
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.12);
+}
+.cg15-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (min-width: 1121px) {
+  .cg15-right-col {
+    position: sticky;
+    top: 16px;
+  }
+}
+.cg15-record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cg15-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.cg15-status-pill--completed { background: #DBEAFE; color: #1D4ED8; }
+.cg15-status-pill--confirmed { background: #DCFCE7; color: #15803D; }
+.cg15-status-pill--cancelled { background: #FEE2E2; color: #B91C1C; }
+.cg15-status-pill--progress { background: #FEF3C7; color: #B45309; }
+
+.cg15-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 22px;
+  margin-top: 8px;
+}
+.cg15-timeline::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: #E5E7EB;
+}
+.cg15-timeline-item {
+  position: relative;
+  font-size: 0.83rem;
+  color: #334155;
+}
+.cg15-timeline-dot {
+  position: absolute;
+  left: -21px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #94A3B8;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 0 0 1px #CBD5E1;
+}
+.cg15-timeline-dot--milestone {
+  background: #16A34A;
+  box-shadow: 0 0 0 1px #86EFAC;
+}
+.cg15-dup-warning {
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #92400E;
+}
+.cg15-dup-warning summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.86rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
