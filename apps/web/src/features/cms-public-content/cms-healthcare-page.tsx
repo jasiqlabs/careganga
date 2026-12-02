@@ -8,26 +8,34 @@ import {
   BedDouble,
   Bone,
   Building2,
+  CalendarCheck,
   Check,
   ChevronDown,
+  ChevronRight,
   Droplet,
+  ExternalLink,
   FlaskConical,
+  Headset,
+  HeartHandshake,
   HeartPulse,
+  IndianRupee,
   LayoutGrid,
   Leaf,
   MapPin,
+  MapPinned,
   Microscope,
   Pill,
   Search,
   ShieldCheck,
   Smile,
   Stethoscope,
+  X,
 } from "lucide-react";
 import type { PublicCmsPage } from "./cms-public-page";
 import type { PublicCmsNavigation } from "./cms-public-source";
 import type { PublicLabOffersResult } from "../diagnostics/public-lab-offers";
 import type { currentConsultationBenefits } from "../healthcare-assistance/public-consultation-benefits";
-import type { PublicArea } from "../health-network/public-directory-source";
+import type { DirectoryResult, PublicArea, PublicCenter } from "../health-network/public-directory-source";
 
 type ConsultationBenefitsResult = Awaited<ReturnType<typeof currentConsultationBenefits>>;
 
@@ -74,8 +82,8 @@ function getServiceIcon(title: string) {
 
 function formatPaise(minor: string): string {
   const num = Number(minor);
-  if (!Number.isFinite(num)) return "₹0";
-  return "₹" + (num / 100).toLocaleString("en-IN", { minimumFractionDigits: num % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+  if (!Number.isFinite(num)) return "â‚¹0";
+  return "â‚¹" + (num / 100).toLocaleString("en-IN", { minimumFractionDigits: num % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
 }
 
 export function CmsHealthcareView({
@@ -84,12 +92,14 @@ export function CmsHealthcareView({
   benefits,
   labOffers,
   areas = [],
+  centers,
 }: {
   page: PublicCmsPage;
   navigation?: PublicCmsNavigation | null;
   benefits?: ConsultationBenefitsResult | null;
   labOffers?: PublicLabOffersResult | null;
   areas?: PublicArea[];
+  centers?: DirectoryResult<PublicCenter> | null;
 }) {
   const categoriesSection = page.sections.find((s) => s.kind === "HEALTHCARE_CATEGORIES");
   const cf = categoriesSection?.fields ?? {};
@@ -122,17 +132,35 @@ export function CmsHealthcareView({
   const [selectedCenterType, setSelectedCenterType] = useState("");
   const [pinCode, setPinCode] = useState("");
   const [openMenu, setOpenMenu] = useState<"service" | "district" | "centerType" | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
   const searchBarRef = useRef<HTMLFormElement>(null);
 
+  const filteredCenters = useMemo(() => {
+    if (!centers || centers.state !== "READY") return [];
+    const pinTrim = pinCode.trim();
+    const districtLabel = selectedDistrict
+      ? (districts.find((d) => d.value === selectedDistrict)?.label ?? "").toLowerCase()
+      : "";
+    return centers.items.filter((c) => {
+      if (selectedCenterType && c.type !== selectedCenterType) return false;
+      if (pinTrim && !c.pinCode.startsWith(pinTrim)) return false;
+      if (districtLabel && !c.address.toLowerCase().includes(districtLabel)) return false;
+      return true;
+    });
+  }, [centers, selectedCenterType, pinCode, selectedDistrict, districts]);
+
   useEffect(() => {
-    if (!openMenu) return;
+    if (!openMenu && !mapOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (searchBarRef.current && !searchBarRef.current.contains(e.target as Node)) {
+      if (openMenu && searchBarRef.current && !searchBarRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenu(null);
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+        setMapOpen(false);
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -140,7 +168,7 @@ export function CmsHealthcareView({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [openMenu]);
+  }, [openMenu, mapOpen]);
 
   const selectedStateRef = useMemo(() => {
     if (!selectedDistrict) return "";
@@ -156,13 +184,186 @@ export function CmsHealthcareView({
   const sectionHeading = str(cf.heading);
   const sectionIntro = str(cf.intro);
 
+  // Dynamic Doctor Consultation metric from CG-17 approved policies
+  const doctorMetric = useMemo(() => {
+    if (benefits?.state !== "READY" || benefits.items.length === 0) {
+      return { top: "Policy", bottom: "At Booking" };
+    }
+    const percentRates = benefits.items
+      .filter((i) => i.mode === "PERCENT" && i.percentBasisPoints !== null)
+      .map((i) => Math.round((i.percentBasisPoints ?? 0) / 100));
+    if (percentRates.length > 0) {
+      const maxPct = Math.max(...percentRates);
+      const minPct = Math.min(...percentRates);
+      return {
+        top: minPct === maxPct ? `${maxPct}%` : `Upto ${maxPct}%`,
+        bottom: "Contribution",
+      };
+    }
+    const fixedAmounts = benefits.items
+      .filter((i) => i.mode === "FIXED" && i.fixedSupportMinor !== null)
+      .map((i) => Number(i.fixedSupportMinor ?? 0))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (fixedAmounts.length > 0) {
+      const maxFixed = Math.max(...fixedAmounts);
+      return {
+        top: `Upto ${formatPaise(String(maxFixed))}`,
+        bottom: "Contribution",
+      };
+    }
+    return { top: "Policy", bottom: "At Booking" };
+  }, [benefits]);
+
+  // Dynamic Lab Test & Diagnostics metric from CG-16 approved lab offers
+  const labMetric = useMemo(() => {
+    if (labOffers?.state !== "READY" || labOffers.items.length === 0) {
+      return { top: "Approved", bottom: "Lab Rates" };
+    }
+    const discounts = labOffers.items
+      .map((o) => {
+        const base = Number(o.basePriceMinor);
+        const patient = Number(o.patientPriceMinor);
+        if (!Number.isFinite(base) || base <= 0 || !Number.isFinite(patient) || patient >= base) return 0;
+        return Math.round(((base - patient) / base) * 100);
+      })
+      .filter((d) => d > 0);
+    if (discounts.length > 0) {
+      const maxDiscount = Math.max(...discounts);
+      return { top: `Upto ${maxDiscount}%`, bottom: "Discount" };
+    }
+    return { top: "Approved", bottom: "Lab Rates" };
+  }, [labOffers]);
+
   const labsHref = "/health-network/lab-tests";
 
   return (
     <div className="cg-hc-root">
-      {/* 1. Compact Single-Row Horizontal Search Bar */}
+      {/* 1. Top Two-Column Split Hero Banner + Compact Search Bar */}
       <div className="cg-hc-body cg-hc-body-compact">
         <div className="cg-hc-container">
+          <section className="cg-hc-split-hero" aria-label="CareGanga Healthcare Assistance Overview">
+            {/* Left Banner Card (~55% / 7 cols) */}
+            <div className="cg-hc-hero-left">
+              <div className="cg-hc-hero-left-content">
+                <h1 className="cg-hc-split-title">
+                  CareGanga
+                  <span>Healthcare Assistance</span>
+                </h1>
+                <p className="cg-hc-split-sub">
+                  A Complete Healthcare Network with Trusted &amp; Partner Services
+                </p>
+                <ul className="cg-hc-split-checklist">
+                  <li>
+                    <span className="cg-hc-check-dot" aria-hidden="true">
+                      <Check size={11} strokeWidth={3} />
+                    </span>
+                    <span>Verified Centers &amp; Professionals</span>
+                  </li>
+                  <li>
+                    <span className="cg-hc-check-dot" aria-hidden="true">
+                      <Check size={11} strokeWidth={3} />
+                    </span>
+                    <span>Affordable &amp; Quality Care</span>
+                  </li>
+                  <li>
+                    <span className="cg-hc-check-dot" aria-hidden="true">
+                      <Check size={11} strokeWidth={3} />
+                    </span>
+                    <span>Foundation Contribution &amp; Discount</span>
+                  </li>
+                  <li>
+                    <span className="cg-hc-check-dot" aria-hidden="true">
+                      <Check size={11} strokeWidth={3} />
+                    </span>
+                    <span>Easy Online Booking &amp; Support</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="cg-hc-hero-left-media">
+                <img
+                  src="/images/healthcare-hero-doctor-patient.jpg"
+                  alt="CareGanga doctor speaking with an elderly patient"
+                />
+              </div>
+
+              <svg
+                className="cg-hc-hero-wave"
+                viewBox="0 0 800 90"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M0,45 C180,95 430,15 800,62 L800,90 L0,90 Z"
+                  fill="url(#cgHcGoldWave)"
+                />
+                <defs>
+                  <linearGradient id="cgHcGoldWave" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#eab308" />
+                    <stop offset="55%" stopColor="#facc15" />
+                    <stop offset="100%" stopColor="#fde047" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+
+            {/* Right Banner Card: CareGanga Contribution & Discount (~45% / 5 cols) */}
+            <div className="cg-hc-hero-right">
+              <div className="cg-hc-contrib-head">
+                <span className="cg-hc-contrib-head-ico" aria-hidden="true">
+                  <HeartHandshake size={28} strokeWidth={2.2} />
+                </span>
+                <h2>CareGanga Contribution &amp; Discount</h2>
+              </div>
+
+              <div className="cg-hc-contrib-grid">
+                <div className="cg-hc-contrib-col">
+                  <span className="cg-hc-contrib-ico cg-ico-green" aria-hidden="true">
+                    <Stethoscope size={40} strokeWidth={2.2} />
+                  </span>
+                  <span className="cg-hc-contrib-label">Doctor Consultation</span>
+                  <div className="cg-hc-contrib-pill">
+                    <strong>{doctorMetric.top}</strong>
+                    <span>{doctorMetric.bottom}</span>
+                  </div>
+                </div>
+
+                <div className="cg-hc-contrib-col">
+                  <span className="cg-hc-contrib-ico cg-ico-blue" aria-hidden="true">
+                    <FlaskConical size={40} strokeWidth={2.2} />
+                  </span>
+                  <span className="cg-hc-contrib-label">Lab Test &amp; Diagnostics</span>
+                  <div className="cg-hc-contrib-pill">
+                    <strong>{labMetric.top}</strong>
+                    <span>{labMetric.bottom}</span>
+                  </div>
+                </div>
+
+                <div className="cg-hc-contrib-col">
+                  <span className="cg-hc-contrib-ico cg-ico-green" aria-hidden="true">
+                    <Pill size={40} strokeWidth={2.2} />
+                  </span>
+                  <span className="cg-hc-contrib-label">Medicine Order</span>
+                  <div className="cg-hc-contrib-pill">
+                    <strong>Partner</strong>
+                    <span>Listing</span>
+                  </div>
+                </div>
+
+                <div className="cg-hc-contrib-col">
+                  <span className="cg-hc-contrib-ico cg-ico-purple" aria-hidden="true">
+                    <BedDouble size={40} strokeWidth={2.2} />
+                  </span>
+                  <span className="cg-hc-contrib-label">Nursing &amp; OT Services</span>
+                  <div className="cg-hc-contrib-pill">
+                    <strong>Partner</strong>
+                    <span>Listing</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section className="cg-hc-searchbar-wrap" aria-label="Find and book healthcare service">
             <form
               ref={searchBarRef}
@@ -461,6 +662,177 @@ export function CmsHealthcareView({
             </section>
           )}
 
+          {/* 3B. Full-Width Horizontal Trust Strip & Map Action Bar */}
+          <section className="cg-hc-trust-strip" aria-label="CareGanga Healthcare Guarantees and Map">
+            <div className="cg-hc-trust-items">
+              <div className="cg-hc-trust-item">
+                <ShieldCheck size={24} strokeWidth={2} className="cg-hc-trust-ico" aria-hidden="true" />
+                <span className="cg-hc-trust-text">
+                  <span>Verified</span>
+                  <span>Partners</span>
+                </span>
+              </div>
+
+              <div className="cg-hc-trust-item">
+                <BadgePercent size={24} strokeWidth={2} className="cg-hc-trust-ico" aria-hidden="true" />
+                <span className="cg-hc-trust-text">
+                  <span>Foundation</span>
+                  <span>Contribution</span>
+                </span>
+              </div>
+
+              <div className="cg-hc-trust-item">
+                <span className="cg-hc-trust-rupee" aria-hidden="true">
+                  <IndianRupee size={13} strokeWidth={2.4} />
+                </span>
+                <span className="cg-hc-trust-text">
+                  <span>Affordable</span>
+                  <span>Healthcare</span>
+                </span>
+              </div>
+
+              <div className="cg-hc-trust-item">
+                <CalendarCheck size={24} strokeWidth={2} className="cg-hc-trust-ico" aria-hidden="true" />
+                <span className="cg-hc-trust-text">
+                  <span>Easy</span>
+                  <span>Online Booking</span>
+                </span>
+              </div>
+
+              <div className="cg-hc-trust-item">
+                <MapPin size={24} strokeWidth={2} className="cg-hc-trust-ico" aria-hidden="true" />
+                <span className="cg-hc-trust-text">
+                  <span>Multiple</span>
+                  <span>Centers</span>
+                </span>
+              </div>
+
+              <div className="cg-hc-trust-item">
+                <Headset size={24} strokeWidth={2} className="cg-hc-trust-ico" aria-hidden="true" />
+                <span className="cg-hc-trust-text">
+                  <span>Dedicated</span>
+                  <span>Support</span>
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="cg-hc-map-cta"
+              onClick={() => setMapOpen(true)}
+            >
+              <MapPinned size={19} strokeWidth={2} className="cg-hc-map-cta-ico" aria-hidden="true" />
+              <span>View All Centers on Map</span>
+              <ChevronRight size={16} strokeWidth={2.4} className="cg-hc-map-cta-chev" aria-hidden="true" />
+            </button>
+          </section>
+
+          {mapOpen && (
+            <div
+              className="cg-hc-map-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cg-hc-map-modal-title"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setMapOpen(false);
+              }}
+            >
+              <div className="cg-hc-map-modal">
+                <div className="cg-hc-map-modal-head">
+                  <div>
+                    <h2 id="cg-hc-map-modal-title">Verified Healthcare Centers</h2>
+                    <p>
+                      {centers?.state === "READY"
+                        ? `${filteredCenters.length} verified partner center${filteredCenters.length === 1 ? "" : "s"} from live directory`
+                        : "Live center directory"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="cg-hc-map-close"
+                    aria-label="Close centers map view"
+                    onClick={() => setMapOpen(false)}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="cg-hc-map-modal-body">
+                  {!centers || centers.state !== "READY" ? (
+                    <div className="cg-hc-map-empty">
+                      <p>Live center coordinates are temporarily unavailable. Please try again or browse the directory.</p>
+                      <Link href="/health-network?tab=centers" className="cg-hc-cat-cta" style={{ maxWidth: 220 }}>
+                        <span>Open Centers Directory</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : filteredCenters.length === 0 ? (
+                    <div className="cg-hc-map-empty">
+                      <p>No verified centers match your current filter selection.</p>
+                      <Link href="/health-network?tab=centers" className="cg-hc-cat-cta" style={{ maxWidth: 220 }}>
+                        <span>View All Centers</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="cg-hc-map-list">
+                      {filteredCenters.map((c) => {
+                        const mapUrl =
+                          typeof c.latitude === "number" && typeof c.longitude === "number"
+                            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${c.latitude},${c.longitude}`)}`
+                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${c.centerName} ${c.address} ${c.pinCode}`)}`;
+                        return (
+                          <article key={c.slug} className="cg-hc-map-card">
+                            <div className="cg-hc-map-card-top">
+                              <div>
+                                <h3>{c.centerName}</h3>
+                                <p className="cg-hc-map-provider">{c.providerName}</p>
+                              </div>
+                              <span className="cg-hc-map-type">{c.type.replaceAll("_", " ")}</span>
+                            </div>
+
+                            <p className="cg-hc-map-addr">
+                              <MapPin size={14} aria-hidden="true" />
+                              <span>{c.address} â€” {c.pinCode}</span>
+                            </p>
+
+                            {c.declaredServices.length > 0 && (
+                              <div className="cg-hc-map-tags">
+                                {c.declaredServices.slice(0, 4).map((svc) => (
+                                  <span key={svc} className="cg-hc-map-tag">{svc}</span>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="cg-hc-map-actions">
+                              <a
+                                href={mapUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="cg-hc-map-btn-outline"
+                              >
+                                <ExternalLink size={14} aria-hidden="true" />
+                                <span>Open in Google Maps</span>
+                              </a>
+                              <Link
+                                href={`/healthcare/centers/${encodeURIComponent(c.slug)}`}
+                                className="cg-hc-map-btn-primary"
+                                onClick={() => setMapOpen(false)}
+                              >
+                                <span>Book Now</span>
+                                <ArrowRight size={14} aria-hidden="true" />
+                              </Link>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 4. Approved Consultation Benefits (from Backend API) */}
           {benefits?.state === "READY" && benefits.items.length > 0 && (
             <section
@@ -490,8 +862,8 @@ export function CmsHealthcareView({
                       {item.mode === "PERCENT" && item.percentBasisPoints !== null
                         ? `${(item.percentBasisPoints / 100).toFixed(2)}% possible Foundation contribution`
                         : `Fixed possible Foundation contribution of ${formatPaise(item.fixedSupportMinor ?? "0")}`}
-                      {` · Max ${formatPaise(item.maximumSupportMinor)}`}
-                      {item.feeMinor !== null ? ` · Fee ${formatPaise(item.feeMinor)}` : ""}
+                      {` Â· Max ${formatPaise(item.maximumSupportMinor)}`}
+                      {item.feeMinor !== null ? ` Â· Fee ${formatPaise(item.feeMinor)}` : ""}
                     </p>
                     <Link
                       href={"/healthcare/centers/" + encodeURIComponent(item.centerSlug)}
