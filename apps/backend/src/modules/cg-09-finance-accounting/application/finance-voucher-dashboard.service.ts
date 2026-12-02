@@ -14,7 +14,7 @@ export class FinanceVoucherDashboardService{
   const actor=await this.sessions.requireAction(bearer,"finance.vouchers.view");
   const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
   const totals=await this.db.query<{total:number;pending:number;approved:number;
-   rejected:number;paid:number;posted:number;totalMinor:string;pendingMinor:string;
+   rejected:number;paid:number;posted:number;draft:number;returned:number;approvedOnly:number;paymentRequested:number;paidOnly:number;totalMinor:string;pendingMinor:string;
    approvedMinor:string;paidMinor:string}>(`
    SELECT count(*)::int AS total,
     count(*) FILTER(WHERE status='SUBMITTED')::int AS pending,
@@ -22,6 +22,11 @@ export class FinanceVoucherDashboardService{
     count(*) FILTER(WHERE status='REJECTED')::int AS rejected,
     count(*) FILTER(WHERE status IN('PAID_VERIFIED','POSTED') AND voucher_type IN('PAYMENT','CONTRA'))::int AS paid,
     count(*) FILTER(WHERE status='POSTED')::int AS posted,
+    count(*) FILTER(WHERE status='DRAFT')::int AS draft,
+    count(*) FILTER(WHERE status='RETURNED')::int AS returned,
+    count(*) FILTER(WHERE status='APPROVED')::int AS "approvedOnly",
+    count(*) FILTER(WHERE status='PAYMENT_REQUESTED')::int AS "paymentRequested",
+    count(*) FILTER(WHERE status='PAID_VERIFIED')::int AS "paidOnly",
     COALESCE(sum(total_minor),0)::text AS "totalMinor",
     COALESCE(sum(total_minor) FILTER(WHERE status='SUBMITTED'),0)::text AS "pendingMinor",
     COALESCE(sum(total_minor) FILTER(WHERE status IN('APPROVED','POSTED')),0)::text AS "approvedMinor",

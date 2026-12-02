@@ -56,6 +56,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [searchInput,setSearchInput]=useState("");
  const [search,setSearch]=useState("");
  const listGeneration=useRef(0);
+ const [dashboardRevision,setDashboardRevision]=useState(0);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
@@ -84,7 +85,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [notFound,setNotFound]=useState(false);
  const refresh=useCallback(async()=>{
   const generation=++listGeneration.current;
-  setLoading(true);setError("");
+  setLoading(true);setError("");setDashboardRevision(n=>n+1);
   try{
    const params=new URLSearchParams({offset:String(offset),status:statusFilter,type:typeFilter,q:search});
    const res=await fetch("/api/finance/vouchers/drafts?"+params,{cache:"no-store"});
@@ -273,7 +274,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
     <button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button>
     {canManage&&<button className="primary" onClick={start} type="button">+ Create New Voucher</button>}
    </div></div>
-  <FinanceVoucherDashboard onRefresh={()=>void refresh()}/>
+  <FinanceVoucherDashboard refreshKey={dashboardRevision} onRefresh={()=>void refresh()}/>
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setSearch(searchInput.trim());}}>
    <label className="cg-fin-field">Search vouchers<input type="search" maxLength={80} value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="Voucher number, payee or purpose"/></label>
    <label className="cg-fin-field">Voucher type<select value={typeFilter} onChange={e=>{setOffset(0);setTypeFilter(e.target.value);}}>{["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(v=><option key={v} value={v}>{v==="ALL"?"All types":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>

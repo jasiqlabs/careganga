@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 type Stats={total:number;pending:number;approved:number;rejected:number;
- paid:number;posted:number;totalMinor:string;pendingMinor:string;
+ paid:number;posted:number;draft:number;returned:number;approvedOnly:number;paymentRequested:number;paidOnly:number;totalMinor:string;pendingMinor:string;
  approvedMinor:string;paidMinor:string};
 type Month={month:string;count:number;totalMinor:string};
 type Category={category:string;count:number;totalMinor:string};
@@ -13,8 +13,7 @@ const format=(value:string)=>{
    "."+(v%100n).toString().padStart(2,"0");
  }catch{return "Amount unavailable";}
 };
-const percent=(part:number,total:number)=>total>0?Math.round(part*100/total):0;
-export function FinanceVoucherDashboard({onRefresh}:{onRefresh?:()=>void}){
+export function FinanceVoucherDashboard({onRefresh,refreshKey=0}:{onRefresh?:()=>void;refreshKey?:number}){
  const [data,setData]=useState<Dashboard|null>(null);
  const [loading,setLoading]=useState(true);
  const [issue,setIssue]=useState("");
@@ -40,7 +39,7 @@ export function FinanceVoucherDashboard({onRefresh}:{onRefresh?:()=>void}){
    finally{if(live)setLoading(false);}
   })();
   return()=>{live=false;};
- },[revision]);
+ },[revision,refreshKey]);
  const totals=data?.cards;
  const months=data?.monthly??[];
  const categories=data?.categories??[];
@@ -63,12 +62,21 @@ export function FinanceVoucherDashboard({onRefresh}:{onRefresh?:()=>void}){
   {name:"Payment proof recorded",value:String(totals.paid),description:"Separate money verification"},
   {name:"Total voucher amount",value:format(totals.totalMinor),description:"Includes unposted draft values"}
  ]:[];
+ const statusSlices=totals?[
+  {label:"Draft",count:totals.draft,color:"#94A3B8"},{label:"Pending approval",count:totals.pending,color:"#ECA62C"},
+  {label:"Approved",count:totals.approvedOnly,color:"#18A775"},{label:"Returned",count:totals.returned,color:"#A855F7"},
+  {label:"Rejected",count:totals.rejected,color:"#DC2626"},{label:"Payment requested",count:totals.paymentRequested,color:"#0891B2"},
+  {label:"Payment verified",count:totals.paidOnly,color:"#1E53DC"},{label:"Posted",count:totals.posted,color:"#166534"}
+ ]:[];
+ const validStatus=Boolean(totals&&statusSlices.every(s=>Number.isInteger(s.count)&&s.count>=0)&&statusSlices.reduce((n,s)=>n+s.count,0)===totals.total);
+ let statusRun=0;
+ const statusStops=validStatus&&totals&&totals.total>0?statusSlices.filter(s=>s.count>0).map(s=>{const start=statusRun;statusRun+=s.count*100/totals.total;return `${s.color} ${start}% ${statusRun}%`;}).join(","):null;
  return <section className="cg-fin-voucher-dashboard" aria-label="Original Finance voucher dashboard">
   <div className="cg-fin-dashboard-title">
    <div><h3>Voucher Management Dashboard</h3>
     <p>Real current-source voucher counts, review activity and amounts</p></div>
    <button type="button" disabled={loading}
-    onClick={()=>{onRefresh?.();setRevision(n=>n+1);}}>Refresh dashboard</button>
+    onClick={()=>{if(onRefresh)onRefresh();else setRevision(n=>n+1);}}>Refresh dashboard</button>
   </div>
   {loading&&<p role="status">Loading verified Finance voucher totals…</p>}
   {issue&&<p role="alert">{issue}</p>}
@@ -85,18 +93,11 @@ export function FinanceVoucherDashboard({onRefresh}:{onRefresh?:()=>void}){
     <article className="cg-fin-voucher-chart">
      <h4>Voucher Status Overview</h4>
      <div className="cg-fin-donut-detail">
-      <div className="cg-fin-donut" style={{background:
-       `conic-gradient(#ECA62C 0% ${percent(totals.pending,totals.total)}%,
-        #18A775 ${percent(totals.pending,totals.total)}% ${percent(totals.pending+totals.approved,totals.total)}%,
-        #1E53DC ${percent(totals.pending+totals.approved,totals.total)}% 100%)`}}>
+      <div className="cg-fin-donut" style={{background:statusStops?`conic-gradient(${statusStops})`:"#E2E8F0"}}>
        <div><strong>{totals.total}</strong><span>vouchers</span></div>
       </div>
       <div className="cg-fin-chart-legend">
-       <p>Awaiting review <strong>{totals.pending}</strong></p>
-       <p>Approved / in progress <strong>{totals.approved}</strong></p>
-       <p>Rejected <strong>{totals.rejected}</strong></p>
-       <p>Paid verified <strong>{totals.paid}</strong></p>
-       <p>Posted <strong>{totals.posted}</strong></p>
+       {validStatus?statusSlices.map(s=><p key={s.label}><span style={{color:s.color}} aria-hidden="true">● </span>{s.label}<strong>{s.count}</strong></p>):<p>Exact status breakdown unavailable. Refresh the dashboard.</p>}
       </div>
      </div>
     </article>
