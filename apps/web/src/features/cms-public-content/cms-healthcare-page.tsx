@@ -82,8 +82,8 @@ function getServiceIcon(title: string) {
 
 function formatPaise(minor: string): string {
   const num = Number(minor);
-  if (!Number.isFinite(num)) return "â‚¹0";
-  return "â‚¹" + (num / 100).toLocaleString("en-IN", { minimumFractionDigits: num % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+  if (!Number.isFinite(num)) return "\u20B90";
+  return "\u20B9" + (num / 100).toLocaleString("en-IN", { minimumFractionDigits: num % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
 }
 
 export function CmsHealthcareView({
