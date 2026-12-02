@@ -211,9 +211,9 @@ export class ProjectsService{
  /** Measured equal-weight task progress for already-scoped project records.
   * Cancelled work is excluded; unknown in-progress percentages make the aggregate unknown.
   * Project lifecycle status remains independent, and task permission is required. */
- private async withTaskProgress<T extends {ref:string}>(tx:PoolClient,a:VerifiedFoundationActor,items:T[]){
+ private async withTaskProgress<T extends {ref:string}>(tx:PoolClient,a:VerifiedFoundationActor,items:T[],exporting=false){
   if(!items.length)return items.map(v=>({...v,progressPercent:null as number|null}));
-  try{await this.identity.assertCurrent(tx,a,"projects.tasks.view");}catch(e){if(!(e instanceof ForbiddenException))throw e;return items.map(v=>({...v,progressPercent:null as number|null}));}
+  try{await this.identity.assertCurrent(tx,a,"projects.tasks.view");if(exporting)await this.identity.assertCurrent(tx,a,"projects.tasks.export");}catch(e){if(!(e instanceof ForbiddenException))throw e;return items.map(v=>({...v,progressPercent:null as number|null}));}
   const q=await tx.query<{ref:string;progressPercent:number|null}>(`SELECT t.project_id AS ref,
    CASE WHEN count(*) FILTER(WHERE t.status='IN_PROGRESS' AND t.progress_percent IS NULL)>0 THEN NULL
    ELSE round(avg(CASE WHEN t.status='COMPLETED' THEN 100 WHEN t.status IN('DRAFT','ASSIGNED') THEN COALESCE(t.progress_percent,0) ELSE t.progress_percent END))::int END AS "progressPercent"
@@ -233,7 +233,7 @@ export class ProjectsService{
    const values=[...this.scopeParams(a,s),q,category,status,priority,funding,state,district,from,to,director];
    const filters=" AND ($5='' OR strpos(lower(p.code_norm),$5)>0 OR strpos(lower(p.title),$5)>0 OR strpos(lower(a.display_name),$5)>0 OR strpos(lower(p.location_label),$5)>0) AND ($6='' OR lower(p.category)=lower($6)) AND ($7='ALL' OR p.status=$7) AND ($8='ALL' OR p.priority=$8) AND ($9='' OR strpos(lower(p.funding_source),lower($9))>0) AND ($10::uuid IS NULL OR p.state_ref=$10) AND ($11::uuid IS NULL OR p.district_ref=$11) AND ($12::date IS NULL OR p.planned_start>=$12) AND ($13::date IS NULL OR p.planned_end<=$13) AND ($14::uuid IS NULL OR p.owner_account_ref=$14)";
    const page=summaryOnly&&!exporting?{rows:[]}:await tx.query("SELECT "+projection+joins+" WHERE "+scope+filters+" ORDER BY p.updated_at DESC,p.id DESC LIMIT $15 OFFSET $16",[...values,exporting?501:26,offset]);
-   const items=await this.withTaskProgress(tx,a,page.rows.slice(0,exporting?500:25));
+   const items=await this.withTaskProgress(tx,a,page.rows.slice(0,exporting?500:25),exporting);
    if(exporting){await this.auditExport(tx,a,"PROJECTS",mine,items.length,query);const columns=["code","title","category","status","priority","owner","branch","state","district","location","fundingSource","plannedStart","plannedEnd","plannedBudgetMinor","progressPercent"];return {csv:[columns,...items.map(row=>columns.map(c=>row[c]))].map(row=>row.map(csvCell).join(",")).join("\r\n"),rows:items.length,hasMore:page.rows.length>500};}
    const counts=(await tx.query("SELECT count(*)::integer AS total,count(*) FILTER(WHERE p.status='ACTIVE')::integer AS active,count(*) FILTER(WHERE p.status='ON_HOLD')::integer AS hold,count(*) FILTER(WHERE p.status='COMPLETED')::integer AS completed,count(*) FILTER(WHERE p.status='CANCELLED')::integer AS cancelled,count(*) FILTER(WHERE p.status IN('DRAFT','PLANNED'))::integer AS planned,COALESCE(sum(p.planned_budget_minor),0)::text AS \"plannedBudgetMinor\""+joins+" WHERE "+scope+filters,values)).rows[0];
    const categories=summaryOnly?[]:(await tx.query("SELECT p.category AS label,count(*)::integer AS count"+joins+" WHERE "+scope+filters+" GROUP BY p.category ORDER BY count DESC,label LIMIT 8",values)).rows;
