@@ -1,0 +1,23 @@
+/* Scoped guided operations UI. Hidden workflow panels stay mounted to retain retry keys and in-progress form state. */
+.workspace{display:grid;gap:14px;min-width:0;color:var(--cg-text,#192437)}
+.workspace [hidden],.financeSections[hidden],.financeSections [hidden]{display:none!important}
+.selector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.flowChoice{display:flex;align-items:center;text-align:left;gap:12px;border:1px solid var(--cg-border,#e1e6ed);background:var(--cg-surface,#fff);border-radius:11px;padding:14px;min-height:76px;color:inherit;cursor:pointer;font:inherit}
+.flowChoice>svg{color:#64748b;flex-shrink:0}.flowChoice span{display:grid;gap:4px;min-width:0}.flowChoice strong{font-size:13px}.flowChoice small{font-size:11px;color:#64748b;line-height:1.4}
+.flowChoice[aria-pressed=true]{border-color:#5144ed;background:#f5f3ff;color:#4338ca;box-shadow:0 0 0 1px #5144ed}.flowChoice[aria-pressed=true]>svg{color:#5144ed}
+.flowChoice:disabled{opacity:.6;cursor:not-allowed}
+.guide{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 17px;background:var(--cg-surface,#fff);border:1px solid var(--cg-border,#e1e6ed);border-radius:11px;flex-wrap:wrap}
+.guide strong{font-size:15px}.guide p{font-size:12px;color:#64748b;margin:4px 0 0}.guide ol{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:0;margin:0;list-style:none}.guide li{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600}.guide li span{display:grid;place-items:center;background:#eeebff;color:#5036ef;border-radius:50%;width:24px;height:24px;font-size:11px;flex-shrink:0}
+.operations,.financeSections{display:grid;gap:12px;min-width:0}
+.operations h2{font-size:16px!important;margin:0}.operations h3{font-size:14px;margin:4px 0}.operations p{font-size:13px;line-height:1.55;margin:0;max-width:84ch;color:var(--cg-muted,#64748b)}
+.operations :is(input:not([type=checkbox]),select,textarea){box-sizing:border-box;min-height:40px!important;padding:9px 11px!important;font-size:13px;max-width:100%;border-color:var(--cg-border,#dce2eb)!important}
+.operations form{max-width:850px;width:100%;border-top:1px solid var(--cg-border,#e6e9ef);padding-top:14px;margin-top:5px}
+.operations button{justify-self:start;max-width:100%;width:fit-content;min-height:38px!important;padding:8px 13px!important;font-size:12px;font-weight:600;line-height:1.4;border-radius:8px!important}
+.operations button[type=button]{border:1px solid #dce3ed!important;background:var(--cg-surface,#fff)!important;color:#334155!important}
+.operations button[type=submit]{background:#5144ed!important;color:#fff!important;border:1px solid #5144ed!important}
+.operations button:disabled{opacity:.5;cursor:not-allowed}.operations label{max-width:850px}.operations textarea{resize:vertical}.operations a{color:#4338ca;font-weight:600}
+.next{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #e0e6ef;border-radius:11px;background:var(--cg-surface,#fff);color:inherit}.next>svg{color:#5144ed;flex-shrink:0}.next h3{font-size:14px;margin:0 0 5px}.next p{font-size:13px;line-height:1.55;margin:0;color:var(--cg-muted,#64748b)}.next button{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:7px 11px;background:#f4f2ff;color:#4338ca;border:1px solid #ddd6fe;border-radius:7px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.operations .success,.success{padding:11px 14px;border-radius:8px;color:#087443;background:#eaf8ef;font-size:13px;max-width:none}.operations .error,.error{padding:11px 14px;border-radius:8px;color:#b42318;background:#fff1f1;font-size:13px;max-width:none}
+.workspace :is(button,a,input,select,textarea):focus-visible{outline:2px solid #5144ed;outline-offset:2px}
+@media(max-width:950px){.selector{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.selector{grid-template-columns:1fr}.flowChoice{min-height:58px;padding:10px}.guide{padding:12px;gap:12px}.guide ol{gap:9px;align-items:flex-start;flex-direction:column}.operations button{max-width:100%;white-space:normal}.next{padding:12px}}
