@@ -12,13 +12,20 @@ export type UploadInput={
   objectKey:string;requestKey:string;mime:string;sizeBytes:number;
   sha256:string;expiresAt:string;
 };
-const allowedMime=new Set(["application/pdf","image/jpeg","image/png","image/webp","video/mp4"]);
-// CMS short MP4 up to 25 MB; private visit MP4 up to 10 MB, same byte/scan gate.
+const DOC_MIME="application/msword";
+const DOCX_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLS_MIME="application/vnd.ms-excel";
+const XLSX_MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const deptOnlyMime=new Set([DOC_MIME,DOCX_MIME,XLS_MIME,XLSX_MIME,"text/csv","text/plain"]);
+const allowedMime=new Set(["application/pdf","image/jpeg","image/png","image/webp","video/mp4",...deptOnlyMime]);
+// CMS short MP4 up to 25 MB; department compliance up to 15 MB; other private files up to 10 MB.
+const isDeptKey=(key:string)=>key.startsWith("careganga/private/cg19/department/");
 const maxFor=(key:string,mime:string)=>
  key.startsWith("careganga/private/cg19/cms/")&&mime==="video/mp4"?
-  25*1024*1024:10*1024*1024;
+  25*1024*1024:isDeptKey(key)?15*1024*1024:10*1024*1024;
 const supported=(key:string,mime:string)=>allowedMime.has(mime)&&
- (mime!=="video/mp4"||key.startsWith("careganga/private/cg19/cms/")||key.startsWith("careganga/private/cg19/visit/"));
+ (mime!=="video/mp4"||key.startsWith("careganga/private/cg19/cms/")||key.startsWith("careganga/private/cg19/visit/"))&&
+ (!deptOnlyMime.has(mime)||isDeptKey(key));
 const SHA=/^[a-f0-9]{64}$/;
 const validKey=(key:string)=>
   typeof key==="string"&&key.startsWith("careganga/private/cg19/")&&
@@ -26,7 +33,11 @@ const validKey=(key:string)=>
 export const digest=(bytes:Buffer)=>
   createHash("sha256").update(bytes).digest("hex");
 export function byteSignatureMatches(bytes:Buffer,mime:string):boolean{
-  if(!Buffer.isBuffer(bytes)||bytes.length<12)return false;
+  if(!Buffer.isBuffer(bytes)||bytes.length<1)return false;
+  if(mime==="text/csv"||mime==="text/plain"){
+    return bytes.length<=15*1024*1024&&!bytes.includes(0)&&!bytes.toString("utf8").includes("\uFFFD");
+  }
+  if(bytes.length<12)return false;
   if(mime==="application/pdf")
     return bytes.subarray(0,5).equals(Buffer.from("%PDF-"))&&
       bytes.subarray(Math.max(0,bytes.length-2048))
@@ -40,6 +51,15 @@ export function byteSignatureMatches(bytes:Buffer,mime:string):boolean{
   if(mime==="image/webp")
     return bytes.toString("ascii",0,4)==="RIFF"&&
       bytes.toString("ascii",8,12)==="WEBP";
+  if(mime===DOC_MIME||mime===XLS_MIME)
+    return bytes.length>=512&&bytes.subarray(0,8).equals(
+      Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]));
+  if(mime===DOCX_MIME||mime===XLSX_MIME){
+    const isZip=bytes.length>=100&&bytes.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04]))&&
+      bytes.subarray(Math.max(0,bytes.length-65558)).includes(Buffer.from([0x50,0x4b,0x05,0x06]));
+    if(!isZip)return false;
+    return mime===DOCX_MIME?bytes.includes(Buffer.from("word/")):bytes.includes(Buffer.from("xl/"));
+  }
   if(mime==="video/mp4"){
     // ISO BMFF: require a finite ftyp box and accepted MP4-compatible brand.
     const size=bytes.readUInt32BE(0),brand=bytes.toString("ascii",8,12);
@@ -117,7 +137,7 @@ export abstract class VerifiedPrivateStorage extends PrivateObjectStorage{
     if(!validKey(request.objectKey)||typeof request.objectVersion!=="string"||
       !Number.isSafeInteger(request.maxBytes)||request.maxBytes<1||
       request.maxBytes>(request.objectKey.startsWith("careganga/private/cg19/cms/")?
-         25*1024*1024:10*1024*1024))
+         25*1024*1024:isDeptKey(request.objectKey)?15*1024*1024:10*1024*1024))
       throw new BadRequestException("Invalid private file");
     const file=await this.loadVersion(request.objectKey,request.objectVersion,
       request.maxBytes);

@@ -16,6 +16,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import { identityRequest } from "../identity-access/http-client";
+import {NativeProjectCoverPanel} from "../projects/native-project-cover-panel";
+import {FinanceNativeBudgets} from "../finance-accounting/finance-native-budgets";
 import {
   IconArrowLeft,
   IconCheckCircle,
@@ -70,6 +72,7 @@ type Area = {
 
 type Dept = {
   departmentRef: string;
+  departmentCode?: string;
   name: string;
   kind: string;
   description: string;
@@ -81,13 +84,29 @@ type Dept = {
   geographyRef: string | null;
   headAccountRef: string | null;
   headDisplayName: string | null;
+  parentName?: string | null;
+  assignedOfficeholders?: number;
 };
+
+type DepartmentChild = { departmentRef:string; name:string; kind:string; active:boolean };
+type DepartmentBranch = { branchRef:string;branchName:string;branchCode:string;status:string;linkRef:string|null;linkedAt:string|null };
+type DepartmentDetail = {department:Dept;qrMatrix:boolean[][];subdepartments:DepartmentChild[];moreSubdepartments:boolean};
+type BranchAssociationPage = {branches:DepartmentBranch[];nextOffset:number|null};
+
+type DepartmentProject={ref:string;code:string;title:string;status:string;branch:string|null;branchRef:string|null;version:number;linked:boolean;canChange:boolean;plannedStart:string|null;plannedEnd:string|null;plannedBudgetMinor:string|null};
+type ProjectBudgetRow={projectRef:string;linked:number;approved:number;ceilingMinor:string;allocatedMinor:string;utilizedMinor:string};
+type DepartmentProjectPage={items:DepartmentProject[];counts:{total:number;active:number;planned:number;completed:number};finance:{status:string;linked:number|null;approved:number|null;ceilingMinor:string|null;allocatedMinor:string|null;utilizedMinor:string|null;projectRows?:ProjectBudgetRow[]};nextOffset:number|null};
+const departmentMoney=(minor:string|null|undefined)=>{if(minor==null)return "—";try{const n=BigInt(minor);return "₹"+(n/100n).toLocaleString("en-IN")+"."+(n%100n).toString().padStart(2,"0");}catch{return "Unavailable";}};
+
+type DepartmentDraftItem={draftRef:string;version:number;status:string;payload:{name:string;kind:string;description:string;openingDate:string|null;geographyRef:string|null;parentRef:string|null;headRef:string|null};caseRef:string|null;caseNumber:string|null;caseRevision:number|null;departmentRef:string|null;stageLabel:string|null;stageRole:string|null;requiresPassword:boolean;canEdit:boolean;canSubmit:boolean;canReview:boolean};
+type DepartmentDraftPage={items:DepartmentDraftItem[];nextOffset:number|null;canConfigure:boolean;route:{roleRef:string;roleName:string;label:string}[]|null;roleOptions:{value:string;label:string}[][]};
 
 type DeptSummary = {
   total: number;
   active: number;
   inactive: number;
   committees: number;
+  assignedOfficeholders?: number;
 };
 
 type Officeholder = {
@@ -124,6 +143,19 @@ const parentLevels: Record<string, string[]> = {
   SUBDIVISION: ["DISTRICT"],
   BLOCK: ["DISTRICT", "SUBDIVISION"]
 };
+
+function departmentQuery(search:string,kind:string,status:string,parent:string,head:string,from:string,to:string,area:string){
+  const params=new URLSearchParams();
+  if(search.trim())params.set("search",search.trim());
+  if(kind!=="ALL")params.set("kind",kind);
+  if(status!=="ALL")params.set("status",status);
+  if(parent!=="ALL")params.set("parent",parent||"NONE");
+  if(head!=="ALL")params.set("head",head||"NONE");
+  if(from)params.set("from",from);
+  if(to)params.set("to",to);
+  if(area!=="ALL")params.set("area",area);
+  return params.toString();
+}
 
 export function FoundationStructureScreen({
   token,
@@ -174,8 +206,18 @@ export function FoundationStructureScreen({
   const [deptSearch, setDeptSearch] = useState("");
   const [deptKindFilter, setDeptKindFilter] = useState("ALL");
   const [deptStatusFilter, setDeptStatusFilter] = useState("ALL");
+  const [deptParentFilter, setDeptParentFilter] = useState("ALL");
+  const [deptHeadFilter, setDeptHeadFilter] = useState("ALL");
+  const [deptOpeningFrom, setDeptOpeningFrom] = useState("");
+  const [deptOpeningTo, setDeptOpeningTo] = useState("");
+  const [deptFiltersOpen, setDeptFiltersOpen] = useState(true);
+  const [deptAreaFilter,setDeptAreaFilter]=useState("ALL");
+  const [appliedDeptQuery,setAppliedDeptQuery]=useState("");
+  const [deptOptions,setDeptOptions]=useState<Dept[]>([]);
+  const [deptFilterRequest,setDeptFilterRequest]=useState(0);
   const [deptModalOpen, setDeptModalOpen] = useState(false);
   const [deptRef, setDeptRef] = useState<string | null>(null);
+  const [draftRef,setDraftRef]=useState<string|null>(null);
   const [deptName, setDeptName] = useState("");
   const [deptKind, setDeptKind] = useState("DEPARTMENT");
   const [deptDescription, setDeptDescription] = useState("");
@@ -192,6 +234,14 @@ export function FoundationStructureScreen({
   const [officeholders, setOfficeholders] = useState<Officeholder[]>([]);
   const [officeholderSearch, setOfficeholderSearch] = useState("");
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [participantsReadyFor,setParticipantsReadyFor]=useState<string|null>(null);
+  const [participantRevision,setParticipantRevision]=useState(0);
+  const [detailRecord,setDetailRecord]=useState<Dept|null>(null);
+  const [budgetWorkspace,setBudgetWorkspace]=useState<{projectRef?:string}|null>(null);
+  const exitBudgetWorkspace=useCallback(()=>{setBudgetWorkspace(null);setParticipantRevision(x=>x+1);},[]);
+  const [departmentChildren,setDepartmentChildren]=useState<DepartmentChild[]>([]);
+  const [departmentQr,setDepartmentQr]=useState<boolean[][]>([]);
+  const [moreDepartmentChildren,setMoreDepartmentChildren]=useState(false);
   const [participantAccount, setParticipantAccount] = useState("");
   const [participantRole, setParticipantRole] = useState("");
 
@@ -237,9 +287,10 @@ export function FoundationStructureScreen({
     async <T,>(
       path: string,
       method: "GET" | "POST" | "PATCH" = "GET",
-      body?: Record<string, unknown>
+      body?: Record<string, unknown>,
+      base="/api/foundation-structure/"
     ): Promise<T> => {
-      const response = await identityRequest("/api/foundation-structure/" + path, {
+      const response = await identityRequest(base + path, {
         method,
         headers: {
           authorization: `Bearer ${token}`,
@@ -267,6 +318,7 @@ export function FoundationStructureScreen({
   const reload = useCallback(async () => {
     setLoading(true);
     setError("");
+    setParticipantRevision(x=>x+1);
     const tasks: Promise<void>[] = [];
 
     if (canViewProfile) {
@@ -307,14 +359,16 @@ export function FoundationStructureScreen({
 
     if (canViewDepartments) {
       tasks.push(
-        api<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("departments")
+        api<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("departments"+(appliedDeptQuery?"?"+appliedDeptQuery:""))
           .then((res) => {
             setDepartments(res.departments);
+            if(!appliedDeptQuery)setDeptOptions(res.departments);
             setDeptSummary(res.summary);
             setDeptNextOffset(res.nextOffset);
           })
           .catch((err) => {
             setDepartments([]);
+            if(!appliedDeptQuery)setDeptOptions([]);
             setDeptSummary(null);
             setDeptNextOffset(null);
             throw err;
@@ -322,6 +376,9 @@ export function FoundationStructureScreen({
       );
     }
 
+    if(canViewDepartments&&appliedDeptQuery){
+      tasks.push(api<{departments:Dept[]}>("departments").then(x=>setDeptOptions(x.departments)).catch(()=>setDeptOptions([])));
+    }
     if (canAssignDepartments) {
       tasks.push(
         api<{ options: Officeholder[] }>("officeholders/options")
@@ -335,11 +392,19 @@ export function FoundationStructureScreen({
       setError("Some Foundation information could not be verified. Tap refresh to retry.");
     }
     setLoading(false);
-  }, [api, canViewProfile, canViewGeography, canViewDepartments, canAssignDepartments]);
+  }, [api, canViewProfile, canViewGeography, canViewDepartments, canAssignDepartments,appliedDeptQuery,deptFilterRequest]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(()=>{
+    setDetailRecord(null);setDepartmentChildren([]);setMoreDepartmentChildren(false);setDepartmentQr([]);
+    if(!focusedDeptRef||!canViewDepartments)return;
+    let active=true;
+    void api<DepartmentDetail>("departments/"+encodeURIComponent(focusedDeptRef)).then(result=>{if(active){setDetailRecord(result.department);setDepartmentQr(result.qrMatrix??[]);setDepartmentChildren(result.subdepartments);setMoreDepartmentChildren(result.moreSubdepartments);}}).catch(()=>{if(active)setError("Department information cannot be verified.");});
+    return ()=>{active=false;};
+  },[focusedDeptRef,api,canViewDepartments,participantRevision]);
 
   // Load participants for focused department
   useEffect(() => {
@@ -348,11 +413,12 @@ export function FoundationStructureScreen({
       return;
     }
     let alive = true;
+    setParticipantsReadyFor(null);setParticipants([]);
     void api<{ participants: Participant[] }>(
       "departments/" + encodeURIComponent(focusedDeptRef) + "/participants"
     )
       .then((res) => {
-        if (alive) setParticipants(res.participants);
+        if (alive) {setParticipants(res.participants);setParticipantsReadyFor(focusedDeptRef);}
       })
       .catch(() => {
         if (alive) {
@@ -363,11 +429,16 @@ export function FoundationStructureScreen({
     return () => {
       alive = false;
     };
-  }, [focusedDeptRef, api, canViewDepartments]);
+  }, [focusedDeptRef, api, canViewDepartments,participantRevision]);
 
   // Mutations
   async function checkPending() {
-    if (!pending) return;
+    if (!pending || busy) return;
+    // Branch command replay is scoped by its owner; it does not use the
+    // Foundation profile/department command lookup endpoint.
+    if(pending.action==="DEPARTMENT_BRANCH_LINK"||pending.action==="DEPARTMENT_BRANCH_UNLINK"||pending.action==="PROJECT_DEPARTMENT_CHANGE"||pending.action==="DEPARTMENT_DRAFT_SUBMIT"||pending.action==="DEPARTMENT_DRAFT_DECIDE"||pending.action==="DEPARTMENT_ROUTE_CONFIGURE"){
+      await send(pending);return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -377,6 +448,8 @@ export function FoundationStructureScreen({
       if (res.status === "CONFIRMED") {
         setPending(null);
         setNotice("Your previous change is confirmed.");
+        if(pending.action==="DEPARTMENT_CREATE"||pending.action==="DEPARTMENT_UPDATE"||pending.action==="DEPARTMENT_DRAFT_SAVE"){resetDeptForm();setDeptModalOpen(false);}
+        if(pending.action==="PARTICIPANT_ADD"||pending.action==="PARTICIPANT_END")setParticipantRevision(x=>x+1);
         await reload();
       } else {
         setNotice("Not confirmed yet. You may retry the original request.");
@@ -414,14 +487,14 @@ export function FoundationStructureScreen({
     setError("");
     setPending(write);
     try {
-      await api<{ status: string }>(write.url, write.method, write.body);
+      await api<{ status: string }>(write.url, write.method, write.body,write.action==="PROJECT_DEPARTMENT_CHANGE"?"/api/v1/projects/":"/api/foundation-structure/");
       setPending(null);
       setNotice("Change confirmed successfully.");
       if (write.action === "AREA_CREATE" || write.action === "AREA_UPDATE") {
         resetAreaForm();
         setGeoMode("LIST");
       }
-      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE") {
+      if (write.action === "DEPARTMENT_CREATE" || write.action === "DEPARTMENT_UPDATE" || write.action === "DEPARTMENT_DRAFT_SAVE") {
         resetDeptForm();
         setDeptModalOpen(false);
       }
@@ -429,10 +502,12 @@ export function FoundationStructureScreen({
         setParticipantAccount("");
         setParticipantRole("");
       }
+      if(write.action==="PARTICIPANT_ADD"||write.action==="PARTICIPANT_END")setParticipantRevision(x=>x+1);
       await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : "The operation cannot be confirmed.");
-      setPending(null);
+      const status=e&&typeof e==="object"&&"status" in e?Number(e.status):503;
+      if([400,401,403,404,409,429].includes(status))setPending(null);
     } finally {
       setBusy(false);
     }
@@ -525,19 +600,18 @@ export function FoundationStructureScreen({
   }
 
   // Departments helpers
-  const visibleDepartments = useMemo(() => {
-    return departments.filter(
-      (x) =>
-        x.name.toLowerCase().includes(deptSearch.toLowerCase()) &&
-        (deptKindFilter === "ALL" || x.kind === deptKindFilter) &&
-        (deptStatusFilter === "ALL" || (x.active ? "ACTIVE" : "INACTIVE") === deptStatusFilter)
-    );
-  }, [departments, deptSearch, deptKindFilter, deptStatusFilter]);
-
-  const focusedDept = departments.find((x) => x.departmentRef === focusedDeptRef);
+  const visibleDepartments=departments;
+  function applyDeptFilters(kind=deptKindFilter,status=deptStatusFilter){
+    setAppliedDeptQuery(departmentQuery(deptSearch,kind,status,deptParentFilter,deptHeadFilter,deptOpeningFrom,deptOpeningTo,deptAreaFilter));
+    setFocusedDeptRef(null);setDeptFilterRequest(x=>x+1);
+  }
+  function resetDeptFilters(){
+    setDeptSearch("");setDeptKindFilter("ALL");setDeptStatusFilter("ALL");setDeptParentFilter("ALL");setDeptHeadFilter("ALL");setDeptOpeningFrom("");setDeptOpeningTo("");setDeptAreaFilter("ALL");setAppliedDeptQuery("");setFocusedDeptRef(null);setDeptFilterRequest(x=>x+1);
+  }
+  const focusedDept = detailRecord?.departmentRef===focusedDeptRef?detailRecord:null;
 
   function resetDeptForm() {
-    setDeptRef(null);
+    setDraftRef(null);setDeptRef(null);
     setDeptName("");
     setDeptKind("DEPARTMENT");
     setDeptDescription("");
@@ -549,8 +623,11 @@ export function FoundationStructureScreen({
     setDeptVersion(0);
   }
 
+  function resumeDepartmentDraft(d:DepartmentDraftItem){
+    setDraftRef(d.draftRef);setDeptRef(null);setDeptVersion(d.version);setDeptName(d.payload.name);setDeptKind(d.payload.kind);setDeptDescription(d.payload.description);setDeptArea(d.payload.geographyRef??"");setDeptParent(d.payload.parentRef??"");setDeptHead(d.payload.headRef??"");setDeptOpening(d.payload.openingDate??"");setDeptActive(true);setDeptModalOpen(true);
+  }
   function editDept(x: Dept) {
-    setDeptRef(x.departmentRef);
+    setDraftRef(null);setDeptRef(x.departmentRef);
     setDeptName(x.name);
     setDeptKind(x.kind);
     setDeptDescription(x.description);
@@ -564,7 +641,6 @@ export function FoundationStructureScreen({
   }
 
   function handleSaveDept() {
-    const existing = departments.find((x) => x.departmentRef === deptRef);
     const body = {
       name: deptName,
       kind: deptKind,
@@ -572,13 +648,13 @@ export function FoundationStructureScreen({
       openingDate: deptOpening || null,
       geographyRef: deptArea || null,
       parentRef: deptParent || null,
-      headAccountRef: canAssignDepartments ? deptHead || null : existing?.headAccountRef ?? null,
-      ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : {})
+      headAccountRef: deptHead || null,
+      ...(deptRef ? { expectedVersion: deptVersion, active: deptActive } : draftRef?{expectedVersion:deptVersion}:{})
     };
     save(
-      deptRef ? "PATCH" : "POST",
-      deptRef ? "departments/" + deptRef : "departments",
-      deptRef ? "DEPARTMENT_UPDATE" : "DEPARTMENT_CREATE",
+      deptRef||draftRef ? "PATCH" : "POST",
+      deptRef ? "departments/" + deptRef : draftRef?"department-drafts/"+draftRef:"department-drafts",
+      deptRef ? "DEPARTMENT_UPDATE" : "DEPARTMENT_DRAFT_SAVE",
       body
     );
   }
@@ -588,12 +664,13 @@ export function FoundationStructureScreen({
     setBusy(true);
     try {
       const data = await api<{ departments: Dept[]; nextOffset: number | null }>(
-        "departments?offset=" + deptNextOffset
+        "departments?offset=" + deptNextOffset+(appliedDeptQuery?"&"+appliedDeptQuery:"")
       );
       setDepartments((prev) => {
         const seen = new Set(prev.map((x) => x.departmentRef));
         return [...prev, ...data.departments.filter((x) => !seen.has(x.departmentRef))];
       });
+      if(!appliedDeptQuery)setDeptOptions(previous=>Array.from(new Map([...previous,...data.departments].map(d=>[d.departmentRef,d])).values()));
       setDeptNextOffset(data.nextOffset);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Additional departments could not be loaded.");
@@ -637,6 +714,7 @@ export function FoundationStructureScreen({
     }
   }
 
+  if(budgetWorkspace&&can("finance.budgets.view"))return <FinanceNativeBudgets token={token} canManage={can("finance.budgets.manage")} initialProjectRef={budgetWorkspace.projectRef} onExpired={onExpired} onExit={exitBudgetWorkspace}/>;
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
@@ -1206,7 +1284,7 @@ export function FoundationStructureScreen({
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
           >
-            {/* 4 Metric KPI Cards (2x2 Grid) */}
+            {/* Source-backed department metrics */}
             {deptSummary && (
               <View style={styles.kpiGrid}>
                 <View style={styles.kpiCard}>
@@ -1244,8 +1322,17 @@ export function FoundationStructureScreen({
                     <IconUsers size={20} color="#9333EA" />
                   </View>
                   <View>
-                    <Text style={styles.kpiLabel}>Committees</Text>
+                    <Text style={styles.kpiLabel}>Total committees</Text>
                     <Text style={styles.kpiValue}>{deptSummary.committees}</Text>
+                  </View>
+                </View>
+                <View style={styles.kpiCard}>
+                  <View style={[styles.kpiIconWrap, { backgroundColor: "#DCFCE7" }]}>
+                    <IconUsers size={20} color="#15803D" />
+                  </View>
+                  <View>
+                    <Text style={styles.kpiLabel}>Assigned officeholders</Text>
+                    <Text style={styles.kpiValue}>{deptSummary.assignedOfficeholders ?? "—"}</Text>
                   </View>
                 </View>
               </View>
@@ -1266,6 +1353,7 @@ export function FoundationStructureScreen({
               </View>
 
               {/* Add Button */}
+              <NativeDepartmentDrafts key={participantRevision} blocked={busy||Boolean(pending)} canManage={canManageDepartments} canViewDocuments={can("documents.files.view")} canManageDocuments={can("documents.files.manage")} token={token} onExpired={onExpired} api={api} onEdit={resumeDepartmentDraft} onSave={(path,action,body)=>save("POST",path,action,body)}/>
               {canManageDepartments && (
                 <Pressable
                   style={[styles.primaryButton, { alignSelf: "flex-start", marginBottom: 12 }]}
@@ -1280,13 +1368,18 @@ export function FoundationStructureScreen({
               )}
 
               {/* Search and Filters */}
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: deptFiltersOpen }} style={[styles.secondaryButton, {marginBottom: 12}]} onPress={() => setDeptFiltersOpen(!deptFiltersOpen)}>
+                <Text style={styles.secondaryButtonText}>Advanced Search &amp; Filters · {deptFiltersOpen ? "Hide" : "Show"}</Text>
+              </Pressable>
+              {deptFiltersOpen && <>
               <View style={styles.searchBox}>
                 <IconSearch size={16} color="#94A3B8" />
                 <TextInput
                   style={styles.searchInput}
                   value={deptSearch}
                   onChangeText={setDeptSearch}
-                  placeholder="Search loaded departments..."
+                  placeholder="Department name or code"
+                  maxLength={80}
                   placeholderTextColor="#94A3B8"
                 />
               </View>
@@ -1316,6 +1409,25 @@ export function FoundationStructureScreen({
                 </View>
               </View>
 
+              <Text style={styles.listItemMetaText}>Parent department</Text>
+              <NativeCustomDropdown value={deptParentFilter} onChange={setDeptParentFilter} options={[{ value: "ALL", label: "All departments" }, { value: "", label: "Organization root" }, ...deptOptions.map(d => ({value:d.departmentRef,label:d.name}))]} />
+              <Text style={styles.listItemMetaText}>Managed by</Text>
+              <NativeCustomDropdown value={deptHeadFilter} onChange={setDeptHeadFilter} options={[{value:"ALL",label:"All managers"},{value:"",label:"Unassigned"},...Array.from(new Map(deptOptions.filter(d => d.headAccountRef && d.headDisplayName).map(d => [d.headAccountRef!, d.headDisplayName!])).entries()).map(([value,label]) => ({value,label}))]} />
+              {canViewGeography&&<NativeCustomDropdown label="Foundation area" value={deptAreaFilter} onChange={setDeptAreaFilter} options={[{value:"ALL",label:"All areas"},...areas.map(a=>({value:a.areaRef,label:a.name+" · "+a.level.toLowerCase()}))]} />}
+              <Text style={styles.listItemMetaText}>Opening date from / to (YYYY-MM-DD)</Text>
+              <View style={{flexDirection:"row",gap:8,marginVertical:8}}>
+                <View style={[styles.searchBox,{flex:1}]}><TextInput accessibilityLabel="Opening date from" style={styles.searchInput} value={deptOpeningFrom} onChangeText={setDeptOpeningFrom} placeholder="YYYY-MM-DD" maxLength={10} /></View>
+                <View style={[styles.searchBox,{flex:1}]}><TextInput accessibilityLabel="Opening date to" style={styles.searchInput} value={deptOpeningTo} onChangeText={setDeptOpeningTo} placeholder="YYYY-MM-DD" maxLength={10} /></View>
+              </View>
+              <Text style={styles.listItemMetaText}>Search matches all Foundation records. Parent and manager options show known directory entries.</Text>
+              <View style={[styles.actionRow,{marginVertical:8}]}><Pressable accessibilityRole="button" disabled={busy||loading} style={styles.secondaryButton} onPress={resetDeptFilters}><Text style={styles.secondaryButtonText}>Reset filters</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||loading||Boolean(deptOpeningFrom&&deptOpeningTo&&deptOpeningFrom>deptOpeningTo)} style={styles.primaryButton} onPress={()=>applyDeptFilters()}><Text style={styles.primaryButtonText}>Apply Filters</Text></Pressable></View>
+              </>}
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:12}}>
+                {[{label:"All departments",kind:"ALL",status:"ALL"},{label:"Active",kind:"ALL",status:"ACTIVE"},{label:"Inactive",kind:"ALL",status:"INACTIVE"},{label:"Committees",kind:"COMMITTEE",status:"ALL"}].map(item => {
+                  const selected = deptKindFilter === item.kind && deptStatusFilter === item.status;
+                  return <Pressable key={item.label} accessibilityRole="button" accessibilityState={{selected}} style={[styles.itemSmallButton,selected && {backgroundColor:"#EEEBFF",borderColor:"#C7D2FE"}]} disabled={busy||loading} onPress={() => {setDeptKindFilter(item.kind);setDeptStatusFilter(item.status);applyDeptFilters(item.kind,item.status);}}><Text style={[styles.itemSmallButtonText,selected && {color:"#5138EE"}]}>{item.label}</Text></Pressable>;
+                })}
+              </View>
               {/* Departments List */}
               <View style={styles.itemsList}>
                 {visibleDepartments.map((item) => (
@@ -1374,18 +1486,25 @@ export function FoundationStructureScreen({
                       </View>
                     </View>
 
+                    <Text style={[styles.listItemMetaText,{color:"#4f46e5"}]}>{item.departmentCode??"Code unavailable"}</Text>
+                    {!!item.description && <Text style={styles.listItemMetaText}>{item.description}</Text>}
+                    <Text style={styles.listItemMetaText}>Parent: {item.parentName ?? (item.parentRef ? "Parent assigned" : "Organization root")}</Text>
+                    <Text style={styles.listItemMetaText}>Opening date: {item.openingDate ?? "—"}</Text>
+                    <Text style={styles.listItemMetaText}>Assigned officeholders: {item.assignedOfficeholders ?? "—"}</Text>
                     {/* Action buttons */}
                     <View style={styles.itemActionRow}>
                       <Pressable
                         style={[styles.itemSmallButton, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}
                         onPress={() => {
+                          setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");
                           setFocusedDeptRef(item.departmentRef);
+                          setParticipantRevision(x=>x+1);
                           setOfficeholdersModalOpen(true);
                         }}
                       >
                         <IconUsers size={13} color="#2563EB" />
                         <Text style={[styles.itemSmallButtonText, { color: "#2563EB" }]}>
-                          Officeholders
+                          View
                         </Text>
                       </Pressable>
 
@@ -1442,18 +1561,19 @@ export function FoundationStructureScreen({
         <Modal
           visible={deptModalOpen}
           animationType="slide"
-          transparent
-          onRequestClose={() => setDeptModalOpen(false)}
+          transparent={false}
+          onRequestClose={() => {if(!busy&&!pending)setDeptModalOpen(false);}}
         >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+          <SafeAreaView style={{flex:1,backgroundColor:"#F8FAFC"}} edges={["top","bottom"]}>
+            <View style={{flex:1,backgroundColor:"#FFFFFF"}}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>
-                  {deptRef ? "Edit Department / Committee" : "Add Department / Committee"}
+                  {deptRef ? "Edit Department / Committee" : "Add New Department / Committee"}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Close"
+                  disabled={busy||Boolean(pending)}
                   onPress={() => setDeptModalOpen(false)}
                 >
                   <IconClose size={20} color="#64748B" />
@@ -1461,13 +1581,19 @@ export function FoundationStructureScreen({
               </View>
 
               <ScrollView
-                style={{ maxHeight: 450 }}
+                style={{ flex: 1 }}
                 contentContainerStyle={{ padding: 16 }}
                 keyboardShouldPersistTaps="handled"
               >
+                {error!==""&&<View style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text></View>}
+                {notice!==""&&<View style={styles.noticeBanner}><Text style={styles.noticeText}>{notice}</Text></View>}
+                {pending&&<View style={styles.pendingBanner}><Text style={styles.pendingText}>The previous save is not confirmed.</Text><View style={styles.actionRow}><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void checkPending()}><Text style={styles.secondaryButtonText}>Check request</Text></Pressable><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original</Text></Pressable></View></View>}
+
+                <View style={{backgroundColor:"#124b9c",padding:16,borderRadius:12,marginBottom:16}}><Text style={{color:"#fff",fontWeight:"700",fontSize:18}}>Department Information</Text><Text style={{color:"#e3efff",marginTop:4}}>Maintain department details, reporting hierarchy and head.</Text></View>
+                <View style={styles.formGroup}><Text style={styles.formLabel}>Department code</Text><Text style={styles.listItemMetaText}>{deptRef?(focusedDept?.departmentRef===deptRef?focusedDept.departmentCode:departments.find(d=>d.departmentRef===deptRef)?.departmentCode)??"Unavailable":"Generated on creation"}</Text></View>
                 <View style={styles.formGroup}>
                   <NativeCustomDropdown
-                    label="Record type"
+                    label="Entity type"
                     value={deptKind}
                     disabled={busy}
                     onChange={setDeptKind}
@@ -1479,7 +1605,7 @@ export function FoundationStructureScreen({
                 </View>
 
                 <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>Name</Text>
+                  <Text style={styles.formLabel}>Department / Committee Name *</Text>
                   <View style={styles.inputWrap}>
                     <TextInput
                       style={styles.input}
@@ -1515,7 +1641,7 @@ export function FoundationStructureScreen({
                       style={styles.input}
                       value={deptOpening}
                       onChangeText={setDeptOpening}
-                      placeholder="2026-11-26"
+                      placeholder="YYYY-MM-DD"
                       placeholderTextColor="#94A3B8"
                       editable={!busy}
                     />
@@ -1554,7 +1680,8 @@ export function FoundationStructureScreen({
                     onChange={setDeptParent}
                     options={[
                       { value: "", label: "Foundation top level" },
-                      ...departments
+                      ...(deptParent&&!deptOptions.some(x=>x.departmentRef===deptParent)?[{value:deptParent,label:focusedDept?.parentName??"Previously assigned parent"}]:[]),
+                      ...deptOptions
                         .filter((x) => x.active && x.departmentRef !== deptRef)
                         .map((x) => ({
                           value: x.departmentRef,
@@ -1575,6 +1702,7 @@ export function FoundationStructureScreen({
                       onChange={setDeptHead}
                       options={[
                         { value: "", label: "Unassigned" },
+                        ...(deptHead&&!officeholders.some(x=>x.value===deptHead)?[{value:deptHead,label:departments.find(x=>x.departmentRef===deptRef)?.headDisplayName??"Previously assigned account"}]:[]),
                         ...officeholders.map((x) => ({
                           value: x.value,
                           label: x.label
@@ -1608,41 +1736,42 @@ export function FoundationStructureScreen({
                   </Pressable>
 
                   <Pressable
-                    style={[styles.primaryButton, (!deptName.trim() || busy) && styles.buttonDisabled]}
+                    style={[styles.primaryButton, (!deptName.trim() || busy || Boolean(pending)) && styles.buttonDisabled]}
                     onPress={handleSaveDept}
-                    disabled={!deptName.trim() || busy}
+                    disabled={!deptName.trim() || busy || Boolean(pending)}
                   >
                     <Text style={styles.primaryButtonText}>
-                      {deptRef ? "Save department" : "Add department"}
+                      {deptRef ? "Save department" : "Save as Draft"}
                     </Text>
                   </Pressable>
                 </View>
               </ScrollView>
             </View>
-          </View>
+          </SafeAreaView>
         </Modal>
 
         {/* MODAL: Officeholders Sheet */}
         <Modal
           visible={officeholdersModalOpen}
           animationType="slide"
-          transparent
-          onRequestClose={() => setOfficeholdersModalOpen(false)}
+          transparent={false}
+          onRequestClose={() => {if(!busy&&!pending)setOfficeholdersModalOpen(false);}}
         >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
+          <SafeAreaView style={{flex:1,backgroundColor:"#F8FAFC"}} edges={["top","bottom"]}>
+            <View style={{flex:1,backgroundColor:"#FFFFFF"}}>
               <View style={styles.modalHeader}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle} numberOfLines={1}>
-                    Officeholders — {focusedDept?.name ?? "Department"}
+                    {focusedDept?.name ?? "Department"}
                   </Text>
                   <Text style={styles.cardSubtitle}>
-                    Active and past assigned Foundation staff
+                    Department overview and Team & Roles
                   </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Close"
+                  disabled={busy||Boolean(pending)}
                   onPress={() => setOfficeholdersModalOpen(false)}
                 >
                   <IconClose size={20} color="#64748B" />
@@ -1650,13 +1779,48 @@ export function FoundationStructureScreen({
               </View>
 
               <ScrollView
-                style={{ maxHeight: 450 }}
+                style={{ flex: 1 }}
                 contentContainerStyle={{ padding: 16 }}
                 keyboardShouldPersistTaps="handled"
               >
+                {error!==""&&<View style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text></View>}
+                {notice!==""&&<View style={styles.noticeBanner}><Text style={styles.noticeText}>{notice}</Text></View>}
+                {pending&&<View style={styles.pendingBanner}><Text style={styles.pendingText}>The previous save is not confirmed.</Text><View style={styles.actionRow}><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void checkPending()}><Text style={styles.secondaryButtonText}>Check request</Text></Pressable><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void send(pending)}><Text style={styles.secondaryButtonText}>Retry original</Text></Pressable></View></View>}
+
+                {!focusedDept&&<View style={styles.card}><Text style={styles.emptyText}>Department information is being checked or unavailable.</Text><Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>setParticipantRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>}
+                {focusedDept&&<View style={styles.card}>
+                  <Text style={styles.cardTitle}>Department Information</Text>
+                  <Text style={[styles.listItemMetaText,{color:"#4f46e5"}]}>{focusedDept.departmentCode??"Code unavailable"}</Text>
+                  <NativeDepartmentQr matrix={departmentQr} code={focusedDept.departmentCode}/>
+                  <Text style={styles.listItemMetaText}>{focusedDept.description||"No description recorded."}</Text>
+                  <Text style={styles.listItemMetaText}>Entity type: {focusedDept.kind==="COMMITTEE"?"Committee":"Department"}</Text>
+                  <Text style={styles.listItemMetaText}>Parent: {focusedDept.parentName??(focusedDept.parentRef?"Parent assigned":"Organization root")}</Text>
+                  <Text style={styles.listItemMetaText}>Opening date: {focusedDept.openingDate??"Not recorded"}</Text>
+                  <Text style={styles.listItemMetaText}>Status: {focusedDept.active?"Active":"Inactive"}</Text>
+                  <Text style={styles.cardTitle}>Department Head</Text>
+                  <Text style={styles.listItemMetaText}>{focusedDept.headDisplayName??(focusedDept.headAccountRef?"Previously assigned account":"Unassigned")}</Text>
+                  <Text style={styles.cardTitle}>Assigned Officeholders: {focusedDept.assignedOfficeholders??"—"}</Text>
+                  <View style={styles.actionRow}>
+                    {canManageDepartments&&<Pressable style={styles.primaryButton} disabled={busy||Boolean(pending)} onPress={()=>{setOfficeholdersModalOpen(false);editDept(focusedDept);}}><Text style={styles.primaryButtonText}>Edit Department</Text></Pressable>}
+                    <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>void showHistory("DEPARTMENT",focusedDept.departmentRef,focusedDept.name)}><Text style={styles.secondaryButtonText}>Activity Log</Text></Pressable>
+                    <Pressable style={styles.secondaryButton} disabled={busy} onPress={()=>{setParticipantRevision(x=>x+1);void reload();}}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
+                  </View>
+                </View>}
+                {focusedDept&&can("documents.files.view")&&<NativeProjectCoverPanel key={"documents-"+focusedDept.departmentRef} sourceKind="department" projectRef={focusedDept.departmentRef} version={focusedDept.version} token={token} onExpired={onExpired} canUpload={can("documents.files.manage")&&canManageDepartments&&focusedDept.active&&!busy&&!pending}/>}
+                {focusedDept&&<NativeDepartmentApprovalHistory key={focusedDept.departmentRef} departmentRef={focusedDept.departmentRef} api={api}/>}
+                {focusedDept&&<NativeDepartmentComments key={focusedDept.departmentRef} departmentRef={focusedDept.departmentRef} canManage={canManageDepartments} blocked={busy||Boolean(pending)} api={api} onAdd={message=>save("POST","departments/"+encodeURIComponent(focusedDept.departmentRef)+"/comments","DEPARTMENT_COMMENT_ADD",{message})}/>}
+                {focusedDept&&can("projects.view")&&<NativeDepartmentProjects key={focusedDept.departmentRef} department={focusedDept} blocked={busy||Boolean(pending)} api={api} saveProject={(path,body)=>save("POST",path,"PROJECT_DEPARTMENT_CHANGE",body)} canViewBudgets={can("finance.budgets.view")} canManageBudgets={can("finance.budgets.manage")} openBudget={projectRef=>{if(!busy&&!pending)setBudgetWorkspace({projectRef});}}/>}
+                {focusedDept&&<View style={styles.card}>
+                  <Text style={styles.cardTitle}>Branches &amp; Units</Text><Text style={styles.formLabel}>Sub-departments</Text>
+                  {departmentChildren.length===0?<Text style={styles.emptyText}>No sub-departments mapped.</Text>:departmentChildren.map(child=><Pressable key={child.departmentRef} accessibilityRole="button" style={styles.secondaryButton} disabled={busy||Boolean(pending)} onPress={()=>{setParticipantsReadyFor(null);setParticipants([]);setParticipantAccount("");setParticipantRole("");setFocusedDeptRef(child.departmentRef);}}><Text style={styles.secondaryButtonText}>{child.name} · {child.active?"Active":"Inactive"}</Text></Pressable>)}
+                  {moreDepartmentChildren&&<Text style={styles.listItemMetaText}>First 100 sub-departments shown. Use directory parent filter for more.</Text>}
+                  {can("foundation.branches.view")&&<NativeDepartmentBranchAssociations key={focusedDept.departmentRef} department={focusedDept} canManage={can("foundation.branches.manage")} blocked={busy||Boolean(pending)} saveBranch={(path,action,body)=>save("POST",path,action,body)} api={api}/>}
+                </View>}
+                <Text style={[styles.cardTitle,{marginBottom:8}]}>Team &amp; Roles</Text>
+                {participantsReadyFor!==focusedDeptRef&&<Text style={styles.emptyText}>Checking officeholder records… If unavailable, refresh to retry.</Text>}
                 {/* Participants List */}
                 <View style={{ marginBottom: 16 }}>
-                  {participants.map((p) => (
+                  {(focusedDept&&participantsReadyFor===focusedDeptRef?participants:[]).map((p) => (
                     <View key={p.participationRef} style={styles.participantItem}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.participantName}>
@@ -1716,13 +1880,13 @@ export function FoundationStructureScreen({
                     </View>
                   ))}
 
-                  {participants.length === 0 && (
+                  {focusedDept&&participantsReadyFor===focusedDeptRef&&participants.length === 0 && (
                     <Text style={styles.emptyText}>No officeholders recorded for this record.</Text>
                   )}
                 </View>
 
                 {/* Assign New Officeholder */}
-                {canAssignDepartments && focusedDept?.active && (
+                {canAssignDepartments && focusedDept?.active && participantsReadyFor===focusedDeptRef && (
                   <View style={{ paddingTop: 12, borderTopWidth: 1, borderColor: "#E2E8F0" }}>
                     <Text style={[styles.cardTitle, { fontSize: 14, marginBottom: 8 }]}>
                       Assign new officeholder
@@ -1776,7 +1940,7 @@ export function FoundationStructureScreen({
                 )}
               </ScrollView>
             </View>
-          </View>
+          </SafeAreaView>
         </Modal>
 
         {/* MODAL: Audit Trail / History */}
@@ -2370,3 +2534,110 @@ const styles = StyleSheet.create({
     marginTop: 2
   }
 });
+
+function NativeDepartmentBranchAssociations({department,canManage,blocked,saveBranch,api}:{department:Dept;canManage:boolean;blocked:boolean;saveBranch:(path:string,action:string,body:Record<string,unknown>)=>void;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>}){
+  const [rows,setRows]=useState<DepartmentBranch[]>([]);
+  const [search,setSearch]=useState("");
+  const [applied,setApplied]=useState("");
+  const [next,setNext]=useState<number|null>(null);
+  const [offset,setOffset]=useState(0);
+  const [revision,setRevision]=useState(0);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    setLoading(true);setRows([]);setNext(null);setError("");
+    void api<BranchAssociationPage>("operating-branches/department-associations/"+encodeURIComponent(department.departmentRef)+"?offset="+offset+"&search="+encodeURIComponent(applied))
+      .then(result=>{if(active){setRows(result.branches);setNext(result.nextOffset);}})
+      .catch(e=>{if(active)setError(e instanceof Error?e.message:"Branch associations cannot be verified.");})
+      .finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[department.departmentRef,api,applied,offset,revision]);
+  function change(row:DepartmentBranch){
+    if(!canManage||loading||blocked||row.status!=="ACTIVE"||(!row.linkRef&&!department.active))return;
+    const base="operating-branches/"+encodeURIComponent(row.branchRef)+"/department-links";
+    const submit=()=>saveBranch(row.linkRef?base+"/"+encodeURIComponent(row.linkRef)+"/end":base,row.linkRef?"DEPARTMENT_BRANCH_UNLINK":"DEPARTMENT_BRANCH_LINK",row.linkRef?{}:{departmentRef:department.departmentRef});
+    if(row.linkRef)Alert.alert("Unlink branch","End the current association? Its history will be retained.",[{text:"Cancel",style:"cancel"},{text:"Unlink",style:"destructive",onPress:submit}]);
+    else submit();
+  }
+  return <View style={{gap:8,marginTop:12}}>
+    <Text style={styles.formLabel}>Branch / Location</Text>
+    <View style={styles.searchBox}><TextInput style={styles.searchInput} accessibilityLabel="Search branches" value={search} maxLength={80} onChangeText={setSearch} placeholder="Search branch name or code" editable={!blocked}/></View>
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>{setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><Text style={styles.secondaryButtonText}>Search branches</Text></Pressable>
+    {error!==""&&<Text style={styles.errorText}>{error}</Text>}
+    {loading?<ActivityIndicator/>:!error&&rows.length===0?<Text style={styles.emptyText}>No permitted branches match.</Text>:null}
+    {rows.map(row=><View key={row.branchRef} style={styles.listItemCard}><Text style={styles.listItemName}>{row.branchName}</Text><Text style={styles.listItemMetaText}>{row.branchCode} · {row.status.toLowerCase()} · {row.linkRef?"Linked":"Not linked"}</Text>{canManage&&row.status==="ACTIVE"&&(row.linkRef||department.active)&&<Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>change(row)}><Text style={styles.secondaryButtonText}>{row.linkRef?"Unlink":"Link branch"}</Text></Pressable>}</View>)}
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}><Pressable style={styles.secondaryButton} disabled={offset===0||loading||blocked} onPress={()=>setOffset(Math.max(0,offset-50))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={next===null||loading||blocked} onPress={()=>next!==null&&setOffset(next)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
+  </View>;
+}
+
+function NativeDepartmentQr({matrix,code}:{matrix:boolean[][];code?:string}){
+  const [expanded,setExpanded]=useState(false);
+  if(!code||matrix.length!==29||matrix.some(row=>row.length!==29))return null;
+  return <View style={{alignItems:"flex-start",gap:8,marginVertical:8}}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.secondaryButton} onPress={()=>setExpanded(x=>!x)}><Text style={styles.secondaryButtonText}>{expanded?"Hide QR code":"View QR code"}</Text></Pressable>
+    {expanded&&<View accessible accessibilityLabel={"QR code containing "+code} style={{backgroundColor:"#fff",padding:16}}>{matrix.map((row,y)=><View key={y} style={{flexDirection:"row",height:4}}>{row.map((black,x)=><View key={x} style={{width:4,height:4,backgroundColor:black?"#000":"#fff"}}/>)}</View>)}</View>}
+  </View>;
+}
+
+function NativeDepartmentProjects({department,blocked,api,saveProject,canViewBudgets,canManageBudgets,openBudget}:{department:Dept;blocked:boolean;canViewBudgets:boolean;canManageBudgets:boolean;openBudget:(projectRef?:string)=>void;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>,base?:string)=>Promise<T>;saveProject:(path:string,body:Record<string,unknown>)=>void}){
+  const [data,setData]=useState<DepartmentProjectPage|null>(null),[search,setSearch]=useState(""),[applied,setApplied]=useState(""),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
+  useEffect(()=>{let live=true;setLoading(true);setData(null);setError("");
+    void api<DepartmentProjectPage>("department/"+encodeURIComponent(department.departmentRef)+"?offset="+offset+"&q="+encodeURIComponent(applied),"GET",undefined,"/api/v1/projects/").then(result=>{if(live)setData(result);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Projects unavailable.");}).finally(()=>{if(live)setLoading(false);});
+    return()=>{live=false;};
+  },[department.departmentRef,offset,applied,revision,api]);
+  function change(p:DepartmentProject){
+    if(blocked||loading||!p.canChange||!p.linked&&!department.active)return;
+    const submit=()=>saveProject(encodeURIComponent(p.ref)+"/department-change",{expectedVersion:p.version,expectedDepartmentRef:p.linked?department.departmentRef:null,departmentRef:p.linked?null:department.departmentRef});
+    if(p.linked)Alert.alert("Unmap project","Project and financial history will remain.",[{text:"Cancel",style:"cancel"},{text:"Unmap",style:"destructive",onPress:submit}]);else submit();
+  }
+  const verified=data?.finance.status==="LINKED"||data?.finance.status==="NOT_LINKED";
+  return <View style={[styles.card,{gap:8}]}><Text style={styles.cardTitle}>Projects &amp; Budget</Text>
+    {canViewBudgets&&<Pressable style={styles.secondaryButton} disabled={blocked} onPress={()=>openBudget()}><Text style={styles.secondaryButtonText}>Open budget ledger</Text></Pressable>}
+    {loading&&<ActivityIndicator/>}{error!==""&&<Text style={styles.errorText}>{error}</Text>}
+    {data&&<View style={{gap:4}}><Text style={styles.formLabel}>Projects Overview</Text><Text style={styles.listItemMetaText}>Total: {data.counts.total} · Active: {data.counts.active} · Planned/on hold: {data.counts.planned} · Completed: {data.counts.completed}</Text><Text style={styles.formLabel}>Budget Overview</Text>{verified?<><Text>Approved ceiling: {departmentMoney(data.finance.ceilingMinor)}</Text><Text>Allocated: {departmentMoney(data.finance.allocatedMinor)}</Text><Text>Utilized: {departmentMoney(data.finance.utilizedMinor)}</Text></>:<Text style={styles.listItemMetaText}>{data.finance.status==="RESTRICTED"?"Finance access restricted.":"Verified financial information unavailable."}</Text>}<Text style={styles.listItemMetaText}>Current mapped project budgets, not cash received or payments.</Text></View>}
+    <View style={styles.searchBox}><TextInput accessibilityLabel="Search projects" style={styles.searchInput} value={search} maxLength={80} placeholder="Search mapped or eligible project" editable={!blocked} onChangeText={setSearch}/></View><Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>{setApplied(search.trim());setOffset(0);setRevision(x=>x+1);}}><Text style={styles.secondaryButtonText}>Search projects</Text></Pressable>
+    {data&&data.items.length===0&&<Text style={styles.emptyText}>No mapped or eligible projects in your scope.</Text>}
+    {data?.items.map(p=>{const b=data.finance.projectRows?.find(r=>r.projectRef===p.ref);return <View key={p.ref} style={styles.listItemCard}><Text style={styles.listItemName}>{p.title}</Text><Text style={styles.listItemMetaText}>{p.code} · {p.branch??"Foundation"} · {p.status.replaceAll("_"," ")} · {p.linked?"Mapped":"Available"}</Text><Text style={styles.listItemMetaText}>Planned period: {p.plannedStart??"—"} – {p.plannedEnd??"—"}</Text><Text style={styles.listItemMetaText}>Planned amount: {departmentMoney(p.plannedBudgetMinor)}</Text><Text style={styles.listItemMetaText}>Allocated: {p.linked&&verified?departmentMoney(b?.allocatedMinor??"0"):"—"} · Utilized: {p.linked&&verified?departmentMoney(b?.utilizedMinor??"0"):"—"}</Text>{p.canChange&&(p.linked||department.active)&&<Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>change(p)}><Text style={styles.secondaryButtonText}>{p.linked?"Unmap":"Map project"}</Text></Pressable>}{p.linked&&canViewBudgets&&canManageBudgets&&<Pressable style={styles.secondaryButton} disabled={blocked} onPress={()=>openBudget(p.ref)}><Text style={styles.secondaryButtonText}>Set budget</Text></Pressable>}</View>;})}
+    <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}><Pressable style={styles.secondaryButton} disabled={blocked||loading||offset===0} onPress={()=>setOffset(Math.max(0,offset-25))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading||data?.nextOffset==null} onPress={()=>data?.nextOffset!=null&&setOffset(data.nextOffset)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable><Pressable style={styles.secondaryButton} disabled={blocked||loading} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable></View>
+  </View>;
+}
+
+type DepartmentCommentPage={comments:{commentRef:string;author:string;message:string;recordedAt:string}[];nextOffset:number|null};
+function NativeDepartmentComments({departmentRef,canManage,blocked,api,onAdd}:{departmentRef:string;canManage:boolean;blocked:boolean;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>;onAdd:(message:string)=>void}){
+  const [rows,setRows]=useState<DepartmentCommentPage["comments"]>([]),[offset,setOffset]=useState(0),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState(""),[revision,setRevision]=useState(0);
+  useEffect(()=>{
+    let current=true;setLoading(true);setError("");
+    void api<DepartmentCommentPage>("departments/"+encodeURIComponent(departmentRef)+"/comments?offset="+offset)
+      .then(x=>{if(current){setRows(x.comments);setNext(x.nextOffset);}})
+      .catch(()=>{if(current){setRows([]);setNext(null);setError("Comments could not be verified.");}})
+      .finally(()=>{if(current)setLoading(false);});
+    return()=>{current=false;};
+  },[departmentRef,offset,revision,api]);
+  return <View style={styles.card}>
+    <Text style={styles.cardTitle}>Comments</Text>
+    {loading?<ActivityIndicator/>:error?<Text style={styles.errorText}>{error}</Text>:rows.length===0?<Text style={styles.emptyText}>No comments yet.</Text>:rows.map(x=><View style={styles.listItemCard} key={x.commentRef}><Text style={styles.listItemName}>{x.author}</Text><Text>{new Date(x.recordedAt).toLocaleString("en-IN")}</Text><Text>{x.message}</Text></View>)}
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked||offset===0} onPress={()=>setOffset(x=>Math.max(0,x-50))}><Text style={styles.secondaryButtonText}>Previous</Text></Pressable>
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked||next===null} onPress={()=>next!==null&&setOffset(next)}><Text style={styles.secondaryButtonText}>Next</Text></Pressable>
+    <Pressable style={styles.secondaryButton} disabled={loading||blocked} onPress={()=>setRevision(x=>x+1)}><Text style={styles.secondaryButtonText}>Refresh</Text></Pressable>
+    {canManage&&<><Text style={styles.formLabel}>Add comment</Text><TextInput style={styles.searchInput} accessibilityLabel="Add department comment" multiline maxLength={2000} value={message} onChangeText={setMessage} editable={!blocked} placeholder="Enter a department update"/><Pressable style={styles.secondaryButton} disabled={blocked||!message.trim()} onPress={()=>onAdd(message.trim())}><Text style={styles.secondaryButtonText}>Post comment</Text></Pressable></>}
+  </View>;
+}
+
+function NativeDepartmentDrafts({blocked,canManage,canViewDocuments,canManageDocuments,token,onExpired,api,onEdit,onSave}:{blocked:boolean;canManage:boolean;canViewDocuments:boolean;canManageDocuments:boolean;token:string;onExpired:()=>void;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>;onEdit:(d:DepartmentDraftItem)=>void;onSave:(path:string,action:string,body:Record<string,unknown>)=>void}){
+ const [data,setData]=useState<DepartmentDraftPage|null>(null),[offset,setOffset]=useState(0),[error,setError]=useState(""),[selected,setSelected]=useState<DepartmentDraftItem|null>(null),[action,setAction]=useState("APPROVE"),[remarks,setRemarks]=useState(""),[password,setPassword]=useState(""),[routeRoles,setRouteRoles]=useState(["","",""]),[routePassword,setRoutePassword]=useState(""),[documentDraft,setDocumentDraft]=useState<DepartmentDraftItem|null>(null);
+ useEffect(()=>{let live=true;setData(null);setError("");void api<DepartmentDraftPage>("department-approvals?offset="+offset).then(x=>{if(live){setData(x);setRouteRoles(x.route?.map(r=>r.roleRef)??["","",""]);}}).catch(()=>{if(live)setError("Department applications unavailable.");});return()=>{live=false;};},[offset,api]);
+ const button=(label:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" style={styles.secondaryButton} disabled={blocked||disabled} onPress={fn}><Text style={styles.secondaryButtonText}>{label}</Text></Pressable>;
+ return <View style={styles.card}><Text style={styles.cardTitle}>Drafts &amp; Approval Workflow</Text><Text>Save a draft, then submit through Program Head, Finance Head and COO / Director review. Creation follows final approval.</Text>{data&&<View style={styles.card}><Text style={styles.cardTitle}>Approval Route</Text>{data.route?data.route.map((r,i)=><Text key={i}>{i+1}. {r.label} — {r.roleName}</Text>):<Text>Approval route not configured.</Text>}{data.canConfigure&&<>{["Program Head","Finance Head","COO / Director"].map((label,i)=><NativeCustomDropdown key={label} label={label} value={routeRoles[i]} disabled={blocked} onChange={v=>setRouteRoles(old=>old.map((r,j)=>j===i?v:r))} options={[{value:"",label:"Select reviewer role"},...data.roleOptions[i]]}/>)}<TextInput style={styles.input} secureTextEntry value={routePassword} onChangeText={setRoutePassword} placeholder="Current password" editable={!blocked}/>{button("Save approval route",()=>{onSave("department-approvals/route","DEPARTMENT_ROUTE_CONFIGURE",{roles:routeRoles,currentPassword:routePassword});setRoutePassword("");},routeRoles.some(v=>!v)||new Set(routeRoles).size!==3||routePassword.length<8)}</>}</View>}
+ {error?<Text style={styles.errorText}>{error}</Text>:!data?<ActivityIndicator/>:!data.items.length?<Text>No department applications.</Text>:data.items.map(d=><View style={styles.listItemCard} key={d.draftRef}><Text style={styles.listItemName}>{d.payload.name}</Text><Text>{d.caseNumber??"Draft"} · {d.status}{d.stageLabel?" · "+d.stageLabel:""}</Text><Text>{d.payload.description}</Text>{canManage&&d.canEdit&&button("Edit draft",()=>onEdit(d))}{canManage&&d.canSubmit&&button("Submit for Approval",()=>onSave("department-approvals/drafts/"+d.draftRef+"/submit","DEPARTMENT_DRAFT_SUBMIT",{expectedVersion:d.version}),!data.route)}{canViewDocuments&&button("Documents",()=>setDocumentDraft(d))}{d.canReview&&button("Review",()=>{setSelected(d);setAction("APPROVE");setRemarks("");setPassword("");})}</View>)}
+ {documentDraft&&canViewDocuments&&<View style={styles.card}><Text style={styles.cardTitle}>Documents — {documentDraft.payload.name}</Text><NativeProjectCoverPanel key={documentDraft.draftRef+"-"+documentDraft.version} sourceKind="departmentDraft" projectRef={documentDraft.draftRef} version={documentDraft.version} token={token} onExpired={onExpired} canUpload={canManage&&canManageDocuments&&documentDraft.canEdit&&documentDraft.status==="DRAFT"&&!blocked}/>{button("Close documents",()=>setDocumentDraft(null))}</View>}
+ {selected&&selected.caseRef&&<View style={styles.card}><Text style={styles.cardTitle}>Review {selected.payload.name}</Text><Text>{selected.stageLabel} · {selected.stageRole??"Protected reviewer"}</Text>{(selected.requiresPassword?["APPROVE","RETURN","REJECT"]:["APPROVE","FORWARD","RETURN","REJECT"]).map(v=><Pressable key={v} style={styles.secondaryButton} disabled={blocked} onPress={()=>setAction(v)}><Text>{action===v?"✓ ":""}{v}</Text></Pressable>)}<TextInput style={styles.input} value={remarks} onChangeText={setRemarks} placeholder="Remarks" maxLength={500} editable={!blocked}/>{selected.requiresPassword&&<TextInput style={styles.input} secureTextEntry value={password} onChangeText={setPassword} placeholder="Current password" editable={!blocked}/> }{button("Confirm decision",()=>{onSave("department-approvals/cases/"+selected.caseRef+"/decide","DEPARTMENT_DRAFT_DECIDE",{expectedRevision:selected.caseRevision,action,remarks,currentPassword:password});setPassword("");},(selected.requiresPassword&&password.length<8)||(action!=="APPROVE"&&remarks.trim().length<3))}{button("Cancel",()=>{setSelected(null);setPassword("");})}</View>}
+ {button("Previous",()=>setOffset(x=>Math.max(0,x-25)),offset===0)}{button("Next",()=>{if(data?.nextOffset!=null)setOffset(data.nextOffset);},data?.nextOffset==null)}</View>;
+}
+
+type DepartmentDecisionHistory={items:{caseNumber:string;stage:number;stageLabel:string;action:string;remarks:string;revision:number;roleName:string|null;status:string}[]};
+function NativeDepartmentApprovalHistory({departmentRef,api}:{departmentRef:string;api:<T>(path:string,method?:"GET"|"POST"|"PATCH",body?:Record<string,unknown>)=>Promise<T>}){
+ const [data,setData]=useState<DepartmentDecisionHistory|null>(null),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ useEffect(()=>{let live=true;setData(null);setError(false);void api<DepartmentDecisionHistory>("department-approvals/departments/"+encodeURIComponent(departmentRef)+"/history").then(v=>{if(live)setData(v);}).catch(()=>{if(live)setError(true);});return()=>{live=false;};},[departmentRef,api,reload]);
+ return <View style={styles.card}><Text style={styles.cardTitle}>Approval History</Text>{error?<Text style={styles.errorText}>Approval history could not be verified.</Text>:!data?<ActivityIndicator/>:data.items.length===0?<Text style={styles.emptyText}>No creation approval decisions recorded for this department.</Text>:data.items.map(v=><View key={v.caseNumber+"-"+v.revision} style={styles.listItemCard}><Text style={styles.listItemName}>{v.stageLabel} · {v.action}</Text><Text>{v.caseNumber} · {v.roleName??"Protected reviewer"}</Text><Text>{v.remarks||"No remarks recorded."}</Text></View>)}<Pressable style={styles.secondaryButton} onPress={()=>setReload(v=>v+1)}><Text style={styles.secondaryButtonText}>Refresh approval history</Text></Pressable></View>;
+}

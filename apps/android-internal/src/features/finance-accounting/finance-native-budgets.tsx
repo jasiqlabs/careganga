@@ -25,8 +25,8 @@ const clear=():Form=>({budgetName:"",financialYearRef:"",branchRef:"",branchVers
  category:"",periodStart:"",periodEnd:"",fundingNote:"Foundation budget authorization",ceiling:"",items:[]});
 type Pending={key:string;path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
 const key=()=>Crypto.randomUUID();
-export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
- token:string;canManage:boolean;onExit:()=>void;onExpired:()=>void}){
+export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialProjectRef}:{
+ token:string;canManage:boolean;onExit:()=>void;onExpired:()=>void;initialProjectRef?:string}){
  const [list,setList]=useState<Budget[]>([]);
  const [overview,setOverview]=useState<{total:number;approved:number;submitted:number;
   totalCeilingMinor:string;committedOutstandingMinor:string;allocatedMinor:string;
@@ -64,9 +64,18 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
   try{
    const x=await request<{years:Year[];branches:Branch[];categories:{code:string;name:string}[];projects?:ProjectChoice[]}>(token,
     "/api/finance-accounting/budgets/options");
-   if(alive){setYear(x.years);setBranches(x.branches);setCategories(x.categories);setProjects(Array.isArray(x.projects)?x.projects:[]);}
+   if(alive){
+     setYear(x.years);setBranches(x.branches);setCategories(x.categories);const eligible=Array.isArray(x.projects)?x.projects:[];setProjects(eligible);
+     if(canManage&&initialProjectRef){
+       const project=eligible.find(p=>p.value===initialProjectRef),branch=project?.branchRef?x.branches.find(b=>b.branchRef===project.branchRef):undefined;
+       if(project&&(!project.branchRef||branch)){
+         setForm(v=>v.projectRef||v.budgetName?v:{...v,projectRef:project.value,branchRef:project.branchRef??"",branchVersion:branch?.version??null});
+         setNotice("Mapped project selected. Complete the existing budget authorization workflow.");
+       }else setError("This project is not currently eligible for budget creation in your scope. Choose a permitted project.");
+     }
+   }
   }catch(e){if(alive)fail(e);}})();return()=>{alive=false;};
- },[token,onExpired]);
+ },[token,onExpired,initialProjectRef,canManage]);
  useEffect(()=>{const back=BackHandler.addEventListener("hardwareBackPress",()=>{
   if(selected){setSelected(null);return true;}onExit();return true;});
   return()=>back.remove();

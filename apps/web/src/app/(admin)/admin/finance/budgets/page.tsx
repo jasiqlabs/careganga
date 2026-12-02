@@ -8,7 +8,9 @@ import {AccessDeniedView} from "../../../../../shared/access-denied-view";
 export const dynamic="force-dynamic";
 
 /** Original B01/B02 Foundation and real CG02 branch budget wizard. */
-export default async function FinanceBudgetsPage(){
+export default async function FinanceBudgetsPage({searchParams}:{searchParams:Promise<{projectRef?:string|string[]}>}){
+ const {projectRef}=await searchParams;
+ const initialProjectRef=typeof projectRef==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(projectRef)?projectRef:undefined;
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const backend=process.env.BACKEND_URL;
@@ -52,7 +54,7 @@ export default async function FinanceBudgetsPage(){
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={actions.includes("finance.claims.view")}
     canViewBudgets={true}/>
-   <main className="workspace"><FinanceBudgetWorkspace canManage={canManage}/></main>
+   <main className="workspace"><FinanceBudgetWorkspace key={initialProjectRef??"default"} canManage={canManage} initialProjectRef={canManage?initialProjectRef:undefined}/></main>
   </div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&

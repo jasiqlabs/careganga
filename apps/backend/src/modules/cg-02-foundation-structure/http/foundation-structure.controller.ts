@@ -37,11 +37,26 @@ export class FoundationStructureController {
   }
   @Get("departments")
   departments(@Headers("authorization") bearer:string,@Query("search") search?:string,
-    @Query("kind") kind?:string,@Query("offset") offset?:string){
+    @Query("kind") kind?:string,@Query("offset") offset?:string,
+    @Query("status") status?:string,@Query("parent") parent?:string,@Query("head") head?:string,
+    @Query("from") from?:string,@Query("to") to?:string,@Query("area") area?:string,
+    @Query("state") state?:string,@Query("district") district?:string,@Query("branch") branch?:string){
     if(search!==undefined&&typeof search!=="string"||kind!==undefined&&typeof kind!=="string"||
       offset!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offset))
       throw new BadRequestException("Check department filters");
-    return this.service.departments(bearer,search??"",kind,offset?Number(offset):0);
+    return this.service.departments(bearer,search??"",kind,offset?Number(offset):0,{status,parent,head,from,to,area,state,district,branch});
+  }
+  @Post("department-drafts")
+  saveDepartmentDraft(@Headers("authorization") bearer:string,@Body() body:unknown){
+    return this.service.saveDepartmentDraft(bearer,null,body as Parameters<FoundationStructureService["saveDepartmentDraft"]>[2]);
+  }
+  @Patch("department-drafts/:draftRef")
+  updateDepartmentDraft(@Headers("authorization") bearer:string,@Param("draftRef") ref:string,@Body() body:unknown){
+    return this.service.saveDepartmentDraft(bearer,ref,body as Parameters<FoundationStructureService["saveDepartmentDraft"]>[2]);
+  }
+  @Get("departments/:departmentRef")
+  department(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string){
+    return this.service.department(bearer,ref);
   }
   @Post("departments")
   createDepartment(@Headers("authorization") bearer:string,@Body() body:unknown){
@@ -50,6 +65,15 @@ export class FoundationStructureController {
   @Patch("departments/:departmentRef")
   updateDepartment(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string,@Body() body:unknown){
     return this.service.updateDepartment(bearer,ref,body as Parameters<FoundationStructureService["updateDepartment"]>[2]);
+  }
+  @Get("departments/:departmentRef/comments")
+  departmentComments(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string,@Query("offset") offset?:string){
+    if(offset!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offset))throw new BadRequestException("Check the comments page");
+    return this.service.departmentComments(bearer,ref,offset?Number(offset):0);
+  }
+  @Post("departments/:departmentRef/comments")
+  addDepartmentComment(@Headers("authorization") bearer:string,@Param("departmentRef") ref:string,@Body() body:unknown){
+    return this.service.addDepartmentComment(bearer,ref,body as Parameters<FoundationStructureService["addDepartmentComment"]>[2]);
   }
   @Get("officeholders/options")
   officeholderOptions(@Headers("authorization") bearer:string,@Query("search") search?:string){

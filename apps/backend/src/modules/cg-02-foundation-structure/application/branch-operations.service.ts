@@ -55,7 +55,7 @@ type Branch={
  manager_account_ref:string;evidence_versions:BranchFileVersion[];
  status:"ACTIVE"|"INACTIVE"|"CLOSED";version:number;updated_at:Date;
 };
-type Dept={id:string;root_realm_id:string;branch_id:string;scope_kind:string;
+type Dept={id:string;root_realm_id:string;branch_id:string;scope_kind:string;department_code:string;
  kind:string;name:string;description:string;opening_date:string|Date|null;
  geography_area_id:string|null;parent_department_id:string|null;
  head_account_ref:string|null;active:boolean;version:number};
@@ -465,7 +465,7 @@ export class BranchOperationsService{
      `,[actor.realmId,branch.id,offset]);
      const labels=await this.identity.accountLabels(client,actor,
        rows.rows.map(x=>x.head_account_ref).filter((x):x is string=>!!x));
-     return {departments:rows.rows.map(x=>({departmentRef:x.id,name:x.name,
+     return {departments:rows.rows.map(x=>({departmentRef:x.id,departmentCode:x.department_code,name:x.name,
        kind:x.kind,description:x.description,active:x.active,version:x.version,
        openingDate:x.opening_date?new Date(x.opening_date).toISOString().slice(0,10):null,
        geographyRef:x.geography_area_id,parentRef:x.parent_department_id,
@@ -536,6 +536,38 @@ export class BranchOperationsService{
          area,parent,head,opening,active,actor.accountId,expected]);
        return {kind:"DEPARTMENT",id:previous.id,version:result.rows[0].version};
      });
+ }
+ // Reverse view of existing Foundation-to-branch links. The same branch scope
+ // as the operating directory applies, including delegated active-branch access.
+ async departmentAssociations(bearer:string,departmentRef:string,offset=0,search=""){
+   const department=id(departmentRef);
+   const actor=await this.sessions.requireAction(bearer,"foundation.departments.view");
+   await this.sessions.requireAction(bearer,"foundation.branches.view");
+   const admin=await this.root(bearer);
+   if(!Number.isSafeInteger(offset)||offset<0||offset>50000||typeof search!=="string"||search.length>80)
+     throw new BadRequestException("Check branch association filters");
+   const client=await this.db.connect();
+   try{
+     await this.identity.assertCurrent(client,actor,"foundation.departments.view");
+     await this.identity.assertCurrent(client,actor,"foundation.branches.view");
+     if(admin)await this.identity.assertCurrent(client,actor,"foundation.branches.admin");
+     const exists=await client.query("SELECT id FROM department WHERE id=$1 AND root_realm_id=$2 AND scope_kind='FOUNDATION'",[department,actor.realmId]);
+     if(!exists.rowCount)throw new NotFoundException("Department is unavailable");
+     const allowed=admin?[]:await this.branches.currentStaffBranchRefs(client,actor.realmId,actor.accountId);
+     const rows=await client.query<{branch_ref:string;branch_name:string;branch_code:string;status:string;link_ref:string|null;linked_at:Date|null}>(`
+       SELECT b.id AS branch_ref,b.name AS branch_name,b.branch_code,b.status,
+         l.id AS link_ref,l.linked_at
+       FROM branch b LEFT JOIN branch_department_link l
+         ON l.root_realm_id=b.root_realm_id AND l.branch_id=b.id
+         AND l.foundation_department_id=$2 AND l.ended_at IS NULL
+       WHERE b.root_realm_id=$1
+         AND ($3::boolean OR b.manager_account_ref=$4 OR (b.status='ACTIVE' AND b.id=ANY($5::uuid[])))
+         AND (l.id IS NOT NULL OR b.status='ACTIVE')
+         AND ($6='' OR position(lower($6) in lower(b.name))>0 OR position(lower($6) in lower(b.branch_code))>0)
+       ORDER BY (l.id IS NULL),b.name,b.id LIMIT 51 OFFSET $7
+     `,[actor.realmId,department,admin,actor.accountId,allowed,search.trim(),offset]);
+     return {branches:rows.rows.slice(0,50).map(b=>({branchRef:b.branch_ref,branchName:b.branch_name,branchCode:b.branch_code,status:b.status,linkRef:b.link_ref,linkedAt:b.linked_at?.toISOString()??null})),nextOffset:rows.rows.length>50&&offset<50000?offset+50:null};
+   }finally{client.release();}
  }
  async links(bearer:string,branchRef:string){
    const actor=await this.sessions.requireAction(bearer,"foundation.branches.view"),

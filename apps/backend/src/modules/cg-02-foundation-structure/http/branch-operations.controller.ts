@@ -18,6 +18,11 @@ export class BranchOperationsController{
   exportPage(@Headers("authorization")bearer:string,@Query("offset")offset?:string){
     return this.operations.exportPage(bearer,this.offset(offset));
   }
+  @Get("department-associations/:departmentRef")
+  departmentAssociations(@Headers("authorization")bearer:string,@Param("departmentRef")departmentRef:string,
+    @Query("offset")offset?:string,@Query("search")search?:string){
+    return this.operations.departmentAssociations(bearer,departmentRef,this.offset(offset),search??"");
+  }
   @Get(":branchRef")
   detail(@Headers("authorization")bearer:string,@Param("branchRef")branchRef:string){
     return this.operations.detail(bearer,branchRef);
