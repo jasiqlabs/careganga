@@ -27,8 +27,8 @@ import {CmsNgoAnnualReports,type ApprovedAnnualReport} from "./cms-ngo-annual-cl
 import {CmsNgoDocModalButton} from "./cms-ngo-doc-modal";
 import {UnavailablePage} from "../../shared/unavailable-page";
 
-type Child="pan-details"|"registration-certificate"|"annual-reports"|"financial-reports";
-const allowed=new Set<Child>(["pan-details","registration-certificate","annual-reports","financial-reports"]);
+type Child="pan-details"|"registration-certificate"|"annual-reports"|"financial-reports"|"transparency-compliance";
+const allowed=new Set<Child>(["pan-details","registration-certificate","annual-reports","financial-reports","transparency-compliance"]);
 const words=(v:unknown)=>typeof v==="string"?v:"";
 type DocItem={type?:string;title?:string;asOfDate?:string;[key:string]:unknown};
 type ComplianceDoc=DocItem&{file?:PublicCmsPage["assets"][number]};
@@ -39,7 +39,8 @@ const safeMediaPath=(v:unknown)=>typeof v==="string"&&
 const chapter:Record<Child,string>={
  "pan-details":"PAN Details",
  "registration-certificate":"Registration Certificate",
- "annual-reports":"Annual Reports","financial-reports":"Financial Reports"
+ "annual-reports":"Annual Reports","financial-reports":"Financial Reports",
+ "transparency-compliance":"Transparency & Compliance"
 };
 const scope=(page:PublicCmsPage)=>{
  const fact=page.sections.find(s=>s.kind==="COMPLIANCE_FACTS")?.fields??{};
@@ -55,7 +56,7 @@ const reports=(page:PublicCmsPage,type:"REGISTRATION"|"ANNUAL_REPORT")=>
  scope(page).docs.filter(d=>d.type===type&&d.file?.src);
 const canShow=(page:PublicCmsPage,key:Child)=>{
  const {fact}=scope(page);
- if(key==="annual-reports"||key==="financial-reports")return true; // an approved disclosure page may legitimately contain zero reports
+ if(key==="annual-reports"||key==="financial-reports"||key==="transparency-compliance")return true; // an approved disclosure page may legitimately contain zero reports
  return key==="pan-details"?/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(words(fact.pan)):
   reports(page,"REGISTRATION").length>0;
 };
@@ -74,7 +75,7 @@ export function CmsNgoSidebar({page,selected="80g",navigation=null}:{
   {key:"annual-reports",label:"Annual Reports",
    href:"/ngo-information/annual-reports",icon:BarChart2},
   {key:"financial-reports",label:"Financial Reports",href:"/ngo-information/financial-reports",icon:IndianRupee},
-  {key:"transparency",label:"Transparency & Compliance",icon:ShieldCheck},
+  {key:"transparency-compliance",label:"Transparency & Compliance",href:"/ngo-information/transparency-compliance",icon:ShieldCheck},
   {key:"policies",label:"Policies & Documents",icon:FolderOpen}
  ];
  return <nav aria-label="Original NGO Information sections" className="cg-site-ngo-nav">
@@ -217,6 +218,86 @@ export async function CmsNgoChildRoute({section}:{section:string}){
   </div>}
   {key==="annual-reports"&&<CmsNgoAnnualReports reports={annual}/>}
   {key==="financial-reports"&&((publications?.state==="UNAVAILABLE"||(publications?.state==="PUBLISHED"&&publications.page.kind!=="GALLERY"))?<p role="alert">Published financial reports cannot currently be verified.</p>:<CmsNgoAnnualReports reports={financial} kind="financial"/>)}
+  {key==="transparency-compliance"&&<div className="cg-tr-wrap">
+   <p className="cg-tr-lead">{words(fact.summary)||"We believe in complete transparency, accountability and lawful operations. Explore our compliance status, certifications and regulatory documents."}</p>
+   <div className="cg-tr-kpi-grid">
+    <div className="cg-tr-kpi-card">
+     <span className="cg-tr-kpi-ico is-green"><ShieldCheck size={20} aria-hidden="true"/></span>
+     <div><span className="cg-tr-kpi-label">Compliance Status</span><strong>{fact.verification==="VERIFIED"?"Verified":"Pending"}</strong><small>{fact.verification==="VERIFIED"?"Active & Compliant":"Awaiting Verification"}</small></div>
+    </div>
+    <div className="cg-tr-kpi-card">
+     <span className="cg-tr-kpi-ico is-blue"><Award size={20} aria-hidden="true"/></span>
+     <div><span className="cg-tr-kpi-label">Published Documents</span><strong>{docs.filter(d=>d.file?.src).length}</strong><small>Active Certifications</small></div>
+    </div>
+    <div className="cg-tr-kpi-card">
+     <span className="cg-tr-kpi-ico is-purple"><FileCheck size={20} aria-hidden="true"/></span>
+     <div><span className="cg-tr-kpi-label">Verified As Of</span><strong>{words(fact.verifiedAsOf)||"—"}</strong><small>Issuer: {words(fact.source)||"CareGanga Foundation"}</small></div>
+    </div>
+    <div className="cg-tr-kpi-card">
+     <span className="cg-tr-kpi-ico is-amber"><CheckCircle2 size={20} aria-hidden="true"/></span>
+     <div><span className="cg-tr-kpi-label">80G Valid Until</span><strong>{words(fact.validUntil)||"—"}</strong><small>From: {words(fact.validFrom)||"—"}</small></div>
+    </div>
+   </div>
+
+   <div className="cg-tr-two-col">
+    <section className="cg-tr-panel" aria-label="Compliance Status">
+     <h3>Compliance Status</h3>
+     <div className="cg-tr-status-list">
+      <div className="cg-tr-status-row">
+       <span><CheckCircle2 size={15} aria-hidden="true"/> 80G Registration ({words(fact.approvalNumber)||"Pending"})</span>
+       <span className="cg-tr-pill">{fact.verification==="VERIFIED"?"Compliant":"Pending"}</span>
+      </div>
+      <div className="cg-tr-status-row">
+       <span><CheckCircle2 size={15} aria-hidden="true"/> PAN Verification ({words(fact.pan)||"Pending"})</span>
+       <span className="cg-tr-pill">{words(fact.pan)?"Compliant":"Pending"}</span>
+      </div>
+      {docs.filter(d=>d.file?.src).map((d,i)=>(
+       <div key={i} className="cg-tr-status-row">
+        <span><CheckCircle2 size={15} aria-hidden="true"/> {words(d.title)}</span>
+        <span className="cg-tr-pill">Compliant</span>
+       </div>
+      ))}
+     </div>
+     {words(fact.importantNote)&&<p className="cg-tr-note"><ShieldCheck size={15} aria-hidden="true"/> {words(fact.importantNote)}</p>}
+    </section>
+
+    <section className="cg-tr-panel" aria-label="Key Documents">
+     <div className="cg-tr-panel-head">
+      <h3>Key Documents</h3>
+      <Link href="/ngo-information/registration-certificate" className="cg-tr-view-all">View All</Link>
+     </div>
+     {docs.filter(d=>d.file?.src).length===0?(
+      <p style={{color:"#64748B",fontSize:"0.9rem"}}>No verified compliance documents published yet.</p>
+     ):(
+      <div className="cg-tr-table-wrap">
+       <table className="cg-tr-table">
+        <thead><tr><th>DOCUMENT NAME</th><th>TYPE</th><th>ISSUED ON</th><th>ACTION</th></tr></thead>
+        <tbody>
+         {docs.filter(d=>d.file?.src).map((d,i)=>(
+          <tr key={i}>
+           <td><strong>{words(d.title)}</strong></td>
+           <td><span className="cg-tr-type">{words(d.type)}</span></td>
+           <td>{words(d.asOfDate)}</td>
+           <td>
+            <CmsNgoDocModalButton
+             title={words(d.title)}
+             meta={`Issued: ${words(d.asOfDate)}`}
+             src={d.file!.src}
+             verifiedBy={words(fact.issuer)||undefined}
+             active={fact.verification==="VERIFIED"}
+             buttonLabel="View"
+             className="cg-tr-view-btn"
+            />
+           </td>
+          </tr>
+         ))}
+        </tbody>
+       </table>
+      </div>
+     )}
+    </section>
+   </div>
+  </div>}
   <p className="cg-site-legal-notice">{words(fact.disclaimer)||
    "Confirm current official information with the Foundation."}</p>
  </section>;

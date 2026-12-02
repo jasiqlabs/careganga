@@ -54,27 +54,29 @@
 @media(max-width:850px){.directoryLayout{grid-template-columns:1fr;}.list .card{display:flex;}.list .actions{flex-direction:row;}.categories{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;}.categories a{flex-shrink:0;}}
 
 /* Accessible responsive public directory hierarchy. */
-:global(.cg-health-public-chrome) .hero:global(.cg-public-section){background:linear-gradient(110deg,#143c2f,#194a3a);color:white;padding:clamp(1rem,3vw,2rem)}
+:global(.cg-health-public-chrome) .hero:global(.cg-public-section){background:linear-gradient(115deg,#0A3B2C,#0D5C3A);color:#FFFFFF;padding:clamp(1.25rem,3vw,2.2rem);border-radius:1rem;box-shadow:0 4px 16px rgba(10,59,44,.12)}
 :global(.cg-health-public-chrome) .hero :is(h1,p,a),:global(.cg-health-public-chrome) .hero :global(.cg-lead){color:#fff}
-:global(.cg-health-public-chrome) .hero :global(.cg-eyebrow){color:#f5d97a}
+:global(.cg-health-public-chrome) .hero :global(.cg-eyebrow){color:#D8F3DC;font-weight:700}
 .hero h1{max-width:32ch}
 .hero nav{gap:.6rem!important}
-.hero nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.55rem .85rem;border:1px solid #ffffff70;border-radius:.6rem;text-align:center;text-decoration:none;max-width:100%}
-:global(.cg-health-public-chrome) .hero nav a[aria-current="page"]{background:var(--cg-health-gold);color:var(--cg-health-pressed);border-color:var(--cg-health-gold)}
+.hero nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5rem 1.05rem;border:1px solid rgba(255,255,255,.4);border-radius:999px;text-align:center;text-decoration:none;max-width:100%;font-weight:650}
+:global(.cg-health-public-chrome) .hero nav a[aria-current="page"]{background:#D8F3DC;color:#0A3B2C;border-color:#D8F3DC;font-weight:750}
 .hero>p:last-child{margin:.65rem 0 0}
 .hero>p:last-child a{display:inline-flex;align-items:center;min-height:44px}
-:global(.cg-health-public-chrome) .filterPanel .panelTitle{color:white;font-size:1rem}
+.categories a,.viewModes a{padding:.5rem 1rem;border:1px solid #D1DDD6;border-radius:999px;color:#0A3B2C;background:#FFFFFF;font-weight:650;font-size:.84rem;text-decoration:none;min-height:40px;display:inline-flex;align-items:center;box-shadow:0 1px 3px rgba(10,59,44,.04)}
+.categories a[aria-current="page"],.viewModes a[aria-current="page"]{background:#0D5C3A;color:#FFFFFF;border-color:#0D5C3A}
+:global(.cg-health-public-chrome) .filterPanel .panelTitle{background:#0D5C3A;color:#FFFFFF;font-size:.98rem;padding:.75rem 1rem;border-radius:.75rem}
 .filterForm label{display:grid;gap:.35rem;font-size:.88rem;font-weight:650;min-width:0;color:#243349}
 .filterForm summary{min-height:44px;line-height:1.5}
-.filterForm a,.results>p>a,.card>p>a{display:inline-flex;align-items:center;min-height:44px;color:#194a3a;font-weight:700;text-underline-offset:.2rem}
-.card{box-shadow:0 2px 8px #1120390d;gap:.55rem}
-.card h3 a{color:#112039;text-decoration:none;overflow-wrap:anywhere}
+.filterForm a,.results>p>a,.card>p>a{display:inline-flex;align-items:center;min-height:44px;color:#0D5C3A;font-weight:700;text-underline-offset:.2rem}
+.card{box-shadow:0 2px 10px rgba(10,59,44,.06);border:1px solid #E2E8F0;border-radius:1rem;background:#FFFFFF;gap:.6rem}
+.card h3 a{color:#111827;text-decoration:none;overflow-wrap:anywhere}
 .card .identity{min-width:0;align-items:flex-start}
 .card .identity p{min-width:0;overflow-wrap:anywhere}
-.avatar{background:#eef7f0;color:#194a3a;border-color:#d0e4d5}
-.tags span{background:#f0f7f2;color:#194a3a}
-.actions a{max-width:100%;overflow-wrap:anywhere;flex:1 1 130px;border:1px solid #bccfc6;border-radius:.65rem;color:#194a3a;text-decoration:none;font-weight:700}
-.actions a:global(.primary){background:#194a3a;color:#fff;border-color:#194a3a}
+.avatar{background:#D8F3DC;color:#0D5C3A;border-color:#B7E4C7}
+.tags span{background:#F4F6F5;color:#0A3B2C;border-color:#D1DDD6;border-radius:999px;padding:.25rem .65rem}
+.actions a{max-width:100%;overflow-wrap:anywhere;flex:1 1 130px;border:1px solid #B7E4C7;border-radius:999px;color:#0D5C3A;text-decoration:none;font-weight:700}
+.actions a:global(.primary){background:#0D5C3A;color:#FFFFFF;border-color:#0D5C3A}
 .hero a:focus-visible{outline:2px solid #ffe074;outline-offset:3px}
 .categories a:focus-visible,.viewModes a:focus-visible,.filterForm :is(a,button,input,select,summary):focus-visible,.card a:focus-visible{outline:2px solid #194a3a;outline-offset:3px}
 @media(max-width:850px){.categories{flex-wrap:wrap;overflow-x:visible}.categories a{flex:0 1 auto;max-width:100%;overflow-wrap:anywhere}.list .actions a{flex:1 1 130px}}

@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
 import {CenterEditor,type CenterDraft} from "./center-editor";
 import {HealthEvidenceUploader} from "./health-evidence-uploader";
 import {CenterDoctorFees} from "./center-doctor-fees";
@@ -141,7 +142,12 @@ export function CenterDraftPortal({canViewLabPricing=false,canManageLabPricing=f
       <button type="button" disabled={saving||checking||!selectedRef.current} onClick={()=>{if(selectedRef.current)void choose(selectedRef.current);}}>
         Refresh original center</button></p>}
     {!loading&&centers.length===0&&
-      <p>No healthcare center is currently assigned to your account. Contact your Foundation administrator.</p>}
+      <div className="cg-hempty-card" role="status">
+        <div className="cg-hempty-icon" aria-hidden="true">🏥</div>
+        <h2>No Healthcare Center Assigned</h2>
+        <p>Your current account is not affiliated with a specific healthcare center. Contact your Foundation administrator or manage providers from the Healthcare Providers console.</p>
+        <Link className="cg-hnav-pill" href="/admin/health-network">Open Healthcare Providers</Link>
+      </div>}
     <div className="toolbar">
       {centers.map(x=><button type="button" key={x.centerRef}
         disabled={saving||checking||uncertain} onClick={()=>selectCenter(x.centerRef)} aria-pressed={active?.centerRef===x.centerRef}>

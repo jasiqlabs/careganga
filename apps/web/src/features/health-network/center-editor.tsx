@@ -1,5 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
+import {Check,Clock,Plus,Stethoscope,Trash2} from "lucide-react";
+import {HealthSelect} from "./health-select";
 
 export type CenterDraft={
   centerCode:string;displayName:string;centerType:string;addressLine:string;
@@ -74,127 +76,171 @@ export function CenterEditor({value,onChange,disabled=false,identityLocked=false
     return()=>{live=false;};
   },[value.districtRef]);
   const set=<K extends keyof CenterDraft,>(field:K,v:CenterDraft[K])=>onChange({...value,[field]:v});
-  return <div className="form">
-    {geoError&&<p role="alert" className="notice">{geoError}</p>}
-    <div className="form-grid">
-      <label className="field">Center code
+  const typeOptions=types.map(([key,label])=>({value:key,label}));
+  const stateOptions=[{value:"",label:"Choose a state"},...states.map(x=>({value:x.value,label:x.label}))];
+  const districtOptions=[{value:"",label:"Choose a district"},...districts.map(x=>({value:x.value,label:x.label}))];
+  const blockOptions=[{value:"",label:"Not specified"},...blocks.map(x=>({value:x.value,label:x.label}))];
+  const dayOptions=days.map((d,j)=>({value:String(j),label:d}));
+  const serviceHourOptions=[
+    {value:"GENERAL",label:"General hours"},
+    ...services.slice(0,4).map(([key,label])=>({value:key,label}))
+  ];
+  return <div className="cg14-center-form">
+    {geoError&&<p role="alert" className="notice error" style={{margin:0}}>{geoError}</p>}
+    <div className="cg14-form-grid-4">
+      <label className="cg14-field">
+        <span>Center code *</span>
         <input required value={value.centerCode} disabled={disabled||identityLocked}
           maxLength={24} placeholder="E.g. CENTRAL-CLINIC"
           onChange={e=>set("centerCode",e.target.value.toUpperCase())}/>
       </label>
-      <label className="field">Center name
+      <label className="cg14-field">
+        <span>Center name *</span>
         <input required value={value.displayName} disabled={disabled} maxLength={160}
+          placeholder="E.g. CareGanga Health Clinic"
           onChange={e=>set("displayName",e.target.value)}/>
       </label>
-      <label className="field">Facility type
-        <select value={value.centerType} disabled={disabled||identityLocked}
-          onChange={e=>set("centerType",e.target.value)}>
-          {types.map(([key,label])=><option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>
-      <label className="field">Address
+      <div className="cg14-field">
+        <span>Facility type *</span>
+        <HealthSelect size="sm" ariaLabel="Facility type"
+          value={value.centerType} disabled={disabled||identityLocked}
+          options={typeOptions}
+          onChange={v=>set("centerType",v)}/>
+      </div>
+      <label className="cg14-field">
+        <span>Address *</span>
         <input required value={value.addressLine} disabled={disabled} maxLength={500}
+          placeholder="Street, area, landmark"
           onChange={e=>set("addressLine",e.target.value)}/>
       </label>
-      <label className="field">State
-        <select required value={value.stateRef} disabled={disabled||identityLocked}
-          onChange={e=>onChange({...value,stateRef:e.target.value,districtRef:"",blockRef:null})}>
-          <option value="">Choose a state</option>
-          {states.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
-        </select>
-      </label>
-      <label className="field">District
-        <select required value={value.districtRef} disabled={disabled||identityLocked||!value.stateRef}
-          onChange={e=>onChange({...value,districtRef:e.target.value,blockRef:null})}>
-          <option value="">Choose a district</option>
-          {districts.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
-        </select>
-      </label>
-      <label className="field">Block (optional)
-        <select value={value.blockRef??""} disabled={disabled||identityLocked||!value.districtRef}
-          onChange={e=>set("blockRef",e.target.value||null)}>
-          <option value="">Not specified</option>
-          {blocks.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
-        </select>
-      </label>
-      <label className="field">PIN code
+      <div className="cg14-field">
+        <span>State *</span>
+        <HealthSelect size="sm" ariaLabel="State"
+          value={value.stateRef} disabled={disabled||identityLocked}
+          options={stateOptions}
+          onChange={v=>onChange({...value,stateRef:v,districtRef:"",blockRef:null})}/>
+      </div>
+      <div className="cg14-field">
+        <span>District *</span>
+        <HealthSelect size="sm" ariaLabel="District"
+          value={value.districtRef} disabled={disabled||identityLocked||!value.stateRef}
+          options={districtOptions}
+          onChange={v=>onChange({...value,districtRef:v,blockRef:null})}/>
+      </div>
+      <div className="cg14-field">
+        <span>Block (optional)</span>
+        <HealthSelect size="sm" ariaLabel="Block (optional)"
+          value={value.blockRef??""} disabled={disabled||identityLocked||!value.districtRef}
+          options={blockOptions}
+          onChange={v=>set("blockRef",v||null)}/>
+      </div>
+      <label className="cg14-field">
+        <span>PIN code *</span>
         <input required inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6}
+          placeholder="6-digit PIN"
           value={value.pinCode} disabled={disabled}
           onChange={e=>set("pinCode",e.target.value)}/>
       </label>
-      <label className="field">Time zone
+      <label className="cg14-field">
+        <span>Time zone *</span>
         <input required value={value.timeZone} disabled={disabled} maxLength={64}
           onChange={e=>set("timeZone",e.target.value)}/>
       </label>
-      <label className="field">Public contact (optional)
+      <label className="cg14-field">
+        <span>Public contact (optional)</span>
         <input type="tel" value={value.publicPhone??""} disabled={disabled}
+          placeholder="10-digit phone"
           maxLength={16} onChange={e=>set("publicPhone",e.target.value||null)}/>
       </label>
-      {value.capabilities.includes("DIAGNOSTICS")&&
-       <label className="field">Diagnostic licence valid through
-        <input type="date" value={value.diagnosticLicenseValidThrough??""}
-         disabled={disabled} onChange={e=>set("diagnosticLicenseValidThrough",
-          e.target.value||null)}/>
-        <small>Use the actual date on the diagnostic licence.
-         It must be supported by the uploaded licence and independently
-         verified before laboratory prices can be published.</small>
-       </label>}
-      <label className="field">Latitude (optional)
+      <label className="cg14-field">
+        <span>Latitude (optional)</span>
         <input type="number" step="0.000001" min="-90" max="90" disabled={disabled}
+          placeholder="e.g. 25.3176"
           value={value.latitude??""}
           onChange={e=>set("latitude",e.target.value===""?null:Number(e.target.value))}/>
       </label>
-      <label className="field">Longitude (optional)
+      <label className="cg14-field">
+        <span>Longitude (optional)</span>
         <input type="number" step="0.000001" min="-180" max="180" disabled={disabled}
+          placeholder="e.g. 82.9739"
           value={value.longitude??""}
           onChange={e=>set("longitude",e.target.value===""?null:Number(e.target.value))}/>
       </label>
+      {value.capabilities.includes("DIAGNOSTICS")&&
+       <label className="cg14-field" style={{gridColumn:"1 / -1"}}>
+        <span>Diagnostic licence valid through</span>
+        <input type="date" value={value.diagnosticLicenseValidThrough??""}
+         disabled={disabled} onChange={e=>set("diagnosticLicenseValidThrough",
+          e.target.value||null)}/>
+        <small style={{fontSize:".73rem",color:"#4B5563"}}>Use the actual date on the diagnostic licence.
+         It must be supported by the uploaded licence and independently
+         verified before laboratory prices can be published.</small>
+       </label>}
     </div>
-    <fieldset disabled={disabled}><legend>Services offered (declared, not yet verified)</legend>
-      <div className="toolbar">
-        {services.map(([key,label])=><label key={key} className="check-label">
-          <input type="checkbox" checked={value.capabilities.includes(key)}
-            onChange={e=>set("capabilities",
-              e.target.checked?[...value.capabilities,key]:value.capabilities.filter(x=>x!==key))}/>
-          {label}
-        </label>)}
+
+    <div className="cg14-subbox">
+      <div className="cg14-subbox-head">
+        <span><Stethoscope size={14} aria-hidden="true"/> Services offered (tap to select)</span>
       </div>
-    </fieldset>
-    <fieldset disabled={disabled}><legend>Operating hours</legend>
-      {value.hours.map((h,i)=><div key={i} className="toolbar">
-        <label className="field">Day
-          <select value={h.weekday}
-            onChange={e=>set("hours",value.hours.map((x,j)=>
-              i===j?{...x,weekday:Number(e.target.value)}:x))}>
-            {days.map((d,j)=><option key={d} value={j}>{d}</option>)}
-          </select>
-        </label>
-        <label className="field">Opens
-          <input type="time" value={h.openLocal}
-            onChange={e=>set("hours",value.hours.map((x,j)=>
-              i===j?{...x,openLocal:e.target.value}:x))}/>
-        </label>
-        <label className="field">Closes
-          <input type="time" value={h.closeLocal}
-            onChange={e=>set("hours",value.hours.map((x,j)=>
-              i===j?{...x,closeLocal:e.target.value}:x))}/>
-        </label>
-        <label className="field">Service
-          <select value={h.serviceType}
-            onChange={e=>set("hours",value.hours.map((x,j)=>
-              i===j?{...x,serviceType:e.target.value}:x))}>
-            <option value="GENERAL">General hours</option>
-            {services.slice(0,4).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <button type="button" onClick={()=>set("hours",value.hours.filter((_,j)=>j!==i))}>
-          Remove hours</button>
-      </div>)}
-      <button type="button" disabled={value.hours.length>=42}
-        onClick={()=>set("hours",[...value.hours,{
-          weekday:1,openLocal:"09:00",closeLocal:"17:00",serviceType:"GENERAL"
-        }])}>Add operating hours</button>
-    </fieldset>
-    <p className="muted">These details remain pending until the Foundation verifies the provider and center.</p>
+      <div className="cg14-service-pills" role="group" aria-label="Services offered">
+        {services.map(([key,label])=>{
+          const active=value.capabilities.includes(key);
+          return <label key={key} className={`cg14-service-pill${active?" is-active":""}`}>
+            <input type="checkbox" checked={active} disabled={disabled}
+              onChange={e=>set("capabilities",
+                e.target.checked?[...value.capabilities,key]:value.capabilities.filter(x=>x!==key))}/>
+            {active&&<Check size={13} aria-hidden="true"/>}
+            <span>{label}</span>
+          </label>;
+        })}
+      </div>
+    </div>
+
+    <div className="cg14-subbox">
+      <div className="cg14-subbox-head">
+        <span><Clock size={14} aria-hidden="true"/> Operating hours</span>
+        <button type="button" className="cg14-add-mini" disabled={disabled||value.hours.length>=42}
+          onClick={()=>set("hours",[...value.hours,{
+            weekday:1,openLocal:"09:00",closeLocal:"17:00",serviceType:"GENERAL"
+          }])}><Plus size={13} aria-hidden="true"/> Add operating hours</button>
+      </div>
+      {value.hours.length===0&&
+        <p style={{margin:0,fontSize:".76rem",color:"#6B7280"}}>No operating hours added yet. Click &ldquo;Add operating hours&rdquo; to set center timings.</p>}
+      <div style={{display:"grid",gap:"8px"}}>
+        {value.hours.map((h,i)=><div key={i} className="cg14-hours-row">
+          <div className="cg14-field">
+            <span>Day</span>
+            <HealthSelect size="sm" ariaLabel="Day"
+              value={String(h.weekday)} disabled={disabled}
+              options={dayOptions}
+              onChange={v=>set("hours",value.hours.map((x,j)=>
+                i===j?{...x,weekday:Number(v)}:x))}/>
+          </div>
+          <label className="cg14-field">
+            <span>Opens</span>
+            <input type="time" value={h.openLocal} disabled={disabled}
+              onChange={e=>set("hours",value.hours.map((x,j)=>
+                i===j?{...x,openLocal:e.target.value}:x))}/>
+          </label>
+          <label className="cg14-field">
+            <span>Closes</span>
+            <input type="time" value={h.closeLocal} disabled={disabled}
+              onChange={e=>set("hours",value.hours.map((x,j)=>
+                i===j?{...x,closeLocal:e.target.value}:x))}/>
+          </label>
+          <div className="cg14-field">
+            <span>Service</span>
+            <HealthSelect size="sm" ariaLabel="Service"
+              value={h.serviceType} disabled={disabled}
+              options={serviceHourOptions}
+              onChange={v=>set("hours",value.hours.map((x,j)=>
+                i===j?{...x,serviceType:v}:x))}/>
+          </div>
+          <button type="button" className="cg14-del-mini" title="Remove hours" aria-label="Remove hours"
+            disabled={disabled} onClick={()=>set("hours",value.hours.filter((_,j)=>j!==i))}>
+            <Trash2 size={14} aria-hidden="true"/></button>
+        </div>)}
+      </div>
+    </div>
   </div>;
 }

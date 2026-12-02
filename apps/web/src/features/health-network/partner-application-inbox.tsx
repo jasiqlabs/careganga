@@ -1,5 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
+import Link from "next/link";
+import {ArrowLeft,CheckCircle2,Clock,FileText,RotateCcw} from "lucide-react";
+import {HealthSelect} from "./health-select";
 type Application={
  applicationRef:string;reference:string;type:string;name:string;
  contactName:string;phone:string;email:string|null;
@@ -99,30 +102,91 @@ export function PartnerApplicationInbox({canManage}:{canManage:boolean}){
  return <div className="role-workspace" style={{display:"grid",gap:18}}>
   <header className="topbar"><div><h1>Partner applications</h1>
    <p>Review pending healthcare partner requests before creating or linking
-    an original CG14 provider/doctor record. No automatic verification.</p></div></header>
+    an original CG14 provider/doctor record. No automatic verification.</p></div>
+   <div className="cg-htopbar-actions">
+    <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+   </div>
+  </header>
   {message&&<p role="status" className="notice">{message}</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
-  <div className="toolbar">
-   <label>Application status <select value={filter} disabled={loading}
-    onChange={e=>{setFilter(e.target.value);void refresh(e.target.value,0);}}>
-    {["ALL","PENDING","IN_REVIEW","RETURNED","DECLINED","LINKED"].map(v=>
-     <option value={v} key={v}>{stateName(v)}</option>)}
-   </select></label>
-   <button type="button" disabled={loading||busy} onClick={()=>void refresh(filter,0)}>
-    Refresh original records</button>
+  <div className="cg-hstats-grid" aria-label="Loaded partner applications summary" aria-busy={loading}>
+   <div className="cg-hstat-card cg-hstat-card--green">
+    <div className="cg-hstat-icon cg-hstat-icon--green"><FileText size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Loaded Applications</span>
+     <strong className="cg-hstat-value">{loading?"—":list.length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--amber">
+    <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Pending / In Review</span>
+     <strong className="cg-hstat-value">{loading?"—":list.filter(a=>["PENDING","IN_REVIEW"].includes(a.status)).length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--blue">
+    <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Linked Partners</span>
+     <strong className="cg-hstat-value">{loading?"—":list.filter(a=>a.status==="LINKED").length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--purple">
+    <div className="cg-hstat-icon cg-hstat-icon--purple"><RotateCcw size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Returned / Declined</span>
+     <strong className="cg-hstat-value">{loading?"—":list.filter(a=>["RETURNED","DECLINED"].includes(a.status)).length}</strong>
+    </div>
+   </div>
   </div>
-  {loading&&<p role="status">Loading verified application records…</p>}
-  <div style={{display:"grid",gap:9}}>
-   {list.map(a=><article className="form-section" key={a.applicationRef}>
-    <strong>{a.name}</strong> · {stateName(a.type)} · {stateName(a.status)}
-    <div style={{fontSize:13,color:"var(--cg-muted, #667)"}}>
-     Application {a.reference} · {new Date(a.receivedAt).toLocaleDateString("en-IN")}</div>
-    <button type="button" disabled={busy} onClick={()=>void choose(a)}>
-     View application</button>
-   </article>)}
-   {!loading&&!list.length&&<p role="status">No applications match these filters.</p>}
-   {offset!==null&&<button type="button" disabled={loading||busy}
-     onClick={()=>void refresh(filter,offset)}>Load more</button>}
+  <div className="cg-hbento-2">
+   <section className="cg-hcard">
+    <div className="cg-hcard-header"><h2>Status Breakdown (Loaded)</h2></div>
+    <div className="cg-hcard-body cg-hsummary-rows">
+     <div className="cg-hsummary-row"><span>Pending</span><span className="cg-hbadge cg-hbadge--pending">{list.filter(a=>a.status==="PENDING").length}</span></div>
+     <div className="cg-hsummary-row"><span>Under Review</span><span className="cg-hbadge cg-hbadge--submitted">{list.filter(a=>a.status==="IN_REVIEW").length}</span></div>
+     <div className="cg-hsummary-row"><span>Linked</span><span className="cg-hbadge cg-hbadge--verified">{list.filter(a=>a.status==="LINKED").length}</span></div>
+     <div className="cg-hsummary-row"><span>Returned / Declined</span><span className="cg-hbadge cg-hbadge--suspended">{list.filter(a=>["RETURNED","DECLINED"].includes(a.status)).length}</span></div>
+    </div>
+   </section>
+   <section className="cg-hcard">
+    <div className="cg-hcard-header"><h2>Quick Actions</h2></div>
+    <div className="cg-hcard-body cg-hquick-grid">
+     <button type="button" className="cg-hquick-tile" disabled={loading||busy} onClick={()=>{setFilter("ALL");void refresh("ALL",0);}}>All Applications</button>
+     <button type="button" className="cg-hquick-tile" disabled={loading||busy} onClick={()=>{setFilter("PENDING");void refresh("PENDING",0);}}>Filter Pending</button>
+     <button type="button" className="cg-hquick-tile" disabled={loading||busy} onClick={()=>{setFilter("IN_REVIEW");void refresh("IN_REVIEW",0);}}>Filter Under Review</button>
+     <button type="button" className="cg-hquick-tile" disabled={loading||busy} onClick={()=>{setFilter("LINKED");void refresh("LINKED",0);}}>Filter Linked</button>
+     <button type="button" className="cg-hquick-tile" disabled={loading||busy} onClick={()=>void refresh(filter,0)}>Refresh Queue</button>
+     <Link className="cg-hquick-tile" href="/admin/health-network">Healthcare Providers</Link>
+    </div>
+   </section>
+  </div>
+  <div className="cg-hcard">
+   <div className="cg-hcard-header">
+    <h2>Partner Applications ({list.length})</h2>
+    <div className="cg-hcard-actions">
+     <HealthSelect compact ariaLabel="Application status" value={filter} disabled={loading}
+      onChange={v=>{setFilter(v);void refresh(v,0);}}
+      options={["ALL","PENDING","IN_REVIEW","RETURNED","DECLINED","LINKED"].map(v=>({
+        value:v,label:stateName(v)
+      }))}/>
+     <button type="button" className="cg-hpill-btn" disabled={loading||busy} onClick={()=>void refresh(filter,0)}>Refresh</button>
+    </div>
+   </div>
+   {loading&&<div className="cg-hcard-body"><p role="status">Loading verified application records…</p></div>}
+   {!loading&&!list.length&&<div className="cg-hcard-body"><p className="cg-module-empty" role="status">No applications match these filters.</p></div>}
+   {!loading&&list.length>0&&<div className="table-wrap"><table><thead><tr>
+    <th>Reference</th><th>Organization / Applicant</th><th>Type</th><th>Received</th><th>Status</th><th>Action</th>
+   </tr></thead><tbody>
+    {list.map(a=><tr key={a.applicationRef}>
+     <td><strong>{a.reference}</strong></td><td>{a.name}</td><td>{stateName(a.type)}</td>
+     <td>{new Date(a.receivedAt).toLocaleDateString("en-IN")}</td>
+     <td><span className={a.status==="LINKED"?"cg-hbadge cg-hbadge--verified":a.status==="DECLINED"?"cg-hbadge cg-hbadge--suspended":a.status==="IN_REVIEW"?"cg-hbadge cg-hbadge--submitted":"cg-hbadge cg-hbadge--pending"}>{stateName(a.status)}</span></td>
+     <td><button type="button" disabled={busy} onClick={()=>void choose(a)}>View application</button></td>
+    </tr>)}
+   </tbody></table></div>}
+   {offset!==null&&<div className="cg-hcard-body"><button type="button" disabled={loading||busy}
+     onClick={()=>void refresh(filter,offset)}>Load more</button></div>}
   </div>
   {selected&&<section className="form-section" style={{display:"grid",gap:12}}>
    <h2>Application {selected.reference}</h2>

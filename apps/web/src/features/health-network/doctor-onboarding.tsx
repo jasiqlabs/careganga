@@ -1,8 +1,10 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {CheckCircle2,Clock,Stethoscope} from "lucide-react";
 import {DoctorProofUploader} from "./doctor-proof-uploader";
 import {DoctorCenterManagement} from "./doctor-center-management";
 import {ClinicianAccountLinkReviewer} from "./clinician-account-link";
+import {HealthSelect} from "./health-select";
 
 type DoctorForm={fullName:string;registrationJurisdiction:string;
   registrationNumber:string;qualifications:string[];specialties:string[];
@@ -21,6 +23,12 @@ const empty=():DoctorForm=>({
 });
 const label=(s:string)=>s.replaceAll("_"," ").toLowerCase()
   .replace(/\b\w/g,c=>c.toUpperCase());
+function statusBadgeClass(status:string){
+  if(["VERIFIED","ACTIVE","APPROVED"].includes(status))return "cg-hbadge cg-hbadge--verified";
+  if(["SUSPENDED","REJECTED"].includes(status))return "cg-hbadge cg-hbadge--suspended";
+  if(["SUBMITTED","RETURNED"].includes(status))return "cg-hbadge cg-hbadge--submitted";
+  return "cg-hbadge cg-hbadge--pending";
+}
 async function request<T>(path:string,method:"GET"|"POST"|"PATCH"="GET",
   body?:object):Promise<T>{
   const response=await fetch("/api/health-network/doctors"+path,{
@@ -265,36 +273,76 @@ export function DoctorOnboarding({canManage,canVerify}:{canManage:boolean;canVer
           onClick={()=>{if(window.confirm("Discard unsaved registration changes?"))setEditing("none");}}>Cancel</button>
       </div>
     </form>}
+    <div className="cg-hstats-grid" aria-label="Loaded doctor summary" aria-busy={loading}>
+      <div className="cg-hstat-card cg-hstat-card--green">
+        <div className="cg-hstat-icon cg-hstat-icon--green"><Stethoscope size={19} aria-hidden="true"/></div>
+        <div className="cg-hstat-meta">
+          <span className="cg-hstat-label">Loaded Doctors</span>
+          <strong className="cg-hstat-value">{loading?"—":rows.length}</strong>
+        </div>
+      </div>
+      <div className="cg-hstat-card cg-hstat-card--blue">
+        <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={19} aria-hidden="true"/></div>
+        <div className="cg-hstat-meta">
+          <span className="cg-hstat-label">Verified Doctors</span>
+          <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="VERIFIED").length}</strong>
+        </div>
+      </div>
+      <div className="cg-hstat-card cg-hstat-card--amber">
+        <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
+        <div className="cg-hstat-meta">
+          <span className="cg-hstat-label">Pending Review</span>
+          <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="PENDING").length}</strong>
+        </div>
+      </div>
+    </div>
     <div className="cg-diagnostics-layout">
-    <section className="form-section">
-      <h2>Registered professionals</h2>
-      <form className="form" onSubmit={e=>{e.preventDefault();applySearch(search,statusFilter);}}>
-        <label className="field">Find a doctor<input type="search" maxLength={80} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, registration number or specialty"/></label>
-        <label className="field">Verification status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">All statuses</option><option value="PENDING">Pending</option><option value="VERIFIED">Verified</option><option value="SUSPENDED">Suspended</option></select></label>
-        <div className="toolbar"><button type="submit" disabled={loading||paging||busy||unknown||editing!=="none"}>Search</button><button type="button" disabled={loading||paging||busy||unknown||editing!=="none"} onClick={()=>{setSearch("");setStatusFilter("");applySearch("","");}}>Reset</button></div>
-      </form>
-      {!loading&&rows.length===0&&!error&&<p className="cg-module-empty" role="status">No matching doctor registrations.</p>}
+    <section className="cg-hcard">
+      <div className="cg-hcard-header">
+        <h2>Registered professionals ({rows.length})</h2>
+      </div>
+      <div className="cg-hcard-body">
+        <form className="form" onSubmit={e=>{e.preventDefault();applySearch(search,statusFilter);}}>
+          <label className="field">Find a doctor<input type="search" maxLength={80} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, registration number or specialty"/></label>
+          <div className="field">Verification status
+            <HealthSelect ariaLabel="Verification status" value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                {value:"",label:"All statuses"},
+                {value:"PENDING",label:"Pending"},
+                {value:"VERIFIED",label:"Verified"},
+                {value:"SUSPENDED",label:"Suspended"}
+              ]}/>
+          </div>
+          <div className="toolbar"><button type="submit" className="primary" disabled={loading||paging||busy||unknown||editing!=="none"}>Search</button><button type="button" disabled={loading||paging||busy||unknown||editing!=="none"} onClick={()=>{setSearch("");setStatusFilter("");applySearch("","");}}>Reset</button></div>
+        </form>
+        {!loading&&rows.length===0&&!error&&<p className="cg-module-empty" role="status">No matching doctor registrations.</p>}
+      </div>
       <div className="table-wrap"><table><thead><tr>
         <th>Professional</th><th>Specialties</th><th>Verification</th><th>Action</th>
       </tr></thead><tbody>
         {rows.map(r=><tr key={r.doctorRef}>
-          <td>{r.name}</td><td>{r.specialties.length?r.specialties.join(", "):"Not entered"}</td>
-          <td>{label(r.status)}</td><td>
+          <td><strong>{r.name}</strong></td><td>{r.specialties.length?r.specialties.join(", "):"Not entered"}</td>
+          <td><span className={statusBadgeClass(r.status)}>{label(r.status)}</span></td><td>
             <button type="button" aria-pressed={selected?.doctorRef===r.doctorRef} disabled={busy||unknown||detailLoading||editing!=="none"} onClick={()=>void show(r.doctorRef)}>
               View registration</button>
           </td>
         </tr>)}
       </tbody></table></div>
-      {more!==null&&<button type="button" disabled={paging||loading||busy||unknown||editing!=="none"}
+      {more!==null&&<div className="cg-hcard-body"><button type="button" disabled={paging||loading||busy||unknown||editing!=="none"}
         onClick={()=>{setPaging(true);void load(more).catch(err=>
           setError(err instanceof Error?err.message:"More records unavailable."))
           .finally(()=>setPaging(false));}}>
-        {paging?"Loading more…":"Load more professionals"}</button>}
+        {paging?"Loading more…":"Load more professionals"}</button></div>}
     </section>
-    {editing==="none"&&<section className="form-section cg-diagnostics-detail">
+    {editing==="none"&&<section className="cg-hcard cg-diagnostics-detail">
+      <div className="cg-hcard-header">
+        <h2>{selected?selected.doctor.fullName:"Doctor Details"}</h2>
+        {selected&&<span className={statusBadgeClass(selected.status)}>{label(selected.status)}</span>}
+      </div>
+      <div className="cg-hcard-body">
       {detailLoading?<p role="status">Loading doctor profile…</p>:!selected?<p className="cg-module-empty">Select a doctor to view their registration.</p>:<>
-      <h2>{selected.doctor.fullName}</h2>
-      <p>Professional verification: <strong>{label(selected.status)}</strong>.
+      <p>Professional verification: <span className={statusBadgeClass(selected.status)}>{label(selected.status)}</span>.
         Only an independently approved registration can become eligible for association.</p>
       <p>Public directory: <strong>Not published by this workflow</strong>.
         This professional registration and private portrait are not a public doctor listing.</p>
@@ -351,6 +399,7 @@ export function DoctorOnboarding({canManage,canVerify}:{canManage:boolean;canVer
        <ClinicianAccountLinkReviewer key={selected.doctorRef} doctorRef={selected.doctorRef}/>}
       <p className="muted">No appointment availability, patient payment or benefit is implied by a verified registration.</p>
       </>}
+      </div>
     </section>}
     </div>
   </div>;

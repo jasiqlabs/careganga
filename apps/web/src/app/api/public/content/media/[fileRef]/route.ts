@@ -47,13 +47,14 @@ export async function GET(request:NextRequest,context:Context){
   if(bytes.byteLength===0||bytes.byteLength>cap(type)||
     declared!==bytes.byteLength)
    return new NextResponse(null,{status:503,headers:NO_STORE});
+  const forceDownload=request.nextUrl.searchParams.get("download")==="1";
   return new NextResponse(bytes,{status:partial?206:200,headers:{
    ...NO_STORE,
    "Content-Type":type,"Content-Length":String(bytes.byteLength),
    ...(type==="video/mp4"?{"Accept-Ranges":"bytes"}:{}),
    ...(partial?{"Content-Range":contentRange}:{}),
-   "Content-Disposition":type==="application/pdf"?"attachment":"inline",
-   "Content-Security-Policy":"default-src 'none'; sandbox"
+   "Content-Disposition":forceDownload?"attachment":"inline",
+   "X-Frame-Options":"SAMEORIGIN"
   }});
  }catch{return new NextResponse(null,{status:503,headers:NO_STORE});}
 }

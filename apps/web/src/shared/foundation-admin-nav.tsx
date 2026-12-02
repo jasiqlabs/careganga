@@ -4,7 +4,7 @@ import Link from "next/link";
 import { verifiedActionKeys } from "./verified-action-keys";
 import { FoundationAdminMenuGroups } from "./foundation-admin-menu-groups";
 import { hrReferenceLinks } from "./hr-reference-navigation";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useCallback, useTransition, type FormEvent } from "react";
 import type { CG01AccountList } from "@careganga/api-contracts";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -468,6 +468,41 @@ function deriveNotificationCategory(item: { title?: string; body?: string; statu
  * - Super Admin profile header dropdown (My Profile, Global Settings, Sign Out)
  * - Strict preservation of all 25 navigation routes, ordering, permissions & bottom Super Admin footer
  */
+const HEALTH_NETWORK_ROUTE_ACTIVE: ReadonlyArray<readonly [string, FoundationAdminNavProps["active"]]> = [
+  ["/admin/health-network/assistance-policies", "healthAssistancePolicies"],
+  ["/admin/health-network/my-clinical-activity", "healthClinicianActivity"],
+  ["/admin/health-network/doctor-leaves", "healthSchedules"],
+  ["/admin/health-network/patient-intake", "healthPatientIntake"],
+  ["/admin/health-network/lab-pricing", "healthLabPricing"],
+  ["/admin/health-network/lab-orders", "healthLabOrders"],
+  ["/admin/health-network/settlements", "healthSettlements"],
+  ["/admin/health-network/liabilities", "healthLiabilities"],
+  ["/admin/health-network/diagnostics", "healthDiagnostics"],
+  ["/admin/health-network/equipment", "healthLabEquipment"],
+  ["/admin/health-network/schedules", "healthSchedules"],
+  ["/admin/health-network/patients", "healthPatientAdmin"],
+  ["/admin/health-network/doctors", "healthDoctors"],
+  ["/admin/health-network/queue", "healthVisitQueue"],
+  ["/admin/health-network/partner-applications", "healthNetwork"],
+  ["/admin/health-network/content-reviews", "healthNetwork"],
+  ["/admin/health-network/erp-grants", "healthNetwork"],
+  ["/admin/health-network/reviews", "healthNetwork"],
+  ["/admin/health-network", "healthNetwork"],
+];
+
+function resolveActiveNavKey(
+  pathname: string | null,
+  fallback: FoundationAdminNavProps["active"]
+): FoundationAdminNavProps["active"] {
+  if (!pathname) return fallback;
+  for (const [prefix, key] of HEALTH_NETWORK_ROUTE_ACTIVE) {
+    if (pathname === prefix || pathname.startsWith(prefix + "/")) {
+      return key;
+    }
+  }
+  return fallback;
+}
+
 export function FoundationAdminNav({
   active,
   displayName,
@@ -506,6 +541,8 @@ export function FoundationAdminNav({
   initialActions
 }: FoundationAdminNavProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const resolvedActive = resolveActiveNavKey(pathname, active);
   const [, startTransition] = useTransition();
 
   // Search state
@@ -728,7 +765,7 @@ export function FoundationAdminNav({
   useEffect(() => {
     let live=true, generation=0;
     let activeRequest:AbortController|null=null;
-    let lastCheck=0;
+    let lastCheck=initialActions?Date.now():0;
     const recheck=(force=false)=>{
       if(!force&&document.visibilityState!=="visible")return;
       const now=Date.now();
@@ -748,7 +785,7 @@ export function FoundationAdminNav({
         .catch(()=>{if(live&&request===generation)setCurrentActions(new Set());});
     };
     const resume=()=>recheck();
-    recheck(true);
+    if(!initialActions)recheck(true);
     window.addEventListener("focus",resume);
     window.addEventListener("pageshow",resume);
     document.addEventListener("visibilitychange",resume);
@@ -763,10 +800,14 @@ export function FoundationAdminNav({
   const allowed = (key: string, initial: boolean) => (currentActions ? currentActions.has(key) : initial);
   const canReadInbox=currentActions?.has("communications.notifications.view")===true;
   useEffect(()=>{
-    setNotificationItems([]);setUnreadCount(0);setNotificationError(false);
-    if(!canReadInbox){setNotificationDropdownOpen(false);setIsNotificationsLoading(false);return;}
+    if(!canReadInbox){
+      setNotificationItems([]);setUnreadCount(0);setNotificationError(false);
+      setNotificationDropdownOpen(false);setIsNotificationsLoading(false);
+      return;
+    }
     let active=true;const controller=new AbortController();
-    setIsNotificationsLoading(true);
+    setNotificationError(false);
+    setIsNotificationsLoading(prev=>prev||(notificationItems.length===0&&!notificationDropdownOpen));
     void fetch("/api/communications/inbox?limit=30",{cache:"no-store",credentials:"same-origin",signal:controller.signal})
       .then(async response=>{
         if(!response.ok)throw Error("Inbox unavailable");
@@ -776,6 +817,7 @@ export function FoundationAdminNav({
       }).catch(()=>{if(active){setNotificationItems([]);setUnreadCount(0);setNotificationError(true);}})
       .finally(()=>{if(active)setIsNotificationsLoading(false);});
     return()=>{active=false;controller.abort();};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   },[canReadInbox,notificationDropdownOpen]);
 
   const foundationAccess = currentActions
@@ -1217,15 +1259,15 @@ export function FoundationAdminNav({
 
         {/* Navigation Links Preserving Groups & Permissions */}
         <div className="sidebar-links">
-          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={active} query={query} onExpandSidebar={toggleCollapse} renderIcon={getNavIcon} renderItem={(item, nested, selectedOverride) => (
+          <FoundationAdminMenuGroups links={links} collapsed={isCollapsed} active={resolvedActive} query={query} onExpandSidebar={toggleCollapse} renderIcon={getNavIcon} renderItem={(item, nested, selectedOverride) => (
                   <Link
                     key={item.key}
                     href={item.href}
                     onClick={() => setIsMobileDrawerOpen(false)}
-                    aria-current={active === item.key ? "page" : undefined}
+                    aria-current={resolvedActive === item.key ? "page" : undefined}
                     aria-label={item.label}
                     title={isCollapsed ? item.label : undefined}
-                    className={`sidebar-link ${nested ? "sidebar-link-nested" : ""} ${active === item.key || selectedOverride ? "selected" : ""}`}
+                    className={`sidebar-link ${nested ? "sidebar-link-nested" : ""} ${resolvedActive === item.key || selectedOverride ? "selected" : ""}`}
                   >
                     <span className="sidebar-link-icon">{getNavIcon(item.key)}</span>
                     <AnimatePresence initial={false}>
@@ -1305,7 +1347,7 @@ export function FoundationAdminNav({
 
           <div className="admin-topbar-title">
             <div className="topbar-heading-row">
-              <h1 title={titles[active] || "Dashboard"}>{titles[active] || "Dashboard"}</h1>
+              <h1 title={titles[resolvedActive] || "Dashboard"}>{titles[resolvedActive] || "Dashboard"}</h1>
               <span className="topbar-verified-pill" title="Verified Foundation Control Panel">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <polyline points="20 6 9 17 4 12" />
