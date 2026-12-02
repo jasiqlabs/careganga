@@ -53,10 +53,17 @@ export class ProjectInternalReviewService{
    const c=cases.find(v=>v.project_internal_version===p.version);
    let canSubmit=false,canReview=false;
    if(editable(p.status)){
-    if(!c)try{await this.projects.guardCover(tx,a,p.id,p.version,true);canSubmit=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}
+    if(!c){const detail=await this.projects.detailInTx(tx,a,p.id);canSubmit=detail.canManage;}
     if(c&&pending(c.status)&&c.proposer_id!==a.accountId)try{await this.owner.verifyReviewer(tx,a,"approvals.review",true);canReview=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}
    }
-   const history=(await tx.query("SELECT c.case_number AS \"caseNumber\",c.project_internal_version AS \"projectVersion\",c.status,e.action,e.occurred_at AS at,a.display_name AS actor FROM cg03_case c JOIN cg03_case_event e ON e.realm_id=c.realm_id AND e.case_id=c.id JOIN account a ON a.realm_id=e.realm_id AND a.id=e.actor_id WHERE c.realm_id=$1 AND c.case_kind='PROJECT_INTERNAL_REVIEW' AND c.project_internal_id=$2 ORDER BY e.occurred_at DESC LIMIT 50",[a.realmId,p.id])).rows;
+   const history=(await tx.query(`SELECT h."caseNumber",h."projectVersion",h.status,h.action,h.at,h.actor FROM (
+    SELECT c.case_number AS "caseNumber",c.project_internal_version AS "projectVersion",c.status,'SUBMITTED' AS action,s.submitted_at AS at,a.display_name AS actor
+    FROM cg03_case c JOIN project_internal_review s ON s.root_realm_id=c.realm_id AND s.id=c.project_internal_ref JOIN account a ON a.realm_id=s.root_realm_id AND a.id=s.submitted_by
+    WHERE c.realm_id=$1 AND c.case_kind='PROJECT_INTERNAL_REVIEW' AND c.project_internal_id=$2
+    UNION ALL SELECT c.case_number,c.project_internal_version,c.status,d.action,d.created_at,a.display_name
+    FROM cg03_case c JOIN cg03_case_decision d ON d.realm_id=c.realm_id AND d.case_id=c.id JOIN account a ON a.realm_id=d.realm_id AND a.id=d.actor_id
+    WHERE c.realm_id=$1 AND c.case_kind='PROJECT_INTERNAL_REVIEW' AND c.project_internal_id=$2
+   ) h ORDER BY h.at DESC LIMIT 50`,[a.realmId,p.id])).rows;
    return {status:c?c.status==="OWNER_COMPLETED"?"APPROVED":c.status:cases.length?"REVISION_CHANGED":"NOT_SUBMITTED",caseRef:canReview?c?.id:null,caseNumber:c?.case_number??null,revision:c?.revision??null,canSubmit,canReview,history};
   },true);
  }

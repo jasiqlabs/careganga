@@ -34,6 +34,7 @@ export class OperationsSummaryService{
     const r=await this.tasks.listInTx(tx,a,{projectRef},false,false,projectRef,true);
     if(!("counts" in r)||!r.counts)throw Error("Task projection unavailable");
     append("Tasks",metrics(r.counts,{total:"Total",completed:"Completed",inProgress:"In progress",overdue:"Overdue",upcoming:"Upcoming",cancelled:"Cancelled"}));
+    rows.push(["Tasks","Measured progress percent",p.progressPercent??"Not measured"]);
     const roster=(await tx.query<{kind:string;count:number}>("SELECT kind,count(*)::int AS count FROM project_roster WHERE root_realm_id=$1 AND project_id=$2 AND project_branch_ref IS NOT DISTINCT FROM $3::uuid AND ended_at IS NULL GROUP BY kind",[a.realmId,projectRef,p.branchRef])).rows;
     for(const kind of ["ACCOUNT","EMPLOYEE","VOLUNTEER"])rows.push(["Project roster",kind+" open assignments",roster.find(x=>x.kind===kind)?.count??0]);
    }else restricted.push("Tasks and roster");
