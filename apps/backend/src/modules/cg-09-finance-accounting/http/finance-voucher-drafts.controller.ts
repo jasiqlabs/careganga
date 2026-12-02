@@ -18,7 +18,7 @@ export class FinanceVoucherDraftController{
  @Get("options")
  options(@Headers("authorization")bearer:string){return this.service.options(bearer);}
  @Get("drafts")
- drafts(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("type")type?:string,@Query("q")q?:string){return this.service.list(bearer,offset,status,type,q);}
+ drafts(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("type")type?:string,@Query("q")q?:string,@Query("branchRef")branchRef?:string,@Query("projectRef")projectRef?:string,@Query("groupRef")groupRef?:string){return this.service.list(bearer,offset,status,type,q,{branchRef,projectRef,groupRef});}
  @Get("drafts/:voucherRef/revisions/:version")
  historical(@Headers("authorization")bearer:string,@Param("voucherRef")ref:string,
   @Param("version")version:string){

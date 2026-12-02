@@ -229,6 +229,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
   if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(status)||!["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].includes(type)||q.length>80)
    return NextResponse.json({message:"Choose a valid voucher filter or shorter search."},{status:400});
   target.searchParams.set("status",status);target.searchParams.set("type",type);target.searchParams.set("q",q);
+  for(const key of ["branchRef","projectRef","groupRef"]){const value=request.nextUrl.searchParams.get(key);if(!value)continue;if(!UUID.test(value))return NextResponse.json({message:"Choose a valid voucher branch, project or expense category."},{status:400});target.searchParams.set(key,value);}
  }
  if(method==="GET"&&parts[0]==="vouchers"&&["payment-accounts","posting-accounts"].includes(parts[1])){
   const query=request.nextUrl.searchParams.get("q")??"";

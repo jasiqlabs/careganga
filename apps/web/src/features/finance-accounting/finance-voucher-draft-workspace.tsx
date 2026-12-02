@@ -8,7 +8,7 @@ import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
 type Branch={branchRef:string;name:string;code:string;version:number};
 type Voucher=VoucherWorkflowRow&{type:string;postingDate:string;
- payeeName:string;purpose:string;totalMinor:string;version:number};
+ payeeName:string;purpose:string;totalMinor:string;version:number;projectLabel?:string|null;expenseCategory?:string|null};
 type Item={description:string;quantity:string;unitRate:string};
 type ClaimOption={claimRef:string;claimNumber:string;version:number;category:string;purpose:string;amountMinor:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
@@ -54,6 +54,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [offset,setOffset]=useState(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
  const [typeFilter,setTypeFilter]=useState("ALL");
+ const [registerFilters,setRegisterFilters]=useState({branchRef:"",projectRef:"",groupRef:""});
+ const [expenseGroups,setExpenseGroups]=useState<{ref:string;label:string}[]>([]);
+ const filterRegister=(key:keyof typeof registerFilters,value:string)=>{setOffset(0);setRegisterFilters(v=>({...v,[key]:value,...(key==="branchRef"?{projectRef:""}:{})}));};
  const [searchInput,setSearchInput]=useState("");
  const [search,setSearch]=useState("");
  const listGeneration=useRef(0);
@@ -77,7 +80,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
  const [accountError,setAccountError]=useState("");
  const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
- useEffect(()=>{if(!editing)return;let live=true;setProjects([]);setProjectError("");void fetch("/api/finance/vouchers/options",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live)setProjects(v.projects);}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[editing]);
+ useEffect(()=>{let live=true;setProjects([]);setProjectError("");void fetch("/api/finance/vouchers/options",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[]);
  const [accountMore,setAccountMore]=useState(false);
  const [paymentError,setPaymentError]=useState("");
  const [paymentMore,setPaymentMore]=useState(false);
@@ -89,7 +92,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
   const generation=++listGeneration.current;
   setLoading(true);setError("");setDashboardRevision(n=>n+1);
   try{
-   const params=new URLSearchParams({offset:String(offset),status:statusFilter,type:typeFilter,q:search});
+   const params=new URLSearchParams({offset:String(offset),status:statusFilter,type:typeFilter,q:search,...registerFilters});
    const res=await fetch("/api/finance/vouchers/drafts?"+params,{cache:"no-store"});
    if(!res.ok)throw Error(await failure(res));
    const raw:unknown=await res.json();
@@ -100,7 +103,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
   }catch(e){if(generation===listGeneration.current){setData([]);setNextOffset(null);setError(e instanceof Error?e.message:
    "Cannot load voucher drafts. Check your connection and retry.");}}
   finally{if(generation===listGeneration.current)setLoading(false);}
- },[offset,statusFilter,typeFilter,search]);
+ },[offset,statusFilter,typeFilter,search,registerFilters]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{
   if(!editing)return;
@@ -280,7 +283,10 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setSearch(searchInput.trim());}}>
    <label className="cg-fin-field">Search vouchers<input type="search" maxLength={80} value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="Voucher number, payee or purpose"/></label>
    <label className="cg-fin-field">Voucher type<select value={typeFilter} onChange={e=>{setOffset(0);setTypeFilter(e.target.value);}}>{["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(v=><option key={v} value={v}>{v==="ALL"?"All types":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>
-   <div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setSearchInput("");setSearch("");setStatusFilter("ALL");setTypeFilter("ALL");}}>Reset</button></div>
+   <label className="cg-fin-field">Branch<select value={registerFilters.branchRef} onChange={e=>filterRegister("branchRef",e.target.value)}><option value="">All permitted branches</option>{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label>
+   <label className="cg-fin-field">Project / Program<select value={registerFilters.projectRef} onChange={e=>filterRegister("projectRef",e.target.value)}><option value="">All projects</option>{projects.filter(p=>!registerFilters.branchRef||p.branchRef===registerFilters.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
+   <label className="cg-fin-field">Expense category<select value={registerFilters.groupRef} onChange={e=>filterRegister("groupRef",e.target.value)}><option value="">All categories</option>{expenseGroups.map(g=><option key={g.ref} value={g.ref}>{g.label}</option>)}</select></label>{projectError&&<p role="alert">{projectError}</p>}
+   <div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setSearchInput("");setSearch("");setStatusFilter("ALL");setTypeFilter("ALL");setRegisterFilters({branchRef:"",projectRef:"",groupRef:""});}}>Reset</button></div>
   </form>
   <div className="cg-fin-toolbar-actions" role="group" aria-label="Voucher status filters">{[["ALL","All vouchers"],["DRAFT","Draft"],["SUBMITTED","Pending approval"],["APPROVED","Approved"],["RETURNED","Returned"],["REJECTED","Rejected"],["PAYMENT_REQUESTED","Payment requested"],["PAID_VERIFIED","Payment verified"],["POSTED","Posted"]].map(([value,label])=><button type="button" key={value} aria-pressed={statusFilter===value} className={statusFilter===value?"primary":undefined} onClick={()=>{setOffset(0);setStatusFilter(value);}}>{label}</button>)}</div>
   {success&&<p role="status" className="cg-fin-success">{success}</p>}
@@ -291,10 +297,10 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
   {!loading&&!error&&<div className="cg-fin-table-wrap">
    <table className="cg-fin-table"><thead><tr>
     <th>Voucher No.</th><th>Type</th><th>Posting Date</th><th>Payee</th>
-    <th>Purpose</th><th>Total (₹)</th><th>Status</th>{(canManage||canVerifyPayment||canPost)&&<th>Action</th>}</tr></thead>
+    <th>Purpose</th><th>Expense category</th><th>Project / Program</th><th>Total (₹)</th><th>Status</th>{(canManage||canVerifyPayment||canPost)&&<th>Action</th>}</tr></thead>
     <tbody>{data.map(v=><tr key={v.voucherRef}>
      <td><strong>{v.voucherNumber}</strong></td><td>{v.type}</td>
-     <td>{v.postingDate}</td><td>{v.payeeName}</td><td>{v.purpose}</td>
+     <td>{v.postingDate}</td><td>{v.payeeName}</td><td>{v.purpose}</td><td>{v.expenseCategory??"—"}</td><td>{v.projectLabel??"—"}</td>
      <td className="cg-fin-money">{money(v.totalMinor)}</td>
      <td><span className="cg-fin-status">{v.status==="DRAFT"?"Draft — not posted":
       v.status==="SUBMITTED"?"Awaiting real approval":v.status==="APPROVED"?

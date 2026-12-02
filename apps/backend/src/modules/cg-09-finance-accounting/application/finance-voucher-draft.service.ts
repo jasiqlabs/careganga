@@ -185,29 +185,34 @@ export class FinanceVoucherDraftService{
   const branches=await this.branches.financeBranches(bearer,"finance.vouchers.view");
   const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
   const projects=await financeProjectOptions(this.db,actor.realmId,scope);
-  return {years:years.rows,branches,projects};
+  const expenseGroups=await this.db.query<{ref:string;label:string}>(`SELECT id AS ref,name AS label FROM account_group WHERE root_realm_id=$1 AND category='EXPENSE' ORDER BY name,id LIMIT 100`,[actor.realmId]);
+  return {years:years.rows,branches,projects,expenseGroups:expenseGroups.rows};
  }
- async list(bearer:string,offsetInput?:string,statusInput="ALL",typeInput="ALL",queryInput=""){
+ async list(bearer:string,offsetInput?:string,statusInput="ALL",typeInput="ALL",queryInput="",filters:{branchRef?:string;projectRef?:string;groupRef?:string}={}){
   const actor=await this.actor(bearer,"finance.vouchers.view");
   const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    throw new BadRequestException({code:"FINANCE_FILTER_INVALID",field:"offset"});
   if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(statusInput)||!["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].includes(typeInput)||typeof queryInput!=="string"||queryInput.length>80)
    throw new BadRequestException({code:"FINANCE_FILTER_INVALID",field:"status"});
+  const branch=filters.branchRef?uid(filters.branchRef,"branchRef"):null,project=filters.projectRef?uid(filters.projectRef,"projectRef"):null,group=filters.groupRef?uid(filters.groupRef,"groupRef"):null;
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{voucherRef:string;voucherNumber:string;type:string;
     postingDate:string;payeeName:string;purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;paymentAccountKind:"CASH"|"BANK"|null}>(`
     SELECT v.id AS "voucherRef",v.voucher_number AS "voucherNumber",v.voucher_type AS type,
      v.posting_date::text AS "postingDate",v.payee_name AS "payeeName",
      v.purpose,v.total_minor::text AS "totalMinor",v.version,v.status,
-      v.approval_case_id AS "approvalCaseRef",b.kind AS "paymentAccountKind"
+      v.approval_case_id AS "approvalCaseRef",b.kind AS "paymentAccountKind",v.project_label AS "projectLabel",g.name AS "expenseCategory"
     FROM finance_voucher v LEFT JOIN cash_bank_account b ON b.account_id=v.payment_account_id
-      AND b.root_realm_id=v.root_realm_id WHERE v.root_realm_id=$1
+      AND b.root_realm_id=v.root_realm_id
+    LEFT JOIN finance_account a ON a.id=v.debit_account_id AND a.root_realm_id=v.root_realm_id
+    LEFT JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=v.root_realm_id AND g.category='EXPENSE' WHERE v.root_realm_id=$1
       AND ($3::boolean OR v.branch_id=ANY($4::uuid[]))
       AND ($5::text='ALL' OR v.status::text=$5)
       AND ($6::text='ALL' OR v.voucher_type::text=$6)
       AND ($7::text='' OR strpos(lower(v.voucher_number),lower($7))>0 OR strpos(lower(v.payee_name),lower($7))>0 OR strpos(lower(v.purpose),lower($7))>0)
-    ORDER BY v.updated_at DESC,v.id DESC LIMIT 41 OFFSET $2`,[actor.realmId,offset,scope.all,scope.branchRefs,statusInput,typeInput,queryInput.trim()]);
+      AND ($8::uuid IS NULL OR v.branch_id=$8) AND ($9::uuid IS NULL OR v.project_ref=$9) AND ($10::uuid IS NULL OR g.id=$10)
+    ORDER BY v.updated_at DESC,v.id DESC LIMIT 41 OFFSET $2`,[actor.realmId,offset,scope.all,scope.branchRefs,statusInput,typeInput,queryInput.trim(),branch,project,group]);
   return {vouchers:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null,
    status:"SOURCE_BACKED_VOUCHER_STATUS"};
  }

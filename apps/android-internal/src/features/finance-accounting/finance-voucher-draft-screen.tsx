@@ -10,7 +10,7 @@ import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-
 import type {FinanceYear,FinanceBranch} from "./finance-setup-editor";
 type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:string;payeeName:string;
  purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;
- paymentAccountKind:"CASH"|"BANK"|null};
+ paymentAccountKind:"CASH"|"BANK"|null;projectLabel?:string|null;expenseCategory?:string|null};
 type Line={description:string;quantity:string;unitRate:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Draft={voucherRef:string;voucherNumber:string;version:number;status:string;
@@ -63,6 +63,9 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [offset,setOffset]=useState(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
  const [typeFilter,setTypeFilter]=useState("ALL");
+ const [registerFilters,setRegisterFilters]=useState({branchRef:"",projectRef:"",groupRef:""});
+ const [expenseGroups,setExpenseGroups]=useState<{ref:string;label:string}[]>([]);
+ const filterRegister=(key:keyof typeof registerFilters,value:string)=>{setOffset(0);setRegisterFilters(v=>({...v,[key]:value,...(key==="branchRef"?{projectRef:""}:{})}));};
  const [searchInput,setSearchInput]=useState("");
  const [search,setSearch]=useState("");
  const listGeneration=useRef(0);
@@ -81,7 +84,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
  const [accountError,setAccountError]=useState("");
  const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
- useEffect(()=>{if(!editing)return;let live=true;setProjects([]);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live)setProjects(v.projects);}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[editing,token,onExpired]);
+ useEffect(()=>{let live=true;setProjects([]);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[token,onExpired]);
  const [accountMore,setAccountMore]=useState(false);
  const [paymentAccounts,setPaymentAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;branchRef:string|null;branchName:string|null}>>([]);
  const [paymentError,setPaymentError]=useState("");
@@ -92,7 +95,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
   const generation=++listGeneration.current;
   setLoading(true);setProblem("");setDashboard(null);
   try{
-   const res=await identityRequest("/api/finance-accounting/vouchers/drafts?offset="+offset+"&status="+encodeURIComponent(statusFilter)+"&type="+encodeURIComponent(typeFilter)+"&q="+encodeURIComponent(search),
+   const res=await identityRequest("/api/finance-accounting/vouchers/drafts?"+new URLSearchParams({offset:String(offset),status:statusFilter,type:typeFilter,q:search,...registerFilters}),
     {headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(res.status===401){onExpired();return;}
    if(!res.ok)throw Error(await reason(res));
@@ -116,7 +119,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
 
   }catch(e){if(generation===listGeneration.current){setDrafts([]);setNextOffset(null);setProblem(e instanceof Error?e.message:"Cannot load vouchers. Check the connection.");}}
   finally{if(generation===listGeneration.current)setLoading(false);}
- },[token,offset,statusFilter,typeFilter,search,onExpired]);
+ },[token,offset,statusFilter,typeFilter,search,registerFilters,onExpired]);
  useEffect(()=>{void fetchDrafts();},[fetchDrafts]);
  useEffect(()=>{
   if(!editing)return;
@@ -284,14 +287,18 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
     </View>
     <View style={s.card}><TextField label="Search vouchers" value={searchInput} update={setSearchInput} maxLength={80} placeholder="Voucher number, payee or purpose"/>
      <Select label="Voucher type" value={typeFilter} options={["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(value=>({value,label:value==="ALL"?"All types":value[0]+value.slice(1).toLowerCase()}))} onChange={value=>{setOffset(0);setTypeFilter(value);}}/>
+     <Select label="Branch" value={registerFilters.branchRef} options={[{value:"",label:"All permitted"},...branches.map(b=>({value:b.branchRef,label:b.name}))]} onChange={v=>filterRegister("branchRef",v)}/>
+     <Select label="Project / Program" value={registerFilters.projectRef} options={[{value:"",label:"All projects"},...projects.filter(p=>!registerFilters.branchRef||p.branchRef===registerFilters.branchRef).map(p=>({value:p.value,label:p.label}))]} onChange={v=>filterRegister("projectRef",v)}/>
+     <Select label="Expense category" value={registerFilters.groupRef} options={[{value:"",label:"All categories"},...expenseGroups.map(g=>({value:g.ref,label:g.label}))]} onChange={v=>filterRegister("groupRef",v)}/>
+     {!!projectError&&<Text style={s.hint}>{projectError}</Text>}
      <Select label="Voucher status" value={statusFilter} options={[["ALL","All vouchers"],["DRAFT","Draft"],["SUBMITTED","Pending approval"],["APPROVED","Approved"],["RETURNED","Returned"],["REJECTED","Rejected"],["PAYMENT_REQUESTED","Payment requested"],["PAID_VERIFIED","Payment verified"],["POSTED","Posted"]].map(([value,label])=>({value,label}))} onChange={value=>{setOffset(0);setStatusFilter(value);}}/>
-     <View style={s.actions}><Pressable accessibilityRole="button" style={[s.button,s.primary]} onPress={()=>{setOffset(0);setSearch(searchInput.trim());}}><Text style={s.primaryText}>Search</Text></Pressable><Pressable accessibilityRole="button" style={s.button} onPress={()=>{setOffset(0);setSearchInput("");setSearch("");setTypeFilter("ALL");setStatusFilter("ALL");}}><Text style={s.plain}>Reset</Text></Pressable></View></View>
+     <View style={s.actions}><Pressable accessibilityRole="button" style={[s.button,s.primary]} onPress={()=>{setOffset(0);setSearch(searchInput.trim());}}><Text style={s.primaryText}>Search</Text></Pressable><Pressable accessibilityRole="button" style={s.button} onPress={()=>{setOffset(0);setSearchInput("");setSearch("");setTypeFilter("ALL");setStatusFilter("ALL");setRegisterFilters({branchRef:"",projectRef:"",groupRef:""});}}><Text style={s.plain}>Reset</Text></Pressable></View></View>
     {loading&&<ActivityIndicator color={t.primary}/>}
     {!loading&&!drafts.length&&<Text style={s.hint}>No vouchers match the selected filters.</Text>}
     {!loading&&drafts.map(v=><View key={v.voucherRef} style={s.card}>
      <Text style={s.bold}>{v.voucherNumber} · {v.type}</Text>
      <Text style={s.hint}>{v.payeeName} · {v.postingDate}</Text>
-     <Text style={s.hint}>{v.purpose}</Text>
+     <Text style={s.hint}>{v.purpose}</Text><Text style={s.hint}>{v.projectLabel??"No project"} · {v.expenseCategory??"No expense category"}</Text>
      <Text style={s.money}>{money(v.totalMinor)}</Text>
      <Text style={s.hint}>{v.status==="DRAFT"?"Draft — not posted":v.status==="SUBMITTED"?
       "Submitted for review — not posted":v.status==="APPROVED"?"Approved — not paid":
