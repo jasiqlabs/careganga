@@ -157,12 +157,12 @@ export class PortalLoginService{
    (async():Promise<Delivery>=>{
     if(!email||!emailPattern.test(email))return "SKIPPED";
     const message="Your CareGanga portal login is enabled. Username: "+username+
-      (password?"\\nPassword: "+password+"\\nPlease change your password using Forgot Password after signing in.":"\\nUse your existing password, or select Forgot Password to reset it.");
+      (password?"\\nPassword: "+password+"\\nChange this initial password using the password change or Forgot Password flow.":"\\nUse your existing password, or select Forgot Password to reset it.");
     const state=await this.smtp.send(email,"CareGanga portal login enabled",message.replaceAll("\\n","\n"));
     return state==="PROVIDER_ACCEPTED"?"ACCEPTED":state;
    })().catch(()=>"UNKNOWN" as const),
    (async():Promise<Delivery>=>{
-    if(!s.whatsapp_consent||!mobile||!mobilePattern.test(mobile))return "SKIPPED";
+    if(!s.whatsapp_consent||!mobile||mobile!==s.mobile||!mobilePattern.test(mobile))return "SKIPPED";
     const campaign=env("CG19_AISENSY_"+kind+"_LOGIN_ENABLED_CAMPAIGN");
     if(env("CG19_APPLICATION_WHATSAPP_ENABLED")!=="1"||!campaign||!env("CG19_AISENSY_API_KEY"))return "UNAVAILABLE";
     try{

@@ -5,6 +5,7 @@ Branch: feature/careganga-member-volunteer-login-20261201
 ## Source implementation
 
 - Both roster surfaces expose a permission-aware Login switch, with the same protected reviewer routes.
+- Legacy volunteer self-claim endpoints reject requests without sending OTP or issuing credentials; the public success screen directs applicants to tracking or sign-in after staff enablement.
 - Existing account ownership, membership/volunteer approvals, enrollment IDs and financial history are preserved.
 - Guest account conversion is limited to the original approved principal. A conflicting phone or email is rejected instead of merging identities.
 - For a membership awaiting owner activation, fee and evidence verification are required before converting a guest session.
@@ -18,6 +19,8 @@ Branch: feature/careganga-member-volunteer-login-20261201
 | Scenario | Expected |
 |---|---|
 | Submitted, rejected, returned application | Cannot enable login |
+| Legacy volunteer claim request | 409; no OTP or credential; guest tracking remains available |
+| Stale row shows disabled but another reviewer enabled | No accidental disable; desired switch state preserved |
 | Approved guest member with unverified fee | No credential, checkout unchanged |
 | Approved and payment-verified member guest | Original principal promoted, no duplicate account |
 | Approved volunteer guest | Original principal promoted, credential and community role only |
@@ -34,4 +37,4 @@ Branch: feature/careganga-member-volunteer-login-20261201
 | Desktop/tablet/mobile and keyboard | Switch accessible and existing tables scroll |
 | Password reset | Existing recovery flow unchanged |
 
-Policy unit tests added. Build, complete regression tests, migration-level checks against a disposable database and real provider delivery must be executed before merge. No production data or secrets are used by source tests.
+Policy and mocked service lifecycle unit tests added; not executed in this remote-edit session. Build, complete regression tests, migration-level checks against a disposable database and real provider delivery must be executed before merge. No production data or secrets are used by source tests.

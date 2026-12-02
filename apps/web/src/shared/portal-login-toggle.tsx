@@ -19,13 +19,15 @@ export function PortalLoginToggle({kind,caseRef,name,initialEnabled,canManage}:{
  useEffect(()=>{setEnabled(initialEnabled);setMessage("");},[caseRef,initialEnabled]);
  async function toggle(){
   if(lock.current||!canManage||!caseRef)return;
+  const intended=enabled===undefined?null:!enabled;
   lock.current=true;setBusy(true);setMessage("");
   const url="/api/"+kind+"/reviews/"+encodeURIComponent(caseRef)+"/portal-login";
   try{
    // Read the authoritative status before changing access, even if the table is stale.
    const current=await command(url);setEnabled(current.enabled);
    if(!current.canManage){setMessage("Login cannot be changed until approval, payment and identity checks are complete.");return;}
-   const desired=!current.enabled;
+   const desired=intended??!current.enabled;
+   if(desired===current.enabled){setMessage(current.enabled?"Login already enabled.":"Login already disabled.");return;}
    const next=await command(url,desired);setEnabled(next.enabled);
    setMessage(next.enabled
      ?next.changed?"Login enabled. Email: "+label(next.emailDelivery)+". WhatsApp: "+label(next.whatsappDelivery)+".": "Login already enabled."
