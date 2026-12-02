@@ -229,9 +229,11 @@ export class BranchOperationsService{
    )`;
    const scopeArgs=[actor.realmId,admin,actor.accountId,allowed];
    const [rows,count,byType,states,districts,managerOptions]=await Promise.all([
-     this.db.query<Branch & {area_name:string;manager_name:string}>(`
+     this.db.query<Branch & {area_name:string;manager_name:string;state_name:string|null;district_name:string|null}>(`
        ${scope}
-       SELECT b.*,geo.display_name AS area_name,person.display_name AS manager_name
+       SELECT b.*,geo.display_name AS area_name,person.display_name AS manager_name,
+         (SELECT display_name FROM lineage WHERE branch_id=b.id AND level='STATE' LIMIT 1) AS state_name,
+         (SELECT display_name FROM lineage WHERE branch_id=b.id AND level='DISTRICT' LIMIT 1) AS district_name
        FROM permitted b
        JOIN geography_area geo ON geo.id=b.geography_area_id AND geo.root_realm_id=b.root_realm_id
        JOIN account person ON person.id=b.manager_account_ref AND person.realm_id=b.root_realm_id
@@ -286,7 +288,7 @@ export class BranchOperationsService{
        branchCode:x.branch_code,status:x.status,version:x.version,
        branchType:x.branch_type,
        openingDate:x.opening_date?new Date(x.opening_date).toISOString().slice(0,10):null,
-       areaName:x.area_name,managerName:x.manager_name})),
+       areaName:x.area_name,stateName:x.state_name,districtName:x.district_name,managerName:x.manager_name})),
      totals:count.rows[0]??{total:0,active:0,inactive:0,closed:0},
      branchTypes:byType.rows.map(x=>({name:x.branch_type||"Unspecified",total:x.total})),
      stateCount:states.rows.length,stateSummary:states.rows.map(x=>({value:x.area_ref,label:x.name,total:x.total})),
@@ -334,9 +336,23 @@ export class BranchOperationsService{
    try{
      const row=await this.branch(client,actor,branchRef,admin);
      const names=await this.identity.accountLabels(client,actor,[row.manager_account_ref]);
+     const geography=await client.query<{area_name:string|null;state_name:string|null;district_name:string|null}>(`
+       WITH RECURSIVE lineage AS (
+         SELECT id,level,display_name,parent_area_id,1 AS depth FROM geography_area WHERE root_realm_id=$1 AND id=$2
+         UNION ALL SELECT g.id,g.level,g.display_name,g.parent_area_id,l.depth+1 FROM lineage l
+         JOIN geography_area g ON g.root_realm_id=$1 AND g.id=l.parent_area_id WHERE l.depth<8
+       ) SELECT max(display_name) FILTER(WHERE depth=1) AS area_name,
+       max(display_name) FILTER(WHERE level='STATE') AS state_name,
+       max(display_name) FILTER(WHERE level='DISTRICT') AS district_name FROM lineage`,[actor.realmId,row.geography_area_id]);
+     let staffCount:number|null=null;
+     try{await this.sessions.requireAction(bearer,"hr.employees.view");
+       const staff=await client.query<{total:number}>(`SELECT count(DISTINCT e.id)::int AS total FROM ${taskEmployeeFrom} WHERE e.root_realm_id=$1 AND b.id=$2 AND ${currentTaskEmployee}`,[actor.realmId,row.id]);
+       staffCount=staff.rows[0]?.total??0;
+     }catch(e){if(!(e instanceof ForbiddenException))throw e;}
      return {branchRef:row.id,branchName:row.name,branchCode:row.branch_code,
+       areaName:geography.rows[0]?.area_name??null,stateName:geography.rows[0]?.state_name??null,districtName:geography.rows[0]?.district_name??null,staffCount,
        branchType:row.branch_type,status:row.status,version:row.version,
-       openingDate:row.opening_date,geographyRef:row.geography_area_id,
+       openingDate:row.opening_date?new Date(row.opening_date).toISOString().slice(0,10):null,geographyRef:row.geography_area_id,
        postalAddress:row.postal_address,pinCode:row.pin_code,
        latitude:row.latitude===null?null:Number(row.latitude),
        longitude:row.longitude===null?null:Number(row.longitude),
