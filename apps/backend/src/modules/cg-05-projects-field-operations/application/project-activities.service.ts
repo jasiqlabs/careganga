@@ -22,12 +22,12 @@ const joins=` FROM project_activity x LEFT JOIN project p ON p.root_realm_id=x.r
  LEFT JOIN branch b ON b.root_realm_id=x.root_realm_id AND b.id=(${effectiveBranch})
  JOIN account a ON a.realm_id=x.root_realm_id AND a.id=x.owner_account_ref
  LEFT JOIN geography_area st ON st.root_realm_id=x.root_realm_id AND st.id=x.state_ref
- LEFT JOIN geography_area dt ON dt.root_realm_id=x.root_realm_id AND dt.id=x.district_ref`;
+ LEFT JOIN geography_area dt ON dt.root_realm_id=x.root_realm_id AND dt.id=x.district_ref LEFT JOIN geography_area bl ON bl.root_realm_id=x.root_realm_id AND bl.id=x.block_ref`;
 const ownerCurrent=`(${eligible("a")} AND x.branch_ref IS NOT DISTINCT FROM (${effectiveBranch})
  AND ((NOT EXISTS(SELECT 1 FROM hr_employee h0 WHERE h0.root_realm_id=x.root_realm_id AND h0.account_ref=a.id)
  AND (x.branch_ref IS NULL OR b.manager_account_ref=a.id OR p.owner_account_ref=a.id OR ${grant("a","foundation.branches.admin")}))
  OR EXISTS(SELECT 1 FROM ${taskEmployeeFrom} WHERE e.root_realm_id=x.root_realm_id AND e.account_ref=a.id AND (x.branch_ref IS NULL OR h.branch_ref=x.branch_ref) AND ${currentTaskEmployee})))`;
-const select=`x.id AS ref,x.activity_code AS code,x.project_id AS "projectRef",p.title AS project,x.kind,x.title,x.category,x.activity_type AS "activityType",x.description,x.program_label AS program,x.branch_ref AS "branchRef",b.name AS branch,x.state_ref AS "stateRef",st.display_name AS state,x.district_ref AS "districtRef",dt.display_name AS district,x.venue_label AS venue,a.display_name AS owner,x.owner_account_ref AS "ownerRef",x.scheduled_start AS "scheduledStart",x.scheduled_end AS "scheduledEnd",x.actual_start AS "actualStart",x.actual_end AS "actualEnd",x.outcome,x.status,x.version,x.updated_at AS "updatedAt",(${ownerCurrent}) AS "ownerCurrent",x.branch_ref IS DISTINCT FROM (${effectiveBranch}) AS "scopeChanged"`;
+const select=`x.id AS ref,x.activity_code AS code,x.project_id AS "projectRef",p.title AS project,x.kind,x.title,x.category,x.activity_type AS "activityType",x.description,x.program_label AS program,x.branch_ref AS "branchRef",b.name AS branch,x.state_ref AS "stateRef",st.display_name AS state,x.district_ref AS "districtRef",dt.display_name AS district,x.block_ref AS "blockRef",bl.display_name AS block,x.beneficiary_target AS "beneficiaryTarget",x.beneficiaries_reached AS "beneficiariesReached",x.venue_label AS venue,a.display_name AS owner,x.owner_account_ref AS "ownerRef",x.scheduled_start AS "scheduledStart",x.scheduled_end AS "scheduledEnd",x.actual_start AS "actualStart",x.actual_end AS "actualEnd",x.outcome,x.status,x.version,x.updated_at AS "updatedAt",(${ownerCurrent}) AS "ownerCurrent",x.branch_ref IS DISTINCT FROM (${effectiveBranch}) AS "scopeChanged"`;
 @Injectable()
 export class ProjectActivitiesService{
  constructor(private readonly projects:ProjectsService,private readonly identity:FoundationStructureIdentityFacade,private readonly branches:BranchSourceFacade){}
@@ -54,7 +54,7 @@ export class ProjectActivitiesService{
   const p=await this.parent(tx,a,v.project).catch(e=>{if(e instanceof NotFoundException)throw activityInputError("projectRef","CG05_ACTIVITY_PROJECT_INVALID");throw e;});
   if(p&&(p.branch_ref!==v.branch||closed(p.status)))throw activityInputError("projectRef","CG05_ACTIVITY_PROJECT_INVALID");
   try{await this.branches.projectBranch(tx,a,v.branch);}catch(e){if(e instanceof ForbiddenException||e instanceof BadRequestException||e instanceof NotFoundException)throw activityInputError("branchRef","CG05_ACTIVITY_BRANCH_INVALID");throw e;}
-  try{await this.branches.projectGeography(tx,a,v.state,v.district);}catch(e){if(e instanceof ForbiddenException||e instanceof BadRequestException||e instanceof NotFoundException)throw activityInputError("districtRef","CG05_ACTIVITY_GEOGRAPHY_INVALID");throw e;}
+  try{await this.branches.beneficiaryBlock(tx,a,v.state,v.district,v.block??null);}catch(e){if(e instanceof ForbiddenException||e instanceof BadRequestException||e instanceof NotFoundException)throw activityInputError("districtRef","CG05_ACTIVITY_GEOGRAPHY_INVALID");throw e;}
   if(p&&!(await tx.query("SELECT 1 WHERE ($1::date IS NULL OR ($3::timestamptz AT TIME ZONE 'Asia/Kolkata')::date >= $1) AND ($2::date IS NULL OR ($4::timestamptz AT TIME ZONE 'Asia/Kolkata')::date <= $2)",[p.planned_start,p.planned_end,v.start,v.end])).rowCount)throw activityInputError("scheduledEnd","CG05_ACTIVITY_PROJECT_DATES");
   try{await this.validOwner(tx,a,v.owner,v.branch,p);}catch(e){if(e instanceof ForbiddenException||e instanceof BadRequestException||e instanceof NotFoundException)throw activityInputError("ownerRef","CG05_ACTIVITY_OWNER_INVALID");throw e;}
  }
@@ -111,7 +111,7 @@ export class ProjectActivitiesService{
   return this.projects.run(token,"projects.activities.manage",async(tx,a)=>{
    await this.identity.assertCurrent(tx,a,"projects.activities.view");
    const old=await this.replay(tx,a,v.key,digest,"CREATE");if(old)return old;await this.validate(tx,a,v);
-   const x=(await tx.query<ActivityRow>("INSERT INTO project_activity(root_realm_id,project_id,kind,title,category,activity_type,description,program_label,branch_ref,state_ref,district_ref,venue_label,owner_account_ref,scheduled_start,scheduled_end,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *",[a.realmId,v.project,v.kind,v.title,v.category,v.activityType,v.description,v.program,v.branch,v.state,v.district,v.venue,v.owner,v.start,v.end,v.status,a.accountId])).rows[0];
+   const x=(await tx.query<ActivityRow>("INSERT INTO project_activity(root_realm_id,project_id,kind,title,category,activity_type,description,program_label,branch_ref,state_ref,district_ref,venue_label,owner_account_ref,scheduled_start,scheduled_end,status,created_by,block_ref,beneficiary_target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *",[a.realmId,v.project,v.kind,v.title,v.category,v.activityType,v.description,v.program,v.branch,v.state,v.district,v.venue,v.owner,v.start,v.end,v.status,a.accountId,v.block??null,v.beneficiaryTarget??null])).rows[0];
    return this.record(tx,a,x,v.key,digest,"CREATE",null);
   });
  }
@@ -123,7 +123,7 @@ export class ProjectActivitiesService{
    if(!canManage)throw new ForbiddenException("Activity editing unavailable");
    if(x.version!==v.expected||x.status==="ONGOING"&&(v.project!==x.project_id||v.kind!==x.kind||v.owner!==x.owner_account_ref))throw stale();
    await this.validate(tx,a,v);
-   const next=(await tx.query<ActivityRow>("UPDATE project_activity SET project_id=$3,kind=$4,title=$5,category=$6,activity_type=$7,description=$8,program_label=$9,branch_ref=$10,state_ref=$11,district_ref=$12,venue_label=$13,owner_account_ref=$14,scheduled_start=$15,scheduled_end=$16,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$17 RETURNING *",[a.realmId,target,v.project,v.kind,v.title,v.category,v.activityType,v.description,v.program,v.branch,v.state,v.district,v.venue,v.owner,v.start,v.end,v.expected])).rows[0];
+   const next=(await tx.query<ActivityRow>("UPDATE project_activity SET project_id=$3,kind=$4,title=$5,category=$6,activity_type=$7,description=$8,program_label=$9,branch_ref=$10,state_ref=$11,district_ref=$12,venue_label=$13,owner_account_ref=$14,scheduled_start=$15,scheduled_end=$16,block_ref=CASE WHEN $18::boolean THEN $19::uuid WHEN state_ref IS DISTINCT FROM $11::uuid OR district_ref IS DISTINCT FROM $12::uuid THEN NULL ELSE block_ref END,beneficiary_target=CASE WHEN $20::boolean THEN $21::int ELSE beneficiary_target END,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$17 RETURNING *",[a.realmId,target,v.project,v.kind,v.title,v.category,v.activityType,v.description,v.program,v.branch,v.state,v.district,v.venue,v.owner,v.start,v.end,v.expected,v.block!==undefined,v.block??null,v.beneficiaryTarget!==undefined,v.beneficiaryTarget??null])).rows[0];
    if(!next)throw stale();return this.record(tx,a,next,v.key,digest,"EDIT",x.status);
   });
  }
@@ -137,7 +137,7 @@ export class ProjectActivitiesService{
    else if(!canProgress)throw new ForbiddenException("Current activity progress unavailable");
    if(x.version!==v.expected||!activityTransition(x.status,v.status)||branch!==x.branch_ref)throw stale();
    if(v.status!=="CANCELLED"){if(p&&closed(p.status))throw stale();await this.validOwner(tx,a,x.owner_account_ref,branch,p);}
-   const next=(await tx.query<ActivityRow>("UPDATE project_activity SET status=$3,actual_start=CASE WHEN $3='ONGOING' THEN now() ELSE actual_start END,actual_end=CASE WHEN $3='COMPLETED' THEN now() ELSE NULL END,outcome=CASE WHEN $3='COMPLETED' THEN $4 ELSE outcome END,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$5 RETURNING *",[a.realmId,target,v.status,v.outcome,v.expected])).rows[0];
+   const next=(await tx.query<ActivityRow>("UPDATE project_activity SET status=$3,actual_start=CASE WHEN $3='ONGOING' THEN now() ELSE actual_start END,actual_end=CASE WHEN $3='COMPLETED' THEN now() ELSE NULL END,outcome=CASE WHEN $3='COMPLETED' THEN $4 ELSE outcome END,beneficiaries_reached=CASE WHEN $3='COMPLETED' AND $6::boolean THEN $7::int ELSE beneficiaries_reached END,version=version+1,updated_at=now() WHERE root_realm_id=$1 AND id=$2 AND version=$5 RETURNING *",[a.realmId,target,v.status,v.outcome,v.expected,v.beneficiariesReached!==undefined,v.beneficiariesReached??null])).rows[0];
    if(!next)throw stale();return this.record(tx,a,next,v.key,digest,"STATUS",x.status,v.reason);
   });
  }
@@ -152,7 +152,7 @@ export class ProjectActivitiesService{
 
  async geography(token:string,stateInput:unknown){const state=optionalRef(stateInput);return this.projects.run(token,"projects.activities.view",async(tx,a)=>this.branches.projectGeographyOptions(tx,a,state),true);}
  async options(token:string,query:Record<string,unknown>){
-  const project=optionalRef(query.projectRef),state=optionalRef(query.stateRef),selected=query.branchRef!==undefined,q=clean(query.q??"",0,80).toLowerCase();
+  const project=optionalRef(query.projectRef),state=optionalRef(query.stateRef),district=optionalRef(query.districtRef),selected=query.branchRef!==undefined,q=clean(query.q??"",0,80).toLowerCase();
   return this.projects.run(token,"projects.activities.manage",async(tx,a)=>{
    await this.identity.assertCurrent(tx,a,"projects.activities.view");
    const s=await this.branches.projectBranchScope(tx,a),p=await this.parent(tx,a,project),branch=p?p.branch_ref:optionalRef(query.branchRef);
@@ -167,7 +167,7 @@ export class ProjectActivitiesService{
      OR EXISTS(SELECT 1 FROM ${taskEmployeeFrom} WHERE e.root_realm_id=aa.realm_id AND e.account_ref=aa.id AND ($3::uuid IS NULL OR h.branch_ref=$3) AND ${currentTaskEmployee}))
      ORDER BY aa.display_name,aa.id LIMIT 100`,[a.realmId,q,branch,scoped.managerRef,p?.owner_account_ref??null])).rows;
    }
-   return {projects,branches:s.branches.map(({value,label})=>({value,label})),canManageFoundation:s.all,selectedBranch:branch,owners,states:await this.branches.projectGeographyOptions(tx,a,null),districts:state?await this.branches.projectGeographyOptions(tx,a,state):[]};
+   return {projects,branches:s.branches.map(({value,label})=>({value,label})),canManageFoundation:s.all,selectedBranch:branch,owners,states:await this.branches.projectGeographyOptions(tx,a,null),districts:state?await this.branches.projectGeographyOptions(tx,a,state):[],blocks:district?await this.branches.beneficiaryBlockOptions(tx,a,state,district):[]};
   },true);
  }
  async list(token:string,query:Record<string,unknown>,mine=false,exporting=false){
