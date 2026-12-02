@@ -106,6 +106,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
  const [mode,setMode]=useState<"create"|"edit"|null>(null),[draft,setDraft]=useState(blank);
  const [commandKey,setCommandKey]=useState(""),[projects,setProjects]=useState<Option[]>([]);
  const [projectRef,setProjectRef]=useState(""),[linkKey,setLinkKey]=useState(""),[reason,setReason]=useState("");
+ const [intakeProjects,setIntakeProjects]=useState<Option[]>([]),[intakeSelected,setIntakeSelected]=useState<Option[]>([]),[intakeQuery,setIntakeQuery]=useState(""),[intakeProjectIssue,setIntakeProjectIssue]=useState(""),[intakeProjectLoading,setIntakeProjectLoading]=useState(false);
  const [duplicates,setDuplicates]=useState<DuplicateResponse|null>(null),
   [checkingDuplicates,setCheckingDuplicates]=useState(false);
  const change=(key:keyof Form,value:string|boolean)=>{setDraft(f=>({...f,[key]:value}));setDuplicates(null);};
@@ -161,10 +162,14 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
   }catch(e){if(n===detailSeq.current){setSelected(null);setError(e instanceof Error?e.message:"Cannot open beneficiary");}}
   finally{if(n===detailSeq.current)setBusy(false);}
  };
+ useEffect(()=>{if(mode!=="create"||!canLinkProjects)return;let live=true;setIntakeProjectLoading(true);setIntakeProjectIssue("");setIntakeProjects([]);
+  void api<Option[]>("/eligible-projects?"+new URLSearchParams({branchRef:draft.branchRef,q:intakeQuery.trim()})).then(v=>{if(live)setIntakeProjects(v);}).catch(e=>{if(live)setIntakeProjectIssue(e instanceof Error?e.message:"Projects unavailable");}).finally(()=>{if(live)setIntakeProjectLoading(false);});return()=>{live=false;};
+ },[mode,canLinkProjects,draft.branchRef,intakeQuery,api]);
+ const resetIntakeProjects=()=>{setIntakeProjects([]);setIntakeSelected([]);setIntakeQuery("");};
  const reload=()=>setRefreshKey(x=>x+1);
  const loadCampaignFilters=async()=>{try{const v=await api<{items:Option[]}>("/campaign-report-options?"+new URLSearchParams({branchRef:branch,projectRef:projectFilter}));setFilterCampaigns(v.items);if(!v.items.some(x=>x.value===campaignFilter))setCampaignFilter("");}catch(e){setFilterCampaigns([]);setCampaignFilter("");setError(e instanceof Error?e.message:"Campaigns unavailable");}};
  const loadProjectFilters=async()=>{try{setFilterProjects(await api<Option[]>("/project-filter-options?"+new URLSearchParams({branchRef:branch,q:projectSearch.trim()})));}catch(e){setFilterProjects([]);setError(e instanceof Error?e.message:"Projects unavailable");}};
- const open=(m:"create"|"edit")=>{setMode(m);setError("");setDuplicates(null);setDraft(m==="create"?{...blank(),branchRef:opts&&!opts.canManageFoundation?opts.branches[0]?.value??"":""}:selected?fromItem(selected):blank());setCommandKey(Crypto.randomUUID());};
+ const open=(m:"create"|"edit")=>{setMode(m);setError("");setDuplicates(null);resetIntakeProjects();setDraft(m==="create"?{...blank(),branchRef:opts&&!opts.canManageFoundation?opts.branches[0]?.value??"":""}:selected?fromItem(selected):blank());setCommandKey(Crypto.randomUUID());};
  const submitVerification=async()=>{
   if(!selected||verificationBusy||!canSubmitVerification)return;
   setVerificationBusy(true);setError("");
@@ -208,6 +213,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
    contactMobile:draft.contactMobile||null,representativeName:draft.representativeName||null,
    representativeContact:draft.representativeContact||null,districtRef:draft.districtRef||null};
   if(mode==="edit"){delete body.branchRef;body.expectedRevision=selected?.revision;}
+   else if(canLinkProjects&&intakeSelected.length)body.initialProjectRefs=intakeSelected.map(x=>x.value);
   try{
    const x=await api<{ref:string;revision:number}>(mode==="edit"?"/"+selected?.ref:"",mode==="edit"?"PATCH":"POST",body);
    setMode(null);reload();
@@ -375,7 +381,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     <Button outline label="Back to Beneficiaries" disabled={busy} onPress={()=>setMode(null)}/><Text style={{fontSize:23,fontWeight:"700",color:theme.text}}>{mode==="edit"?"Edit Beneficiary":"Add New Beneficiary – Submission Form"}</Text><Text style={{fontSize:13,color:theme.mutedText}}>Complete the private profile before submitting for independent verification.</Text><Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>1. Basic Information</Text>
     {mode==="create"&&<Select title="Operating branch" selected={draft.branchRef}
      items={[...(opts?.canManageFoundation?[{value:"",label:"Foundation wide"}]:[]),...(opts?.branches??[])]}
-     onSelect={x=>change("branchRef",x)}/>}
+     onSelect={x=>{if(!busy){resetIntakeProjects();change("branchRef",x);}}}/>}
     {([["name","Full name"]] as const).map(([k,title])=>
      <View key={k}><Text style={labelStyle}>{title}</Text>
       <TextInput value={draft[k]} onChangeText={x=>change(k,x)} style={{...textStyle,borderWidth:1,
@@ -418,7 +424,8 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
      <Text>{draft.consentAcknowledged?"☑":"☐"} Beneficiary or authorized guardian acknowledged the stated purpose.</Text>
     </Pressable>
     {!!error&&<Text style={{color:"#B91C1C"}}>{error}</Text>}
-    <View style={{padding:12,borderRadius:10,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:6}}><Text style={{fontWeight:"700"}}>Beneficiary Summary</Text><Text>{draft.name||"Name not entered"} · {draft.beneficiaryType||"Type not entered"}</Text><Text>Consent: {draft.consentAcknowledged?"Acknowledged":"Not acknowledged"}</Text><Text>Save the profile before project links, documents, assistance or independent verification.</Text></View>{busy?<ActivityIndicator/>:<><Button label={mode==="edit"?"Save Changes as Draft":"Save as Draft"} disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name} onPress={()=>void save()}/>{canSubmitVerification&&<Button label="Save & Submit" disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name} onPress={()=>void save(true)}/>}</>}
+    {mode==="create"&&canLinkProjects&&<View style={{gap:8,padding:12,borderRadius:10,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface}}><Text style={{fontWeight:"700"}}>5. Project Association (optional)</Text><Text>Choose active projects within the operating branch.</Text><TextInput accessibilityLabel="Search projects" value={intakeQuery} maxLength={80} editable={!busy} onChangeText={setIntakeQuery} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>{intakeProjectLoading?<ActivityIndicator/>:intakeProjectIssue?<Text accessibilityRole="alert">{intakeProjectIssue}</Text>:!intakeProjects.length?<Text>No eligible projects found.</Text>:intakeProjects.map(x=>{const checked=intakeSelected.some(y=>y.value===x.value);return <Pressable key={x.value} accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy||!checked&&intakeSelected.length>=20}} disabled={busy||!checked&&intakeSelected.length>=20} onPress={()=>setIntakeSelected(xs=>checked?xs.filter(y=>y.value!==x.value):[...xs,x])} style={{padding:10,borderWidth:1,borderColor:theme.border,borderRadius:8}}><Text>{checked?"☑":"☐"} {x.label}</Text></Pressable>;})}<Text>{intakeSelected.length} selected (maximum 20)</Text>{intakeSelected.map(x=><Button key={x.value} outline disabled={busy} label={"Remove "+x.label} onPress={()=>setIntakeSelected(xs=>xs.filter(y=>y.value!==x.value))}/>)}</View>}
+     <View style={{padding:12,borderRadius:10,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:6}}><Text style={{fontWeight:"700"}}>Beneficiary Summary</Text><Text>{draft.name||"Name not entered"} · {draft.beneficiaryType||"Type not entered"}</Text><Text>Consent: {draft.consentAcknowledged?"Acknowledged":"Not acknowledged"}</Text><Text>Optional selected projects are saved with the profile. Attach documents and manage assistance after saving.</Text></View>{busy?<ActivityIndicator/>:<><Button label={mode==="edit"?"Save Changes as Draft":"Save as Draft"} disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name} onPress={()=>void save()}/>{canSubmitVerification&&<Button label="Save & Submit" disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name} onPress={()=>void save(true)}/>}</>}
    </ScrollView>
   </Modal>
  </View>;

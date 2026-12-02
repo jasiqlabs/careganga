@@ -177,6 +177,11 @@ export class BeneficiariesService{
    await this.identity.assertCurrent(tx,a,"beneficiaries.view");
    const past=await this.original(tx,a,v.key,"CREATE",hash);if(past)return past;
    await this.area(tx,a,v.branch,v.state,v.district,v.block);
+   const initialProjects=v.initialProjectRefs??[];
+   if(initialProjects.length){
+    await this.identity.assertCurrent(tx,a,"beneficiaries.projects.manage");
+    for(const project of initialProjects)await this.projects.requireCurrent(tx,a,v.branch,project,null);
+   }
    const display=(await tx.query<{code:string}>(
     "SELECT 'BEN-'||lpad(nextval('cg06_beneficiary_display_seq')::text,7,'0') AS code")).rows[0].code;
    const r=(await tx.query<Row>("INSERT INTO beneficiary "+
@@ -186,6 +191,9 @@ export class BeneficiariesService{
     "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp(),$17,$17,$18,$19,$20,$21,$22, $23, $24,$25,$26,$27,$28) RETURNING "+columns,
     [a.realmId,v.branch,display,v.name,v.contact,v.representative,v.representativeContact,v.state,v.district,
      v.block,v.category,v.beneficiaryType,v.gender,profileAgeGroup(v,v.dateOfBirth),v.consentKind,v.purpose,a.accountId,v.alternateMobile??null,v.email??null,v.village??null,v.address??null,v.motherName??null,v.guardianOccupation??null,v.annualFamilyIncome??null,v.incomeGroup??null,v.dateOfBirth??null,v.identityProofType??null,v.identityProofLastFour??null])).rows[0];
+   for(const project of initialProjects)await tx.query("INSERT INTO beneficiary_project_link(root_realm_id,beneficiary_id,project_ref,"+
+    "branch_scope_id,linked_by,source_revision) VALUES($1,$2,$3,$4,$5,$6)",
+    [a.realmId,r.id,project,v.branch,a.accountId,r.profile_revision]);
    return this.recorded(tx,a,v.key,"CREATE",hash,r);
   });
  }
