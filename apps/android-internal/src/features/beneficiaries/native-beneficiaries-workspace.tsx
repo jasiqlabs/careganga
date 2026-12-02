@@ -132,8 +132,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
  useEffect(()=>{let live=true;setLoading(true);
   const p=new URLSearchParams();
   if(search)p.set("q",search);if(branch)p.set("branchRef",branch);if(tab==="ACTIVE"||tab==="INACTIVE")p.set("lifecycle",tab);
-  if(tab==="VERIFIED")p.set("verification","VERIFIED");
-  if(tab==="PENDING")p.set("verification","PENDING");
+  if(["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab))p.set("verification",tab);
   for(const [k,v] of Object.entries(appliedFilters))if(v.trim())p.set(k,v.trim());
    if(cursor)p.set("cursor",cursor);
   void api<Page>("?"+p).then(x=>{if(live)setPage(x);})
@@ -290,8 +289,8 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     items={[{value:"",label:"All permitted branches"},...(opts?.branches??[])]}
     onSelect={x=>{detailSeq.current++;setBusy(false);setSelected(null);setReview(null);setBranch(x);setProjectFilter("");setFilterProjects([]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:"",campaignRef:""}));setCursor("");setHistory([]);}}/>
    </>}</View>
-   {(canViewAssistance||canExportReports)&&<NativeBeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} token={token} onExpired={onExpired} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:tab==="VERIFIED"||tab==="PENDING"?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setHistory([]);}}/>}
-   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{[["ALL","All Beneficiaries"],["ACTIVE","Active"],["INACTIVE","Inactive"],["VERIFIED","Verified"],["PENDING","Pending verification"]].map(([value,label])=><Button key={value} label={label} outline={tab!==value} onPress={()=>{setTab(value);setCursor("");setHistory([]);}}/>)}</ScrollView>
+   {(canViewAssistance||canExportReports)&&<NativeBeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} token={token} onExpired={onExpired} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab)?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setHistory([]);}}/>}
+   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{[["ALL","All Beneficiaries"],["ACTIVE","Active"],["INACTIVE","Inactive"],["VERIFIED","Verified"],["PENDING","Pending verification"],["DRAFT","Drafts"],["SUBMITTED","Submitted"],["UNDER_REVIEW","Under review"],["RETURNED","Returned"],["REJECTED","Rejected"]].map(([value,label])=><Button key={value} label={label} outline={tab!==value} onPress={()=>{setTab(value);setCursor("");setHistory([]);}}/>)}</ScrollView>
    {!!notice&&<Text accessibilityRole="alert" style={{color:"#166534"}}>{notice}</Text>}
    {!!error&&<Text accessibilityRole="alert" style={{color:"#B91C1C"}}>{error}</Text>}
    {loading?<ActivityIndicator/>:!page?<View><Text style={textStyle}>Beneficiary records unavailable.</Text><Button label="Retry" outline onPress={reload}/></View>:!page.items.length?<Text style={textStyle}>No beneficiaries found for your current access.</Text>:

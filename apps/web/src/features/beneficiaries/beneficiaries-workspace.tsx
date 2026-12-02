@@ -69,7 +69,7 @@ function fromItem(x:Item):Form{
   gender:x.gender,ageGroup:x.ageGroup,consentKind:x.consentKind,
   consentPurpose:x.consentPurpose??"",consentAcknowledged:true};
 }
-const tabs=[["ALL","All"],["ACTIVE","Active"],["INACTIVE","Inactive"],["VERIFIED","Verified"],["PENDING","Pending verification"]] as const;
+const tabs=[["ALL","All"],["ACTIVE","Active"],["INACTIVE","Inactive"],["VERIFIED","Verified"],["PENDING","Pending verification"],["DRAFT","Drafts"],["SUBMITTED","Submitted"],["UNDER_REVIEW","Under review"],["RETURNED","Returned"],["REJECTED","Rejected"]] as const;
 export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifecycle,canRevoke,canSubmitVerification,canReviewVerification,canReadEvidence,canUploadEvidence,canViewAssistance,canManageAssistance,canReviewAssistance,canDeliverAssistance,canIssueStock,canPreparePayment,canExportReports}:{
  canManage:boolean;canLinkProjects:boolean;canManageLifecycle:boolean;canRevoke:boolean;
  canSubmitVerification:boolean;canReviewVerification:boolean;canReadEvidence:boolean;canUploadEvidence:boolean;
@@ -107,8 +107,7 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
  useEffect(()=>{const id=++seq.current;setBusyList(true);setError("");
   const params=new URLSearchParams();if(search)params.set("q",search);if(branch)params.set("branchRef",branch);
   if(tab==="ACTIVE"||tab==="INACTIVE")params.set("lifecycle",tab);
-  if(tab==="VERIFIED")params.set("verification","VERIFIED");
-  if(tab==="PENDING")params.set("verification","PENDING");
+  if(["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab))params.set("verification",tab);
   for(const [k,v] of Object.entries(appliedFilters))if(v.trim())params.set(k,v.trim());
   if(cursor)params.set("cursor",cursor);
   void api<Page>("?"+params).then(v=>{if(seq.current===id)setPage(v);})
@@ -382,7 +381,7 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
         disabled={acting||reason.trim().length<3} onClick={()=>void revoke()}>Record consent withdrawal</button>}
       </div>}
      </div>}
-   </aside>{(canViewAssistance||canExportReports)&&<details style={card}><summary>Beneficiaries by Project &amp; Reports</summary><BeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:tab==="VERIFIED"||tab==="PENDING"?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setSeen([]);}}/></details>}</div></div></div>
+   </aside>{(canViewAssistance||canExportReports)&&<details style={card}><summary>Beneficiaries by Project &amp; Reports</summary><BeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab)?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setSeen([]);}}/></details>}</div></div></div>
   {mode&&<section className="cg06-reference-submission" aria-labelledby="beneficiary-form-title" tabIndex={-1} ref={drawer}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
      <h2 id="beneficiary-form-title">{mode==="create"?"Add New Beneficiary – Submission Form":"Edit Beneficiary"}</h2>
