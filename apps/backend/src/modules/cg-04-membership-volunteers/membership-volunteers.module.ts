@@ -1,3 +1,5 @@
+import {PortalLoginService} from "./application/portal-login.service";
+import {MemberPortalLoginController,VolunteerPortalLoginController} from "./http/portal-login.controller";
 import {MembershipEvidenceSourceModule} from "../cg-19-documents-notifications/membership-evidence-source.module";
 import {FinanceSourceModule} from "../cg-09-finance-accounting/finance-source.module";
 import {MembershipActivationService} from "./application/membership-activation.service";
@@ -19,5 +21,5 @@ import {MembershipRosterService} from "./application/membership-roster.service";
 import {MembershipRosterController} from "./http/membership-roster.controller";
 import {MembershipTiersService} from "./application/membership-tiers.service";
 import {MembershipTiersController,PublicMembershipTiersController} from "./http/membership-tiers.controller";
-@Module({imports:[DatabaseModule,IdentityAccessModule,FoundationStructureModule,RegistrationApprovalsModule,FinanceSourceModule,MembershipEvidenceSourceModule],providers:[MembershipRosterService,MembershipTiersService,MembershipApplicationsService,MembershipActivationService,VolunteerApplicationsService,VolunteerActivationService,VolunteerRosterService],controllers:[MembershipRosterController,MembershipTiersController,PublicMembershipTiersController,MembershipApplicationsController,MembershipActivationController,VolunteerApplicationsController,VolunteerActivationController,VolunteerRosterController],exports:[MembershipTiersService,MembershipRosterService,VolunteerRosterService]})
+@Module({imports:[DatabaseModule,IdentityAccessModule,FoundationStructureModule,RegistrationApprovalsModule,FinanceSourceModule,MembershipEvidenceSourceModule],providers:[PortalLoginService,MembershipRosterService,MembershipTiersService,MembershipApplicationsService,MembershipActivationService,VolunteerApplicationsService,VolunteerActivationService,VolunteerRosterService],controllers:[MemberPortalLoginController,VolunteerPortalLoginController,MembershipRosterController,MembershipTiersController,PublicMembershipTiersController,MembershipApplicationsController,MembershipActivationController,VolunteerApplicationsController,VolunteerActivationController,VolunteerRosterController],exports:[MembershipTiersService,MembershipRosterService,VolunteerRosterService]})
 export class MembershipVolunteersModule{}

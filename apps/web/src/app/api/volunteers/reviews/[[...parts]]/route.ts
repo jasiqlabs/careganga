@@ -11,6 +11,7 @@ function path(parts:string[],method:"GET"|"POST"):string|null{
  if(parts.length===1&&id.test(parts[0])&&method==="GET")return "/api/v1/volunteers/reviews/"+parts[0];
  if(parts.length===2&&id.test(parts[0])&&parts[1]==="notes"&&method==="POST")return "/api/v1/volunteers/reviews/"+parts[0]+"/notes";
  if(parts.length===4&&id.test(parts[0])&&parts[1]==="files"&&id.test(parts[2])&&parts[3]==="review"&&method==="POST")return "/api/v1/volunteers/reviews/"+parts[0]+"/files/"+parts[2]+"/review";
+ if(parts.length===2&&id.test(parts[0])&&parts[1]==="portal-login")return "/api/v1/volunteers/reviews/"+parts[0]+"/portal-login";
  if(parts.length===2&&id.test(parts[0])&&parts[1]==="decide"&&method==="POST")return "/api/v1/volunteers/reviews/"+parts[0]+"/decide";
  if(parts.length===4&&id.test(parts[0])&&parts[1]==="files"&&id.test(parts[2])&&parts[3]==="download"&&method==="GET")
   return "/api/v1/volunteers/reviews/"+parts[0]+"/files/"+parts[2]+"/download";
@@ -32,9 +33,10 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  try{
   const url=new URL(target,base);
   if(parts.length===0&&method==="GET")for(const k of ["status","offset","q","departmentRef","availability","stateRef","appliedFrom","appliedTo"])if(req.nextUrl.searchParams.has(k))url.searchParams.set(k,req.nextUrl.searchParams.get(k)!);
-  const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(13000),
+  const r=await fetch(url,{method,cache:"no-store",signal:AbortSignal.timeout(parts[1]==="portal-login"?30000:13000),
    headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body});
   if(!r.ok){
+   if(parts[1]==="portal-login"&&[400,403,404,409,503].includes(r.status)){const p=await r.json().catch(()=>null);return reply({message:typeof p?.message==="string"?p.message:"Login management could not be confirmed."},r.status);}
    const status=[400,401,403,404,409,429].includes(r.status)?r.status:503;
    return reply({message:status===401?"Sign in again.":status===403?"Your current protected approval permission is unavailable.":status===404?"This volunteer application is no longer available.":status===409?"The case or proof changed. Refresh before reviewing.":status===429?"Too many requests. Try again later.":status===400?(method==="POST"?"Check the approval inputs and your current password.":"Check the review filters, status or submitted dates."):"The review outcome could not be confirmed. Refresh before retrying."},status);
   }
