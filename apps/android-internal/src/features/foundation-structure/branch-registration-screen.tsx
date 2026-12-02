@@ -16,7 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import {File,Paths} from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import * as DocumentPicker from "expo-document-picker";
+import * as Location from "expo-location";
 import { careGangaTheme as theme } from "../../../../../packages/design-tokens/src/index";
 import { identityRequest } from "../identity-access/http-client";
 import {
@@ -101,7 +101,7 @@ type Detail = Draft & {
 
 type Option = { value: string; label: string; kind?: string };
 type Area = { areaRef: string; name: string; level: string; status: string };
-type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string };
+type Pending = { action: "BRANCH_DRAFT_CREATE" | "BRANCH_DRAFT_SAVE"; requestKey: string; path:string;method:"POST"|"PATCH";body:Record<string,unknown>;nextStep:number };
 type Status = {
   status: string;
   branch: { branchCode: string; status: string } | null;
@@ -215,7 +215,7 @@ export function BranchRegistrationScreen({
   const [officialEmail, setOfficialEmail] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [logos, setLogos] = useState<string[]>([]);
-  const [pickedLogoName, setPickedLogoName] = useState("");
+
   const [registrationFiles, setRegistrationFiles] = useState<string[]>([]);
   const [agreementFiles, setAgreementFiles] = useState<string[]>([]);
   const [extraPhotos, setExtraPhotos] = useState<string[]>([]);
@@ -433,40 +433,37 @@ export function BranchRegistrationScreen({
     return { reviewAcknowledged: reviewed };
   }
 
-  async function write() {
-    if (pending || busy || !canManage) return;
-    const action = selected ? ("BRANCH_DRAFT_SAVE" as const) : ("BRANCH_DRAFT_CREATE" as const);
-    const requestKey = Crypto.randomUUID();
-    setBusy(true);
-    setMessage("");
-    setPending({ action, requestKey });
-    try {
-      const result = selected
-        ? await api<{ recordRef: string }>(token, "branches/drafts/" + selected.recordRef, "PATCH", {
-            requestKey,
-            expectedVersion: selected.version,
-            step,
-            stage: stage()
-          })
-        : await api<{ recordRef: string }>(token, "branches/drafts", "POST", {
-            requestKey,
-            stage: { branchName: name, branchType, openingDate: openingDate || null }
-          });
-      setPending(null);
-      await loadDrafts();
-      await openDraft(result.recordRef);
-      setMessage("Draft saved. Document and approval verification are still pending.");
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        ["DENIED", "CONFLICT", "INVALID", "EXPIRED"].includes(error.message)
-      )
-        setPending(null);
-      setMessage(friendly(error));
-      if (error instanceof Error && error.message === "EXPIRED") onExpired();
-    } finally {
-      setBusy(false);
-    }
+  const editable=canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status));
+  async function performDraft(command:Pending){
+    if(busy)return null;setBusy(true);setMessage("");setPending(command);
+    try{
+      const result=await api<{recordRef:string;version:number}>(token,command.path,command.method,command.body);
+      setPending(null);await loadDrafts();await openDraft(result.recordRef);setStep(command.nextStep);setMessage("The registration revision was saved.");return result;
+    }catch(e){
+      if(e instanceof Error&&["DENIED","CONFLICT","INVALID","EXPIRED"].includes(e.message))setPending(null);
+      setMessage(friendly(e));if(e instanceof Error&&e.message==="EXPIRED")onExpired();return null;
+    }finally{setBusy(false);}
+  }
+  async function write(advance=false){
+    if(pending||busy||!editable)return null;
+    if(!selected&&step!==1){setMessage("Save basic information first.");return null;}
+    if(step===2&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setMessage("Enter valid coordinates.");return null;}
+    const requestKey=Crypto.randomUUID();
+    return performDraft({action:selected?"BRANCH_DRAFT_SAVE":"BRANCH_DRAFT_CREATE",requestKey,path:selected?"branches/drafts/"+encodeURIComponent(selected.recordRef):"branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:stage()},nextStep:advance?Math.min(7,step+1):step});
+  }
+  async function checkOriginal(){
+    if(!pending||busy)return;const command=pending;setBusy(true);
+    try{const r=await api<{status:string;recordRef:string|null}>(token,"branches/changes/"+command.action+"/"+encodeURIComponent(command.requestKey));
+      if(r.status==="CONFIRMED"&&r.recordRef){setPending(null);await loadDrafts();await openDraft(r.recordRef);setStep(command.nextStep);setMessage("Original draft save confirmed.");}
+      else setMessage("Save not confirmed. Retry the same request.");
+    }catch(e){setMessage(friendly(e));}finally{setBusy(false);}
+  }
+  function resetDraft(){
+    if(busy||pending||submissionKey)return;setMode("WIZARD");setSelected(null);setStep(1);setName("");setBranchType("");setOpeningDate("");setPhone("");setOfficialEmail("");setAddress("");setPin("");setLatitude("");setLongitude("");setArea("");setPhotos([]);setLogos([]);setRegistrationFiles([]);setAgreementFiles([]);setExtraPhotos([]);setManager("");setDepartmentRefs([]);setReviewed(false);setStatus(null);setMessage("");
+  }
+  async function captureLocation(){
+    try{const permission=await Location.requestForegroundPermissionsAsync();if(!permission.granted){setMessage("Location permission denied. Enter coordinates manually.");return;}const p=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});setLatitude(p.coords.latitude.toFixed(6));setLongitude(p.coords.longitude.toFixed(6));setMessage("Device location captured. Confirm it represents the branch.");}
+    catch{setMessage("GPS unavailable. Enter coordinates manually.");}
   }
 
   async function loadStatus(reference: string) {
@@ -478,7 +475,9 @@ export function BranchRegistrationScreen({
   }
 
   async function submit() {
-    if (!selected || !canManage || submissionBusy || pending) return;
+    if (!selected || !editable || !reviewed || submissionBusy || pending || busy) return;
+    const saved=!submissionKey&&selected.stages?.["7"]?.reviewAcknowledged!==true?await write(false):{recordRef:selected.recordRef,version:selected.version};
+    if(!saved)return;
     const k = submissionKey || Crypto.randomUUID();
     setSubmissionKey(k);
     setSubmissionBusy(true);
@@ -486,9 +485,9 @@ export function BranchRegistrationScreen({
     try {
       const result = await api<{ status: string; message?: string }>(
         token,
-        "branch-workflow/registrations/" + encodeURIComponent(selected.recordRef) + "/submit",
+        "branch-workflow/registrations/" + encodeURIComponent(saved.recordRef) + "/submit",
         "POST",
-        { requestKey: k, expectedVersion: selected.version }
+        { requestKey: k, expectedVersion: saved.version }
       );
       setMessage(result.message ?? "The original submission needs verification.");
       if (result.status !== "SUBMISSION_UNCONFIRMED") setSubmissionKey("");
@@ -646,14 +645,7 @@ export function BranchRegistrationScreen({
                 <Pressable
                   accessibilityRole="button"
                   style={[styles.modeTab, mode === "WIZARD" && styles.modeTabActive]}
-                  onPress={() => {
-                    setMode("WIZARD");
-                    setSelected(null);
-                    setName("");
-                    setBranchType("");
-                    setOpeningDate("");
-                    setStep(1);
-                  }}
+                  onPress={resetDraft} disabled={busy||!!pending||!!submissionKey}
                 >
                   <Text style={[styles.modeTabText, mode === "WIZARD" && styles.modeTabTextActive]}>
                     + New Branch
@@ -844,13 +836,7 @@ export function BranchRegistrationScreen({
                   {canManage && (
                     <Pressable
                       style={styles.smallAddBtn}
-                      onPress={() => {
-                        setMode("WIZARD");
-                        setName("");
-                        setBranchType("");
-                        setOpeningDate("");
-                        setStep(1);
-                      }}
+                      onPress={resetDraft} disabled={busy||!!pending||!!submissionKey}
                     >
                       <Text style={styles.smallAddBtnText}>+ Add Branch</Text>
                     </Pressable>
@@ -1557,7 +1543,7 @@ export function BranchRegistrationScreen({
                   </Text>
                   <View style={[styles.badge, styles.badgeActive]}>
                     <Text style={[styles.badgeText, styles.badgeTextActive]}>
-                      {Math.round((step / 7) * 100)}% Complete
+                      {Math.round(100*Object.keys(selected?.stages??{}).filter(k=>/^[1-7]$/.test(k)).length/7)}% Saved
                     </Text>
                   </View>
                 </View>
@@ -1571,12 +1557,12 @@ export function BranchRegistrationScreen({
                   {titles.map((title, index) => {
                     const num = index + 1;
                     const isActive = step === num;
-                    const isCompleted = step > num;
+                    const isCompleted = !!selected?.stages?.[String(num)];
                     return (
                       <Pressable
                         key={title}
                         accessibilityRole="button"
-                        onPress={() => setStep(num)}
+                        onPress={() => setStep(num)} disabled={busy||!!pending||!!submissionKey||(!selected&&num>1)||(!!selected&&num>selected.currentStep+1)}
                         style={[
                           styles.wizardStepItem,
                           isActive && styles.wizardStepItemActive,
@@ -1684,62 +1670,12 @@ export function BranchRegistrationScreen({
                         placeholderTextColor="#94A3B8"
                       />
                     </View>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>Branch Photo / Logo *</Text>
-                      <View
-                        style={{
-                          borderWidth: 1.5,
-                          borderStyle: "dashed",
-                          borderColor: pickedLogoName ? "#16A34A" : "#CBD5E1",
-                          borderRadius: 10,
-                          padding: 14,
-                          backgroundColor: pickedLogoName ? "#F0FDF4" : "#F8FAFC",
-                          alignItems: "center",
-                          gap: 8
-                        }}
-                      >
-                        <Text style={{ fontSize: 12, fontWeight: "600", color: pickedLogoName ? "#15803D" : "#475569", textAlign: "center" }}>
-                          {pickedLogoName ? `Selected: ${pickedLogoName}` : "Select official branch photo or logo (JPG, PNG, WebP)"}
-                        </Text>
-                        <Pressable
-                          style={{
-                            paddingHorizontal: 16,
-                            paddingVertical: 8,
-                            borderRadius: 8,
-                            backgroundColor: "#FFFFFF",
-                            borderWidth: 1,
-                            borderColor: "#CBD5E1",
-                            minHeight: 40,
-                            justifyContent: "center"
-                          }}
-                          onPress={() => {
-                            void (async () => {
-                              try {
-                                const res = await DocumentPicker.getDocumentAsync({
-                                  type: ["image/jpeg", "image/png", "image/webp"],
-                                  multiple: false,
-                                  copyToCacheDirectory: true
-                                });
-                                if (!res.canceled && res.assets?.[0]) {
-                                  const asset = res.assets[0];
-                                  setPickedLogoName(asset.name);
-                                  setMessage(`Selected "${asset.name}"`);
-                                }
-                              } catch {
-                                setMessage("Could not open image picker.");
-                              }
-                            })();
-                          }}
-                        >
-                          <Text style={{ fontSize: 13, fontWeight: "700", color: "#334155" }}>Choose File</Text>
-                        </Pressable>
-                      </View>
-                    </View>
+                    <View style={styles.field}><Text style={styles.label}>Branch photo / logo</Text>{selected&&editable?<><BranchNativeUploader token={token} onExpired={onExpired} registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_PHOTO" disabled={busy||!!pending} onVerified={ref=>setPhotos(old=>old.includes(ref)?old:[...old,ref])}/><BranchNativeUploader token={token} onExpired={onExpired} registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_LOGO" disabled={busy||!!pending} onVerified={ref=>setLogos(old=>old.includes(ref)?old:[...old,ref])}/></>:<Text>Save basic information as a draft first to attach private images.</Text>}<Text>Verified attachments selected: {photos.length+logos.length}</Text></View>
                   </View>
                 )}
 
                 {step === 2 && (
-                  <View style={{ gap: 10, marginTop: 6 }}>
+                  <View style={{ gap: 10, marginTop: 6 }}><NativeCustomDropdown label="Foundation block" options={areas.map(a=>({value:a.areaRef,label:a.name+" ("+a.level+")"}))} value={area} onChange={setArea}/><Pressable style={styles.button} disabled={busy||!editable} onPress={()=>void captureLocation()}><Text style={styles.buttonText}>Use device location</Text></Pressable><Text style={styles.help}>Confirm GPS coordinates or enter them manually.</Text>
                     <View style={styles.field}>
                       <Text style={styles.label}>Full Postal Address *</Text>
                       <TextInput
@@ -1910,7 +1846,7 @@ export function BranchRegistrationScreen({
                     <Text style={styles.summaryStatusLabel}>Setup Status</Text>
                     <View style={styles.summaryStatusPill}>
                       <View style={[styles.dotIndicator, { backgroundColor: "#CA8A04" }]} />
-                      <Text style={styles.summaryStatusPillText}>Draft</Text>
+                      <Text style={styles.summaryStatusPillText}>{status?.status??selected?.status??"Unsaved"}</Text>
                     </View>
                     <Text style={[styles.summaryStatusLabel, { marginTop: 6 }]}>Branch Code</Text>
                     <Text style={styles.summaryCodeText}>Auto-generated after approval</Text>
@@ -1934,7 +1870,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.summaryKvRow}>
                     <Text style={styles.summaryKvKey}>Assigned Manager</Text>
                     <Text style={styles.summaryKvVal}>
-                      {manager ? (managers.find((m) => m.value === manager)?.label || manager) : "Not assigned"}
+                      {manager ? (managers.find((m) => m.value === manager)?.label || "Assigned account") : "Not assigned"}
                     </Text>
                   </View>
                 </View>
@@ -2024,14 +1960,16 @@ export function BranchRegistrationScreen({
                 </View>
               </View>
 
+              {pending&&<View style={styles.card}><Text style={styles.help}>Original draft save is unconfirmed.</Text><Pressable style={styles.button} disabled={busy} onPress={()=>void checkOriginal()}><Text style={styles.buttonText}>Check original save</Text></Pressable><Pressable style={styles.button} disabled={busy} onPress={()=>void performDraft(pending)}><Text style={styles.buttonText}>Retry same request</Text></Pressable></View>}
+              {selected&&<View style={styles.card}><Text style={styles.sectionHeading}>Application status</Text><Text>{status?.status??selected.status}</Text>{status?.branch&&<Text>{status.branch.branchCode}</Text>}{status?.approval&&<><Text>{status.approval.reference} · {status.approval.status}</Text>{status.approval.history.map((v,i)=><Text key={i}>{v.action} — {v.remarks}</Text>)}</>}<Pressable style={styles.button} disabled={busy||!!pending} onPress={()=>void loadStatus(selected.recordRef).catch(e=>setMessage(friendly(e)))}><Text style={styles.buttonText}>Refresh status</Text></Pressable></View>}
               {/* Wizard Bottom Actions */}
               <View style={styles.wizardActionsCard}>
                 <View style={styles.wizardActionsRow}>
                   {canManage && (
                     <Pressable
                       style={[styles.wizardBtnDraft, busy && styles.disabled]}
-                      disabled={busy}
-                      onPress={() => void write()}
+                      disabled={busy||!!pending||!!submissionKey||!editable}
+                      onPress={() => void write(false)}
                     >
                       <Text style={styles.wizardBtnDraftText}>Save Draft</Text>
                     </Pressable>
@@ -2047,7 +1985,7 @@ export function BranchRegistrationScreen({
                   {step < 7 ? (
                     <Pressable
                       style={styles.wizardBtnPrimary}
-                      onPress={() => setStep((x) => x + 1)}
+                      disabled={busy||!!pending||!!submissionKey||!editable} onPress={() => void write(true)}
                     >
                       <Text style={styles.wizardBtnPrimaryText}>Save & Continue →</Text>
                     </Pressable>
@@ -2059,7 +1997,7 @@ export function BranchRegistrationScreen({
                           { backgroundColor: "#16A34A", borderColor: "#16A34A" },
                           (busy || submissionBusy) && styles.disabled
                         ]}
-                        disabled={busy || submissionBusy}
+                        disabled={busy||submissionBusy||!!pending||!editable||!reviewed}
                         onPress={() => void submit()}
                       >
                         <Text style={styles.wizardBtnPrimaryText}>Submit for Review</Text>
