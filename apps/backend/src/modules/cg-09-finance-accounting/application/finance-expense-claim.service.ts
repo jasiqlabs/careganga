@@ -610,8 +610,9 @@ export class FinanceExpenseClaimService{
  /** Foundation finance register: real claims, current case and posted-voucher
   * links only; purpose is visible to explicitly authorized claim managers. */
  /** U41 dashboard: real root-scoped claim facts only, not posted ledger totals. */
- async dashboard(bearer:string){
+ async dashboard(bearer:string,source="ALL"){
   const actor=await this.sessions.requireAction(bearer,"finance.claims.manage");
+  if(!["ALL","HR_ALLOWANCE"].includes(source))return invalid("FINANCE_CLAIM_FILTER_INVALID","source");
   const [totals,months,categories]=await Promise.all([
    this.db.query<{total:number;draft:number;pending:number;approved:number;
     returned:number;rejected:number;claimedMinor:string;approvedMinor:string}>(
@@ -623,31 +624,31 @@ export class FinanceExpenseClaimService{
     "COUNT(*) FILTER (WHERE status='REJECTED')::int AS rejected,"+
     "COALESCE(SUM(amount_minor),0)::text AS \"claimedMinor\","+
     "COALESCE(SUM(amount_minor) FILTER (WHERE status='APPROVED'),0)::text "+
-    "AS \"approvedMinor\" FROM expense_claim WHERE root_realm_id=$1",
-    [actor.realmId]),
+    "AS \"approvedMinor\" FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2)",
+    [actor.realmId,source]),
    this.db.query<{month:string;count:number;amountMinor:string}>(
     "SELECT to_char(date_trunc('month',created_at),'YYYY-MM') AS month,"+
     "COUNT(*)::int AS count,COALESCE(SUM(amount_minor),0)::text AS \"amountMinor\" "+
-    "FROM expense_claim WHERE root_realm_id=$1 "+
+    "FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2) "+
     "AND created_at>=date_trunc('month',now())-interval '11 months' "+
     "GROUP BY date_trunc('month',created_at) "+
     "ORDER BY date_trunc('month',created_at) LIMIT 12",
-    [actor.realmId]),
+    [actor.realmId,source]),
    this.db.query<{category:string;count:number;amountMinor:string}>(
     "SELECT category_label AS category,COUNT(*)::int AS count,"+
     "COALESCE(SUM(amount_minor),0)::text AS \"amountMinor\" "+
-    "FROM expense_claim WHERE root_realm_id=$1 "+
+    "FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2) "+
     "GROUP BY category_label ORDER BY SUM(amount_minor) DESC,category_label LIMIT 8",
-    [actor.realmId])
+    [actor.realmId,source])
   ]);
   return {cards:totals.rows[0],monthly:months.rows,categories:categories.rows,
    explanation:"Claim request totals include drafts. They do not represent posted expenses or verified payments."};
  }
- async managed(bearer:string,offsetInput?:string,status="ALL",q=""){
+ async managed(bearer:string,offsetInput?:string,status="ALL",q="",source="ALL"){
   const actor=await this.sessions.requireAction(bearer,"finance.claims.manage");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    return invalid("FINANCE_CLAIM_FILTER_INVALID","offset");
-  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].includes(status)||typeof q!=="string"||q.length>80)return invalid("FINANCE_CLAIM_FILTER_INVALID");
+  if(!["ALL","HR_ALLOWANCE"].includes(source)||!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].includes(status)||typeof q!=="string"||q.length>80)return invalid("FINANCE_CLAIM_FILTER_INVALID");
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{
    claimRef:string;claimNumber:string;category:string;purpose:string;expenseDate:string;
@@ -665,9 +666,9 @@ export class FinanceExpenseClaimService{
    "LEFT JOIN expense_claim_voucher_link ml ON ml.root_realm_id=c.root_realm_id "+
    "AND ml.claim_id=c.id AND ml.link_kind='PAYOUT' "+
    "LEFT JOIN finance_voucher mv ON mv.id=ml.voucher_id AND mv.root_realm_id=c.root_realm_id "+
-   "WHERE c.root_realm_id=$1 AND ($3::text='ALL' OR c.status::text=$3) "+
+   "WHERE c.root_realm_id=$1 AND ($3::text='ALL' OR c.status::text=$3) AND ($5::text='ALL' OR c.source_kind=$5) "+
    "AND ($4::text='' OR strpos(lower(c.claim_number||' '||c.category_label||' '||c.purpose),lower($4))>0) ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET $2",
-   [actor.realmId,offset,status,q.trim()]);
+   [actor.realmId,offset,status,q.trim(),source]);
   return {claims:rows.rows.slice(0,30),nextOffset:rows.rows.length>30?offset+30:null};
  }
 

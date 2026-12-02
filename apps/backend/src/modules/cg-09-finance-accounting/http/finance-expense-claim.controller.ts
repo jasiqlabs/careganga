@@ -6,10 +6,10 @@ import {FinanceExpenseClaimService} from "../application/finance-expense-claim.s
 export class FinanceExpenseClaimController{
  constructor(private readonly claims:FinanceExpenseClaimService){}
  @Get("dashboard")
- dashboard(@Headers("authorization")bearer:string){return this.claims.dashboard(bearer);}
+ dashboard(@Headers("authorization")bearer:string,@Query("source")source?:string){return this.claims.dashboard(bearer,source);}
  @Get("managed")
- managed(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string){
-  return this.claims.managed(bearer,offset,status,q);
+ managed(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string,@Query("source")source?:string){
+  return this.claims.managed(bearer,offset,status,q,source);
  }
  @Get("approved-options")
  approvedOptions(@Headers("authorization")bearer:string,@Query("q")q?:string){

@@ -1,4 +1,5 @@
 "use client";
+import {FinanceClaimManagementWorkspace} from "./finance-claim-management-workspace";
 import {FinanceExpenseClaimWorkspace} from "./finance-expense-claim-workspace";
 import {useCallback,useEffect,useState,useRef} from "react";
 import {FinanceInvoiceReceiptTools} from "./finance-invoice-receipt-tools";
@@ -41,8 +42,8 @@ async function errorFor(r:Response){
 const format=(v:string|null)=>{if(!v)return "Not calculated";
  try{const n=BigInt(v);return "₹"+(n/100n).toLocaleString("en-IN")+"."+
   (n%100n).toString().padStart(2,"0");}catch{return "Not calculated";}};
-export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,canViewAllowance=false,canRequestAllowance=false,canUploadAllowanceBill=false}:{
- canManage:boolean;canIssue:boolean;canPost:boolean;canCancel:boolean;canViewAllowance?:boolean;canRequestAllowance?:boolean;canUploadAllowanceBill?:boolean}){
+export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,canViewAllowance=false,canManageAllowance=false,canRequestAllowance=false,canUploadAllowanceBill=false}:{
+ canManage:boolean;canIssue:boolean;canPost:boolean;canCancel:boolean;canViewAllowance?:boolean;canManageAllowance?:boolean;canRequestAllowance?:boolean;canUploadAllowanceBill?:boolean}){
  const [rows,setRows]=useState<Invoice[]>([]);
  const [allowanceTab,setAllowanceTab]=useState(false);
  const [allowanceVisited,setAllowanceVisited]=useState(false);
@@ -259,9 +260,9 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  }
  return <><div className="cg-fin-toolbar-actions" role="group" aria-label="Invoices and allowances">
   <button type="button" className={!allowanceTab?"primary":undefined} aria-pressed={!allowanceTab} onClick={()=>setAllowanceTab(false)}>Invoices &amp; Receipts</button>
-  {canViewAllowance&&<button type="button" className={allowanceTab?"primary":undefined} aria-pressed={allowanceTab} disabled={busy||editorOpen||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setAllowanceVisited(true);setAllowanceTab(true);}}>Staff Allowance</button>}
+  {(canViewAllowance||canManageAllowance)&&<button type="button" className={allowanceTab?"primary":undefined} aria-pressed={allowanceTab} disabled={busy||editorOpen||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setAllowanceVisited(true);setAllowanceTab(true);}}>Staff Allowance</button>}
  </div>
- {canViewAllowance&&allowanceVisited&&<div hidden={!allowanceTab}><FinanceExpenseClaimWorkspace allowanceMode canView={canViewAllowance} canCreate={canRequestAllowance} canUploadBill={canUploadAllowanceBill}/></div>}
+ {(canViewAllowance||canManageAllowance)&&allowanceVisited&&<div hidden={!allowanceTab}>{canManageAllowance&&<FinanceClaimManagementWorkspace allowanceMode/>}{canViewAllowance&&<FinanceExpenseClaimWorkspace allowanceMode canView={canViewAllowance} canCreate={canRequestAllowance} canUploadBill={canUploadAllowanceBill}/>}</div>}
  <div hidden={allowanceTab}><section className="cg-fin-manual">
   <div className="cg-fin-toolbar"><div><h1>Invoices & Receipts</h1>
    <p>Original Foundation financial invoices. Approved, posted, issued and paid are different states.</p>

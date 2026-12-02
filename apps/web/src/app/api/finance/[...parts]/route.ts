@@ -198,6 +198,9 @@ async function handler(request:NextRequest,parts:string[],method:string){
   if(query.length>80)return NextResponse.json({message:"Search using a shorter claim number, category or purpose."},{status:400});
   target.searchParams.set("q",query);
  }
+ if(method==="GET"&&parts[0]==="claims"&&["dashboard","managed"].includes(parts[1])){
+  const source=request.nextUrl.searchParams.get("source")??"ALL";if(!["ALL","HR_ALLOWANCE"].includes(source))return NextResponse.json({message:"Choose a valid claim source."},{status:400});target.searchParams.set("source",source);
+ }
  if(method==="GET"&&parts[0]==="claims"&&["mine","managed"].includes(parts[1])){
   const offset=request.nextUrl.searchParams.get("offset")??"0";
   if(!/^(0|[1-9][0-9]{0,4})$/.test(offset))

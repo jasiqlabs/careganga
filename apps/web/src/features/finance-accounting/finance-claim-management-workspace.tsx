@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,useRef} from "react";
 type Claim={claimRef:string;claimNumber:string;category:string;purpose:string;
  expenseDate:string;amountMinor:string;status:string;version:number;
  approvalCaseRef:string|null;payableVoucherNumber:string|null;payoutVoucherNumber:string|null};
@@ -19,7 +19,9 @@ async function failure(res:Response):Promise<string>{
 }
 const money=(x:string)=>{try{let n=BigInt(x);return "₹"+(n/100n).toLocaleString("en-IN")+
  "."+(n%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}};
-export function FinanceClaimManagementWorkspace(){
+export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowanceMode?:boolean}={}){
+ const source=allowanceMode?"HR_ALLOWANCE":"ALL";
+ const generation=useRef(0),writeInFlight=useRef(false);
  const [claims,setClaims]=useState<Claim[]>([]);
  const [dashboard,setDashboard]=useState<ClaimDashboard|null>(null);
  const [dashboardError,setDashboardError]=useState("");
@@ -37,26 +39,28 @@ export function FinanceClaimManagementWorkspace(){
  const [error,setError]=useState("");
  const [feedback,setFeedback]=useState("");
  const refresh=useCallback(async()=>{
+  const current=++generation.current;
   setDashboardTick(v=>v+1);
   setLoading(true);setError("");
   try{
-   const res=await fetch("/api/finance/claims/managed?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}),{cache:"no-store"});
+   const res=await fetch("/api/finance/claims/managed?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,source}),{cache:"no-store"});
    if(!res.ok)throw Error(await failure(res));
    const raw:unknown=await res.json();
    if(!raw||typeof raw!=="object"||!("claims" in raw)||!Array.isArray(raw.claims))
     throw Error("The original reimbursement register could not be verified.");
+   if(current!==generation.current)return;
    setClaims(raw.claims as Claim[]);
    setNext("nextOffset" in raw&&typeof raw.nextOffset==="number"?raw.nextOffset:null);
-  }catch(e){setClaims([]);setNext(null);setError(e instanceof Error?e.message:
-   "The reimbursement register is unavailable.");}
-  finally{setLoading(false);}
- },[offset,statusFilter,appliedQuery]);
+  }catch(e){if(current===generation.current){setClaims([]);setNext(null);setError(e instanceof Error?e.message:
+   "The reimbursement register is unavailable.");}}
+  finally{if(current===generation.current)setLoading(false);}
+ },[offset,statusFilter,appliedQuery,source]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{
   let active=true;
   void(async()=>{
    try{
-    const response=await fetch("/api/finance/claims/dashboard",{cache:"no-store"});
+    const response=await fetch("/api/finance/claims/dashboard?source="+source,{cache:"no-store"});
     if(!response.ok)throw Error(await failure(response));
     const raw:unknown=await response.json();
     if(!raw||typeof raw!=="object"||!("cards" in raw)||
@@ -69,7 +73,7 @@ export function FinanceClaimManagementWorkspace(){
      "Original reimbursement totals are unavailable.");}}
   })();
   return()=>{active=false;};
- },[dashboardTick]);
+ },[dashboardTick,source]);
 
  async function open(c:Claim){
   setFocused(c);setVouchers([]);setSelection("");setFeedback("");
@@ -84,14 +88,14 @@ export function FinanceClaimManagementWorkspace(){
    "Cannot load approved original voucher sources.");}
  }
  async function send(path:string,body:Record<string,unknown>){
-  if(busy)return;
+  if(busy||writeInFlight.current)return;
   const key=pending?.key??crypto.randomUUID();
   const request={key,path,body};
   if(pending&&(pending.path!==path||JSON.stringify(pending.body)!==JSON.stringify(body))){
    setFeedback("A previous result is still uncertain. Check that original request before changing it.");
    return;
   }
-  setPending(request);setBusy(true);setFeedback("");
+  writeInFlight.current=true;setPending(request);setBusy(true);setFeedback("");
   try{
    const res=await fetch("/api/finance/"+path,{method:"POST",
     headers:{"Content-Type":"application/json"},
@@ -104,7 +108,7 @@ export function FinanceClaimManagementWorkspace(){
    setFeedback("The original Finance source was updated. Posting and verified payment remain distinct.");
    await refresh();
    if(focused){
-    const latest=await fetch("/api/finance/claims/managed?offset=0",{cache:"no-store"});
+    const latest=await fetch("/api/finance/claims/managed?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,source}),{cache:"no-store"});
     if(latest.ok){
      const data=await latest.json() as {claims?:Claim[]};
      const row=data.claims?.find(v=>v.claimRef===focused.claimRef);
@@ -124,15 +128,15 @@ export function FinanceClaimManagementWorkspace(){
    }catch{/* No invented write result. */}
    setFeedback(e instanceof Error?e.message:
     "The original update could not be confirmed. Check its request status.");
-  }finally{setBusy(false);}
+  }finally{writeInFlight.current=false;setBusy(false);}
  }
  return <section className="cg-fin-manual" aria-label="Actual reimbursement finance register">
-  <div className="cg-fin-toolbar"><div><h2>Reimbursement Finance Register</h2>
+  <div className="cg-fin-toolbar"><div><h2>{allowanceMode?"Staff Allowance Requests":"Reimbursement Finance Register"}</h2>
    <p>Link only original approved claims to the matching posted expense payable and separately verified payout.</p>
   </div><button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button></div>
   {dashboardError&&<p role="alert" className="cg-fin-notice">{dashboardError}</p>}
   {dashboard&&<div className="cg-fin-voucher-dashboard" aria-label="Actual reimbursement request trends">
-   <div className="cg-fin-dashboard-title"><div><h3>Expenses overview</h3>
+   <div className="cg-fin-dashboard-title"><div><h3>{allowanceMode?"Staff allowance overview":"Expenses overview"}</h3>
     <p>{dashboard.explanation}</p></div></div>
    <div className="cg-fin-voucher-tiles">
     {[
@@ -168,7 +172,7 @@ export function FinanceClaimManagementWorkspace(){
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {feedback&&<p role="status" className="cg-fin-notice">{feedback}</p>}
   {loading&&<p role="status">Checking current reimbursement records…</p>}
-  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search expense claims<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setQuery("");setAppliedQuery("");}}>Reset</button></form>
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
    <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Purpose</th>
     <th>Amount</th><th>Review</th><th>Payable</th><th>Payout</th><th>Action</th></tr></thead>
@@ -180,7 +184,7 @@ export function FinanceClaimManagementWorkspace(){
      c.status==="REJECTED"?"Rejected":c.status==="RETURNED"?"Returned":"Check status"}</td>
     <td>{c.payableVoucherNumber??"Not posted"}</td>
     <td>{c.payoutVoucherNumber??"Not verified or linked"}</td>
-    <td><button type="button" onClick={()=>void open(c)}>Manage</button></td>
+    <td><button type="button" disabled={busy||Boolean(pending)} onClick={()=>void open(c)}>Manage</button></td>
    </tr>)}</tbody></table>
    {!claims.length&&<p className="cg-fin-empty">No real Foundation claims found.</p>}
    <div className="cg-fin-paging"><button type="button" disabled={offset===0||loading}
@@ -192,7 +196,7 @@ export function FinanceClaimManagementWorkspace(){
     role="dialog" aria-modal="true" aria-labelledby="cg-claim-manager-heading">
    <div className="cg-fin-drawer-header"><div><p>Finance / Reimbursement</p>
     <h2 id="cg-claim-manager-heading">{focused.claimNumber}</h2></div>
-    <button type="button" onClick={()=>{setFocused(null);setPending(null);}}
+    <button type="button" disabled={busy||Boolean(pending)} onClick={()=>{setFocused(null);}}
      aria-label="Close claim finance register">×</button></div>
    <p>{focused.category} · {money(focused.amountMinor)} · {focused.status}</p>
    <p>{focused.purpose}</p>
@@ -222,8 +226,7 @@ export function FinanceClaimManagementWorkspace(){
       voucherRef:selection,linkKind:kind})}>
      Link confirmed posted {kind==="PAYABLE"?"payable":"payout"} once</button>
    </>}
-   {pending&&<p role="alert">The previous request is unconfirmed. Check its original
-    status before making another financial change.</p>}
+   {pending&&<div><p role="alert">The previous request is unconfirmed. Retry only the same idempotent request before making another financial change.</p><button type="button" disabled={busy} onClick={()=>void send(pending.path,pending.body)}>Check / retry original request</button></div>}
   </div></div>}
  </section>;
 }
