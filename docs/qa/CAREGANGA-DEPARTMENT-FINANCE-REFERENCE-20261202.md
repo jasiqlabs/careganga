@@ -28,3 +28,9 @@ Both supplied desktop recordings were reopened and sampled at five-second interv
 - Compare rendered web and Android screens with reference video; test desktop, tablet and mobile widths, keyboard/back navigation, empty/error/loading states.
 
 Full compilation, database execution, rendered comparison and end-to-end tests remain unverified in this environment (private repository connector available, local clone/runtime unavailable). Do not treat source checks as release approval.
+
+## Managed expense / allowance continuation — 2026-12-02
+- Android now renders all existing managed claim dashboard totals, monthly counts and amounts, category amounts, and the backend explanation. Dashboard errors are isolated from the register.
+- Web and Android voucher selection now exposes loading, retry and empty states; web ignores stale detail responses, locks selections during an unresolved write, and closes the drawer after confirmed posting/link/reconcile updates (including command-status recovery). Existing idempotent request keys, authorization and source restrictions remain intact.
+- 16/16 static source assertions passed against fetched committed web/native/backend files. Persisted as `scripts/finance-managed-claims-parity.test.mjs` (run `node --test scripts/finance-managed-claims-parity.test.mjs` in the repository). This is not a compiled/runtime result.
+- Remaining: voucher vendor/GST/invoice/employee/designation/ITPA and tax-unit field mapping; finance dashboard project/payment-mode/payroll mapping; rendered reference comparisons, full compilation, disposable database migration and role-based workflow QA. No production database or main changes.
