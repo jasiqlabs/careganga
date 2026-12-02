@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {HealthSelect} from "./health-select";
 type Doctor={associationRef:string;doctorRef:string;name:string;specialties:string[];version:number;status:string};
 type Candidate={doctorRef:string;name:string;specialties:string[]};
 type Fee={feeRef:string;feeKind:string;consultationMode:string;amountMinor:number;
@@ -134,16 +135,20 @@ export function CenterDoctorFees({centerRef}:{centerRef:string}){
       else requestKey.current="";
     }finally{setBusy(false);}
   }
-  return <section className="form-section">
-    <h3>Doctors and fees at this center</h3>
-    <p>Only your active center's doctor associations appear here. The Foundation separately approves assignments and prices.</p>
-    {loading&&<p role="status">Loading assigned doctors…</p>}
+  return <div className="cg14-subbox">
+    <div className="cg14-subbox-head">
+      <div>
+        <h4>Doctors and fees at this center</h4>
+        <p className="muted">Only your active center&apos;s doctor associations appear here. The Foundation separately approves assignments and prices.</p>
+      </div>
+    </div>
+    {loading&&<p role="status" className="muted">Loading assigned doctors…</p>}
     {!!error&&<p role="alert" className="notice error">{error}</p>}
     {!!notice&&<p role="status" className="notice">{notice}</p>}
     {uncertain&&<div className="notice" role="alert">
       A doctor assignment or fee proposal may already have been saved.
       Refresh current records before making another change.
-      <button type="button" onClick={()=>{
+      <button type="button" className="cg-hbtn-outline" onClick={()=>{
         void load().then(async()=>{
           if(selected?.status==="APPROVED")await loadFees(feePath);
           setUncertain(false);requestKey.current="";assignmentKey.current="";
@@ -151,92 +156,97 @@ export function CenterDoctorFees({centerRef}:{centerRef:string}){
         }).catch(e=>setError(e instanceof Error?e.message:"Current records unavailable."));
       }}>Check current records</button>
     </div>}
-    <div className="form">
-      <h4>Request a doctor for this center</h4>
-      <p>Find a verified professional by name. Their private registration
-        details and licence are not shared with center operators.</p>
-      <div className="form-grid">
-        <label className="field">Doctor name
+    <div className="cg14-subbox" style={{marginBottom:"14px"}}>
+      <div className="cg14-subbox-head">
+        <div>
+          <h4>Request a doctor for this center</h4>
+          <p className="muted">Find a verified professional by name. Their private registration details and licence are not shared with center operators.</p>
+        </div>
+      </div>
+      <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+        <label className="cg14-field">Doctor name
           <input type="search" maxLength={80} value={search} disabled={busy||uncertain}
+            placeholder="Search verified doctor name"
             onChange={e=>setSearch(e.target.value)}/>
         </label>
         <div className="toolbar">
-          <button type="button" disabled={busy||uncertain}
+          <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
             onClick={()=>void searchCandidates()}>Find verified doctors</button>
         </div>
-        {candidates.length>0&&<label className="field">Professional
-          <select value={candidate} disabled={busy||uncertain}
-            onChange={e=>setCandidate(e.target.value)}>
-            <option value="">Select a verified professional</option>
-            {candidates.map(d=><option key={d.doctorRef} value={d.doctorRef}>
-              {d.name} — {d.specialties.join(", ")||"Specialty not recorded"}
-            </option>)}
-          </select>
-        </label>}
+        {candidates.length>0?<div className="cg14-field">Professional
+          <HealthSelect ariaLabel="Professional" value={candidate} disabled={busy||uncertain}
+            onChange={setCandidate}
+            options={[{value:"",label:"Select a verified professional"},
+              ...candidates.map(d=>({value:d.doctorRef,label:`${d.name} — ${d.specialties.join(", ")||"Specialty not recorded"}`}))]}/>
+        </div>:<div/>}
       </div>
-      <button type="button" disabled={!candidate||busy||uncertain}
-        onClick={()=>void proposeDoctor()}>
-        {busy?"Sending association…":"Request center association"}</button>
+      <div className="toolbar" style={{marginTop:"12px"}}>
+        <button type="button" className="cg14-btn-green" disabled={!candidate||busy||uncertain}
+          onClick={()=>void proposeDoctor()}>
+          {busy?"Sending association…":"Request center association"}</button>
+      </div>
     </div>
-    {!loading&&doctors.length===0&&<p>No doctors have been assigned to this center yet.</p>}
-    {doctors.length>0&&<label className="field">Doctors at this center
-      <select value={selected?.associationRef??""} disabled={busy||uncertain}
-        onChange={e=>void choose(e.target.value)}>
-        <option value="">Select a doctor</option>
-        {doctors.map(d=><option key={d.associationRef} value={d.associationRef}>
-          {d.name} — {d.specialties.join(", ")||"Specialty not recorded"} ({label(d.status)})
-        </option>)}
-      </select>
-    </label>}
-    {selected?.status==="PENDING"&&<p role="status">This association is awaiting separate Foundation approval. Consultation fees cannot be proposed yet.</p>}
-    {selected?.status==="APPROVED"&&<>
-      <h4>{selected.name} — this center's fee history</h4>
-      {fees.length===0&&<p>No previous fee proposal or approved price exists.</p>}
-      {fees.length>0&&<div className="table-wrap"><table>
+    {!loading&&doctors.length===0&&<p className="muted">No doctors have been assigned to this center yet.</p>}
+    {doctors.length>0&&<div className="cg14-form-grid-2" style={{marginBottom:"14px"}}>
+      <div className="cg14-field">Doctors at this center
+        <HealthSelect ariaLabel="Doctors at this center" value={selected?.associationRef??""} disabled={busy||uncertain}
+          onChange={v=>void choose(v)}
+          options={[{value:"",label:"Select a doctor"},
+            ...doctors.map(d=>({value:d.associationRef,label:`${d.name} — ${d.specialties.join(", ")||"Specialty not recorded"} (${label(d.status)})`}))]}/>
+      </div>
+    </div>}
+    {selected?.status==="PENDING"&&<p role="status" className="notice">This association is awaiting separate Foundation approval. Consultation fees cannot be proposed yet.</p>}
+    {selected?.status==="APPROVED"&&<div className="cg14-subbox">
+      <div className="cg14-subbox-head"><h4>{selected.name} — this center&apos;s fee history</h4></div>
+      {fees.length===0&&<p className="muted">No previous fee proposal or approved price exists.</p>}
+      {fees.length>0&&<div className="table-wrap" style={{marginBottom:"14px"}}><table>
         <thead><tr><th>Fee</th><th>Mode</th><th>Price</th><th>From</th><th>Until</th>
           <th>Status</th></tr></thead><tbody>{fees.map(f=><tr key={f.feeRef}>
           <td>{label(f.feeKind)}</td><td>{label(f.consultationMode)}</td>
-          <td>{money(f.amountMinor)}</td>
+          <td><strong>{money(f.amountMinor)}</strong></td>
           <td>{new Date(f.effectiveFromUtc).toLocaleString("en-IN")}</td>
           <td>{f.effectiveToUtc?new Date(f.effectiveToUtc).toLocaleString("en-IN"):"Until changed"}</td>
-          <td>{f.current?"Current approved":label(f.status)}</td>
+          <td><span className={f.current?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>{f.current?"Current approved":label(f.status)}</span></td>
         </tr>)}</tbody>
       </table></div>}
-      <form className="form" onSubmit={e=>void propose(e)}>
-        <h4>Propose a consultation fee</h4>
-        <div className="form-grid">
-          <label className="field">Fee type
-            <select value={feeKind} disabled={busy||uncertain}
-              onChange={e=>setFeeKind(e.target.value)}>
-              <option value="CONSULTATION">Consultation</option>
-              <option value="FOLLOW_UP">Follow-up</option>
-            </select>
-          </label>
-          <label className="field">Consultation mode
-            <select value={mode} disabled={busy||uncertain}
-              onChange={e=>setMode(e.target.value)}>
-              <option value="IN_PERSON">At center</option>
-              <option value="VIDEO">Video consultation</option>
-            </select>
-          </label>
-          <label className="field">Fee (₹)
+      <form onSubmit={e=>void propose(e)}>
+        <h4 style={{marginBottom:"10px"}}>Propose a consultation fee</h4>
+        <div className="cg14-form-grid-3">
+          <div className="cg14-field">Fee type
+            <HealthSelect ariaLabel="Fee type" value={feeKind} disabled={busy||uncertain}
+              onChange={setFeeKind}
+              options={[
+                {value:"CONSULTATION",label:"Consultation"},
+                {value:"FOLLOW_UP",label:"Follow-up"}
+              ]}/>
+          </div>
+          <div className="cg14-field">Consultation mode
+            <HealthSelect ariaLabel="Consultation mode" value={mode} disabled={busy||uncertain}
+              onChange={setMode}
+              options={[
+                {value:"IN_PERSON",label:"At center"},
+                {value:"VIDEO",label:"Video consultation"}
+              ]}/>
+          </div>
+          <label className="cg14-field">Fee (₹)
             <input required inputMode="decimal" value={amount} disabled={busy||uncertain}
               onChange={e=>setAmount(e.target.value)} placeholder="300.00"/>
           </label>
-          <label className="field">Effective from
+          <label className="cg14-field">Effective from
             <input type="datetime-local" required value={start} disabled={busy||uncertain}
               onChange={e=>setStart(e.target.value)}/>
           </label>
-          <label className="field">Valid until (optional)
+          <label className="cg14-field">Valid until (optional)
             <input type="datetime-local" value={end} disabled={busy||uncertain}
               onChange={e=>setEnd(e.target.value)}/>
           </label>
         </div>
-        <button type="submit" className="primary" disabled={busy||uncertain}>
-          {busy?"Saving proposed fee…":"Submit fee proposal"}</button>
-        <p className="muted">The Foundation controls approval. No booking, patient charge
-          or verified medical claim is created here.</p>
+        <div className="toolbar" style={{marginTop:"12px",alignItems:"center",gap:"12px",flexWrap:"wrap"}}>
+          <button type="submit" className="cg14-btn-green" disabled={busy||uncertain}>
+            {busy?"Saving proposed fee…":"Submit fee proposal"}</button>
+          <span className="muted" style={{fontSize:"13px"}}>The Foundation controls approval. No booking, patient charge or verified medical claim is created here.</span>
+        </div>
       </form>
-    </>}
-  </section>;
+    </div>}
+  </div>;
 }

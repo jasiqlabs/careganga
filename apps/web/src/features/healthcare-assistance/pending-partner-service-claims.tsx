@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
+import {ClipboardCheck,Lock,RefreshCw} from "lucide-react";
 import {StaffPartnerClaimVerification} from "./staff-partner-claim-verification";
 type Claim={claimCode:string;serviceKind:string;invoiceNumber:string;
  serviceDate:string;quotedGrossMinor:string;estimatedFoundationMinor:string;
@@ -48,20 +49,36 @@ export function PendingPartnerServiceClaims({centerRef,mode}:Props){
   finally{setBusy(false);}
  };
  if(!centerRef)return null;
- return <section className="cg-diagnostics-card"
+ const restricted=error==="This partner's private claim list is unavailable to your role.";
+ return <section className="cg14-settlement-card"
   aria-label="Scanned partner service claims awaiting verification">
-  <h3>Partner invoices awaiting verification</h3>
-  <p>Patient-submitted pharmacy, laboratory, nursing and procedure evidence is shown
+  <div className="cg14-settlement-head">
+   <div className="cg14-settlement-title">
+    <div className="cg14-settlement-title-icon" aria-hidden="true">
+     <ClipboardCheck size={18} strokeWidth={2}/>
+    </div>
+    <h3>Partner invoices awaiting verification</h3>
+   </div>
+   <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void refresh()}>
+    <RefreshCw size={14} aria-hidden="true"/>
+    {busy?"Checking original claims…":"Refresh pending partner invoices"}
+   </button>
+  </div>
+  <p className="muted" style={{marginTop:0}}>Patient-submitted pharmacy, laboratory, nursing and procedure evidence is shown
    separately from the original approved Foundation payable and bank statement.
    A scanned invoice is not proof of payment or completed care.</p>
-  {!!error&&<p role="alert" className="notice error">{error}</p>}
-  <button type="button" disabled={busy} onClick={()=>void refresh()}>
-   {busy?"Checking original claims…":"Refresh pending partner invoices"}</button>
+  {restricted?<div className="cg14-restricted-card" role="status">
+   <Lock size={18} aria-hidden="true" style={{color:"#64748B",flexShrink:0,marginTop:"2px"}}/>
+   <div>
+    <strong style={{display:"block",marginBottom:"2px",color:"#102A24"}}>Restricted partner claim access</strong>
+    <span style={{fontSize:"0.84rem"}}>This partner&apos;s private claim list is unavailable to your role.</span>
+   </div>
+  </div>:!!error&&<p role="alert" className="notice error">{error}</p>}
   {data&&<><p role="status">{data.pendingCount} patient-submitted claims
    awaiting independent review. <strong>₹0 approved or paid</strong> from
    these pending submissions.</p>
-   {data.claims.length===0?<p>No pending partner-service submissions.</p>:
-    <div className="table-responsive"><table className="role-table">
+   {data.claims.length===0?<p className="muted">No pending partner-service submissions.</p>:
+    <div className="table-wrap"><table className="role-table">
      <thead><tr><th>Claim code</th><th>Service</th><th>Partner invoice</th>
       <th>Service date</th><th>Unverified quote</th>
       <th>Provisional Foundation share</th><th>Review status</th><th>Actions</th></tr></thead>
@@ -70,16 +87,16 @@ export function PendingPartnerServiceClaims({centerRef,mode}:Props){
       <td>{c.invoiceNumber}</td><td>{c.serviceDate}</td>
       <td>{money(c.quotedGrossMinor)}</td>
       <td>{money(c.estimatedFoundationMinor)}</td>
-      <td>{c.state==="PARTNER_ATTESTED"?
-       "Partner attested; Foundation approval pending":"Awaiting partner verification"}</td>
-      <td><button type="button" disabled={busy} onClick={()=>setSelected(c.claimCode)}>
+      <td><span className="cg-hbadge cg-hbadge--pending">{c.state==="PARTNER_ATTESTED"?
+       "Partner attested; Foundation approval pending":"Awaiting partner verification"}</span></td>
+      <td><button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>setSelected(c.claimCode)}>
        {mode==="partner"?"View or attest":"Inspect or review"} claim</button></td>
      </tr>)}</tbody>
     </table></div>}
    {!!selected&&<StaffPartnerClaimVerification key={mode+":"+centerRef+":"+selected}
     mode={mode} centerRef={centerRef} claimCode={selected}
     onChanged={async()=>{await refresh();}}/>}
-   <p>{data.guidance}</p>
+   <p className="muted" style={{marginBottom:0}}>{data.guidance}</p>
   </>}
  </section>;
 }

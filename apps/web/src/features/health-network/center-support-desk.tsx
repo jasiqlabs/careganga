@@ -74,52 +74,63 @@ export function CenterSupportDesk({centerRef}:{centerRef:string}){
    "Reply outcome not confirmed. Recheck the case before retrying.");}
   finally{setBusy(false);}
  }
- return <section className="form-section" aria-labelledby="center-support-heading">
-  <h2 id="center-support-heading">Center support &amp; help</h2>
-  <p>Ask CareGanga Foundation about this center. All messages stay in the
-   Foundation helpdesk and are private to current authorized center staff.</p>
+ return <div className="cg14-subbox" aria-labelledby="center-support-heading">
+  <div className="cg14-subbox-head">
+    <div>
+      <h4 id="center-support-heading">Center support &amp; help</h4>
+      <p className="muted">Ask CareGanga Foundation about this center. All messages stay in the
+       Foundation helpdesk and are private to current authorized center staff.</p>
+    </div>
+  </div>
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  <div className="form-grid">
-   <label>Request subject
+  <div className="cg14-form-grid-2">
+   <label className="cg14-field">Request subject
     <input value={subject} onChange={e=>{setSubject(e.target.value);createKey.current="";}}
      maxLength={140} placeholder="What do you need help with?"/></label>
-   <label>Message
+   <label className="cg14-field">Message
     <textarea value={message} onChange={e=>{setMessage(e.target.value);createKey.current="";}}
-     maxLength={2000} rows={4} placeholder="Explain your question for the Foundation"/>
+     maxLength={2000} rows={3} placeholder="Explain your question for the Foundation"/>
    </label>
   </div>
-  <div className="toolbar">
-   <button type="button" disabled={busy||subject.trim().length<5||message.trim().length<10}
+  <div className="toolbar" style={{gap:"10px",marginTop:"12px",marginBottom:"14px",flexWrap:"wrap"}}>
+   <button type="button" className="cg14-btn-green" disabled={busy||subject.trim().length<5||message.trim().length<10}
     onClick={()=>void create()}>{busy?"Saving…":"Send support request"}</button>
-   <button type="button" disabled={busy} onClick={()=>{void list();if(detail)void open(detail.caseRef);}}>
+   <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>{void list();if(detail)void open(detail.caseRef);}}>
     Recheck current support cases</button>
   </div>
-  <h3>My center support cases</h3>
-  {items.length===0&&<p>No cases currently available to this center.</p>}
-  <div className="toolbar">
+  <h4 style={{marginBottom:"8px"}}>My center support cases</h4>
+  {items.length===0&&<p className="muted">No cases currently available to this center.</p>}
+  <div className="toolbar" style={{flexWrap:"wrap",gap:"8px"}}>
    {items.map(item=><button type="button" key={item.caseRef}
+    className={item.caseRef===detail?.caseRef?"cg14-btn-green":"cg-hbtn-outline"}
     aria-pressed={item.caseRef===detail?.caseRef}
     onClick={()=>void open(item.caseRef)}>{item.ticketNumber} · {item.subject} · {item.status}</button>)}
   </div>
-  {detail&&<article className="form-section">
-   <h3>{detail.subject}</h3>
-   <p><strong>Ticket number: {detail.ticketNumber}</strong></p>
-   <p>Status: {detail.status.replaceAll("_"," ")}</p>
+  {detail&&<article className="cg14-subbox" style={{marginTop:"14px"}}>
+   <div className="cg14-subbox-head">
+     <div>
+       <h4>{detail.subject}</h4>
+       <span className="muted">Ticket number: <strong>{detail.ticketNumber}</strong></span>
+     </div>
+     <span className="cg-hbadge cg-hbadge--pending">{detail.status.replaceAll("_"," ")}</span>
+   </div>
    <p>{detail.message}</p>
    <CenterSupportAttachments key={detail.caseRef} centerRef={centerRef}
     caseRef={detail.caseRef} caseRevision={detail.revision}
     closed={["CLOSED","RESOLVED"].includes(detail.status)}/>
-   <h4>Conversation</h4>
-   {detail.replies.length===0&&<p>The Foundation has not yet replied.</p>}
+   <h4 style={{marginTop:"12px"}}>Conversation</h4>
+   {detail.replies.length===0&&<p className="muted">The Foundation has not yet replied.</p>}
    {detail.replies.map((item,i)=><p key={i}>{item.message}</p>)}
-   {!["CLOSED","RESOLVED"].includes(detail.status)&&<>
-    <label>Write a reply
+   {!["CLOSED","RESOLVED"].includes(detail.status)&&<div style={{marginTop:"10px"}}>
+    <label className="cg14-field">Write a reply
      <textarea value={reply} onChange={e=>{setReply(e.target.value);replyKey.current="";}}
       rows={3} maxLength={2400}/></label>
-    <button type="button" disabled={busy||reply.trim().length<2}
-     onClick={()=>void submitReply()}>{busy?"Saving…":"Save reply to this case"}</button>
-   </>}
+    <div className="toolbar" style={{marginTop:"10px"}}>
+      <button type="button" className="cg14-btn-green" disabled={busy||reply.trim().length<2}
+       onClick={()=>void submitReply()}>{busy?"Saving…":"Save reply to this case"}</button>
+    </div>
+   </div>}
   </article>}
- </section>;
+ </div>;
 }

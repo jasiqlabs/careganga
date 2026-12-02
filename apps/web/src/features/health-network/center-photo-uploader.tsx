@@ -1,5 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {Upload} from "lucide-react";
+import {HealthSelect} from "./health-select";
 type Original={fileRef:string;fileVersion:number;rightsVersion:number|null;
  classification:string;sourceVersion:number;rights:"CONFIRMED"|"NONE";
  altText:string|null;status:string};
@@ -112,64 +114,84 @@ export function CenterPhotoUploader({centerRef,version,media,onChange,disabled}:
   }finally{setBusy(false);}
  }
  const supported=items.filter(x=>x.status==="VALIDATED"&&x.rights==="CONFIRMED");
- return <section className="form-section" aria-label="Center photos and publication consent">
-  <h3>Center photos · private upload and publication rights</h3>
-  <p>Photos are scanned privately before a Foundation reviewer may approve them.
-   Only consented JPG/PNG images can appear publicly; personal metadata is removed
-   when the approved image is served. No unapproved file is published.</p>
-  {version===0&&<p>Save the center description first, then add photos.</p>}
+ return <div className="cg14-subbox" aria-label="Center photos and publication consent">
+  <div className="cg14-subbox-head">
+    <div>
+      <h4>Center photos · private upload and publication rights</h4>
+      <p className="muted">Photos are scanned privately before a Foundation reviewer may approve them.
+       Only consented JPG/PNG images can appear publicly; personal metadata is removed
+       when the approved image is served. No unapproved file is published.</p>
+    </div>
+  </div>
+  {version===0&&<p className="notice" role="status">Save the center description first, then add photos.</p>}
   {!!notice&&<p role={uncertain?"alert":"status"} className="notice">{notice}</p>}
-  <div className="form-grid">
-   <label>Facility photo (JPG/PNG, 3 MB maximum)
-    <input type="file" accept=".jpg,.jpeg,.png" disabled={busy||disabled||uncertain||version===0}
-     onChange={e=>{setFile(e.target.files?.[0]??null);key.current="";
-      setUploadRef("");setUncertain(false);}}/>
-   </label>
-   <label>Photo description (for accessibility)
+  <div className="cg14-form-grid-2">
+   <div className="cg14-field">Facility photo (JPG/PNG, 3 MB maximum)
+    <div className="toolbar" style={{gap:"10px",flexWrap:"wrap",alignItems:"center"}}>
+     <label className="cg-hbtn-outline" style={{cursor:busy||disabled||uncertain||version===0?"not-allowed":"pointer",opacity:busy||disabled||uncertain||version===0?0.6:1}}>
+      <Upload size={14} aria-hidden="true"/>
+      <span>{file?"Change photo":"Choose photo file"}</span>
+      <input type="file" accept=".jpg,.jpeg,.png" style={{display:"none"}}
+       disabled={busy||disabled||uncertain||version===0}
+       onChange={e=>{setFile(e.target.files?.[0]??null);key.current="";
+        setUploadRef("");setUncertain(false);}}/>
+     </label>
+     <span className="muted" style={{fontSize:"13px"}}>{file?`${file.name} (${Math.max(1,Math.round(file.size/1024))} KB)`:"No photo selected"}</span>
+    </div>
+   </div>
+   <label className="cg14-field">Photo description (for accessibility)
     <input value={alt} maxLength={180} disabled={busy||disabled}
      onChange={e=>setAlt(e.target.value)} placeholder="e.g. Front entrance of the clinic"/>
    </label>
-   <label>Publication rights
-    <select value={basis} disabled={busy||disabled}
-     onChange={e=>setBasis(e.target.value as typeof basis)}>
-     <option value="OWNED_ORIGINAL">Our center owns this original photo</option>
-     <option value="DOCUMENTED_CONSENT">We have written consent to publish</option>
-    </select>
-   </label>
-   <label>Photo owner / person giving permission
+   <div className="cg14-field">Publication rights
+    <HealthSelect ariaLabel="Publication rights" value={basis} disabled={busy||disabled}
+     onChange={v=>setBasis(v as typeof basis)}
+     options={[
+      {value:"OWNED_ORIGINAL",label:"Our center owns this original photo"},
+      {value:"DOCUMENTED_CONSENT",label:"We have written consent to publish"}
+     ]}/>
+   </div>
+   <label className="cg14-field">Photo owner / person giving permission
     <input value={holder} maxLength={120} disabled={busy||disabled}
+     placeholder="e.g. Kashi Seva Health Clinic Pvt Ltd"
      onChange={e=>setHolder(e.target.value)}/>
    </label>
   </div>
-  <div className="toolbar">
-   <button type="button" onClick={()=>void upload()}
+  <div className="toolbar" style={{gap:"10px",marginTop:"12px",marginBottom:"14px",flexWrap:"wrap"}}>
+   <button type="button" className="cg14-btn-green" onClick={()=>void upload()}
     disabled={busy||disabled||uncertain||!file||version===0}>
     {busy?"Checking private photo…":"Upload, scan and record rights"}</button>
    {!!uploadRef&&uploadSource===version&&
-    <button type="button" disabled={busy} onClick={()=>{
+    <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>{
      setBusy(true);void verify(uploadRef).catch(e=>{
       setUncertain(true);setNotice(e instanceof Error?e.message:
        "Original private upload could not be verified.");
      }).finally(()=>setBusy(false));
     }}>Check original upload</button>}
-   <button type="button" disabled={busy} onClick={()=>void load()}>Refresh original file list</button>
+   <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void load()}>Refresh original file list</button>
   </div>
-  <h4>Verified photos available to this center</h4>
-  {supported.length===0&&<p>No scanned photos with active publication rights are currently available.</p>}
-  {items.map(item=><div key={item.fileRef} className="form-section">
-   <p>{item.altText||"No public photo description recorded"} · {
-    item.rights==="CONFIRMED"?"Rights confirmed":"Rights not active"
-   } · {item.status}</p>
-   {item.status==="VALIDATED"&&item.rights==="CONFIRMED"&&
-    <label><input type="checkbox" disabled={disabled||busy}
-     checked={media.includes(item.fileRef)}
-     onChange={()=>selected(item.fileRef)}/> Include in saved presentation</label>}
-   {item.rights==="CONFIRMED"&&item.rightsVersion&&
-    <button type="button" disabled={busy} onClick={()=>void revoke(item,true)}>
-     Withdraw public permission</button>}
-   {item.status==="VALIDATED"&&
-    <button type="button" disabled={busy} onClick={()=>void revoke(item,false)}>
-     Revoke original photo</button>}
+  <h4 style={{marginBottom:"8px"}}>Verified photos available to this center</h4>
+  {supported.length===0&&<p className="muted" style={{marginBottom:0}}>No scanned photos with active publication rights are currently available.</p>}
+  {items.map(item=><div key={item.fileRef} className="cg14-subbox" style={{marginTop:"10px",display:"flex",flexDirection:"column",gap:"8px"}}>
+   <p style={{margin:0}}>{item.altText||"No public photo description recorded"} ·{" "}
+    <span className={item.rights==="CONFIRMED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+     {item.rights==="CONFIRMED"?"Rights confirmed":"Rights not active"}
+    </span> · <span className="muted">{item.status}</span></p>
+   <div className="toolbar" style={{gap:"10px",flexWrap:"wrap",alignItems:"center"}}>
+    {item.status==="VALIDATED"&&item.rights==="CONFIRMED"&&
+     <label style={{display:"flex",alignItems:"center",gap:"6px",cursor:"pointer"}}>
+      <input type="checkbox" style={{width:"auto"}} disabled={disabled||busy}
+       checked={media.includes(item.fileRef)}
+       onChange={()=>selected(item.fileRef)}/>
+      <span>Include in saved presentation</span>
+     </label>}
+    {item.rights==="CONFIRMED"&&item.rightsVersion&&
+     <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void revoke(item,true)}>
+      Withdraw public permission</button>}
+    {item.status==="VALIDATED"&&
+     <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void revoke(item,false)}>
+      Revoke original photo</button>}
+   </div>
   </div>)}
- </section>;
+ </div>;
 }

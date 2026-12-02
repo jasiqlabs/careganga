@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
+import {Building2,Calendar,ExternalLink,FileText,Hospital,LifeBuoy,ShieldCheck,Stethoscope,Wallet} from "lucide-react";
 import {CenterEditor,type CenterDraft} from "./center-editor";
 import {HealthEvidenceUploader} from "./health-evidence-uploader";
 import {CenterDoctorFees} from "./center-doctor-fees";
@@ -48,6 +49,7 @@ export function CenterDraftPortal({canViewLabPricing=false,canManageLabPricing=f
   const selectionSeq=useRef(0),selectedRef=useRef("");
   const [checking,setChecking]=useState(false);
   const [verifiedLicense,setVerifiedLicense]=useState("");
+  const [portalTab,setPortalTab]=useState<"doctors"|"schedules"|"presentation"|"finance"|"support">("doctors");
   const loadList=useCallback(async()=>{
     const r=await get<{centers:Row[]}>("my-centers");
     if(!Array.isArray(r.centers))throw Error("Assigned center list is incomplete");
@@ -132,9 +134,46 @@ export function CenterDraftPortal({canViewLabPricing=false,canManageLabPricing=f
     void choose(ref);
   }
   return <div className="role-workspace cg-health-workspace">
-    <header className="topbar"><div><h1>My healthcare center</h1>
-      <p>Maintain your assigned center. Foundation approval controls verification, doctor associations and public listing.</p>
-    </div></header>
+    <section className="cg14-hero-banner" aria-label="My Healthcare Center command center">
+      <div className="cg14-hero-left">
+        <div className="cg14-hero-badge-icon" aria-hidden="true">
+          <Hospital size={26} strokeWidth={2}/>
+        </div>
+        <div>
+          <div className="cg14-hero-title-row">
+            <h1>My Healthcare Center</h1>
+            {active?.status==="VERIFIED"&&
+              <span className="cg-hbadge cg-hbadge--verified" style={{background:"rgba(255,255,255,0.18)",color:"#FFFFFF",border:"1px solid rgba(255,255,255,0.35)"}}>
+                <ShieldCheck size={13} aria-hidden="true"/> Verified Center
+              </span>}
+          </div>
+          <p className="cg14-hero-subtitle">Complete Command Center &amp; Control Panel · Foundation approval controls verification, doctor associations and public listing.</p>
+        </div>
+      </div>
+      <div className="cg14-hero-art" aria-hidden="true">
+        <svg width="210" height="82" viewBox="0 0 210 82" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="28" y="24" width="44" height="54" rx="4" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.28)"/>
+          <rect x="72" y="10" width="66" height="68" rx="6" fill="rgba(255,255,255,0.24)" stroke="rgba(255,255,255,0.4)"/>
+          <rect x="138" y="24" width="44" height="54" rx="4" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.28)"/>
+          <rect x="99" y="18" width="12" height="4" rx="1" fill="#FFFFFF"/>
+          <rect x="103" y="14" width="4" height="12" rx="1" fill="#FFFFFF"/>
+          <rect x="82" y="34" width="12" height="10" rx="2" fill="rgba(255,255,255,0.55)"/>
+          <rect x="99" y="34" width="12" height="10" rx="2" fill="rgba(255,255,255,0.55)"/>
+          <rect x="116" y="34" width="12" height="10" rx="2" fill="rgba(255,255,255,0.55)"/>
+          <rect x="82" y="50" width="12" height="10" rx="2" fill="rgba(255,255,255,0.45)"/>
+          <rect x="116" y="50" width="12" height="10" rx="2" fill="rgba(255,255,255,0.45)"/>
+          <rect x="97" y="58" width="16" height="20" rx="2" fill="rgba(255,255,255,0.65)"/>
+          <rect x="38" y="36" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="52" y="36" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="38" y="50" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="52" y="50" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="148" y="36" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="162" y="36" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="148" y="50" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+          <rect x="162" y="50" width="10" height="8" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+        </svg>
+      </div>
+    </section>
     {loading&&<p role="status">Checking your current center assignment…</p>}
     {!!error&&<p className="notice error" role="alert">{error}</p>}
     {!!notice&&<p className="notice" role="status">{notice}</p>}
@@ -148,80 +187,123 @@ export function CenterDraftPortal({canViewLabPricing=false,canManageLabPricing=f
         <p>Your current account is not affiliated with a specific healthcare center. Contact your Foundation administrator or manage providers from the Healthcare Providers console.</p>
         <Link className="cg-hnav-pill" href="/admin/health-network">Open Healthcare Providers</Link>
       </div>}
-    <div className="toolbar">
+    <div className="toolbar" style={{flexWrap:"wrap",gap:"10px",marginBottom:"16px"}}>
       {centers.map(x=><button type="button" key={x.centerRef}
+        className={active?.centerRef===x.centerRef?"cg14-btn-green":"cg-hbtn-outline"}
         disabled={saving||checking||uncertain} onClick={()=>selectCenter(x.centerRef)} aria-pressed={active?.centerRef===x.centerRef}>
-        {x.providerName} — {x.name}</button>)}
+        <Building2 size={15} aria-hidden="true"/> {x.providerName} — {x.name}</button>)}
     </div>
-    {checking&&<p role="status">Checking selected center…</p>}
-    {active&&draft&&!checking&&<section className="form-section">
-      <h2>{draft.displayName}</h2>
-      <p>Center: {active.status.replaceAll("_"," ")}.
-        Provider: {active.providerStatus.replaceAll("_"," ")}.
-        Access: {active.accessState==="ENABLED"?"Enabled":"Disabled"}.
-        Listing: {active.publicationState==="PUBLISHED"?"Published":"Not published"}.</p>
-      {active.publicationState==="PUBLISHED"&&active.publicSlug&&
-        <p><a href={"/healthcare/centers/"+encodeURIComponent(active.publicSlug)}>
-          View approved public page</a></p>}
-      <p>Only the Foundation may approve, activate or publish this center.</p>
-      {canViewSettlements&&active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-       <CenterMonthlySettlementSummary key={"settlement:"+active.centerRef}
-        centerRef={active.centerRef}/>}
-      {active.status==="PENDING"&&<CenterEditor value={draft} identityLocked
-        disabled={saving||uncertain} onChange={setDraft}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-       (canProposeMerchant||canVerifyMerchant)&&
-       <CenterMerchantBinding key={"merchant:"+active.centerRef}
-        centerRef={active.centerRef} canPropose={canProposeMerchant}
-        canVerify={canVerifyMerchant}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <CenterDoctorFees key={active.centerRef} centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <DoctorScheduleWorkspace key={"schedule:"+active.centerRef}
-         channel="center" centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <CenterPatientIntakePanel key={"intake:"+active.centerRef} centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <CenterAssistedConsultationBooking key={"booking:"+active.centerRef} centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <CenterContentEditor key={"content:"+active.centerRef} centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-       draft.capabilities.some(x=>["PHARMACY","NURSING","SURGERY"].includes(x))&&
-       <PartnerPublicOffersWorkspace mode="partner" centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <CenterSupportDesk key={"support:"+active.centerRef} centerRef={active.centerRef}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-       draft.capabilities.includes("DIAGNOSTICS")&&canViewLabPricing&&
-       <CenterLabPricingPanel key={"lab:"+active.centerRef}
-        centerRef={active.centerRef} canManage={canManageLabPricing}/>}
-      {labERPEnabled&&active.status==="VERIFIED"&&
-       active.accessState==="ENABLED"&&
-       draft.capabilities.includes("DIAGNOSTICS")&&canViewLabEquipment&&
-       <LabEquipmentWorkspace key={"equipment:"+active.centerRef}
-        fixedCenterRef={active.centerRef} canView
-        canManage={canManageLabEquipment} canUpload={canUploadLabQuality}/>}
-      {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&
-        <CenterErpCapabilityPanel key={"erp:"+active.centerRef} centerRef={active.centerRef}/>}
-
-      {active.status==="VERIFIED"&&active.accessState!=="ENABLED"&&
-        <p>Center access is not active. Ask the Foundation to enable this verified location.</p>}
-      {active.status==="PENDING"&&<div className="toolbar">
-        <button type="button" className="primary" disabled={saving||uncertain}
-          onClick={()=>void save()}>{saving?"Saving…":"Save pending details"}</button>
-        <button type="button" disabled={saving}
-          onClick={()=>{if(window.confirm("Discard unsaved center changes?"))void choose(active.centerRef);}}>Discard unsaved changes</button>
-      </div>}
-      {active.status==="PENDING"&&<>
-        <h3>Private center licence</h3>
-        <HealthEvidenceUploader key={active.centerRef+":"+active.version} providerRef={active.providerRef}
-          centerRef={active.centerRef} sourceVersion={active.version}
-          classification="HEALTH_CENTER_LICENSE"
-          onVerified={fileRef=>{if(renderedSelection===selectionSeq.current)setVerifiedLicense(fileRef);}}/>
-        {active.providerStatus==="VERIFIED"&&<button type="button"
-          className="primary" disabled={saving||uncertain||!verifiedLicense}
-          onClick={()=>void submitForReview()}>
-          Submit scanned licence for independent review</button>}
-      </>}
+    {checking&&<p role="status" className="muted">Checking selected center…</p>}
+    {active&&draft&&!checking&&<section className="cg-hcard">
+      <div className="cg-hcard-header">
+        <div style={{display:"flex",alignItems:"center",gap:"10px",flexWrap:"wrap"}}>
+          <h2>{draft.displayName}</h2>
+          <span className={active.status==="VERIFIED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+            {active.status.replaceAll("_"," ")}
+          </span>
+          <span className={active.accessState==="ENABLED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--suspended"}>
+            Access: {active.accessState==="ENABLED"?"Enabled":"Disabled"}
+          </span>
+          <span className={active.publicationState==="PUBLISHED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+            Listing: {active.publicationState==="PUBLISHED"?"Published":"Not published"}
+          </span>
+        </div>
+        {active.publicationState==="PUBLISHED"&&active.publicSlug&&
+          <div className="cg-hcard-actions">
+            <a className="cg-hbtn-outline" href={"/healthcare/centers/"+encodeURIComponent(active.publicSlug)} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={14} aria-hidden="true"/> View approved public page
+            </a>
+          </div>}
+      </div>
+      <div className="cg-hcard-body">
+        <p className="muted" style={{marginTop:0,marginBottom:"14px"}}>
+          Provider: <strong>{active.providerStatus.replaceAll("_"," ")}</strong> · Only the Foundation may approve, activate or publish this center.
+        </p>
+        {active.status==="VERIFIED"&&active.accessState==="ENABLED"&&<>
+          <div className="toolbar" role="tablist" aria-label="Center workspace sections" style={{flexWrap:"wrap",gap:"8px",marginBottom:"16px"}}>
+            <button type="button" role="tab" aria-selected={portalTab==="doctors"}
+              className={portalTab==="doctors"?"cg14-btn-green":"cg-hbtn-outline"}
+              onClick={()=>setPortalTab("doctors")}>
+              <Stethoscope size={14} aria-hidden="true"/> Doctors &amp; Fees
+            </button>
+            <button type="button" role="tab" aria-selected={portalTab==="schedules"}
+              className={portalTab==="schedules"?"cg14-btn-green":"cg-hbtn-outline"}
+              onClick={()=>setPortalTab("schedules")}>
+              <Calendar size={14} aria-hidden="true"/> Schedules &amp; Intake
+            </button>
+            <button type="button" role="tab" aria-selected={portalTab==="presentation"}
+              className={portalTab==="presentation"?"cg14-btn-green":"cg-hbtn-outline"}
+              onClick={()=>setPortalTab("presentation")}>
+              <FileText size={14} aria-hidden="true"/> My Center Presentation
+            </button>
+            {(canViewSettlements||canProposeMerchant||canVerifyMerchant)&&
+              <button type="button" role="tab" aria-selected={portalTab==="finance"}
+                className={portalTab==="finance"?"cg14-btn-green":"cg-hbtn-outline"}
+                onClick={()=>setPortalTab("finance")}>
+                <Wallet size={14} aria-hidden="true"/> Finance &amp; Settlement
+              </button>}
+            <button type="button" role="tab" aria-selected={portalTab==="support"}
+              className={portalTab==="support"?"cg14-btn-green":"cg-hbtn-outline"}
+              onClick={()=>setPortalTab("support")}>
+              <LifeBuoy size={14} aria-hidden="true"/> Support &amp; Operations
+            </button>
+          </div>
+          {portalTab==="doctors"&&<div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+            <CenterDoctorFees key={active.centerRef} centerRef={active.centerRef}/>
+          </div>}
+          {portalTab==="schedules"&&<div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+            <DoctorScheduleWorkspace key={"schedule:"+active.centerRef} channel="center" centerRef={active.centerRef}/>
+            <CenterPatientIntakePanel key={"intake:"+active.centerRef} centerRef={active.centerRef}/>
+            <CenterAssistedConsultationBooking key={"booking:"+active.centerRef} centerRef={active.centerRef}/>
+          </div>}
+          {portalTab==="presentation"&&<div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+            <CenterContentEditor key={"content:"+active.centerRef} centerRef={active.centerRef}/>
+            {draft.capabilities.some(x=>["PHARMACY","NURSING","SURGERY"].includes(x))&&
+              <PartnerPublicOffersWorkspace mode="partner" centerRef={active.centerRef}/>}
+          </div>}
+          {portalTab==="finance"&&<div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+            {canViewSettlements&&<CenterMonthlySettlementSummary key={"settlement:"+active.centerRef} centerRef={active.centerRef}/>}
+            {(canProposeMerchant||canVerifyMerchant)&&
+              <CenterMerchantBinding key={"merchant:"+active.centerRef}
+                centerRef={active.centerRef} canPropose={canProposeMerchant}
+                canVerify={canVerifyMerchant}/>}
+          </div>}
+          {portalTab==="support"&&<div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+            <CenterSupportDesk key={"support:"+active.centerRef} centerRef={active.centerRef}/>
+            {draft.capabilities.includes("DIAGNOSTICS")&&canViewLabPricing&&
+              <CenterLabPricingPanel key={"lab:"+active.centerRef}
+                centerRef={active.centerRef} canManage={canManageLabPricing}/>}
+            {labERPEnabled&&draft.capabilities.includes("DIAGNOSTICS")&&canViewLabEquipment&&
+              <LabEquipmentWorkspace key={"equipment:"+active.centerRef}
+                fixedCenterRef={active.centerRef} canView
+                canManage={canManageLabEquipment} canUpload={canUploadLabQuality}/>}
+            <CenterErpCapabilityPanel key={"erp:"+active.centerRef} centerRef={active.centerRef}/>
+          </div>}
+        </>}
+        {active.status==="VERIFIED"&&active.accessState!=="ENABLED"&&
+          <p className="notice" role="status">Center access is not active. Ask the Foundation to enable this verified location.</p>}
+        {active.status==="PENDING"&&<div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+          <CenterEditor value={draft} identityLocked disabled={saving||uncertain} onChange={setDraft}/>
+          <div className="toolbar" style={{gap:"10px",flexWrap:"wrap"}}>
+            <button type="button" className="cg14-btn-green" disabled={saving||uncertain}
+              onClick={()=>void save()}>{saving?"Saving…":"Save pending details"}</button>
+            <button type="button" className="cg-hbtn-outline" disabled={saving}
+              onClick={()=>{if(window.confirm("Discard unsaved center changes?"))void choose(active.centerRef);}}>Discard unsaved changes</button>
+          </div>
+          <div className="cg14-subbox">
+            <div className="cg14-subbox-head"><h4>Private center licence</h4></div>
+            <HealthEvidenceUploader key={active.centerRef+":"+active.version} providerRef={active.providerRef}
+              centerRef={active.centerRef} sourceVersion={active.version}
+              classification="HEALTH_CENTER_LICENSE"
+              onVerified={fileRef=>{if(renderedSelection===selectionSeq.current)setVerifiedLicense(fileRef);}}/>
+            {active.providerStatus==="VERIFIED"&&<div className="toolbar" style={{marginTop:"12px"}}>
+              <button type="button" className="cg14-btn-green" disabled={saving||uncertain||!verifiedLicense}
+                onClick={()=>void submitForReview()}>
+                Submit scanned licence for independent review</button>
+            </div>}
+          </div>
+        </div>}
+      </div>
     </section>}
   </div>;
 }
