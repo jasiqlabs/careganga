@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import {Eye} from "lucide-react";
+import {Eye,Banknote,Landmark,CreditCard,RotateCcw,Receipt,Settings,ArrowRight,Info} from "lucide-react";
+import workflowStyles from "./donation-verification.module.css";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import styles from "./campaigns-reference-ui.module.css";
 import {DonationBankPanel} from "./donation-bank-panel";
 import type {StaffManualMethod} from "./staff-donation-entry";
-import {DonationFinanceActions} from "./donation-finance-actions";
+import {DonationFinanceActions,type DonationWorkflow} from "./donation-finance-actions";
 import {DonationAnalytics} from "./donation-analytics";
 type Choice={value:string;label:string};
 type Options={donationNumber:string;amountMinor:string;cashAccounts:Choice[];incomeAccounts:Choice[];
@@ -44,6 +45,7 @@ const button={padding:"10px 14px",background:"#0a9f69",color:"white",
 export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,canExport,canBank,canAttachProof,canViewProof,initialProof="",initialManualMethod="CASH",financeOnly=false}:{
  canView:boolean;canRecord:boolean;canReview:boolean;canIssue:boolean;canExport:boolean;
  canAttachProof:boolean;canViewProof:boolean;canBank:boolean;initialProof?:string;initialManualMethod?:StaffManualMethod;financeOnly?:boolean}){
+ const [workflow,setWorkflow]=useState<DonationWorkflow>(initialManualMethod!=="CASH"&&canBank?"bank":canRecord?"cash":canBank?"bank":"receipts");
  const [data,setData]=useState<Report|null>(null),[queue,setQueue]=useState<QueueItem[]>([]);
  const [donor,setDonor]=useState<MaskedDonor|null>(null);
  const [filter,setFilter]=useState("ALL"),[search,setSearch]=useState(""),[offset,setOffset]=useState(0);
@@ -203,7 +205,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   try{
    const out=await api<{voucher:string;status:string}>("/manual/prepare","POST",p.payload);
    if(mounted.current){
-    setNotice("Cash voucher "+out.voucher+" recorded for independent review. No donation is marked paid yet.");
+    setNotice("Cash voucher "+out.voucher+" saved. Next: ask a different authorized reviewer to confirm the voucher. No donation is marked paid yet.");
     setProof("");setOptions(null);setCash("");setIncome("");setYear("");setVoucher("");setPostingDate("");
     pending.current=null;void refresh();
    }
@@ -220,7 +222,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
    const outcome=await api<{status:string;voucher:string}>(
     "/manual/"+p.ref+"/confirm","POST",{requestKey:p.key,currentPassword:password});
    if(mounted.current){
-    setNotice("Voucher "+outcome.voucher+" confirmed in the original Foundation finance ledger.");
+    setNotice("Voucher "+outcome.voucher+" confirmed and posted. Next: open Receipts to check or generate the official receipt.");
     setPassword("");setReview(null);confirmPending.current=null;void refresh();
    }
   }catch(e){if(mounted.current)setError((e instanceof Error?e.message:"Verification is uncertain.")+
@@ -231,8 +233,17 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
   <label style={label}>{title}<select value={value} onChange={e=>{pending.current=null;onChange(e.target.value);}}
     style={input} required><option value="">Choose {title.toLowerCase()}</option>
    {xs.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;
+ const workflows=[
+  {key:"cash" as const,label:"Cash",description:"Record and review cash vouchers",icon:Banknote,allowed:canRecord,steps:["Find donation","Record cash voucher","Independent review"],next:"After saving the voucher, a different authorized reviewer must confirm actual cash received. Once posted, open Receipts."},
+  {key:"bank" as const,label:"Bank / Cheque",description:"Record deposits and transfers",icon:Landmark,allowed:canBank,steps:["Find donation","Record bank collection","Reconcile bank statement"],next:"After recording the collection, open bank reconciliation and arrange independent statement verification. A pending deposit is not yet a received donation."},
+  {key:"online" as const,label:"Online payments",description:"Verify Razorpay payments",icon:CreditCard,allowed:canRecord&&canReview,steps:["Find verified payment","Confirm accounts","Post donation"],next:"After successful posting, the official receipt can be generated automatically or checked under Receipts."},
+  {key:"refunds" as const,label:"Refunds",description:"Request and review refunds",icon:RotateCcw,allowed:canRecord,steps:["Select donation","Request refund","Independent verification"],next:"A request alone does not return money. Follow the independent review and payment confirmation steps. After a posted refund, use Receipts for a correction."},
+  {key:"receipts" as const,label:"Receipts",description:"Issue receipts and corrections",icon:Receipt,allowed:canIssue,steps:["Select posted donation","Generate document","Download from donation details"],next:"After issuance, open the donation details page to preview, download or print the original PDF. Refund corrections are issued separately."},
+  {key:"automation" as const,label:"Automation settings",description:"Configure automatic posting",icon:Settings,allowed:canRecord&&canReview,steps:["Load settings","Choose accounts and limit","Confirm authorization"],next:"Eligible verified online payments can be posted automatically after an authorized policy is saved. Exceptions remain in Online payments for reconciliation."}
+ ].filter(w=>w.allowed);
+ const activeWorkflow=workflows.find(w=>w.key===workflow)??workflows[0];
  return <section className={styles.workspace}>
-  {financeOnly?<header className={styles.titleRow}><div><h1>Donation payment verification, refunds and receipts</h1><p>Manage recorded payments, refunds and verified documents.</p></div><a className={styles.donationPrimary} href="/admin/donations">← All Donations</a></header>:<header className={styles.titleRow}><div><h1><span className={styles.donationHeart} aria-hidden="true">♥</span> Donations</h1>
+  {financeOnly?<header className={styles.titleRow}><div><h1>Donation payment verification, refunds and receipts</h1><p>Choose a workflow to record, verify or manage an existing donation.</p></div><a className={styles.donationPrimary} href="/admin/donations">← All Donations</a></header>:<header className={styles.titleRow}><div><h1><span className={styles.donationHeart} aria-hidden="true">♥</span> Donations</h1>
    <p>Dashboard › Donations &amp; Finance › Donations</p></div>
    {canView&&<label className={styles.headerSearch}><span className={styles.visuallyHidden}>Search donations</span><input style={input} value={search} placeholder="Search donations" maxLength={80} onChange={e=>{resetPage();setSearch(e.target.value);}}/></label>}{canRecord&&!canView&&<a className={styles.donationPrimary} href="/admin/donations/new">＋ Add Donation</a>}</header>}
   {notice&&<p role="status" className={styles.note}>{notice}</p>}
@@ -317,17 +328,23 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
 {data&&<section className={styles.sideCard}><h3>Largest Successful Donations</h3><small>Current report page · verified records</small>{data.items.filter(x=>x.status==="RECEIVED_POSTED").length===0?<p>No successful donations on this page.</p>:[...data.items].filter(x=>x.status==="RECEIVED_POSTED").sort((a,b)=>BigInt(a.amountMinor)>BigInt(b.amountMinor)?-1:BigInt(a.amountMinor)<BigInt(b.amountMinor)?1:0).slice(0,3).map(x=><div className={styles.recentRecord} key={x.donationNumber}><span>{x.campaignTitle??"General donation"} · <strong>{rupees(x.amountMinor)}</strong></span><small>{new Date(x.createdAt).toLocaleDateString("en-IN")}</small></div>)}</section>}
 <section className={styles.sideCard}><h3>Verified finance totals</h3><p>Gross received: {data?.summary.receivedMinor?rupees(data.summary.receivedMinor):"—"}</p><p>Confirmed refunds: {data?.summary.verifiedRefundMinor?rupees(data.summary.verifiedRefundMinor):"—"}</p><p>Net received: {data?.summary.netReceivedMinor?rupees(data.summary.netReceivedMinor):"—"}</p></section></aside></div></>}
   {!financeOnly&&canRecord&&!canView&&<a className={styles.financeLink} href="/admin/donations/verification">Donation payment verification, refunds and receipts</a>}
-  {financeOnly&&(canRecord||canBank||canIssue)&&<div className={styles.financeWorkflows}><div className={styles.donationReport}>
-  {initialProof&&initialManualMethod!=="CASH"&&canBank&&<p role="status">Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
-  {canRecord&&<div style={panel}><h2>Record physical cash</h2>
-   <p>Use the donor's private status proof. An independent Foundation reviewer must confirm the cash voucher before accounting records it as received.</p>
+  {financeOnly&&activeWorkflow&&<div className={workflowStyles.workspace}>
+  <nav className={workflowStyles.selector} aria-label="Donation operations">
+   {workflows.map(w=><button key={w.key} type="button" aria-pressed={activeWorkflow.key===w.key} className={workflowStyles.flowChoice} disabled={busy} onClick={()=>setWorkflow(w.key)}><w.icon size={20}/><span><strong>{w.label}</strong><small>{w.description}</small></span></button>)}
+  </nav>
+  <div className={workflowStyles.guide}><div><strong>{activeWorkflow.label}</strong><p>Follow these steps in order.</p></div><ol>{activeWorkflow.steps.map((step,i)=><li key={step}><span>{i+1}</span>{step}</li>)}</ol></div>
+  <div className={workflowStyles.operations}>
+  {initialProof&&initialManualMethod!=="CASH"&&canBank&&activeWorkflow.key==="bank"&&<p role="status" className={workflowStyles.success}>Donation draft saved. Continue in Bank, NEFT &amp; cheque collection below. The original proof has been transferred privately; no money is confirmed yet.</p>}
+  {canRecord&&<div style={panel} hidden={activeWorkflow.key!=="cash"}><h2>1 · Find cash donation</h2>
+   <p>Find the original donation using its private proof. If you just saved a donation, the proof is already filled in. Cash is recorded as received only after independent review.</p>
    <label style={label}>Private donor status proof
     <textarea style={{...input,minHeight:68}} value={proof}
      onChange={e=>{if(!pending.current){setProof(e.target.value);setOptions(null);}}}
      placeholder="Enter the private proof supplied by the donor" maxLength={80}/></label>
    <button type="button" disabled={busy||!proof.trim()||!!pending.current} style={button} onClick={()=>void findOptions()}>
-    Check donation and eligible accounts</button>
+    Find donation and accounts</button>
    {options&&<form onSubmit={e=>void prepare(e)} style={{display:"grid",gap:12}}>
+    <h3>2 · Record cash voucher</h3>
     <strong>Donation {options.donationNumber} — {rupees(options.amountMinor)}</strong>
     {canAttachProof&&<section style={{display:"grid",gap:9,padding:12,border:"1px solid var(--cg-border)",borderRadius:8}}>
      <strong>Optional private donor document — securely scanned</strong>
@@ -350,9 +367,9 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <input type="date" style={input} value={postingDate}
       onChange={e=>{if(!pending.current)setPostingDate(e.target.value);}} required/></label>
     <button type="submit" style={button} disabled={busy||!options.complete}>
-     Save for independent review (not paid)</button>
+     Submit cash voucher for review</button>
    </form>}</div>}
-  {canRecord&&<div style={panel}><h2>Cash voucher review</h2>
+  {canRecord&&<div style={panel} hidden={activeWorkflow.key!=="cash"}><h2>3 · Review cash vouchers</h2>
    {queue.length===0?<p>No recent cash vouchers.</p>:queue.map(x=><div key={x.evidenceRef}
      style={{padding:12,border:"1px solid var(--cg-border)",borderRadius:10,display:"grid",gap:8}}>
     <strong>{x.voucher}</strong>
@@ -363,7 +380,7 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
     {canReview&&x.canReview&&x.status==="PENDING_REVIEW"&&
      <button type="button" style={button} disabled={busy}
       onClick={()=>{setReview(x);setPassword("");confirmPending.current=null;}}>
-       Independently review</button>}
+       Review voucher</button>}
    </div>)}
    {canViewProof&&privateProofHistory.length>0&&<div>
     <strong>Private donor document statuses</strong>
@@ -386,10 +403,11 @@ export function DonationAdminWorkspace({canView,canRecord,canReview,canIssue,can
      <button type="button" disabled={busy} onClick={()=>{setReview(null);setPassword("");confirmPending.current=null;}}>Cancel</button>
     </div></form>}
   </div>}
-  {canBank&&<DonationBankPanel initialProof={initialManualMethod!=="CASH"?initialProof:""} initialMethod={initialManualMethod==="CASH"?"NEFT":initialManualMethod} onRecorded={()=>void refresh()}/>}
+  {canBank&&<div hidden={activeWorkflow.key!=="bank"}><DonationBankPanel initialProof={initialManualMethod!=="CASH"?initialProof:""} initialMethod={initialManualMethod==="CASH"?"NEFT":initialManualMethod} onRecorded={()=>void refresh()}/></div>}
   <DonationFinanceActions items={data?.items??[]} canRecord={canRecord} canReview={canReview}
-   canIssue={canIssue} onChange={()=>void refresh()}/>
-  <p className={styles.note}>Only verified collections are recorded as received. Refunds and receipts require genuine payment evidence.</p>
-  </div></div>}
+   canIssue={canIssue} workflow={activeWorkflow.key} onChange={()=>void refresh()}/>
+  </div>
+  <aside className={workflowStyles.next}><Info size={20}/><div><h3>What happens next?</h3><p>{activeWorkflow.next}</p>{canIssue&&(activeWorkflow.key==="cash"||activeWorkflow.key==="online"||activeWorkflow.key==="refunds")&&<button type="button" disabled={busy} onClick={()=>setWorkflow("receipts")}>Go to receipts <ArrowRight size={14}/></button>}</div></aside>
+  </div>}
  </section>;
 }
