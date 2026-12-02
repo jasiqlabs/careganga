@@ -67,7 +67,7 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
  canViewAssistance:boolean;canManageAssistance:boolean;canReviewAssistance:boolean;canDeliverAssistance:boolean;canIssueStock:boolean;canPreparePayment:boolean;canExportReports:boolean;
 }){
  const [page,setPage]=useState<Page|null>(null),[busyList,setBusyList]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [q,setQ]=useState(""),[search,setSearch]=useState(""),[tab,setTab]=useState("ALL"),
+ const [q,setQ]=useState(""),[search,setSearch]=useState(""),[tab,setTab]=useState("ALL"),[showFilters,setShowFilters]=useState(true),
   [branch,setBranch]=useState(""),[cursor,setCursor]=useState(""),[seen,setSeen]=useState<string[]>([]);
  const [genderFilter,setGenderFilter]=useState(""),[ageFilter,setAgeFilter]=useState(""),[typeFilter,setTypeFilter]=useState("");
  const [projectFilter,setProjectFilter]=useState(""),[projectSearch,setProjectSearch]=useState(""),[filterProjects,setFilterProjects]=useState<Option[]>([]);
@@ -245,27 +245,15 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
   }catch(e){setError(e instanceof Error?e.message:"Could not confirm consent withdrawal");}
   finally{setActing(false);}
  };
- return <section aria-label="Private beneficiaries">
-  {(canViewAssistance||canExportReports)&&<BeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:tab==="VERIFIED"||tab==="PENDING"?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setSeen([]);}}/>}
+ return <section className="cg06-reference" aria-label="Private beneficiaries"><div hidden={!!mode}>
+
   <header style={{display:"flex",gap:12,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",marginBottom:18}}>
    <div><h1 style={{marginBottom:3}}>Beneficiaries</h1><p style={{color:"var(--cg-muted)",margin:0}}>Register and manage private Foundation beneficiary profiles</p></div>
-   {canManage&&<button type="button" style={primary} onClick={()=>open("create")}>Add Beneficiary</button>}
+   {canManage&&<button type="button" style={primary} onClick={()=>open("create")}>＋ Add Beneficiary</button>}
   </header>
-  <div style={{...card,marginBottom:16}}>
-   <strong>Beneficiary overview</strong>
-   <p style={{fontSize:13,color:"var(--cg-muted)"}}>Counts reflect your current authorized scope and applied filters; withdrawn-consent records are excluded from demographic, active and verified counts.</p>
-   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(112px,1fr))",gap:10,marginBottom:14}}>
-    {metrics.map(([key,label])=><div key={key} style={{...card,padding:12}}><div style={{fontSize:12,color:"var(--cg-muted)"}}>{label}</div><strong style={{fontSize:23}}>{busyList?"…":page?.summary?.[key]??"—"}</strong></div>)}
-   </div>
-   <div style={{display:"flex",gap:7,flexWrap:"wrap"}} role="tablist" aria-label="Beneficiary status">
-    {tabs.map(([key,label])=><button type="button" role="tab" aria-selected={tab===key} key={key}
-     onClick={()=>{setTab(key);setCursor("");setSeen([]);}}
-     style={{...secondary,borderColor:tab===key?"var(--cg-accent)":"var(--cg-border)",fontWeight:tab===key?700:400}}>
-     {label}</button>)}
-   </div>
-  </div>
-  <div style={{...card,marginBottom:16,display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
-   <label style={{...field,flex:"2 1 220px"}}>Advanced search (name or reference)
+<div className="cg06-reference-kpis">{metrics.map(([key,label],i)=><section key={key} className="cg06-reference-kpi" style={card}><span aria-hidden="true" className="cg05-reference-kpi-icon" style={{background:["#5143a4","#1266c9","#db2777","#e66d2e","#079b27","#169c75"][i]}}>{["♙","♂","♀","◉","✓","✓"][i]}</span><div><small>{key==="male"?"Male Beneficiaries":key==="female"?"Female Beneficiaries":key==="children"?"Children (Under 18)":key==="active"?"Active Beneficiaries":key==="verified"?"Verified Beneficiaries":label}</small><strong>{busyList?"…":page?.summary?.[key]??"—"}</strong></div></section>)}</div><p className="cg06-reference-note">Counts reflect authorized scope and applied filters. Withdrawn consent is excluded from demographic, active and verified counts.</p>
+  <div className="cg06-reference-dashboard"><div className="cg06-reference-main"><section style={card}><div className="cg06-reference-toolbar"><h2>Advanced Search &amp; Filters</h2><button type="button" style={secondary} aria-expanded={showFilters} onClick={()=>setShowFilters(v=>!v)}>{showFilters?"Hide Filters":"Show Filters"}</button></div>{showFilters&&<div className="cg06-reference-filters">
+   <label style={{...field,flex:"2 1 220px"}}>Search Keyword
     <input style={input} value={q} onChange={e=>setQ(e.target.value)} maxLength={80} placeholder="Search permitted records"/></label>
    <label style={{...field,minWidth:180}}>Branch
     <select style={input} value={branch} onChange={e=>{detailSeq.current++;setDetailLoading(false);setSelected(null);setReview(null);setBranch(e.target.value);setProjectFilter("");setFilterProjects([]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:"",campaignRef:""}));setCursor("");setSeen([]);}}>
@@ -283,27 +271,26 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
     {canViewAssistance&&<div style={field}><button type="button" style={secondary} onClick={()=>void loadCampaignFilters()}>Find permitted campaigns</button>{filterCampaigns.length>0&&<label style={field}>Campaign<select style={input} value={campaignFilter} onChange={e=>setCampaignFilter(e.target.value)}><option value="">All campaigns</option>{filterCampaigns.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}</div>}
     <button type="button" style={primary} onClick={()=>{setSearch(q.trim());setAppliedFilters({gender:genderFilter,ageGroup:ageFilter,type:typeFilter,stateRef:stateFilter,districtRef:districtFilter,blockRef:blockFilter,category:categoryFilter,registeredFrom:fromFilter,registeredTo:toFilter,projectRef:projectFilter,campaignRef:campaignFilter});setCursor("");setSeen([]);}}>Apply Filters</button>
    <button type="button" style={secondary} onClick={()=>{setQ("");setSearch("");setBranch("");setTab("ALL");setGenderFilter("");setAgeFilter("");setTypeFilter("");setStateFilter("");setDistrictFilter("");setBlockFilter("");setCategoryFilter("");setFromFilter("");setToFilter("");setCampaignFilter("");setFilterCampaigns([]);setProjectFilter("");setProjectSearch("");setFilterProjects([]);setAppliedFilters({gender:"",ageGroup:"",type:"",stateRef:"",districtRef:"",blockRef:"",category:"",registeredFrom:"",registeredTo:"",projectRef:"",campaignRef:""});setCursor("");setSeen([]);}}>Reset</button>
-  </div>
+  </div>}</section>
   {notice&&<p role="status" style={{color:"var(--cg-success,#166534)"}}>{notice}</p>}
   {error&&<p role="alert" style={{color:"var(--cg-danger,#b91c1c)"}}>{error}</p>}
-  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,330px),1fr))",gap:16,alignItems:"start"}}>
-   <div style={card}>
-    <h2 style={{fontSize:17,marginTop:0}}>Beneficiary records</h2>
-    {busyList?<p>Loading authorized beneficiaries…</p>:!page?<p>Beneficiary records unavailable. <button type="button" style={secondary} onClick={refresh}>Retry</button></p>:!page.items.length?<p>No matching beneficiary records in your current scope.</p>:
-     <div style={{display:"grid",gap:8}}>{page.items.map(x=><button key={x.ref} type="button"
-      onClick={()=>void choose(x.ref)} style={{...secondary,textAlign:"left",padding:12,
-       borderColor:selected?.ref===x.ref?"var(--cg-accent)":"var(--cg-border)"}}>
-      <strong>{x.name}</strong><div style={{fontSize:12,color:"var(--cg-muted)"}}>{x.reference} · {nice(x.verification)} · {nice(x.lifecycle)}</div>
-      <div style={{fontSize:12}}>{x.beneficiaryType}</div></button>)}</div>}
+   <section style={card}><div className="cg06-reference-toolbar">   <div className="cg05-task-tabs" role="tablist" aria-label="Beneficiary status">
+    {tabs.map(([key,label])=><button type="button" role="tab" aria-selected={tab===key} key={key}
+     onClick={()=>{setTab(key);setCursor("");setSeen([]);}}
+     className={tab===key?"current":""}>
+     {key==="ALL"?"All Beneficiaries":label}</button>)}
+   </div>
+{canManage&&<button type="button" style={primary} onClick={()=>open("create")}>＋ Add Beneficiary</button>}</div>
+    {busyList?<p>Loading authorized beneficiaries…</p>:!page?<p>Beneficiary records unavailable. <button type="button" style={secondary} onClick={refresh}>Retry</button></p>:!page.items.length?<p className="cg05-reference-empty">No beneficiaries match the current filters.</p>:
+<div className="cg05-task-table"><table className="cg06-reference-table"><thead><tr>{["Beneficiary ID","Full Name","Category","Beneficiary Type","Gender","Verification","Status","Actions"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{page.items.map(x=><tr key={x.ref} aria-selected={selected?.ref===x.ref}><td>{x.reference}</td><td><strong>{x.name}</strong></td><td>{x.beneficiaryCategory??"—"}</td><td>{x.beneficiaryType}</td><td>{nice(x.gender)}</td><td>{nice(x.verification)}</td><td>{nice(x.lifecycle)}</td><td><button type="button" style={secondary} onClick={()=>void choose(x.ref)}>View</button></td></tr>)}</tbody></table></div>}
     <div style={{display:"flex",gap:8,marginTop:14}}>
      {seen.length>0&&<button type="button" style={secondary} onClick={()=>{
       setCursor(seen[seen.length-1]);setSeen(x=>x.slice(0,-1));}}>Previous</button>}
      {page?.hasMore&&page.nextCursor&&<button type="button" style={secondary} onClick={()=>{
       setSeen(x=>[...x,cursor]);setCursor(page.nextCursor!);}}>Next</button>}
     </div>
-   </div>
-   <aside style={card}>
-    <h2 style={{fontSize:17,marginTop:0}}>Beneficiary details &amp; verification</h2>
+   </section><section style={card}><h2>Recent Beneficiary Activities</h2>{selected?<><small>Selected beneficiary: {selected.reference}</small>{actionHistory.length?actionHistory.slice(0,5).map((x,i)=><p key={i}>{nice(x.action)} · {new Date(x.at).toLocaleString("en-IN")}</p>):<p>No activity recorded for this beneficiary.</p>}</>:<p className="cg05-reference-empty">Select a beneficiary to view their recorded activities.</p>}</section></div><div className="cg06-reference-aside"><section style={card}><h2>Beneficiaries Overview</h2>{page?.summary?<div className="cg06-reference-summary">{metrics.map(([key,label])=><p key={key}><span>{label}</span><strong>{page.summary[key]}</strong></p>)}</div>:<p className="cg05-reference-empty">Current scope data unavailable.</p>}</section><aside style={card}>
+    <h2 style={{fontSize:17,marginTop:0}}>Beneficiary Details &amp; Verification</h2>
     {detailLoading?<p>Checking current scope…</p>:!selected?<p>Select a beneficiary to view their protected details and linked projects.</p>:
      <div style={{display:"grid",gap:9}}>
       <strong>{selected.name}</strong><small>{selected.reference}</small>
@@ -379,57 +366,30 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
         disabled={acting||reason.trim().length<3} onClick={()=>void revoke()}>Record consent withdrawal</button>}
       </div>}
      </div>}
-   </aside>
-  </div>
-  {mode&&<div role="presentation" style={{position:"fixed",inset:0,zIndex:50,background:"rgba(15,23,42,.48)",display:"flex",justifyContent:"flex-end"}}>
-   <section role="dialog" aria-modal="true" aria-labelledby="beneficiary-form-title" tabIndex={-1} ref={drawer}
-    style={{background:"var(--cg-surface,#fff)",width:"min(100%,530px)",height:"100%",overflowY:"auto",padding:24,boxShadow:"-6px 0 20px #0002"}}>
+   </aside><details style={card}><summary>Beneficiaries by Project &amp; Reports</summary>{(canViewAssistance||canExportReports)&&<BeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:tab==="VERIFIED"||tab==="PENDING"?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setSeen([]);}}/>}</details></div></div></div>
+  {mode&&<section className="cg06-reference-submission" aria-labelledby="beneficiary-form-title" tabIndex={-1} ref={drawer}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
-     <h2 id="beneficiary-form-title">{mode==="create"?"Add Beneficiary":"Edit Beneficiary"}</h2>
-     <button type="button" style={secondary} onClick={()=>setMode(null)}>Close</button></div>
-    <p style={{fontSize:13,color:"var(--cg-muted)"}}>Restricted Foundation profile, not a patient/member/employee account.</p>
-    <form onSubmit={e=>void save(e)} style={{display:"grid",gap:12}}>
-     {mode==="create"&&<label style={field}>Operating branch
-      <select style={input} value={form.branchRef} onChange={e=>update("branchRef",e.target.value)}>
-       <option value="">Foundation-wide (authorized root only)</option>{opts?.branches.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}
-     <label style={field}>Full name<input required style={input} value={form.name} maxLength={160}
-      onChange={e=>update("name",e.target.value)}/></label>
-     <label style={field}>Beneficiary type<input required style={input} value={form.beneficiaryType} maxLength={60}
+     <h2 id="beneficiary-form-title">{mode==="create"?"Add New Beneficiary – Submission Form":"Edit Beneficiary"}</h2>
+     <button type="button" style={secondary} disabled={saving} onClick={()=>setMode(null)}>Close</button></div>
+    <p className="cg06-reference-intake-banner">Register a new beneficiary privately and save the completed profile before independent verification.</p>
+    <form onSubmit={e=>void save(e)} className="cg06-reference-intake"><div className="cg06-reference-intake-grid"><div className="cg06-reference-main"><section className="cg06-reference-intake-card" style={card}><h3>1. Basic Information</h3><div className="cg06-reference-intake-fields"><label style={field}>Full name<input required style={input} value={form.name} maxLength={160}
+      onChange={e=>update("name",e.target.value)}/></label><label style={field}>Gender (optional)
+      <select style={input} value={form.gender} onChange={e=>update("gender",e.target.value)}>
+       {["NOT_SPECIFIED","FEMALE","MALE","OTHER"].map(x=><option key={x} value={x}>{nice(x)}</option>)}</select></label><label style={field}>Age group (optional)
+      <select style={input} value={form.ageGroup} onChange={e=>update("ageGroup",e.target.value)}>
+       {["NOT_SPECIFIED","CHILD","ADULT","SENIOR"].map(x=><option key={x} value={x}>{nice(x)}</option>)}</select></label><label style={field}>Beneficiary type<input required style={input} value={form.beneficiaryType} maxLength={60}
       placeholder="Enter the approved Foundation beneficiary type"
-      onChange={e=>update("beneficiaryType",e.target.value)}/></label>
-     <label style={field}>Category (optional)<input style={input} value={form.beneficiaryCategory} maxLength={60} onChange={e=>update("beneficiaryCategory",e.target.value)}/></label>
-      <label style={field}>Contact (optional, with country code)
+      onChange={e=>update("beneficiaryType",e.target.value)}/></label><label style={field}>Category (optional)<input style={input} value={form.beneficiaryCategory} maxLength={60} onChange={e=>update("beneficiaryCategory",e.target.value)}/></label></div></section><section className="cg06-reference-intake-card" style={card}><h3>2. Contact Information</h3><div className="cg06-reference-intake-fields"><label style={field}>Contact (optional, with country code)
       <input style={input} inputMode="tel" value={form.contactMobile} maxLength={16}
-       placeholder="+919876543210" onChange={e=>update("contactMobile",e.target.value)}/></label>
-     <div style={{...card,display:"grid",gap:8}}>
-       <strong style={{fontSize:13}}>Possible existing records (optional check)</strong>
-       <p style={{margin:0,fontSize:12,color:"var(--cg-muted)"}}>
-        A family may share a phone or name. Matches are suggestions only; two people may have separate profiles.</p>
-       <button type="button" style={secondary} disabled={checkingDuplicates}
-        onClick={()=>void checkDuplicates()}>
-        {checkingDuplicates?"Checking permitted records…":"Check possible matches"}</button>
-       {duplicates&&<div aria-live="polite" style={{fontSize:12}}>
-        {!duplicates.items.length?<span>No possible matches in this branch.</span>:
-         <div style={{display:"grid",gap:5}}>{duplicates.items.map(x=><div key={x.reference}>
-          {x.maskedName} · {x.beneficiaryType} · {x.reference}
-          {x.contactMatches?" · Same contact":""}</div>)}
-         {duplicates.hasMore&&<p>Other possible matches exist. Narrow the search.</p>}</div>}
-        <p>Do not merge or overwrite records automatically.</p></div>}
-      </div>
-      <label style={field}>State<select required style={input} value={form.stateRef}
+       placeholder="+919876543210" onChange={e=>update("contactMobile",e.target.value)}/></label></div></section><section className="cg06-reference-intake-card" style={card}><h3>3. Address Details</h3><div className="cg06-reference-intake-fields">{mode==="create"&&<label style={field}>Operating branch
+      <select style={input} value={form.branchRef} onChange={e=>update("branchRef",e.target.value)}>
+       <option value="">Foundation-wide (authorized root only)</option>{opts?.branches.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}<label style={field}>State<select required style={input} value={form.stateRef}
       onChange={e=>setForm(x=>({...x,stateRef:e.target.value,districtRef:"",blockRef:""}))}>
       <option value="">Select a current state</option>{opts?.states.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
      <label style={field}>District (optional)<select style={input} value={form.districtRef}
       onChange={e=>setForm(x=>({...x,districtRef:e.target.value,blockRef:""}))}>
       <option value="">Not selected</option>{districts.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-      <label style={field}>Block / location (optional)<select style={input} value={form.blockRef} disabled={!form.districtRef} onChange={e=>update("blockRef",e.target.value)}><option value="">Not selected</option>{blocks.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-     <label style={field}>Gender (optional)
-      <select style={input} value={form.gender} onChange={e=>update("gender",e.target.value)}>
-       {["NOT_SPECIFIED","FEMALE","MALE","OTHER"].map(x=><option key={x} value={x}>{nice(x)}</option>)}</select></label>
-     <label style={field}>Age group (optional)
-      <select style={input} value={form.ageGroup} onChange={e=>update("ageGroup",e.target.value)}>
-       {["NOT_SPECIFIED","CHILD","ADULT","SENIOR"].map(x=><option key={x} value={x}>{nice(x)}</option>)}</select></label>
-     <label style={field}>Consent given by<select style={input} value={form.consentKind}
+      <label style={field}>Block / location (optional)<select style={input} value={form.blockRef} disabled={!form.districtRef} onChange={e=>update("blockRef",e.target.value)}><option value="">Not selected</option>{blocks.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label></div></section></div><div className="cg06-reference-main"><section className="cg06-reference-intake-card" style={card}><h3>4. Additional Details &amp; Consent</h3><div className="cg06-reference-intake-fields"><label style={field}>Consent given by<select style={input} value={form.consentKind}
       onChange={e=>update("consentKind",e.target.value)}>
       {["SELF","GUARDIAN","REPRESENTATIVE"].map(x=><option key={x} value={x}>{nice(x)}</option>)}</select></label>
      {form.consentKind!=="SELF"&&<>
@@ -443,14 +403,26 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
      <label style={{display:"flex",gap:8,alignItems:"start",fontSize:13}}>
       <input type="checkbox" required checked={form.consentAcknowledged}
        onChange={e=>update("consentAcknowledged",e.target.checked)}/>
-      I confirm that the beneficiary or authorized representative acknowledged this stated purpose.</label>
+      I confirm that the beneficiary or authorized representative acknowledged this stated purpose.</label></div></section><section style={card}><h3>Possible Existing Records</h3><div style={{...card,display:"grid",gap:8}}>
+       <strong style={{fontSize:13}}>Possible existing records (optional check)</strong>
+       <p style={{margin:0,fontSize:12,color:"var(--cg-muted)"}}>
+        A family may share a phone or name. Matches are suggestions only; two people may have separate profiles.</p>
+       <button type="button" style={secondary} disabled={checkingDuplicates}
+        onClick={()=>void checkDuplicates()}>
+        {checkingDuplicates?"Checking permitted records…":"Check possible matches"}</button>
+       {duplicates&&<div aria-live="polite" style={{fontSize:12}}>
+        {!duplicates.items.length?<span>No possible matches in this branch.</span>:
+         <div style={{display:"grid",gap:5}}>{duplicates.items.map(x=><div key={x.reference}>
+          {x.maskedName} · {x.beneficiaryType} · {x.reference}
+          {x.contactMatches?" · Same contact":""}</div>)}
+         {duplicates.hasMore&&<p>Other possible matches exist. Narrow the search.</p>}</div>}
+        <p>Do not merge or overwrite records automatically.</p></div>}
+      </div></section></div><aside className="cg06-reference-aside"><section style={card}><h3>Beneficiary Summary</h3><div className="cg06-reference-summary"><p><span>Name</span><strong>{form.name||"—"}</strong></p><p><span>Type</span><strong>{form.beneficiaryType||"—"}</strong></p><p><span>Category</span><strong>{form.beneficiaryCategory||"—"}</strong></p><p><span>Consent</span><strong>{form.consentAcknowledged?"Acknowledged":"Not acknowledged"}</strong></p><p><span>Status</span><strong>{mode==="create"?"Not yet saved":nice(selected?.verification??"DRAFT")}</strong></p></div></section><section style={card}><h3>Verification &amp; Approval</h3><ol><li>Save the private beneficiary profile with acknowledged consent.</li><li>Link permitted project records and attach protected documents after saving.</li><li>Submit for independent verification from the beneficiary details.</li></ol><small>Assistance is recorded using the existing authorized assistance workflow.</small></section></aside></div>
      {formError&&<p role="alert" style={{color:"var(--cg-danger,#b91c1c)"}}>{formError}</p>}
-     <div style={{display:"flex",gap:10}}>
-      <button type="submit" style={primary} disabled={saving}>{saving?"Saving…":"Save beneficiary"}</button>
-      <button type="button" style={secondary} onClick={()=>setMode(null)}>Cancel</button>
+     <div className="cg06-reference-intake-footer"><button type="button" style={secondary} disabled={saving} onClick={()=>setMode(null)}>← Back to Beneficiaries</button><div style={{flex:1}}/><button type="button" style={secondary} disabled={saving} onClick={()=>open(mode)}>Reset Form</button>
+      <button type="submit" style={primary} disabled={saving}>{saving?"Saving…":mode==="create"?"Save Beneficiary":"Save Changes"}</button>
      </div>
     </form>
-   </section>
-  </div>}
+   </section>}
  </section>;
 }

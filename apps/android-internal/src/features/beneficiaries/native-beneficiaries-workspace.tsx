@@ -78,7 +78,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
 }){
  const [page,setPage]=useState<Page|null>(null),[selected,setSelected]=useState<Item|null>(null);
  const [opts,setOpts]=useState<Options|null>(null),[districts,setDistricts]=useState<Option[]>([]);
- const [q,setQ]=useState(""),[search,setSearch]=useState(""),[tab,setTab]=useState("ALL"),[branch,setBranch]=useState("");
+ const [q,setQ]=useState(""),[search,setSearch]=useState(""),[tab,setTab]=useState("ALL"),[showFilters,setShowFilters]=useState(false),[branch,setBranch]=useState("");
  const [genderFilter,setGenderFilter]=useState(""),[ageFilter,setAgeFilter]=useState(""),[typeFilter,setTypeFilter]=useState("");
  const [projectFilter,setProjectFilter]=useState(""),[projectSearch,setProjectSearch]=useState(""),[filterProjects,setFilterProjects]=useState<Option[]>([]);
  const [stateFilter,setStateFilter]=useState(""),[districtFilter,setDistrictFilter]=useState("");
@@ -248,8 +248,8 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     </View>)}
    </View>
    <Text style={{fontSize:12,color:"#64748B"}}>Current authorized scope and applied filters. Withdrawn consent is excluded from demographic, active and verified counts.</Text>
-   {canManage&&<Button label="Add Beneficiary" onPress={()=>open("create")}/>}
-   <TextInput accessibilityLabel="Search beneficiary" value={q} onChangeText={setQ}
+   {canManage&&<Button label="Add New Beneficiary" onPress={()=>open("create")}/>}
+   <View style={{backgroundColor:theme.surface,borderRadius:12,padding:12,borderWidth:1,borderColor:theme.border,gap:10}}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}}><Text style={{fontWeight:"700",color:theme.text}}>Advanced Search &amp; Filters</Text><Button label={showFilters?"Hide Filters":"Show Filters"} outline onPress={()=>setShowFilters(v=>!v)}/></View>{showFilters&&<><TextInput accessibilityLabel="Search beneficiary" value={q} onChangeText={setQ}
     style={{backgroundColor:"white",borderWidth:1,borderColor:"#CBD5E1",padding:12,borderRadius:10}}
     placeholder="Name or beneficiary reference"/>
    <Text style={labelStyle}>Beneficiary type</Text>
@@ -271,9 +271,9 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
    <Select title="Operating branch" selected={branch}
     items={[{value:"",label:"All permitted branches"},...(opts?.branches??[])]}
     onSelect={x=>{detailSeq.current++;setBusy(false);setSelected(null);setReview(null);setBranch(x);setProjectFilter("");setFilterProjects([]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:"",campaignRef:""}));setCursor("");setHistory([]);}}/>
+   </>}</View>
    {(canViewAssistance||canExportReports)&&<NativeBeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} token={token} onExpired={onExpired} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:tab==="VERIFIED"||tab==="PENDING"?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setHistory([]);}}/>}
-   <Select title="Status" selected={tab} onSelect={x=>{setTab(x);setCursor("");setHistory([]);}}
-    items={enumOptions(["ALL","ACTIVE","INACTIVE","VERIFIED","PENDING"])}/>
+   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>{[["ALL","All Beneficiaries"],["ACTIVE","Active"],["INACTIVE","Inactive"],["VERIFIED","Verified"],["PENDING","Pending verification"]].map(([value,label])=><Button key={value} label={label} outline={tab!==value} onPress={()=>{setTab(value);setCursor("");setHistory([]);}}/>)}</ScrollView>
    {!!notice&&<Text accessibilityRole="alert" style={{color:"#166534"}}>{notice}</Text>}
    {!!error&&<Text accessibilityRole="alert" style={{color:"#B91C1C"}}>{error}</Text>}
    {loading?<ActivityIndicator/>:!page?<View><Text style={textStyle}>Beneficiary records unavailable.</Text><Button label="Retry" outline onPress={reload}/></View>:!page.items.length?<Text style={textStyle}>No beneficiaries found for your current access.</Text>:
@@ -359,15 +359,20 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
   </ScrollView>
   <Modal visible={mode!==null} animationType="slide" onRequestClose={()=>setMode(null)}>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:11,paddingBottom:70}}>
-    <Text style={{fontSize:21,fontWeight:"800",color:"#0F172A"}}>{mode==="edit"?"Edit Beneficiary":"Add Beneficiary"}</Text>
-    <Button outline label="Close" onPress={()=>setMode(null)}/>
+    <Text style={{fontSize:21,fontWeight:"800",color:"#0F172A"}}>{mode==="edit"?"Edit Beneficiary":"Add New Beneficiary – Submission Form"}</Text>
+    <Button outline label="Back to Beneficiaries" disabled={busy} onPress={()=>setMode(null)}/><Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>1. Basic Information</Text>
     {mode==="create"&&<Select title="Operating branch" selected={draft.branchRef}
      items={[...(opts?.canManageFoundation?[{value:"",label:"Foundation wide"}]:[]),...(opts?.branches??[])]}
      onSelect={x=>change("branchRef",x)}/>}
-    {([["name","Full name"],["beneficiaryType","Beneficiary type"],["beneficiaryCategory","Category (optional)"],["contactMobile","Phone (optional, with +country code)"]] as const).map(([k,title])=>
+    {([["name","Full name"],["beneficiaryType","Beneficiary type"],["beneficiaryCategory","Category (optional)"]] as const).map(([k,title])=>
      <View key={k}><Text style={labelStyle}>{title}</Text>
       <TextInput value={draft[k]} onChangeText={x=>change(k,x)} style={{...textStyle,backgroundColor:"#F8FAFC",borderWidth:1,
        borderColor:"#CBD5E1",borderRadius:8,padding:12}}/></View>)}
+    <Select title="Gender (optional)" selected={draft.gender}
+     items={enumOptions(["NOT_SPECIFIED","FEMALE","MALE","OTHER"])} onSelect={x=>change("gender",x)}/>
+    <Select title="Age group (optional)" selected={draft.ageGroup}
+     items={enumOptions(["NOT_SPECIFIED","CHILD","ADULT","SENIOR"])} onSelect={x=>change("ageGroup",x)}/>
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>2. Contact Information</Text><Text style={labelStyle}>Mobile number (optional, with country code)</Text><TextInput accessibilityLabel="Mobile number" value={draft.contactMobile} onChangeText={x=>change("contactMobile",x)} keyboardType="phone-pad" style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>
     <View style={{borderWidth:1,borderColor:"#E0E5ED",padding:12,borderRadius:10,backgroundColor:"white",gap:5}}>
      <Text style={{fontWeight:"700"}}>Possible existing records</Text>
      <Text style={{fontSize:12,color:"#64748B"}}>Suggestions only; family members may share a phone. Never merge records automatically.</Text>
@@ -379,15 +384,12 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
       </Text>))}
      {duplicates?.hasMore&&<Text>Other possible matches exist.</Text>}
     </View>
-    <Select title="State" selected={draft.stateRef} items={opts?.states??[]}
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>3. Address Details</Text><Select title="State" selected={draft.stateRef} items={opts?.states??[]}
      onSelect={x=>setDraft(v=>({...v,stateRef:x,districtRef:"",blockRef:""}))}/>
     <Select title="District (optional)" selected={draft.districtRef}
      items={[{value:"",label:"Not selected"},...districts]} onSelect={x=>setDraft(v=>({...v,districtRef:x,blockRef:""}))}/>
      {draft.districtRef!==""&&<Select title="Block / location (optional)" selected={draft.blockRef} items={[{value:"",label:"Not selected"},...blocks]} onSelect={x=>change("blockRef",x)}/>}
-    <Select title="Gender (optional)" selected={draft.gender}
-     items={enumOptions(["NOT_SPECIFIED","FEMALE","MALE","OTHER"])} onSelect={x=>change("gender",x)}/>
-    <Select title="Age group (optional)" selected={draft.ageGroup}
-     items={enumOptions(["NOT_SPECIFIED","CHILD","ADULT","SENIOR"])} onSelect={x=>change("ageGroup",x)}/>
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>4. Additional Details &amp; Consent</Text>
     <Select title="Consent given by" selected={draft.consentKind}
      items={enumOptions(["SELF","GUARDIAN","REPRESENTATIVE"])} onSelect={x=>change("consentKind",x)}/>
     {draft.consentKind!=="SELF"&&<>
@@ -404,7 +406,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
      <Text>{draft.consentAcknowledged?"☑":"☐"} Beneficiary or authorized guardian acknowledged the stated purpose.</Text>
     </Pressable>
     {!!error&&<Text style={{color:"#B91C1C"}}>{error}</Text>}
-    {busy?<ActivityIndicator/>:<Button label="Save beneficiary" disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name}
+    <View style={{padding:12,borderRadius:10,borderWidth:1,borderColor:theme.border,backgroundColor:theme.surface,gap:6}}><Text style={{fontWeight:"700"}}>Beneficiary Summary</Text><Text>{draft.name||"Name not entered"} · {draft.beneficiaryType||"Type not entered"}</Text><Text>Consent: {draft.consentAcknowledged?"Acknowledged":"Not acknowledged"}</Text><Text>Save the profile before project links, documents, assistance or independent verification.</Text></View>{busy?<ActivityIndicator/>:<Button label={mode==="edit"?"Save Changes":"Save Beneficiary"} disabled={!draft.consentAcknowledged||!draft.stateRef||!draft.name}
      onPress={()=>void save()}/>}
    </ScrollView>
   </Modal>
