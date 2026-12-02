@@ -19885,3 +19885,17 @@ button:disabled {
 .cg-ops-workspace .cg06-reference-intake-card h3{background:#edf3ff;border-radius:6px;padding:8px 10px;margin:0 0 12px;color:#173983}
 @media(min-width:1251px){.cg-ops-workspace .cg05-project-workspace .cg05-filters{grid-template-columns:repeat(5,minmax(0,1fr))}.cg-ops-workspace .cg06-reference-intake-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(200px,.75fr)}.cg-ops-workspace .cg06-reference-intake-grid>.cg06-reference-aside{grid-column:auto;grid-template-columns:minmax(0,1fr)}}
 @media(max-width:420px){.cg-ops-filter-actions>button{flex:1}.cg-ops-list-toolbar>div{max-width:100%}.cg-ops-workspace .cg06-reference-kpi{padding:9px!important;gap:7px}.cg-ops-workspace .cg06-reference-kpi small{overflow-wrap:anywhere}}
+
+.cg-classification{display:grid;gap:5px;align-content:start;min-width:0;font-size:12px}
+.cg-classification>label{font-weight:600}
+.cg-classification select,.cg-classification input{width:100%;min-width:0;min-height:36px;border:1px solid var(--cg-border,#e2e8f0);border-radius:7px;background:var(--cg-surface,#fff);padding:7px 9px;color:var(--cg-text,#182235);font:inherit}
+.cg-classification-add{justify-self:start;background:none!important;border:0!important;color:#5035ef!important;padding:0 2px!important;min-height:24px!important;font-weight:600;cursor:pointer}
+.cg-classification-editor{display:grid;gap:6px;border:1px solid #ddd6fe;padding:8px;border-radius:8px;background:#faf9ff}
+.cg-classification-editor>div{display:flex;gap:6px;flex-wrap:wrap}
+.cg-classification-editor button{border:1px solid #ddd6fe;border-radius:6px;background:white;color:#4338ca;padding:5px 8px}
+.cg-ops-workspace .cg05-project-workspace .cg-classification-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cg-task-create-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cg-task-create-grid>label:has(textarea),.cg-task-create-grid>label:first-child{grid-column:1/-1}
+.cg-ops-workspace .cg05-task-drawer .cg05-task-form{display:flex;flex-direction:column;min-height:0}
+.cg-ops-workspace .cg05-task-drawer .cg05-task-form>.cg05-task-actions{margin-top:auto!important}
+@media(max-width:480px){.cg-ops-workspace .cg05-project-workspace .cg-classification-three,.cg-task-create-grid{grid-template-columns:minmax(0,1fr)}}
