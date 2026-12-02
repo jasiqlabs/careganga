@@ -1,0 +1,4 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseProfileExtras} from "../src/modules/cg-06-beneficiaries-assistance/domain/beneficiary-input";
+test("optional private fields retain legacy omission, allow clearing and reject invalid contact and income",()=>{assert.deepEqual(parseProfileExtras({}),{});assert.deepEqual(parseProfileExtras({email:"",annualFamilyIncome:null}),{email:null,annualFamilyIncome:null});assert.equal(parseProfileExtras({alternateMobile:"+919876543210",email:"person@example.org",annualFamilyIncome:"125000.50"}).annualFamilyIncome,"125000.50");for(const x of [{alternateMobile:"123"},{email:"invalid"},{annualFamilyIncome:"-1"},{annualFamilyIncome:"1e5"},{annualFamilyIncome:"1.234"},{address:"x".repeat(501)}])assert.throws(()=>parseProfileExtras(x));});

@@ -25,9 +25,22 @@ const genders=["MALE","FEMALE","OTHER","NOT_SPECIFIED"] as const;
 const ageGroups=["CHILD","ADULT","SENIOR","NOT_SPECIFIED"] as const;
 const consentKinds=["SELF","GUARDIAN","REPRESENTATIVE"] as const;
 const lifecycles=["ACTIVE","INACTIVE"] as const;
+export type ProfileExtras={alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null};
+export function parseProfileExtras(x:Record<string,unknown>):ProfileExtras{
+ const out:ProfileExtras={};
+ if("alternateMobile" in x){const v=x.alternateMobile;if(v===null||v==="")out.alternateMobile=null;else {const value=text(v,2,16);if(!/^\+[1-9][0-9]{7,14}$/.test(value))throw invalid();out.alternateMobile=value;}}
+ if("email" in x){const v=x.email;if(v===null||v==="")out.email=null;else {const value=text(v,2,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw invalid();out.email=value;}}
+ if("village" in x){const v=x.village;if(v===null||v==="")out.village=null;else {const value=text(v,2,160);out.village=value;}}
+ if("address" in x){const v=x.address;if(v===null||v==="")out.address=null;else {const value=text(v,2,500);out.address=value;}}
+ if("motherName" in x){const v=x.motherName;if(v===null||v==="")out.motherName=null;else {const value=text(v,2,160);out.motherName=value;}}
+ if("guardianOccupation" in x){const v=x.guardianOccupation;if(v===null||v==="")out.guardianOccupation=null;else {const value=text(v,2,160);out.guardianOccupation=value;}}
+ if("annualFamilyIncome" in x){const v=x.annualFamilyIncome;if(v===null||v==="")out.annualFamilyIncome=null;else {const value=text(v,1,15);if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(value))throw invalid();out.annualFamilyIncome=value;}}
+ if("incomeGroup" in x){const v=x.incomeGroup;if(v===null||v==="")out.incomeGroup=null;else {const value=text(v,2,80);out.incomeGroup=value;}}
+ return out;
+}
 export type Profile=ReturnType<typeof parseProfile>;
 export function parseProfile(raw:unknown,create:boolean){
- const x=fields(raw,["requestKey","expectedRevision","branchRef","name","contactMobile","representativeName","representativeContact","stateRef","districtRef","blockRef","beneficiaryCategory","beneficiaryType","gender","ageGroup","consentKind","consentPurpose","consentAcknowledged"]);
+ const x=fields(raw,["requestKey","expectedRevision","branchRef","name","contactMobile","representativeName","representativeContact","stateRef","districtRef","blockRef","beneficiaryCategory","beneficiaryType","gender","ageGroup","consentKind","consentPurpose","consentAcknowledged","alternateMobile","email","village","address","motherName","guardianOccupation","annualFamilyIncome","incomeGroup"]);
  if(!create&&x.branchRef!==undefined)throw invalid(); // Scope transfer is never a silent profile edit.
  if(x.consentAcknowledged!==true)throw invalid();
  const contact=x.contactMobile===null||x.contactMobile===undefined||x.contactMobile===""?null:text(x.contactMobile,8,16);
@@ -43,7 +56,7 @@ export function parseProfile(raw:unknown,create:boolean){
    name:text(x.name,2,160),contact,representative,representativeContact,
    state,district,block,category:optionalText(x.beneficiaryCategory,60),beneficiaryType:text(x.beneficiaryType,2,60),
    gender:option(x.gender??"NOT_SPECIFIED",genders),ageGroup,consentKind,
-   purpose:text(x.consentPurpose,5,240)};
+   purpose:text(x.consentPurpose,5,240),...parseProfileExtras(x)};
 }
 export function parseChange(raw:unknown){
  const v=fields(raw,["requestKey","expectedRevision","lifecycle","reason"]);

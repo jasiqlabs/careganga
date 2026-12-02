@@ -8,7 +8,7 @@ import {identityRequest} from "../identity-access/http-client";
 import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
 type Option={value:string;label:string};
 type Options={canManageFoundation:boolean;canFilterProjects:boolean;branches:Option[];states:Option[];districts:Option[];blocks:Option[]};
-type Item={ref:string;reference:string;name:string;contactMobile:string|null;representativeName:string|null;
+type Item={alternateMobile?:string|null;email?:string|null;village?:string|null;address?:string|null;motherName?:string|null;guardianOccupation?:string|null;annualFamilyIncome?:string|null;incomeGroup?:string|null;ref:string;reference:string;name:string;contactMobile:string|null;representativeName:string|null;
  representativeContact:string|null;branchRef:string|null;stateRef:string;districtRef:string|null;blockRef:string|null;beneficiaryCategory:string|null;beneficiaryType:string;
  gender:string;ageGroup:string;consentKind:string;consentPurpose:string|null;consentRevoked:boolean;
  verification:string;lifecycle:string;revision:number;projectLinks?:{ref:string;projectRef:string;projectName:string}[]};
@@ -20,6 +20,9 @@ function validateIntake(v:Form):string{
  if(!v.stateRef)return "Select the beneficiary state.";
  if(v.blockRef&&!v.districtRef)return "Select a district before choosing a block.";
  if(v.contactMobile.trim()&&!/^\+[1-9][0-9]{7,14}$/.test(v.contactMobile.trim()))return "Enter the contact mobile with country code, or leave it blank.";
+ if(v.alternateMobile.trim()&&!/^\+[1-9][0-9]{7,14}$/.test(v.alternateMobile.trim()))return "Enter alternate mobile with country code, or leave it blank.";
+ if(v.email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim()))return "Enter a valid email, or leave it blank.";
+ if(v.annualFamilyIncome.trim()&&!/^\d{1,12}(?:\.\d{1,2})?$/.test(v.annualFamilyIncome.trim()))return "Enter a valid annual family income, or leave it blank.";
  if(v.representativeContact.trim()&&!/^\+[1-9][0-9]{7,14}$/.test(v.representativeContact.trim()))return "Enter the representative mobile with country code, or leave it blank.";
  if(v.ageGroup==="CHILD"&&v.consentKind!=="GUARDIAN")return "A child requires guardian consent.";
  if(v.consentKind!=="SELF"&&!v.representativeName.trim())return "Enter the guardian or representative name.";
@@ -35,13 +38,13 @@ type VerificationHistory={decision:string;sourceRevision:number;at:string};
 type ReviewInfo={status:string;caseNumber:string|null;revision?:number;canReview:boolean;caseRef:string|null;
  sourceRevision:number;sourceVerification:string;allowedDecisions?:string[];requiresCurrentPassword?:boolean;
  decisions?:{action:string;remarks:string;at:string}[]};
-type Form={branchRef:string;name:string;contactMobile:string;representativeName:string;representativeContact:string;
+type Form={alternateMobile:string;email:string;village:string;address:string;motherName:string;guardianOccupation:string;annualFamilyIncome:string;incomeGroup:string;branchRef:string;name:string;contactMobile:string;representativeName:string;representativeContact:string;
  stateRef:string;districtRef:string;blockRef:string;beneficiaryCategory:string;beneficiaryType:string;gender:string;ageGroup:string;consentKind:string;
  consentPurpose:string;consentAcknowledged:boolean};
-const blank=():Form=>({branchRef:"",name:"",contactMobile:"",representativeName:"",representativeContact:"",
+const blank=():Form=>({alternateMobile:"",email:"",village:"",address:"",motherName:"",guardianOccupation:"",annualFamilyIncome:"",incomeGroup:"",branchRef:"",name:"",contactMobile:"",representativeName:"",representativeContact:"",
  stateRef:"",districtRef:"",blockRef:"",beneficiaryCategory:"",beneficiaryType:"",gender:"NOT_SPECIFIED",ageGroup:"NOT_SPECIFIED",consentKind:"SELF",
  consentPurpose:"Foundation beneficiary assistance",consentAcknowledged:false});
-const fromItem=(x:Item):Form=>({...blank(),branchRef:x.branchRef??"",name:x.name,contactMobile:x.contactMobile??"",
+const fromItem=(x:Item):Form=>({...blank(),branchRef:x.branchRef??"",name:x.name,contactMobile:x.contactMobile??"",alternateMobile:x.alternateMobile??"",email:x.email??"",village:x.village??"",address:x.address??"",motherName:x.motherName??"",guardianOccupation:x.guardianOccupation??"",annualFamilyIncome:x.annualFamilyIncome??"",incomeGroup:x.incomeGroup??"",
  representativeName:x.representativeName??"",representativeContact:x.representativeContact??"",stateRef:x.stateRef,
  districtRef:x.districtRef??"",blockRef:x.blockRef??"",beneficiaryCategory:x.beneficiaryCategory??"",beneficiaryType:x.beneficiaryType,gender:x.gender,ageGroup:x.ageGroup,
  consentKind:x.consentKind,consentPurpose:x.consentPurpose??"",consentAcknowledged:true});
@@ -293,7 +296,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     <Text>{selected.reference}</Text>
     <Text>Verification: {capitalize(selected.verification)}</Text>
     <Text>Lifecycle: {capitalize(selected.lifecycle)}</Text>
-    <Text>Contact: {selected.contactMobile??"Not recorded / restricted"}</Text>
+    <Text>Contact: {selected.contactMobile??"Not recorded / restricted"}</Text>{!selected.consentRevoked&&<View><Text>Alternate mobile (with country code): {selected.alternateMobile??"Not recorded"}</Text><Text>Email: {selected.email??"Not recorded"}</Text><Text>Village / Area: {selected.village??"Not recorded"}</Text><Text>Full address: {selected.address??"Not recorded"}</Text><Text>Mother's name (optional): {selected.motherName??"Not recorded"}</Text><Text>Guardian occupation: {selected.guardianOccupation??"Not recorded"}</Text><Text>Annual family income (₹): {selected.annualFamilyIncome??"Not recorded"}</Text><Text>Income group (optional): {selected.incomeGroup??"Not recorded"}</Text></View>}
     <Text>Beneficiary type: {selected.beneficiaryType}</Text><Text>Category: {selected.beneficiaryCategory??"Not specified"}</Text>
     <Text>Consent: {selected.consentRevoked?"Withdrawn":capitalize(selected.consentKind)}</Text>
     {canReadEvidence&&!selected.consentRevoked&&selected.lifecycle==="ACTIVE"&&<NativeProjectCoverPanel key={selected.ref+":"+selected.revision} projectRef={selected.ref} version={selected.revision} sourceKind="beneficiary" token={token} onExpired={onExpired} canUpload={canUploadEvidence&&(canManage||canDeliverAssistance)}/>}
@@ -372,7 +375,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
      items={enumOptions(["NOT_SPECIFIED","FEMALE","MALE","OTHER"])} onSelect={x=>change("gender",x)}/>
     <Select title="Age group (optional)" selected={draft.ageGroup}
      items={enumOptions(["NOT_SPECIFIED","CHILD","ADULT","SENIOR"])} onSelect={x=>change("ageGroup",x)}/>
-    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>2. Contact Information</Text><Text style={labelStyle}>Mobile number (optional, with country code)</Text><TextInput accessibilityLabel="Mobile number" value={draft.contactMobile} onChangeText={x=>change("contactMobile",x)} keyboardType="phone-pad" style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>2. Contact Information</Text><Text style={labelStyle}>Mobile number (optional, with country code)</Text><TextInput accessibilityLabel="Mobile number" value={draft.contactMobile} onChangeText={x=>change("contactMobile",x)} keyboardType="phone-pad" style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Alternate mobile (with country code)</Text><TextInput accessibilityLabel="Alternate mobile (with country code)" value={draft.alternateMobile} maxLength={16} onChangeText={v=>change("alternateMobile",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Email</Text><TextInput accessibilityLabel="Email" value={draft.email} maxLength={254} onChangeText={v=>change("email",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>
     <View style={{borderWidth:1,borderColor:"#E0E5ED",padding:12,borderRadius:10,backgroundColor:"white",gap:5}}>
      <Text style={{fontWeight:"700"}}>Possible existing records</Text>
      <Text style={{fontSize:12,color:"#64748B"}}>Suggestions only; family members may share a phone. Never merge records automatically.</Text>
@@ -384,12 +387,12 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
       </Text>))}
      {duplicates?.hasMore&&<Text>Other possible matches exist.</Text>}
     </View>
-    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>3. Address Details</Text><Select title="State" selected={draft.stateRef} items={opts?.states??[]}
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>3. Address Details</Text><Text style={labelStyle}>Village / Area</Text><TextInput accessibilityLabel="Village / Area" value={draft.village} maxLength={160} onChangeText={v=>change("village",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Full address</Text><TextInput accessibilityLabel="Full address" value={draft.address} maxLength={500} onChangeText={v=>change("address",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Select title="State" selected={draft.stateRef} items={opts?.states??[]}
      onSelect={x=>setDraft(v=>({...v,stateRef:x,districtRef:"",blockRef:""}))}/>
     <Select title="District (optional)" selected={draft.districtRef}
      items={[{value:"",label:"Not selected"},...districts]} onSelect={x=>setDraft(v=>({...v,districtRef:x,blockRef:""}))}/>
      {draft.districtRef!==""&&<Select title="Block / location (optional)" selected={draft.blockRef} items={[{value:"",label:"Not selected"},...blocks]} onSelect={x=>change("blockRef",x)}/>}
-    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>4. Additional Details &amp; Consent</Text>
+    <Text style={{fontWeight:"700",color:theme.text,backgroundColor:theme.selectedSurface,padding:10,borderRadius:8}}>4. Additional Details &amp; Consent</Text><Text style={labelStyle}>Mother's name (optional)</Text><TextInput accessibilityLabel="Mother's name (optional)" value={draft.motherName} maxLength={160} onChangeText={v=>change("motherName",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Guardian occupation</Text><TextInput accessibilityLabel="Guardian occupation" value={draft.guardianOccupation} maxLength={160} onChangeText={v=>change("guardianOccupation",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Annual family income (₹)</Text><TextInput accessibilityLabel="Annual family income (₹)" value={draft.annualFamilyIncome} maxLength={15} onChangeText={v=>change("annualFamilyIncome",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/><Text style={labelStyle}>Income group (optional)</Text><TextInput accessibilityLabel="Income group (optional)" value={draft.incomeGroup} maxLength={80} onChangeText={v=>change("incomeGroup",v)} style={{...textStyle,borderWidth:1,borderColor:theme.border,borderRadius:8,padding:12}}/>
     <Select title="Consent given by" selected={draft.consentKind}
      items={enumOptions(["SELF","GUARDIAN","REPRESENTATIVE"])} onSelect={x=>change("consentKind",x)}/>
     {draft.consentKind!=="SELF"&&<>
