@@ -10,6 +10,7 @@ function readTrends(raw:unknown):Trend[]{
 }
 type Year={ref:string;name:string};
 type Account={ref:string;name:string;code:string;kind:string};
+type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string};
 type Ledger={accountName:string;accountCode:string;category:string;postingDate:string;
  description:string;postingKind:string;debitMinor:string;creditMinor:string};
 type Trial={accountName:string;code:string;category:string;netDebitMinor:string;netCreditMinor:string};
@@ -59,6 +60,9 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  const [to,setTo]=useState("");
  const [offset,setOffset]=useState(0);
  const [next,setNext]=useState<number|null>(null);
+ const [ledgerTotals,setLedgerTotals]=useState<LedgerTotals|null>(null);
+ const [ledgerSearch,setLedgerSearch]=useState("");
+ const [ledgerSide,setLedgerSide]=useState("");
  const [rows,setRows]=useState<Ledger[]|Trial[]|Book[]|Receivable[]>([]);
  const [summary,setSummary]=useState<Record<string,string>|null>(null);
  const [trends,setTrends]=useState<Trend[]|null>(null);
@@ -108,7 +112,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   if(!optionsReady)return;
   const generation=++reportGeneration.current;
   const current=()=>generation===reportGeneration.current;
-  setBusy(true);setError("");setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setRecent(null);setRecentIssue(false);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
+  setBusy(true);setError("");setLedgerTotals(null);setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setRecent(null);setRecentIssue(false);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("No permitted branch is available for this report.");
    if(view==="reconciliation"){
@@ -150,16 +154,18 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(account&&["general-ledger","bank-book","cash-book","day-book","receivables"].includes(view))q.set("accountRef",account);
     if(from&&view!=="trial-balance")q.set("from",from);
     if(to&&view!=="trial-balance")q.set("to",to);
+   if(view==="general-ledger"){if(ledgerSearch.trim())q.set("q",ledgerSearch.trim());if(ledgerSide)q.set("side",ledgerSide);}
     if(view!=="trial-balance")q.set("offset",String(offset));
     const res=await fetch("/api/finance/reports/"+view+"?"+q,{cache:"no-store"});
     if(!res.ok)throw Error(await message(res));
     const data=await res.json() as {lines?:Ledger[]|Book[];accounts?:Trial[];
      items?:Receivable[];nextOffset?:number|null;totalDebitMinor?:string;
-     totalCreditMinor?:string;balanced?:boolean};
+     totalCreditMinor?:string;balanced?:boolean;totals?:LedgerTotals|null};
     const records=data.lines??data.accounts??data.items;
     if(!Array.isArray(records))throw Error("Cannot verify posted ledger lines.");
     if(!current())return;
     setRows(records);setNext(data.nextOffset??null);
+    if(view==="general-ledger")setLedgerTotals(data.totals??null);
     if(view==="trial-balance"){
      if(typeof data.totalDebitMinor!=="string"||typeof data.totalCreditMinor!=="string"||typeof data.balanced!=="boolean")throw Error("Trial balance totals unavailable.");
      setTrialTotal({debit:data.totalDebitMinor,credit:data.totalCreditMinor,balanced:data.balanced});
@@ -168,7 +174,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   }catch(e){if(current()){setError(e instanceof Error?e.message:"Original posted report unavailable.");
    setRows([]);setSummary(null);setTrialTotal(null);setNext(null);}}
   finally{if(current())setBusy(false);}
- },[view,year,branch,account,from,to,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget]);
+ },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget]);
  useEffect(()=>{void load();return()=>{reportGeneration.current++;};},[load]);
  useEffect(()=>{
   let live=true;setStatementFiles([]);setStatementFileRef("");setInspectedStatement(false);
@@ -277,6 +283,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     q.set("accountRef",account);
    if(from&&view!=="trial-balance")q.set("from",from);
    if(to&&view!=="trial-balance")q.set("to",to);
+   if(view==="general-ledger"){if(ledgerSearch.trim())q.set("q",ledgerSearch.trim());if(ledgerSide)q.set("side",ledgerSide);}
    const res=await fetch("/api/finance/reports/export/csv?"+q,{cache:"no-store"});
    if(!res.ok)throw Error(await message(res));
    if(!res.headers.get("content-type")?.startsWith("text/csv"))
@@ -322,7 +329,9 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     aria-current={key===view?"page":undefined} disabled={busy||!!pending||!!uploadRef} onClick={()=>{setView(key);setOffset(0);}}>
     {name}</button>)}
   </div>
+  {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-tiles">{[["Posted lines",ledgerTotals.lineCount],["Journals",ledgerTotals.journalCount],["Total debit",format(ledgerTotals.debitMinor)],["Total credit",format(ledgerTotals.creditMinor)],["Net debit movement",format((BigInt(ledgerTotals.debitMinor)-BigInt(ledgerTotals.creditMinor)).toString())],["Today (IST)",ledgerTotals.todayCount]].map(([label,value])=><article className="cg-fin-voucher-tile" key={label}><div><p>{label}</p><strong>{value}</strong></div></article>)}</div>}
   {view!=="reconciliation"&&<div className="cg-fin-filters">
+   {view==="general-ledger"&&<><label className="cg-fin-field">Search ledger<input maxLength={80} value={ledgerSearch} placeholder="Account or description" onChange={e=>{setLedgerSearch(e.target.value);setOffset(0);}}/></label><label className="cg-fin-field">Entry side<select value={ledgerSide} onChange={e=>{setLedgerSide(e.target.value);setOffset(0);}}><option value="">All entries</option><option value="DEBIT">Debit</option><option value="CREDIT">Credit</option></select></label></>}
    <label className="cg-fin-field">Financial year
     <select value={year} onChange={e=>{setYear(e.target.value);setOffset(0);}}>
      <option value="">All years</option>{years.map(y=><option key={y.ref} value={y.ref}>{y.name}</option>)}
@@ -343,7 +352,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      <input type="date" value={k==="from"?from:to}
       onChange={e=>{if(k==="from")setFrom(e.target.value);else setTo(e.target.value);setOffset(0);}}/>
     </label>)}
-   <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
+   <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
   </div>}
   {view==="summary"&&summary&&<p className="cg-fin-help">All amounts reflect the selected period and branch. Net movements are not opening or closing balances.</p>}
   {view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}
@@ -358,7 +367,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    <div className="cg-fin-voucher-charts">
     <TrendPanel title="Income vs Expenses Overview" data={trends} failed={trendIssue} series={[["incomeMinor","Income","#16a34a"],["expenseMinor","Expenses","#dc2626"]]}/>
     <TrendPanel title="Cash & Bank Movements" data={trends} failed={trendIssue} series={[["cashInMinor","Debits","#2563eb"],["cashOutMinor","Credits","#9333ea"]]}/>
-    {quickActions.length>0&&<article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-toolbar-actions">{quickActions.map(a=><a key={a.href} href={a.href}>{a.label}</a>)}</div></article>}
+    {quickActions.length>0&&<article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-quick-actions">{quickActions.map(a=><a key={a.href} href={a.href}>{a.label}</a>)}</div></article>}
    </div>
    {ownerPanels.length>0&&<div className="cg-fin-voucher-charts">{ownerPanels.map(p=><article key={p.title} className="cg-fin-voucher-chart"><h4>{p.title}</h4>{p.failed?<p role="alert">Source unavailable.</p>:p.fields.map(x=><div key={x.label} style={{display:"flex",justifyContent:"space-between",gap:8,marginBlock:8}}><span>{x.label}</span><strong>{x.value}</strong></div>)}</article>)}</div>}
    {ownerPanels.length>0&&<p className="cg-fin-help">Approval backlogs cover each permitted module scope, independent of date filters. Budget amounts use the selected year and branch.</p>}
@@ -514,6 +523,16 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
 }
 
 function TrendPanel({title,data,failed,series}:{title:string;data:Trend[]|null;failed:boolean;series:[keyof Omit<Trend,"month">,string,string][]}){
- const max=Math.max(1,...(data??[]).flatMap(m=>series.map(([key])=>Math.abs(Number(m[key])))));
- return <article className="cg-fin-voucher-chart"><h4>{title}</h4>{failed?<p role="alert">Trend unavailable. Refresh the report.</p>:!data?<p role="status">Loading posted trends…</p>:!data.length?<p>No posted transactions in this selection.</p>:<><div className="cg-fin-chart-legend">{series.map(([,label,color])=><span key={label} style={{color}}>{label} </span>)}</div><div style={{display:"flex",gap:4,alignItems:"end",minHeight:125,overflowX:"auto"}}>{data.map(m=><div key={m.month} style={{flex:"1 0 26px",minWidth:26,textAlign:"center"}}><div style={{height:100,display:"flex",alignItems:"center",gap:2,justifyContent:"center"}}>{series.map(([key,label,color])=><div key={key} title={m.month+" "+label+": "+format(m[key])} style={{height:100,width:"38%",display:"flex",flexDirection:"column",justifyContent:"center"}}><div style={{height:Math.abs(Number(m[key]))/max*48+"px",background:color,transform:Number(m[key])<0?"translateY(50%)":"translateY(-50%)",minHeight:Number(m[key])===0?0:1}}/></div>)}</div><small>{m.month.slice(2)}</small></div>)}</div><details><summary>View monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{series.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{data.map(m=><tr key={m.month}><td>{m.month}</td>{series.map(([key])=><td key={key}>{format(m[key])}</td>)}</tr>)}</tbody></table></details></>}</article>;
+ const values=(data??[]).flatMap(m=>series.map(([key])=>Number(m[key])));
+ const min=Math.min(0,...values),max=Math.max(1,...values),span=max-min;
+ const x=(i:number)=>44+i*244/Math.max(1,(data?.length??1)-1);
+ const y=(v:number)=>12+(max-v)*122/span;
+ return <article className="cg-fin-voucher-chart"><h4>{title}</h4>{failed?<p role="alert">Trend unavailable. Refresh the report.</p>:!data?<p role="status">Loading posted trends…</p>:!data.length?<p>No posted transactions in this selection.</p>:<>
+ <div className="cg-fin-chart-legend">{series.map(([,label,color])=><span key={label} style={{color}}>{label} </span>)}</div>
+ <svg viewBox="0 0 304 162" role="img" aria-label={title+" by month"} style={{width:"100%",height:"auto"}}>
+ {[0,1,2,3].map(i=>{const v=max-span*i/3;return <g key={i}><line x1="44" x2="288" y1={y(v)} y2={y(v)} stroke="#e2e8f0"/><text x="40" y={y(v)+3} textAnchor="end" fontSize="8" fill="#64748b">{Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:1}).format(v/100)}</text></g>})}
+ <line x1="44" x2="288" y1={y(0)} y2={y(0)} stroke="#94a3b8"/>
+ {series.map(([key,label,color])=><g key={key}><polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" points={data.map((m,i)=>x(i)+","+y(Number(m[key]))).join(" ")}/>{data.map((m,i)=><circle key={m.month} cx={x(i)} cy={y(Number(m[key]))} r="2.8" fill={color}><title>{m.month+" "+label+": "+format(m[key])}</title></circle>)}</g>)}
+ {data.map((m,i)=>(i===0||i===data.length-1||i%Math.ceil(data.length/5)===0)&&<text key={m.month} x={x(i)} y="150" textAnchor="middle" fontSize="8" fill="#64748b">{m.month.slice(2)}</text>)}
+ </svg><details><summary>View monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{series.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{data.map(m=><tr key={m.month}><td>{m.month}</td>{series.map(([key])=><td key={key}>{format(m[key])}</td>)}</tr>)}</tbody></table></details></>}</article>;
 }

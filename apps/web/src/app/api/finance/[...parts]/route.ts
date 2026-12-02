@@ -156,7 +156,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
  const target=new URL("/api/finance-accounting/"+parts.join("/"),backend);
  if(method==="GET"&&parts[0]==="reports"){
   const keys=new Set(["yearRef","branchRef","accountRef","from","to","offset",
-   ...(parts[1]==="export"?["view"]:[])]);
+   ...(parts[1]==="export"?["view"]:[]),...(parts[1]==="general-ledger"||(parts[1]==="export"&&request.nextUrl.searchParams.get("view")==="general-ledger")?["q","side"]:[])]);
   for(const [k,value] of request.nextUrl.searchParams){
    if(!keys.has(k)||value.length>80||(k.endsWith("Ref")&&value&&!UUID.test(value))||
      (k==="offset"&&!/^(0|[1-9][0-9]{0,4})$/.test(value))||

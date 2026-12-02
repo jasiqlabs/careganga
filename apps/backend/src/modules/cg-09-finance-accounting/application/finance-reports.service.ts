@@ -38,7 +38,7 @@ const amountMinor=(v:unknown)=>{
   throw new BadRequestException({code:"FINANCE_RECONCILIATION_INVALID",field:"amount"});
  return minor.toString();
 };
-type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string};
+type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string};
 @Injectable()
 export class FinanceReportsService{
  constructor(@Inject(DATABASE) private readonly db:Pool,
@@ -54,7 +54,7 @@ export class FinanceReportsService{
  }
  private filters(raw:Options,allowArea=false){
   if(Object.keys(raw).some(k=>!["yearRef","branchRef","accountRef","from","to","offset"].includes(k)&&
-    !(allowArea&&k==="areaRef")))
+    !(allowArea&&["areaRef","q","side"].includes(k))))
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
   const fy=raw.yearRef?uuid(raw.yearRef,"yearRef"):null,
    branch=raw.branchRef?uuid(raw.branchRef,"branchRef"):null,
@@ -62,7 +62,8 @@ export class FinanceReportsService{
    from=validDate(raw.from),to=validDate(raw.to);
   if(from&&to&&from>to)
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
-  return {fy,branch,account,from,to,offset:position(raw.offset),
+  if(allowArea&&((raw.q!==undefined&&(typeof raw.q!=="string"||raw.q.length>80))||(raw.side!==undefined&&!["","DEBIT","CREDIT"].includes(raw.side))))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
+  return {fy,branch,account,from,to,offset:position(raw.offset),q:allowArea?raw.q?.trim()||null:null,side:allowArea?raw.side||null:null,
    areaRef:allowArea&&raw.areaRef?uuid(raw.areaRef,"areaRef"):null};
  }
  private async verifyFilterScope(bearer:string,realm:string,v:{
@@ -105,31 +106,32 @@ export class FinanceReportsService{
   return {years:years.rows,accounts:accounts.rows,branches,areas,
    allBranches:scope.all};
  }
- async ledger(bearer:string,raw:Options){
+ async ledger(bearer:string,raw:Options,includeTotals=true){
   const actor=await this.actor(bearer),v=this.filters(raw,true);
   const allowedAreaBranches=await this.verifyFilterScope(
    bearer,actor.realmId,v,v.areaRef);
-  const rows=await this.db.query<{accountName:string;accountCode:string;category:string;
-   postingDate:string;description:string;postingKind:string;debitMinor:string;
-   creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
-   "SELECT a.name AS \"accountName\",a.code AS \"accountCode\",g.category,"+
-   "j.posting_date::text AS \"postingDate\",j.description,j.posting_kind AS \"postingKind\","+
-   "l.debit_minor::text AS \"debitMinor\",l.credit_minor::text AS \"creditMinor\","+
-   "a.normal_side AS \"normalSide\",j.id AS \"journalRef\",l.id AS \"lineRef\" "+
-   "FROM journal_line l JOIN journal j ON j.id=l.journal_id AND j.root_realm_id=l.root_realm_id "+
-   "JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id "+
-   "JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id "+
-   "WHERE j.root_realm_id=$1 AND j.status='POSTED' "+
-   "AND ($2::uuid IS NULL OR j.financial_year_id=$2) "+
-   "AND ($3::uuid IS NULL OR l.branch_id=$3) "+
-   "AND ($4::uuid IS NULL OR l.account_id=$4) "+
-   "AND ($5::date IS NULL OR j.posting_date>=$5) "+
-   "AND ($6::date IS NULL OR j.posting_date<=$6) "+
-   "AND ($8::uuid[] IS NULL OR l.branch_id=ANY($8::uuid[])) "+
-   "ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT 51 OFFSET $7",
-   [actor.realmId,v.fy,v.branch,v.account,v.from,v.to,v.offset,allowedAreaBranches]);
-  return {lines:rows.rows.slice(0,50),
-   nextOffset:rows.rows.length>50?v.offset+50:null,
+  const scope=`FROM journal_line l JOIN journal j ON j.id=l.journal_id AND j.root_realm_id=l.root_realm_id
+   JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
+   JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id
+   WHERE j.root_realm_id=$1 AND j.status='POSTED'
+   AND ($2::uuid IS NULL OR j.financial_year_id=$2)
+   AND ($3::uuid IS NULL OR l.branch_id=$3)
+   AND ($4::uuid IS NULL OR l.account_id=$4)
+   AND ($5::date IS NULL OR j.posting_date>=$5)
+   AND ($6::date IS NULL OR j.posting_date<=$6)
+   AND ($7::uuid[] IS NULL OR l.branch_id=ANY($7::uuid[]))
+   AND ($8::text IS NULL OR strpos(lower(concat_ws(' ',a.name,a.code,j.description,j.posting_kind)),lower($8))>0)
+   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))`;
+  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side];
+  const rows=await this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
+   `SELECT a.name AS "accountName",a.code AS "accountCode",g.category,j.posting_date::text AS "postingDate",j.description,j.posting_kind AS "postingKind",
+   l.debit_minor::text AS "debitMinor",l.credit_minor::text AS "creditMinor",a.normal_side AS "normalSide",j.id AS "journalRef",l.id AS "lineRef"
+   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT 51 OFFSET $10`,[...values,v.offset]);
+  const totals=includeTotals?await this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string}>(
+   `SELECT count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
+   coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
+   count(*) FILTER (WHERE j.posting_date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::text AS "todayCount" ${scope}`,values):null;
+  return {lines:rows.rows.slice(0,50),totals:totals?.rows[0]??null,nextOffset:rows.rows.length>50?v.offset+50:null,
    explanation:"All amounts are from immutable, posted journal lines. No inferred future sources."};
  }
  async trialBalance(bearer:string,yearInput:string,branchInput?:string){
@@ -708,7 +710,7 @@ export class FinanceReportsService{
   if(!raw.view||!allowed.some(x=>x===raw.view))
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"view"});
   const {view,...filters}=raw;
-  this.filters(filters);
+  this.filters(filters,view==="general-ledger");
   const actor=await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{
    fy:filters.yearRef??null,branch:filters.branchRef??null,
@@ -739,7 +741,7 @@ export class FinanceReportsService{
    let offset=0;
    do{
     const paging={...filters,offset:String(offset)};
-    const result=view==="general-ledger"?await this.ledger(bearer,paging):
+    const result=view==="general-ledger"?await this.ledger(bearer,paging,false):
      view==="receivables"?await this.receivables(bearer,paging):
      await this.books(bearer,view==="cash-book"?"CASH":
       view==="bank-book"?"BANK":"DAY",paging);
