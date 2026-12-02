@@ -8,6 +8,7 @@ import {FinanceVoucherNativeEvidence} from "./finance-voucher-native-evidence";
 import {FinanceVoucherNativePayment} from "./finance-voucher-native-payment";
 import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-preview";
 import type {FinanceYear,FinanceBranch} from "./finance-setup-editor";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
 type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:string;payeeName:string;
  purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;
  paymentAccountKind:"CASH"|"BANK"|null;projectLabel?:string|null;expenseCategory?:string|null};
@@ -50,11 +51,8 @@ function TextField({label,value,update,placeholder,maxLength=140}:{label:string;
 }
 function Select({label,value,options,onChange}:{label:string;value:string;
  options:{value:string;label:string}[];onChange:(v:string)=>void}){
- return <View style={s.field}><Text style={s.label}>{label}</Text>
-  <View style={s.choices}>{options.map(o=><Pressable key={o.value}
-   style={[s.chip,o.value===value&&s.chipSelected]} accessibilityRole="radio"
-   accessibilityState={{checked:o.value===value}} onPress={()=>onChange(o.value)}>
-   <Text style={o.value===value?s.selected:s.plain}>{o.label}</Text></Pressable>)}</View></View>;
+ return <NativeCustomDropdown label={label} value={value} options={options} onChange={onChange}
+  searchable={options.length>7} placeholder={value?"Previously selected option":"Select…"}/>;
 }
 export function FinanceVoucherDraftScreen({token,years,branches,canManage,canViewEvidence,canUploadEvidence,canPost,canVerifyPayment,onClose,onExpired}:Props){
  const [drafts,setDrafts]=useState<Voucher[]>([]);
@@ -270,7 +268,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
    disabled={busy||Boolean(pending)} onPress={()=>editing?setEditing(false):onClose()}>
    <Text style={s.link}>‹ Back</Text></Pressable>
    <View style={s.heading}><Text style={s.eyebrow}>CAREGANGA / FINANCE</Text>
-    <Text style={s.title}>{editing?(target?"Edit "+target.number:"New Voucher Draft"):"Voucher Entry & Approval"}</Text></View>
+    <Text style={s.title}>{editing?(target?"Edit "+target.number:"Create New Voucher"):"Voucher Entry & Approval"}</Text></View>
   </View>
   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
    {!editing&&<>

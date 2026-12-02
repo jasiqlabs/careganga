@@ -272,7 +272,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
    setNotice("The original voucher save cannot be confirmed. Check again before retrying.");
   }finally{setBusy(false);}
  }
- return <section className="cg-fin-manual">
+ return <section className="cg-fin-manual cg-fin-voucher-workspace">
+  <div className="cg-fin-reference-register" hidden={editing}>
   <div className="cg-fin-toolbar"><div><h1>Voucher Entry &amp; Approval</h1>
    <p>Drafts are not approved, posted or paid. Verified file and reviewer workflows follow separately.</p></div>
    <div className="cg-fin-toolbar-actions">
@@ -332,45 +333,21 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       onClick={()=>setOffset(nextOffset??0)}>Next</button>
    </div>
   </div>}
-  {editing&&<div className="drawer-backdrop" role="presentation">
-   <div role="dialog" aria-modal="true" aria-labelledby="cg-fin-voucher-title"
-    className="role-drawer cg-fin-drawer cg-voucher-full-editor">
+  </div>
+  {editing&&<section aria-labelledby="cg-fin-voucher-title" className="cg-fin-reference-editor cg-voucher-full-editor">
     <div className="cg-fin-drawer-header"><div><p>Finance Management / Voucher</p>
-     <h2 id="cg-fin-voucher-title">{target?"Edit "+target.number:"New Voucher Draft"}</h2></div>
-     <button type="button" aria-label="Close voucher form" disabled={busy||Boolean(pending)}
-      onClick={()=>setEditing(false)}>×</button></div>
+     <h2 id="cg-fin-voucher-title">{target?"Edit "+target.number:"Create New Voucher"}</h2></div>
+     <button type="button" aria-label="Back to vouchers" disabled={busy||Boolean(pending)}
+      onClick={()=>setEditing(false)}>Back to vouchers</button></div>
     <p className="cg-fin-description">Voucher number is generated automatically. Enter the original finance details and verified expense items.
      Saving creates only a draft; evidence verification and approval are separate.</p>
     <form className="cg-fin-form cg-voucher-full-form" onSubmit={submit}>
+     <section className="cg-fin-editor-group cg-fin-editor-strip"><h3>Voucher Information</h3>
      <label className="cg-fin-field">Voucher type *
       <select required value={form.type} onChange={e=>field("type",e.target.value)}>
        <option value="PAYMENT">Payment voucher</option><option value="EXPENSE">Expense voucher</option>
        <option value="CONTRA">Contra voucher</option><option value="GENERAL">General voucher</option>
       </select></label>
-     {canLinkClaims&&["EXPENSE","PAYMENT"].includes(form.type)&&
-      <div className="cg-fin-field">
-       <label htmlFor="cg-fin-claim-search">Original approved reimbursement (optional)</label>
-       <input id="cg-fin-claim-search" maxLength={80} value={claimSearch}
-        placeholder="Search by claim number, category or purpose"
-        onChange={e=>setClaimSearch(e.target.value)}/>
-       <label htmlFor="cg-fin-original-claim">Link this voucher to an approved claim</label>
-       <select id="cg-fin-original-claim" value={form.expenseClaimRef}
-        onChange={e=>{
-         const option=claimOptions.find(x=>x.claimRef===e.target.value);
-         setForm(v=>({...v,expenseClaimRef:option?.claimRef??"",
-          expenseClaimVersion:option?String(option.version):""}));
-         setNotice("");
-        }}>
-        <option value="">Independent voucher — no reimbursement claim</option>
-        {form.expenseClaimRef&&!claimOptions.some(x=>x.claimRef===form.expenseClaimRef)&&
-         <option value={form.expenseClaimRef}>Previously selected approved claim</option>}
-        {claimOptions.map(x=><option key={x.claimRef} value={x.claimRef}>
-         {x.claimNumber} · {x.category} · {money(x.amountMinor)}</option>)}
-       </select>
-       {claimError&&<p role="alert">{claimError}</p>}
-       <p className="cg-fin-help">The selected claim and voucher total must match exactly.
-        Once saved, the original claim source cannot be changed. Approval and actual payment remain separate.</p>
-      </div>}
      <label className="cg-fin-field">Open financial year *
       <select required value={form.financialYearRef}
        onChange={e=>field("financialYearRef",e.target.value)}>
@@ -381,6 +358,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
      <label className="cg-fin-field">Posting date *
       <input type="date" required value={form.postingDate}
        onChange={e=>field("postingDate",e.target.value)}/></label>
+     </section>
+     <section className="cg-fin-editor-group"><h3>Project & Branch</h3>
      <label className="cg-fin-field">Scope
       <select value={form.branchRef} onChange={e=>field("branchRef",e.target.value)}>
        <option value="">Foundation-wide</option>
@@ -388,6 +367,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
         {b.name} — {b.code}</option>)}
       </select></label>
      {form.type==="EXPENSE"&&<label className="cg-fin-field">Project (optional)<select value={form.projectRef} onChange={e=>field("projectRef",e.target.value)}><option value="">No project</option>{projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}{form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<option value={form.projectRef} disabled>Previous project unavailable</option>}</select>{projectError&&<small>{projectError}</small>}</label>}
+     </section>
+     <section className="cg-fin-editor-group"><h3>Expense & Account Details</h3>
      <div className="cg-fin-field">
       <label htmlFor="cg-fin-account-search">Find debit and credit accounts by name or code</label>
       <input id="cg-fin-account-search" value={accountSearch} maxLength={80}
@@ -418,6 +399,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       {accountMore&&<p className="cg-fin-help">More permitted accounts exist. Refine the search.</p>}
       <p className="cg-fin-help">The total is posted only once, after actual review and applicable payment proof. Posting and payment remain distinct.</p>
      </div>
+     </section>
+     <section className="cg-fin-editor-group"><h3>Payment Account</h3>
      <div className="cg-fin-field">
       <label htmlFor="cg-fin-payments-search">Find cash or bank account by name / code</label>
       <input id="cg-fin-payments-search" value={paymentSearch} maxLength={80}
@@ -438,13 +421,44 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       {paymentMore&&<p className="cg-fin-help">More accounts exist. Refine the search to find the right one.</p>}
       <p className="cg-fin-help">Selecting an account does not transfer funds or confirm payment.</p>
      </div>
+     </section>
+     <section className="cg-fin-editor-group"><h3>Vendor / Payee Details</h3>
      <label className="cg-fin-field">Payee / Counterparty name *
       <input required minLength={2} maxLength={150} value={form.payeeName}
        onChange={e=>field("payeeName",e.target.value)}/></label>
+     </section>
+     <section className="cg-fin-editor-group"><h3>Purpose / Description</h3>
      <label className="cg-fin-field">Purpose *
       <textarea required minLength={3} maxLength={500} rows={3}
        value={form.purpose} onChange={e=>field("purpose",e.target.value)}/></label>
-     <h3>Item Details</h3>
+     </section>
+     <section className="cg-fin-editor-group"><h3>Reference Details</h3>
+     {canLinkClaims&&["EXPENSE","PAYMENT"].includes(form.type)&&
+      <div className="cg-fin-field">
+       <label htmlFor="cg-fin-claim-search">Original approved reimbursement (optional)</label>
+       <input id="cg-fin-claim-search" maxLength={80} value={claimSearch}
+        placeholder="Search by claim number, category or purpose"
+        onChange={e=>setClaimSearch(e.target.value)}/>
+       <label htmlFor="cg-fin-original-claim">Link this voucher to an approved claim</label>
+       <select id="cg-fin-original-claim" value={form.expenseClaimRef}
+        onChange={e=>{
+         const option=claimOptions.find(x=>x.claimRef===e.target.value);
+         setForm(v=>({...v,expenseClaimRef:option?.claimRef??"",
+          expenseClaimVersion:option?String(option.version):""}));
+         setNotice("");
+        }}>
+        <option value="">Independent voucher — no reimbursement claim</option>
+        {form.expenseClaimRef&&!claimOptions.some(x=>x.claimRef===form.expenseClaimRef)&&
+         <option value={form.expenseClaimRef}>Previously selected approved claim</option>}
+        {claimOptions.map(x=><option key={x.claimRef} value={x.claimRef}>
+         {x.claimNumber} · {x.category} · {money(x.amountMinor)}</option>)}
+       </select>
+       {claimError&&<p role="alert">{claimError}</p>}
+       <p className="cg-fin-help">The selected claim and voucher total must match exactly.
+        Once saved, the original claim source cannot be changed. Approval and actual payment remain separate.</p>
+      </div>}
+     <p className="cg-fin-help">Link an approved reimbursement where applicable.</p></section>
+     <section className="cg-fin-editor-group cg-fin-editor-items"><h3>Item Details</h3>
      {items.map((it,index)=><div key={index} className="cg-fin-journal-line">
       <div className="cg-fin-journal-line-head"><strong>Item {index+1}</strong><span>{preview.lines[index]===null?"Amount pending":money(String(preview.lines[index]))}</span>
        {items.length>1&&<button type="button"
@@ -464,6 +478,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
      </div>)}
      {items.length<40&&<button type="button" onClick={()=>setItems(v=>[...v,item()])}>
       + Add voucher item</button>}
+     </section>
+     <section className="cg-fin-editor-group cg-fin-editor-summary"><h3>Amount Summary</h3>
      <div className="cg-fin-journal-amounts">
       <label className="cg-fin-field">Tax amount (₹)
        <input value={form.tax} maxLength={16} inputMode="decimal"
@@ -472,7 +488,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        <input value={form.charges} maxLength={16} inputMode="decimal"
         onChange={e=>field("charges",e.target.value)}/></label>
      </div>
-     <section className="cg-fin-card" aria-label="Amount summary"><h3>Amount Summary</h3><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section>
+     <section className="cg-fin-card" aria-label="Calculated amount summary"><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section></section>
      <p className="cg-fin-help">Money will not be posted from this draft. A genuine verified reviewer decision and required evidence are needed before any later financial effect.</p>
      {notice&&<div className="cg-fin-notice" role="alert"><p>{notice}</p></div>}
      {pending&&<div className="cg-fin-pending">
@@ -488,7 +504,6 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        {busy?"Saving…":"Save Draft — Not Posted"}</button>
      </div>
     </form>
-   </div>
-  </div>}
+  </section>}
  </section>;
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./cg-site.css";
+import "./finance-reference.css";
 import { PublicAppClientWrapper } from "./public-app-client-wrapper";
 
 export const metadata: Metadata = {

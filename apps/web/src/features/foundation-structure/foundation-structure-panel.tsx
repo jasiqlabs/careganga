@@ -1472,7 +1472,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
           {can("foundation.departments.manage") && departmentEditorOpen && (
             <section className="cg-reference-dept-editor" aria-labelledby="foundation-department-editor-title">
               <form
-                className="cg-dialog-inner form"
+                className="cg-dialog-inner form cg-dept-reference-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const projectPayload = !deptRef ? draftProjects.map(p => ({
@@ -1712,10 +1712,11 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   )}
                 </div>
 
+                <div className="cg-dept-editor-middle">
                 {!deptRef && can("foundation.departments.assign") && (
                   <div className="cg-reference-dept-card">
                     <h2><Users size={16}/> Team &amp; Responsibility Assignment (Creation Staging)</h2>
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:8,alignItems:"end"}}>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,alignItems:"end"}}>
                       <CustomDropdown
                         label="Staff member"
                         value={draftTeamAccount}
@@ -1752,7 +1753,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   <div className="cg-reference-dept-card">
                     <h2><Layers size={16}/> Project Mapping &amp; Budget Allocation (Before Approval)</h2>
                     {creationOptions.eligibleProjects.length === 0 ? <p><small>No unmapped active/planned projects are currently available in your scope.</small></p> : (
-                      <div style={{display:"grid",gridTemplateColumns:"1fr 200px auto",gap:8,alignItems:"end"}}>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,alignItems:"end"}}>
                         <CustomDropdown
                           label="Eligible project"
                           value={draftProjectPick}
@@ -1806,6 +1807,8 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                   </div>
                 )}
 
+                </div>
+                <div className="cg-dept-editor-right">
                 {!deptRef && (
                   <div className="cg-reference-dept-card">
                     <h2><ShieldCheck size={16}/> Approval Stage Reviewer Assignment (Optional)</h2>
@@ -1831,6 +1834,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                 )}
 
                 <div className="cg-reference-dept-card">
+                  <h2>Next Action</h2>
                   <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", justifyContent: "flex-end" }} className="toolbar">
                     <button
                       type="button"
@@ -1859,6 +1863,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
                       </button>
                     )}
                   </div>
+                </div>
                 </div>
               </form>
             </section>

@@ -2,6 +2,7 @@ import {ReactNode} from "react";
 import {Pressable,StyleSheet,Text,TextInput,View} from "react-native";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
 export type Choice={ref:string;label:string};
 export async function financeNativeRequest<T>(token:string,path:string,
  method:"GET"|"POST"|"PATCH"="GET",body?:Record<string,unknown>):Promise<T>{
@@ -93,13 +94,8 @@ export function NativeFinanceField({label,value,onChange,placeholder,
 }
 export function NativeFinanceOptions({label,value,options,onChange}:{
  label:string;value:string;options:Choice[];onChange:(v:string)=>void}){
- return <View style={s.field}><Text style={s.label}>{label}</Text>
-  <View style={s.optionList}>{options.map(x=><Pressable key={x.ref||"empty"}
-   accessibilityRole="button" accessibilityState={{selected:value===x.ref}}
-   onPress={()=>onChange(x.ref)}
-   style={[s.option,value===x.ref&&s.selected]}>
-   <Text style={[s.optionText,value===x.ref&&s.selectedText]}>{x.label}</Text>
-  </Pressable>)}</View></View>;
+ return <NativeCustomDropdown label={label} value={value} options={options.map(x=>({value:x.ref,label:x.label}))}
+  onChange={onChange} searchable={options.length>7} placeholder={value?"Previously selected option":"Select…"}/>;
 }
 export function NativeFinanceCard({children,title}:{children:ReactNode;title?:string}){
  return <View style={s.card}>{title&&<Text style={s.heading}>{title}</Text>}{children}</View>;
