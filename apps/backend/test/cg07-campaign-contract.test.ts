@@ -472,3 +472,27 @@ test("Campaign listing uses one accessible table with backend funding and unchan
  assert.doesNotMatch(web,/<article key=\{row.ref\} className=\{styles.campaignCard\}>/);
  assert.match(css,/\.campaignTableScroll\{overflow-x:auto/);
 });
+
+test("Public campaign discovery preserves published sources and gated donations while improving card presentation",()=>{
+ const cards=root("apps/web/src/features/campaigns/campaign-public-cards.tsx");
+ const page=root("apps/web/src/app/campaigns/page.tsx");
+ const css=root("apps/web/src/features/campaigns/campaign-discovery.module.css");
+ assert.match(page,/await publishedCampaigns\(\)/);
+ assert.match(page,/searchable cards=\{r.cards\} donationsEnabled=\{r.donationsEnabled\}/);
+ assert.match(cards,/if\(searchable\)return/);
+ assert.match(cards,/key=\{c.slug\} campaign=\{c\}/);
+ assert.match(cards,/goalText\(c.raisedMinor\)/);
+ assert.match(cards,/BigInt\(c.raisedMinor\)\*10000n\/BigInt\(c.goalMinor\)/);
+ assert.match(cards,/c.donationCount!=null/);
+ assert.match(cards,/confirmed refunds/);
+ assert.match(cards,/media&&failedMedia!==media/);
+ assert.match(cards,/onError=\{\(\)=>setFailedMedia\(media\)\}/);
+ assert.match(cards,/donationsEnabled&&<Link className=\{styles.support\}/);
+ assert.match(cards,/encodeURIComponent\(c.slug\)/);
+ assert.match(cards,/Reset filters/);
+ assert.match(cards,/aria-pressed=\{category===k\}/);
+ assert.match(css,/aspect-ratio:16\/9/);
+ assert.match(css,/repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/@media\(max-width:980px\)/);
+ assert.match(css,/@media\(max-width:620px\)/);
+});
