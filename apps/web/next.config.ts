@@ -5,12 +5,20 @@ const config: NextConfig = {
     ignoreBuildErrors: true,
   },
   async headers() {
-    return [{ source: "/:path*", headers: [
-      { key:"X-Content-Type-Options",value:"nosniff" },
-      { key:"X-Frame-Options",value:"DENY" },
-      { key:"Referrer-Policy",value:"strict-origin-when-cross-origin" },
-      { key:"Permissions-Policy",value:"camera=(), microphone=(), geolocation=()" }
-    ]}];
+    return [
+      { source: "/:path*", headers: [
+        { key:"X-Content-Type-Options",value:"nosniff" },
+        { key:"X-Frame-Options",value:"DENY" },
+        { key:"Referrer-Policy",value:"strict-origin-when-cross-origin" },
+        { key:"Permissions-Policy",value:"camera=(), microphone=(), geolocation=()" }
+      ]},
+      { source: "/api/public/content/media/:path*", headers: [
+        { key:"X-Frame-Options",value:"SAMEORIGIN" }
+      ]},
+      { source: "/api/cms-file-preview/:path*", headers: [
+        { key:"X-Frame-Options",value:"SAMEORIGIN" }
+      ]}
+    ];
   }
 };
 export default config;
