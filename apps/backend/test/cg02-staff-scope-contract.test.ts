@@ -97,7 +97,7 @@ test("CG-MB-001 current Web and native Internal Android protected operations use
  assert.match(panel,/scopeKind:kind/);
  assert.match(panel,/ALL_BRANCHES/);
  assert.match(panel,/End staff access/);
- assert.match(source,/<BranchAccessPanel\/>/);
+ assert.match(source,/<BranchAccessPanel\s*\/>/);
  assert.match(bff,/parts\[0\]==="branch-access"/);
  assert.match(bff,/parts\[3\]==="end"/);
  assert.match(android,/currentPassword/);
