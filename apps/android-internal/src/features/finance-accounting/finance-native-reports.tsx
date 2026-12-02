@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {BackHandler,Pressable,ScrollView,Text,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
@@ -9,6 +9,12 @@ import {financeNativeStyles as s,NativeFinanceAction as Action,NativeFinanceCard
  NativeFinanceField as Field,NativeFinanceOptions as Options,
  financeNativeRequest as request,financeNativeProblem as problem,
  formatFinanceMoney as money,minorToRupees} from "./finance-native-source-kit";
+type Trend={month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string};
+function readTrends(raw:unknown):Trend[]{
+ if(!raw||typeof raw!=="object"||!("months" in raw)||!Array.isArray(raw.months)||
+  !raw.months.every((m:unknown)=>{if(!m||typeof m!=="object")return false;const r=m as Record<string,unknown>;return typeof r.month==="string"&&/^\d{4}-\d{2}$/.test(r.month)&&["incomeMinor","expenseMinor","cashInMinor","cashOutMinor"].every(k=>typeof r[k]==="string"&&/^-?\d+$/.test(r[k] as string));}))throw Error("Posted trends unavailable.");
+ return raw.months as Trend[];
+}
 type ViewKind="summary"|"general-ledger"|"trial-balance"|"day-book"|"cash-book"|"bank-book"|"receivables"|"reconciliation";
 type Ledger={accountName?:string;accountCode?:string;account?:string;category?:string;
  code?:string;postingDate?:string;description?:string;postingKind?:string;
@@ -47,6 +53,9 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const [rows,setRows]=useState<Ledger[]>([]);
  const [summary,setSummary]=useState<{incomeMinor:string;expenseMinor:string;
   surplusMinor:string;fundsMinor:string;cashBankMinor:string}|null>(null);
+ const [trends,setTrends]=useState<Trend[]|null>(null);
+ const [trendIssue,setTrendIssue]=useState(false);
+ const loadGeneration=useRef(0);
  const [trial,setTrial]=useState<{totalDebitMinor:string;totalCreditMinor:string;balanced:boolean}|null>(null);
  const [banks,setBanks]=useState<Bank[]>([]);
  const [bank,setBank]=useState(""),[bankLines,setBankLines]=useState<BankLine[]>([]);
@@ -66,19 +75,23 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const problemView=(e:unknown)=>{setError(problem(e));
   if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
  const load=useCallback(async()=>{
-  setBusy(true);setError("");
+  const generation=++loadGeneration.current,current=()=>generation===loadGeneration.current;
+  setBusy(true);setError("");setSummary(null);setTrends(null);setTrendIssue(false);setRows([]);
   try{
    if(view==="reconciliation"){
     const [b,m]=await Promise.all([
      request<{banks:Bank[]}>(token,"/api/finance-accounting/reports/reconciliation/banks"),
      request<{items:Match[];nextOffset:number|null}>(token,
       "/api/finance-accounting/reports/reconciliation/matches?offset="+offset)]);
+    if(!current())return;
     setBanks(b.banks);setMatches(m.items);setNext(m.nextOffset);
    }else if(view==="summary"){
     const value=await request<typeof summary>(token,
      "/api/finance-accounting/reports/summary?"+new URLSearchParams({
       ...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());
+    if(!current())return;
     setSummary(value);setRows([]);setNext(null);
+    try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{})}).toString());const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
    }else{
     if(view==="trial-balance"&&!year){setRows([]);setTrial(null);
      setError("Select the financial year before calculating a trial balance.");return;}
@@ -95,14 +108,15 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
      "/api/finance-accounting/reports/"+view+"?"+params.toString());
     const v=response.lines??response.accounts??response.items;
     if(!Array.isArray(v))throw Error("UNKNOWN");
+    if(!current())return;
     setRows(v);setNext(response.nextOffset??null);
     setTrial(view==="trial-balance"?{
      totalDebitMinor:response.totalDebitMinor??"0",
      totalCreditMinor:response.totalCreditMinor??"0",
      balanced:response.balanced===true}:null);
    }
-  }catch(e){problemView(e);setRows([]);}
-  finally{setBusy(false);}
+  }catch(e){if(current()){problemView(e);setRows([]);}}
+  finally{if(current())setBusy(false);}
  },[token,view,year,branch,account,from,to,offset,onExpired]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{let alive=true;void(async()=>{
@@ -335,14 +349,16 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    </>}
    <Action label="Refresh original financial source" secondary onPress={()=>void load()}/>
    {view==="summary"&&summary&&<Card title="Posted finance dashboard">
-    {([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
      ["Surplus",summary.surplusMinor],["Fund balances",summary.fundsMinor],
      ["Cash & bank net",summary.cashBankMinor]] as [string,string][])
-     .map(([k,v])=><Text style={s.text} key={k}>{k}: {money(v)}</Text>)}
+     .map(([k,v])=><View key={k} style={[s.card,{flexBasis:"46%",flexGrow:1,padding:10}]}><Text style={s.muted}>{k}</Text><Text style={s.heading}>{money(v)}</Text></View>)}
+    </View>
     <Text style={s.muted}>Drafts, claim approvals and invoice issuance are not cash receipts.</Text>
     <Action label="Export financial summary (CSV)" secondary disabled={busy}
      onPress={()=>void exportFull()}/>
    </Card>}
+   {view==="summary"&&summary&&<Card title="Monthly posted trends">{trendIssue?<Text style={s.alert}>Trend unavailable. Refresh the report.</Text>:!trends?<Text style={s.muted}>Loading trends…</Text>:!trends.length?<Text style={s.muted}>No posted transactions in this selection.</Text>:trends.map(m=><View key={m.month} style={s.card}><Text style={s.heading}>{m.month}</Text><Text style={s.text}>Income {money(m.incomeMinor)} · Expenses {money(m.expenseMinor)}</Text><Text style={s.text}>Cash/bank debits {money(m.cashInMinor)} · Credits {money(m.cashOutMinor)}</Text></View>)}<Text style={s.muted}>Latest 12 active months. Cash and bank movements include internal transfers.</Text></Card>}
    {view==="trial-balance"&&trial&&<Card title="Original balanced trial">
     <Text style={s.text}>Total debits: {money(trial.totalDebitMinor)}</Text>
     <Text style={s.text}>Total credits: {money(trial.totalCreditMinor)}</Text>

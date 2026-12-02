@@ -1,5 +1,11 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+type Trend={month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string};
+function readTrends(raw:unknown):Trend[]{
+ if(!raw||typeof raw!=="object"||!("months" in raw)||!Array.isArray(raw.months)||
+  !raw.months.every((m:unknown)=>{if(!m||typeof m!=="object")return false;const r=m as Record<string,unknown>;return typeof r.month==="string"&&/^\d{4}-\d{2}$/.test(r.month)&&["incomeMinor","expenseMinor","cashInMinor","cashOutMinor"].every(k=>typeof r[k]==="string"&&/^-?\d+$/.test(r[k] as string));}))throw Error("Posted trends unavailable.");
+ return raw.months as Trend[];
+}
 type Year={ref:string;name:string};
 type Account={ref:string;name:string;code:string;kind:string};
 type Ledger={accountName:string;accountCode:string;category:string;postingDate:string;
@@ -34,8 +40,8 @@ function csvCell(s:string){
  const clean=s.replace(/[\r\n]/g," ").replace(/"/g,'""');
  return '"'+(/^\s*[=+\-@]/.test(clean)?"'"+clean:clean)+'"';
 }
-export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,initialView="summary",entryTitle="Financial Statements & Ledger"}:{
- canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string}){
+export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],initialView="summary",entryTitle="Financial Statements & Ledger"}:{
+ canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];initialView?:"summary"|"general-ledger";entryTitle?:string}){
  const [view,setView]=useState<View>(initialView);
  const [years,setYears]=useState<Year[]>([]);
  const [accounts,setAccounts]=useState<Account[]>([]);
@@ -52,6 +58,9 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  const [next,setNext]=useState<number|null>(null);
  const [rows,setRows]=useState<Ledger[]|Trial[]|Book[]|Receivable[]>([]);
  const [summary,setSummary]=useState<Record<string,string>|null>(null);
+ const [trends,setTrends]=useState<Trend[]|null>(null);
+ const [trendIssue,setTrendIssue]=useState(false);
+ const [ledgerDetail,setLedgerDetail]=useState<Ledger|null>(null);
  const [trialTotal,setTrialTotal]=useState<{debit:string;credit:string;balanced:boolean}|null>(null);
  const [banks,setBanks]=useState<Bank[]>([]);
  const [bank,setBank]=useState("");
@@ -93,7 +102,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   if(!optionsReady)return;
   const generation=++reportGeneration.current;
   const current=()=>generation===reportGeneration.current;
-  setBusy(true);setError("");setTrialTotal(null);setSummary(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
+  setBusy(true);setError("");setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("No permitted branch is available for this report.");
    if(view==="reconciliation"){
@@ -117,6 +126,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(!data||typeof data.incomeMinor!=="string")throw Error("Posted GL summary unavailable.");
     if(!current())return;
     setSummary(data);setRows([]);setNext(null);
+    try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}
    }else{
     if(view==="trial-balance"&&!year){
      setRows([]);setNext(null);setError("Select a financial year to calculate the trial balance.");return;
@@ -283,7 +293,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  }
  return <section className="cg-fin-manual">
   <div className="cg-fin-toolbar"><div><h1>{entryTitle}</h1>
-   <p>Original posted double-entry lines. No sample amounts or future partner-project masters.</p></div>
+   <p>Track posted income, expenses, account movements and financial statements.</p></div>
    <button type="button" disabled={busy||!optionsReady} onClick={()=>void load()}>Refresh</button></div>
   {error&&<p className="cg-fin-notice" role="alert">{error}</p>}
   {notice&&<p className="cg-fin-notice" role="status">{notice}</p>}
@@ -329,6 +339,14 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     <article className="cg-fin-voucher-tile" key={name}>
      <div><p>{name}</p><strong>{format(amt)}</strong></div></article>)}
   </div>}
+  {view==="summary"&&summary&&<>
+   <div className="cg-fin-voucher-charts">
+    <TrendPanel title="Income vs Expenses Overview" data={trends} failed={trendIssue} series={[["incomeMinor","Income","#16a34a"],["expenseMinor","Expenses","#dc2626"]]}/>
+    <TrendPanel title="Cash & Bank Movements" data={trends} failed={trendIssue} series={[["cashInMinor","Debits","#2563eb"],["cashOutMinor","Credits","#9333ea"]]}/>
+    {quickActions.length>0&&<article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-toolbar-actions">{quickActions.map(a=><a key={a.href} href={a.href}>{a.label}</a>)}</div></article>}
+   </div>
+   <p className="cg-fin-help">Latest 12 months with posted entries. Cash and bank movements include internal transfers.</p>
+  </>}
   {view==="trial-balance"&&trialTotal&&<p role="status">
    Total debit {format(trialTotal.debit)} · total credit {format(trialTotal.credit)} ·
    {trialTotal.balanced?" Posted trial balance reconciles.":" Discrepancy — verify the journal source."}
@@ -344,7 +362,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    <table className="cg-fin-table"><thead><tr>
     <th>{view==="trial-balance"?"Account":"Date / Account"}</th>
     <th>{view==="trial-balance"?"Category":"Original journal detail"}</th>
-    <th>Debit</th><th>Credit</th></tr></thead><tbody>
+    <th>Debit</th><th>Credit</th>{view==="general-ledger"&&<th>Action</th>}</tr></thead><tbody>
     {rows.map((entry,i)=>{
      if(view==="receivables"){
       const x=entry as Receivable;
@@ -362,7 +380,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
       const x=entry as Ledger;
       return <tr key={i}><td>{x.postingDate} · {x.accountCode} {x.accountName}</td>
        <td>{x.description} · {x.postingKind}</td><td>{format(x.debitMinor)}</td>
-       <td>{format(x.creditMinor)}</td></tr>;
+       <td>{format(x.creditMinor)}</td><td><button type="button" onClick={()=>setLedgerDetail(x)}>View</button></td></tr>;
      }
      const x=entry as Book;
      return <tr key={i}><td>{x.postingDate} · {x.account}</td>
@@ -375,6 +393,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     <button type="button" disabled={next===null||busy} onClick={()=>setOffset(next??0)}>Next</button>
    </div>
   </div>}
+  {ledgerDetail&&view==="general-ledger"&&<div className="drawer-backdrop" role="presentation"><section className="role-drawer cg-fin-drawer" role="dialog" aria-modal="true" aria-label="Ledger entry details"><div className="cg-fin-drawer-header"><h2>Ledger Entry Details</h2><button type="button" aria-label="Close ledger details" onClick={()=>setLedgerDetail(null)}>×</button></div><dl>{[["Date",ledgerDetail.postingDate],["Account",ledgerDetail.accountCode+" · "+ledgerDetail.accountName],["Category",ledgerDetail.category],["Description",ledgerDetail.description],["Posting type",ledgerDetail.postingKind],["Debit",format(ledgerDetail.debitMinor)],["Credit",format(ledgerDetail.creditMinor)],["Status","Posted"]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg-fin-help">This posted journal line is immutable.</p></section></div>}
   {view==="reconciliation"&&<div className="cg-fin-card">
    <h3>Real Bank Statement Matching</h3>
    <p>Enter the original bank item and compare it with one posted bank line.
@@ -474,4 +493,9 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
    </div>}
   </div>}
  </section>;
+}
+
+function TrendPanel({title,data,failed,series}:{title:string;data:Trend[]|null;failed:boolean;series:[keyof Omit<Trend,"month">,string,string][]}){
+ const max=Math.max(1,...(data??[]).flatMap(m=>series.map(([key])=>Math.abs(Number(m[key])))));
+ return <article className="cg-fin-voucher-chart"><h4>{title}</h4>{failed?<p role="alert">Trend unavailable. Refresh the report.</p>:!data?<p role="status">Loading posted trends…</p>:!data.length?<p>No posted transactions in this selection.</p>:<><div className="cg-fin-chart-legend">{series.map(([,label,color])=><span key={label} style={{color}}>{label} </span>)}</div><div style={{display:"flex",gap:4,alignItems:"end",minHeight:125,overflowX:"auto"}}>{data.map(m=><div key={m.month} style={{flex:"1 0 26px",minWidth:26,textAlign:"center"}}><div style={{height:100,display:"flex",alignItems:"center",gap:2,justifyContent:"center"}}>{series.map(([key,label,color])=><div key={key} title={m.month+" "+label+": "+format(m[key])} style={{height:100,width:"38%",display:"flex",flexDirection:"column",justifyContent:"center"}}><div style={{height:Math.abs(Number(m[key]))/max*48+"px",background:color,transform:Number(m[key])<0?"translateY(50%)":"translateY(-50%)",minHeight:Number(m[key])===0?0:1}}/></div>)}</div><small>{m.month.slice(2)}</small></div>)}</div><details><summary>View monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{series.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{data.map(m=><tr key={m.month}><td>{m.month}</td>{series.map(([key])=><td key={key}>{format(m[key])}</td>)}</tr>)}</tbody></table></details></>}</article>;
 }

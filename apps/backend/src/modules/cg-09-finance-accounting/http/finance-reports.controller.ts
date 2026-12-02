@@ -17,6 +17,10 @@ export class FinanceReportsController{
   @Query("yearRef")year?:string,@Query("branchRef")branch?:string){
   return this.reports.summary(auth,year,branch);
  }
+ @Get("dashboard-trends") trends(@Headers("authorization")auth:string,
+  @Query("yearRef")year?:string,@Query("branchRef")branch?:string){
+  return this.reports.dashboardTrends(auth,year,branch);
+ }
  @Get("receivables")
  receivables(@Headers("authorization")auth:string,@Query()q:Record<string,string>){
   return this.reports.receivables(auth,q);

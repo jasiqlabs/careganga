@@ -192,6 +192,29 @@ export class FinanceReportsService{
    [actor.realmId,v.fy,v.branch,v.account,v.from,v.to,kind,v.offset]);
   return {kind,lines:rows.rows.slice(0,50),nextOffset:rows.rows.length>50?v.offset+50:null};
  }
+ /** Posted monthly dashboard projection; same scope and accounting signs as summary. */
+ async dashboardTrends(bearer:string,yearInput?:string,branchInput?:string){
+  const actor=await this.actor(bearer),year=yearInput?uuid(yearInput,"yearRef"):null,
+   branch=branchInput?uuid(branchInput,"branchRef"):null;
+  await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
+  const result=await this.db.query<{month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string}>(`
+   SELECT to_char(date_trunc('month',j.posting_date),'YYYY-MM') AS month,
+    COALESCE(SUM(l.credit_minor-l.debit_minor) FILTER(WHERE g.category='INCOME'),0)::text AS "incomeMinor",
+    COALESCE(SUM(l.debit_minor-l.credit_minor) FILTER(WHERE g.category='EXPENSE'),0)::text AS "expenseMinor",
+    COALESCE(SUM(l.debit_minor) FILTER(WHERE a.account_kind IN('CASH','BANK')),0)::text AS "cashInMinor",
+    COALESCE(SUM(l.credit_minor) FILTER(WHERE a.account_kind IN('CASH','BANK')),0)::text AS "cashOutMinor"
+   FROM journal j JOIN journal_line l ON l.journal_id=j.id AND l.root_realm_id=j.root_realm_id
+   JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
+   JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id
+   WHERE j.root_realm_id=$1 AND j.status='POSTED'
+     AND ($2::uuid IS NULL OR j.financial_year_id=$2)
+     AND ($3::uuid IS NULL OR l.branch_id=$3)
+   GROUP BY date_trunc('month',j.posting_date) ORDER BY date_trunc('month',j.posting_date) DESC LIMIT 12
+   `,[actor.realmId,year,branch]);
+  await this.actor(bearer);
+  await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
+  return {months:result.rows.reverse(),explanation:"Latest 12 months with posted entries. Cash and bank movements include internal transfers; they are not external receipts and payments."};
+ }
  async summary(bearer:string,yearInput?:string,branchInput?:string){
   const actor=await this.actor(bearer),
    year=yearInput?uuid(yearInput,"yearRef"):null,
