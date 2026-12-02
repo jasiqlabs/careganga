@@ -91,7 +91,7 @@ type Command={digest:string;budget_id:string;version:number;result_status:string
 type Input={budgetName:string;financialYearRef:string;branchRef:string|null;
  branchVersion:number|null;category:string;periodStart:string;periodEnd:string;
  fundingNote:string;ceilingMinor:string;items:BudgetItem[];projectRef?:string};
-type BudgetListFilters={yearRef?:string;branchRef?:string;projectRef?:string;category?:string;min?:string;max?:string};
+type BudgetListFilters={yearRef?:string;branchRef?:string;projectRef?:string;departmentRef?:string;category?:string;min?:string;max?:string};
 /** Shared reversal-aware budget event projection for dashboard and scoped register. */
 const budgetMovementSql=
  "movement AS(SELECT root_realm_id,budget_id,"+
@@ -473,14 +473,15 @@ export class FinanceBudgetService{
  }
  private budgetListFilters(filters:BudgetListFilters,scope:{all:boolean;branchRefs:string[]}){
   const year=filters.yearRef?id(filters.yearRef,"yearRef"):null,branch=filters.branchRef?id(filters.branchRef,"branchRef"):null,
-   project=filters.projectRef?id(filters.projectRef,"projectRef"):null;
+   project=filters.projectRef?id(filters.projectRef,"projectRef"):null,
+   department=filters.departmentRef?id(filters.departmentRef,"departmentRef"):null;
   if(branch&&!scope.all&&!scope.branchRefs.includes(branch))throw new ForbiddenException("This budget branch is not assigned to your account");
   const category=filters.category??"";
   if(typeof category!=="string"||category.length>80)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"category"});
   const parse=(raw:string|undefined)=>{if(raw===undefined||raw==="")return null;if(typeof raw!=="string"||!/^([1-9][0-9]{0,11}|0)(\.[0-9]{1,2})?$/.test(raw))throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"amount"});const [a,b=""]=raw.split(".");return BigInt(a)*100n+BigInt((b+"00").slice(0,2));};
   const min=parse(filters.min),max=parse(filters.max);
   if(min!==null&&max!==null&&min>max)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"amount"});
-  return [year,branch,project,category,min?.toString()??null,max?.toString()??null] as const;
+  return [year,branch,project,category,min?.toString()??null,max?.toString()??null,department] as const;
  }
  async list(bearer:string,offsetInput?:string,statusInput="ALL",q="",filters:BudgetListFilters={}){
   const actor=await this.actor(bearer);
@@ -503,11 +504,14 @@ export class FinanceBudgetService{
    "AND ($6::text='' OR strpos(lower(budget_number),lower($6))>0 OR strpos(lower(budget_name),lower($6))>0 OR strpos(lower(COALESCE(project_label,'')),lower($6))>0) "+
    "AND ($7::uuid IS NULL OR financial_year_id=$7) AND ($8::uuid IS NULL OR branch_id=$8) AND ($9::uuid IS NULL OR project_ref=$9) "+
    "AND ($10::text='' OR category_label=$10) AND ($11::numeric IS NULL OR approved_ceiling_minor >= $11) AND ($12::numeric IS NULL OR approved_ceiling_minor <= $12) "+
+   "AND ($13::uuid IS NULL OR EXISTS(SELECT 1 FROM project pr WHERE pr.root_realm_id=finance_budget.root_realm_id AND pr.id=finance_budget.project_ref AND pr.branch_ref IS NOT DISTINCT FROM finance_budget.branch_id AND pr.department_ref=$13)) "+
    "ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET $2) "+
-   "SELECT p.\"budgetRef\",p.\"budgetNumber\",p.name,p.status,p.version,p.category,p.\"ceilingMinor\",p.\"branchRef\",p.\"periodStart\",p.\"periodEnd\",p.\"projectRef\",p.\"projectLabel\","+ 
+   "SELECT p.\"budgetRef\",p.\"budgetNumber\",p.name,p.status,p.version,p.category,p.\"ceilingMinor\",p.\"branchRef\",p.\"periodStart\",p.\"periodEnd\",p.\"projectRef\",p.\"projectLabel\",d.name AS \"departmentName\","+ 
    "COALESCE(m.utilized,0)::text AS \"utilizedMinor\",GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))::text AS \"committedOutstandingMinor\","+ 
    "(p.approved_ceiling_minor-GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))-COALESCE(m.utilized,0))::text AS \"availableMinor\" "+
-   "FROM page p LEFT JOIN movement m ON m.root_realm_id=p.root_realm_id AND m.budget_id=p.id ORDER BY p.created_at DESC,p.id DESC",
+   "FROM page p LEFT JOIN movement m ON m.root_realm_id=p.root_realm_id AND m.budget_id=p.id "+
+   "LEFT JOIN project pr ON pr.root_realm_id=p.root_realm_id AND pr.id=p.\"projectRef\" AND pr.branch_ref IS NOT DISTINCT FROM p.\"branchRef\" "+
+   "LEFT JOIN department d ON d.root_realm_id=p.root_realm_id AND d.id=pr.department_ref ORDER BY p.created_at DESC,p.id DESC",
    [actor.realmId,offset,scope.all,scope.branchRefs,statusInput,q.trim(),...selection]);
   return {budgets:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null};
  }
@@ -521,17 +525,19 @@ export class FinanceBudgetService{
   const rows=await this.db.query<{total:number;drafts:number;submitted:number;approved:number;
    returned:number;rejected:number;archived:number;totalCeilingMinor:string;
    allocatedMinor:string;committedOutstandingMinor:string;utilizedMinor:string;
-   availableMinor:string;overBudgetMinor:string;topProjects:{label:string;ceilingMinor:string;utilizedMinor:string}[]}>(
+   availableMinor:string;overBudgetMinor:string;topProjects:{label:string;ceilingMinor:string;utilizedMinor:string}[];departmentTotals:{label:string;ceilingMinor:string;utilizedMinor:string}[]}>(
    "WITH "+budgetMovementSql+","+
-   "fact AS(SELECT b.status,b.approved_ceiling_minor,b.project_ref,b.project_label,"+
+   "fact AS(SELECT b.status,b.approved_ceiling_minor,b.project_ref,b.project_label,d.id AS department_id,d.name AS department_name,"+
    "COALESCE(m.allocated,0) AS allocated,"+
    "GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0)) AS outstanding,"+
    "COALESCE(m.utilized,0) AS utilized "+
    "FROM finance_budget b LEFT JOIN movement m "+
    "ON m.budget_id=b.id AND m.root_realm_id=b.root_realm_id "+
+   "LEFT JOIN project pr ON pr.root_realm_id=b.root_realm_id AND pr.id=b.project_ref AND pr.branch_ref IS NOT DISTINCT FROM b.branch_id "+
+   "LEFT JOIN department d ON d.root_realm_id=b.root_realm_id AND d.id=pr.department_ref "+
    "WHERE b.root_realm_id=$1 AND ($2::boolean OR b.branch_id=ANY($3::uuid[])) "+
    "AND ($4::uuid IS NULL OR b.financial_year_id=$4) AND ($5::uuid IS NULL OR b.branch_id=$5) AND ($6::uuid IS NULL OR b.project_ref=$6) "+
-   "AND ($7::text='' OR b.category_label=$7) AND ($8::numeric IS NULL OR b.approved_ceiling_minor >= $8) AND ($9::numeric IS NULL OR b.approved_ceiling_minor <= $9)) "+
+   "AND ($7::text='' OR b.category_label=$7) AND ($8::numeric IS NULL OR b.approved_ceiling_minor >= $8) AND ($9::numeric IS NULL OR b.approved_ceiling_minor <= $9) AND ($10::uuid IS NULL OR d.id=$10)) "+
    "SELECT COUNT(*)::int AS total,"+
    "COUNT(*) FILTER(WHERE status='DRAFT')::int AS drafts,"+
    "COUNT(*) FILTER(WHERE status='SUBMITTED')::int AS submitted,"+
@@ -547,10 +553,11 @@ export class FinanceBudgetService{
    "FILTER(WHERE status='APPROVED'),0)::text AS \"availableMinor\","+
    "COALESCE(SUM(GREATEST(outstanding+utilized-approved_ceiling_minor,0)) "+
    "FILTER(WHERE status='APPROVED'),0)::text AS \"overBudgetMinor\", "+
-   "(SELECT COALESCE(jsonb_agg(jsonb_build_object('label',p.label,'ceilingMinor',p.ceiling::text,'utilizedMinor',p.used::text) ORDER BY p.ceiling DESC,p.label),'[]'::jsonb) FROM (SELECT COALESCE(MAX(project_label),'Linked project') AS label,SUM(approved_ceiling_minor) AS ceiling,SUM(utilized) AS used FROM fact WHERE status='APPROVED' AND project_ref IS NOT NULL GROUP BY project_ref ORDER BY ceiling DESC,project_ref LIMIT 8) p) AS \"topProjects\" "+
+   "(SELECT COALESCE(jsonb_agg(jsonb_build_object('label',p.label,'ceilingMinor',p.ceiling::text,'utilizedMinor',p.used::text) ORDER BY p.ceiling DESC,p.label),'[]'::jsonb) FROM (SELECT COALESCE(MAX(project_label),'Linked project') AS label,SUM(approved_ceiling_minor) AS ceiling,SUM(utilized) AS used FROM fact WHERE status='APPROVED' AND project_ref IS NOT NULL GROUP BY project_ref ORDER BY ceiling DESC,project_ref LIMIT 8) p) AS \"topProjects\", "+
+   "(SELECT COALESCE(jsonb_agg(jsonb_build_object('label',t.label,'ceilingMinor',t.ceiling::text,'utilizedMinor',t.used::text) ORDER BY t.ceiling DESC,t.label),'[]'::jsonb) FROM (SELECT COALESCE(MAX(department_name),'Unmapped / general') AS label,SUM(approved_ceiling_minor) AS ceiling,SUM(utilized) AS used FROM fact WHERE status='APPROVED' GROUP BY department_id) t) AS \"departmentTotals\" "+
    "FROM fact",[actor.realmId,scope.all,scope.branchRefs,...selection]);
-  const {topProjects,...cards}=rows.rows[0];
-  return {cards,topProjects,explanation:
+  const {topProjects,departmentTotals,...cards}=rows.rows[0];
+  return {cards,topProjects,departmentTotals,explanation:
    "Approved ceilings and allocations are authorizations, not received funds. Utilized is matched original posted expense only."};
  }
  async options(bearer:string){
@@ -566,7 +573,11 @@ export class FinanceBudgetService{
    "AND category='EXPENSE' ORDER BY name,code LIMIT 100",[actor.realmId]);
   const scope=await this.branches.financeReportScope(bearer,"finance.budgets.view");
   const projects=await financeProjectOptions(this.db,actor.realmId,scope);
-  return {years:years.rows,branches,categories:categories.rows,projects};
+  // Only expose department labels linked to budgets already visible in the finance scope.
+  const departments=await this.db.query<{ref:string;label:string}>(
+   "SELECT DISTINCT d.id AS ref,d.name AS label FROM finance_budget b JOIN project pr ON pr.root_realm_id=b.root_realm_id AND pr.id=b.project_ref AND pr.branch_ref IS NOT DISTINCT FROM b.branch_id JOIN department d ON d.root_realm_id=b.root_realm_id AND d.id=pr.department_ref WHERE b.root_realm_id=$1 AND ($2::boolean OR b.branch_id=ANY($3::uuid[])) ORDER BY label,ref",
+   [actor.realmId,scope.all,scope.branchRefs]);
+  return {years:years.rows,branches,categories:categories.rows,projects,departments:departments.rows};
  }
  async commandStatus(bearer:string,keyInput:string){
   const actor=await this.actor(bearer);

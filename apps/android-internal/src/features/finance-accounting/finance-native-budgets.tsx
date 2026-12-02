@@ -11,7 +11,7 @@ type Year={yearRef:string;name:string;status:string;startOn:string;endOn:string}
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Branch={branchRef:string;name:string;version:number};
 type Budget={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
- category:string;ceilingMinor:string;periodStart:string;periodEnd:string;projectLabel?:string|null;utilizedMinor?:string;committedOutstandingMinor?:string;availableMinor?:string};
+ category:string;ceilingMinor:string;periodStart:string;periodEnd:string;projectLabel?:string|null;departmentName?:string|null;utilizedMinor?:string;committedOutstandingMinor?:string;availableMinor?:string};
 type Detail={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
  category:string;ceilingMinor:string;financialYearRef:string;branchRef:string|null;projectRef?:string|null;projectLabel?:string|null;
  start:string;end:string;allocatedMinor:string;committedOutstandingMinor:string;
@@ -29,12 +29,14 @@ const key=()=>Crypto.randomUUID();
 export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialProjectRef}:{
  token:string;canManage:boolean;onExit:()=>void;onExpired:()=>void;initialProjectRef?:string}){
  const [list,setList]=useState<Budget[]>([]);
+ const [departmentTotals,setDepartmentTotals]=useState<{label:string;ceilingMinor:string;utilizedMinor:string}[]>([]);
  const [topProjects,setTopProjects]=useState<{label:string;ceilingMinor:string;utilizedMinor:string}[]>([]);
  const overviewGeneration=useRef(0);
  const [overview,setOverview]=useState<{total:number;approved:number;submitted:number;
   totalCeilingMinor:string;committedOutstandingMinor:string;allocatedMinor:string;
   utilizedMinor:string;availableMinor:string;overBudgetMinor:string}|null>(null);
  const [year,setYear]=useState<Year[]>([]),[branches,setBranches]=useState<Branch[]>([]),[projects,setProjects]=useState<ProjectChoice[]>([]);
+ const [departments,setDepartments]=useState<{ref:string;label:string}[]>([]);
  const [categories,setCategories]=useState<{code:string;name:string}[]>([]);
  const [selected,setSelected]=useState<Detail|null>(null);
  const [editorOpen,setEditorOpen]=useState(false),[listLoading,setListLoading]=useState(false);
@@ -48,7 +50,7 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialPr
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
  const listGeneration=useRef(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
- const [selection,setSelectionFilters]=useState({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});
+ const [selection,setSelectionFilters]=useState({yearRef:"",branchRef:"",projectRef:"",departmentRef:"",category:"",min:"",max:""});
  const updateFilter=(key:keyof typeof selection,value:string)=>{setOffset(0);setSelectionFilters(v=>({...v,[key]:value,...(key==="branchRef"?{projectRef:""}:{})}));};
  const fail=(e:unknown)=>{setError(problem(e));
   if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
@@ -64,20 +66,20 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialPr
  },[token,offset,statusFilter,appliedQuery,selection,onExpired]);
  useEffect(()=>{void load();},[load]);
  const loadOverview=useCallback(async()=>{
-  const generation=++overviewGeneration.current;setOverview(null);setTopProjects([]);
+  const generation=++overviewGeneration.current;setOverview(null);setTopProjects([]);setDepartmentTotals([]);
   try{
-   const result=await request<{cards:NonNullable<typeof overview>;topProjects?:{label:string;ceilingMinor:string;utilizedMinor:string}[]}>(token,
+   const result=await request<{cards:NonNullable<typeof overview>;topProjects?:{label:string;ceilingMinor:string;utilizedMinor:string}[];departmentTotals?:{label:string;ceilingMinor:string;utilizedMinor:string}[]}>(token,
     "/api/finance-accounting/budgets/dashboard?"+new URLSearchParams(selection).toString());
-   if(generation===overviewGeneration.current){setOverview(result.cards);setTopProjects(result.topProjects??[]);}
+   if(generation===overviewGeneration.current){setOverview(result.cards);setTopProjects(result.topProjects??[]);setDepartmentTotals(result.departmentTotals??[]);}
   }catch(e){if(generation===overviewGeneration.current)fail(e);}
  },[token,onExpired,selection]);
  useEffect(()=>{void loadOverview();},[loadOverview]);
  useEffect(()=>{let alive=true;void(async()=>{
   try{
-   const x=await request<{years:Year[];branches:Branch[];categories:{code:string;name:string}[];projects?:ProjectChoice[]}>(token,
+   const x=await request<{years:Year[];branches:Branch[];categories:{code:string;name:string}[];projects?:ProjectChoice[];departments?:{ref:string;label:string}[]}>(token,
     "/api/finance-accounting/budgets/options");
    if(alive){
-     setYear(x.years);setBranches(x.branches);setCategories(x.categories);const eligible=Array.isArray(x.projects)?x.projects:[];setProjects(eligible);
+     setYear(x.years);setBranches(x.branches);setCategories(x.categories);const eligible=Array.isArray(x.projects)?x.projects:[];setProjects(eligible);setDepartments(Array.isArray(x.departments)?x.departments:[]);
      if(canManage&&initialProjectRef){
        const project=eligible.find(p=>p.value===initialProjectRef),branch=project?.branchRef?x.branches.find(b=>b.branchRef===project.branchRef):undefined;
        if(project&&(!project.branchRef||branch)){
@@ -190,17 +192,18 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired,initialPr
     <Text style={s.heading}>Budget utilization</Text><View accessibilityRole="progressbar" accessibilityLabel="Posted budget utilization" accessibilityValue={{min:0,max:100,now:Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}} style={{height:10,borderRadius:5,backgroundColor:"#E2E8F0",overflow:"hidden"}}><View style={{height:10,backgroundColor:"#16A34A",width:`${Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}%`}}/></View><Text style={s.muted}>{budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)===null?"No valid approved ceiling":money(overview.utilizedMinor)+" utilized of "+money(overview.totalCeilingMinor)+" approved"}</Text>
    </Card>}
    {overview&&<Card title="Top projects by approved budget">{topProjects.length?topProjects.map((x,i)=><View key={i}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved linked project budgets in this selection.</Text>}</Card>}
+   {!editorOpen&&overview&&<Card title="Budget by Department">{departmentTotals.length?departmentTotals.map((x,i)=><View key={i} style={s.card}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved department budgets in this selection.</Text>}<Text style={s.muted}>Current mapped project department; unmapped budgets remain separate.</Text></Card>}
    {canManage&&!editorOpen&&<Action label="+ Create Project Budget" disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setForm(clear());setEditorOpen(true);}}/>}
    {editorOpen&&<Action label="Back to budgets" secondary disabled={busy||Boolean(pending)} onPress={()=>{setSelected(null);setEditorOpen(false);}}/>}
    {!editorOpen&&<Card title="Existing budgets">
     <Action label="Refresh budgets" secondary onPress={()=>{void load();void loadOverview();}}/>
-    <Field label="Search budgets" value={query} onChange={v=>setQuery(v.slice(0,80))} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Options label="Financial year" value={selection.yearRef} options={[{ref:"",label:"All"},...year.map(x=>({ref:x.yearRef,label:x.name}))]} onChange={v=>updateFilter("yearRef",v)}/><Options label="Branch" value={selection.branchRef} options={[{ref:"",label:"All"},...branches.map(x=>({ref:x.branchRef,label:x.name}))]} onChange={v=>updateFilter("branchRef",v)}/><Options label="Project" value={selection.projectRef} options={[{ref:"",label:"All"},...projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=>({ref:x.value,label:x.label}))]} onChange={v=>updateFilter("projectRef",v)}/><Options label="Expense category" value={selection.category} options={[{ref:"",label:"All"},...categories.map(x=>({ref:x.code,label:x.name}))]} onChange={v=>updateFilter("category",v)}/><Field label="Min budget (₹)" value={selection.min} onChange={v=>updateFilter("min",v.slice(0,15))} keyboardType="decimal-pad"/><Field label="Max budget (₹)" value={selection.max} onChange={v=>updateFilter("max",v.slice(0,15))} keyboardType="decimal-pad"/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});}}/>
+    <Field label="Search budgets" value={query} onChange={v=>setQuery(v.slice(0,80))} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Options label="Financial year" value={selection.yearRef} options={[{ref:"",label:"All"},...year.map(x=>({ref:x.yearRef,label:x.name}))]} onChange={v=>updateFilter("yearRef",v)}/><Options label="Branch" value={selection.branchRef} options={[{ref:"",label:"All"},...branches.map(x=>({ref:x.branchRef,label:x.name}))]} onChange={v=>updateFilter("branchRef",v)}/><Options label="Project" value={selection.projectRef} options={[{ref:"",label:"All"},...projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=>({ref:x.value,label:x.label}))]} onChange={v=>updateFilter("projectRef",v)}/><Options label="Department" value={selection.departmentRef} options={[{ref:"",label:"All departments"},...departments]} onChange={v=>updateFilter("departmentRef",v)}/><Options label="Expense category" value={selection.category} options={[{ref:"",label:"All"},...categories.map(x=>({ref:x.code,label:x.name}))]} onChange={v=>updateFilter("category",v)}/><Field label="Min budget (₹)" value={selection.min} onChange={v=>updateFilter("min",v.slice(0,15))} keyboardType="decimal-pad"/><Field label="Max budget (₹)" value={selection.max} onChange={v=>updateFilter("max",v.slice(0,15))} keyboardType="decimal-pad"/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",departmentRef:"",category:"",min:"",max:""});}}/>
     {listLoading&&<Text style={s.muted}>Loading budgets…</Text>}
     {!listLoading&&list.map(x=><Pressable accessibilityRole="button" key={x.budgetRef} style={s.card}
       disabled={busy||Boolean(pending)} onPress={()=>void open(x.budgetRef)}>
      <Text style={s.heading}>{x.budgetNumber} · {x.name}</Text>
      <Text style={s.text}>{categories.find(c=>c.code===x.category)?.name??x.category} · {money(x.ceilingMinor)}</Text>
-     <Text style={s.muted}>{x.periodStart} to {x.periodEnd} · {x.status}</Text><Text style={s.text}>Project: {x.projectLabel??"General budget"}</Text><Text style={s.text}>Utilized {money(x.utilizedMinor)} · Committed {money(x.committedOutstandingMinor)}</Text><Text style={s.text}>Available {money(x.availableMinor)}</Text>
+     <Text style={s.muted}>{x.periodStart} to {x.periodEnd} · {x.status}</Text><Text style={s.text}>Project: {x.projectLabel??"General budget"}</Text><Text style={s.muted}>Department: {x.departmentName??"Unmapped"}</Text><Text style={s.text}>Utilized {money(x.utilizedMinor)} · Committed {money(x.committedOutstandingMinor)}</Text><Text style={s.text}>Available {money(x.availableMinor)}</Text>
     </Pressable>)}
     {!list.length&&<Text style={s.muted}>No original Foundation budgets.</Text>}
     <View style={s.row}>
