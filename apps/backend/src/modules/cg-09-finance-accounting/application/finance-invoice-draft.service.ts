@@ -387,7 +387,7 @@ export class FinanceInvoiceDraftService{
   return {cards:rows.rows[0],monthly:monthly.rows,
    explanation:"Invoice face value is not paid income. Verified receipts are separately linked to original reconciled bank journals."};
  }
- async list(bearer:string,offsetInput?:string,statusInput?:string,q=""){
+ async list(bearer:string,offsetInput?:string,statusInput?:string,q="",filters:{branchRef?:string;from?:string;to?:string;paymentStatus?:string}={}){
   const actor=await this.owner(bearer);
   const scope=await this.branches.financeReportScope(bearer,"finance.invoices.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
@@ -398,17 +398,23 @@ export class FinanceInvoiceDraftService{
    return reject("FINANCE_INVOICE_FILTER_INVALID","status");
   if(typeof q!=="string"||q.length>80)return reject("FINANCE_INVOICE_FILTER_INVALID","q");
   const chosen=statusInput&&statusInput!=="ALL"?statusInput:null;
+  const branch=filters.branchRef?ref(filters.branchRef,"branchRef"):null;
+  const from=filters.from?day(filters.from,"from"):null,to=filters.to?day(filters.to,"to"):null;
+  const payment=filters.paymentStatus||null;
+  if((from&&to&&from>to)||(payment&&!["UNPAID","PARTIAL","PAID"].includes(payment)))return reject("FINANCE_INVOICE_FILTER_INVALID");
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{invoiceRef:string;invoiceNumber:string;
    createdAt:Date;invoiceDate:string|null;dueDate:string|null;category:string|null;
-   counterpartyName:string|null;totalMinor:string|null;status:string;version:number}>(
+   counterpartyName:string|null;totalMinor:string|null;status:string;version:number;receivedMinor:string;paymentStatus:string}>(
    "SELECT i.id AS \"invoiceRef\",i.invoice_number AS \"invoiceNumber\","+
    "i.created_at AS \"createdAt\",i.invoice_date::text AS \"invoiceDate\","+
    "i.due_date::text AS \"dueDate\",i.category_label AS category,"+
    "i.counterparty_name AS \"counterpartyName\",i.total_minor::text AS \"totalMinor\","+
    "CASE WHEN c.invoice_id IS NOT NULL THEN 'REVERSED' "+
    "WHEN n.invoice_id IS NOT NULL THEN 'CREDITED' ELSE i.status END AS status,"+
-   "i.version FROM finance_invoice i "+
+   "i.version,COALESCE(r.paid_minor,0)::text AS \"receivedMinor\", "+
+   "CASE WHEN i.status<>'ISSUED' OR c.invoice_id IS NOT NULL OR n.invoice_id IS NOT NULL THEN 'NOT_APPLICABLE' WHEN COALESCE(r.paid_minor,0)=0 THEN 'UNPAID' WHEN r.paid_minor=i.total_minor THEN 'PAID' WHEN r.paid_minor<i.total_minor THEN 'PARTIAL' ELSE 'REVIEW_REQUIRED' END AS \"paymentStatus\" FROM finance_invoice i "+
+   "LEFT JOIN LATERAL (SELECT SUM(amount_minor) AS paid_minor FROM finance_invoice_receipt WHERE root_realm_id=i.root_realm_id AND invoice_id=i.id) r ON true "+
    "LEFT JOIN finance_invoice_posted_cancellation c "+
    "ON c.invoice_id=i.id AND c.root_realm_id=i.root_realm_id "+
    "LEFT JOIN finance_invoice_credit_note n "+
@@ -422,8 +428,10 @@ export class FinanceInvoiceDraftService{
    "($3 NOT IN('REVERSED','CREDITED') AND i.status=$3 "+
    "AND c.invoice_id IS NULL AND n.invoice_id IS NULL)) "+
    "AND ($6::text='' OR strpos(lower(i.invoice_number),lower($6))>0 OR strpos(lower(COALESCE(i.counterparty_name,'')),lower($6))>0 OR strpos(lower(COALESCE(i.category_label,'')),lower($6))>0) "+
+   "AND ($7::uuid IS NULL OR i.branch_id=$7) AND ($8::date IS NULL OR i.invoice_date>=$8) AND ($9::date IS NULL OR i.invoice_date<=$9) "+
+   "AND ($10::text IS NULL OR (i.status='ISSUED' AND c.invoice_id IS NULL AND n.invoice_id IS NULL AND (($10='UNPAID' AND COALESCE(r.paid_minor,0)=0) OR ($10='PARTIAL' AND r.paid_minor>0 AND r.paid_minor<i.total_minor) OR ($10='PAID' AND i.total_minor>0 AND r.paid_minor=i.total_minor)))) "+
    "ORDER BY i.created_at DESC,i.id DESC LIMIT 41 OFFSET $2",
-   [actor.realmId,offset,chosen,scope.all,scope.branchRefs,q.trim()]);
+   [actor.realmId,offset,chosen,scope.all,scope.branchRefs,q.trim(),branch,from,to,payment]);
   return {invoices:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null};
  }
  async detail(bearer:string,invoiceInput:string){

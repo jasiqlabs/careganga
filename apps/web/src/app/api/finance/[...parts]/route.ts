@@ -182,6 +182,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
   if(!["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].includes(filter))
    return NextResponse.json({message:"Choose a supported invoice status tab."},{status:400});
   target.searchParams.set("status",filter);
+  for(const key of ["branchRef","from","to","paymentStatus"]){const value=request.nextUrl.searchParams.get(key);if(!value)continue;if((key==="branchRef"&&!UUID.test(value))||(["from","to"].includes(key)&&!/^\d{4}-\d{2}-\d{2}$/.test(value))||(key==="paymentStatus"&&!["UNPAID","PARTIAL","PAID"].includes(value)))return NextResponse.json({message:"Choose valid invoice filters."},{status:400});target.searchParams.set(key,value);}
   const q=request.nextUrl.searchParams.get("q")??"";if(q.length>80)return NextResponse.json({message:"Use a shorter invoice search."},{status:400});target.searchParams.set("q",q);
   const offset=request.nextUrl.searchParams.get("offset")??"0";
   if(!/^(0|[1-9][0-9]{0,4})$/.test(offset))

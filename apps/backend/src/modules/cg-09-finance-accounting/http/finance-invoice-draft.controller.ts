@@ -13,7 +13,7 @@ export class FinanceInvoiceDraftController{
  dashboard(@Headers("authorization")bearer:string){return this.service.dashboard(bearer);}
  @Get("drafts")
  list(@Headers("authorization")bearer:string,@Query("offset")offset?:string,
-  @Query("status")status?:string,@Query("q")q?:string){return this.service.list(bearer,offset,status,q);}
+  @Query("status")status?:string,@Query("q")q?:string,@Query("branchRef")branchRef?:string,@Query("from")from?:string,@Query("to")to?:string,@Query("paymentStatus")paymentStatus?:string){return this.service.list(bearer,offset,status,q,{branchRef,from,to,paymentStatus});}
 
  @Post("drafts")
  create(@Headers("authorization")bearer:string,@Body()body:unknown){

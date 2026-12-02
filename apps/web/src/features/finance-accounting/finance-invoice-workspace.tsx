@@ -6,7 +6,7 @@ import {FinanceInvoiceReceiptTools} from "./finance-invoice-receipt-tools";
 import {FinanceInvoiceAdjustmentTools} from "./finance-invoice-adjustment-tools";
 type Stage="INFO"|"ITEMS"|"PAYMENT"|"REVIEW";
 type Invoice={invoiceRef:string;invoiceNumber:string;status:string;version:number;
- counterpartyName:string|null;totalMinor:string|null;invoiceDate:string|null};
+ counterpartyName:string|null;totalMinor:string|null;invoiceDate:string|null;dueDate?:string|null;category?:string|null;receivedMinor?:string;paymentStatus?:string};
 type Account={accountRef:string;name:string;code:string;category:string;branchName:string|null};
 type Dashboard={cards:{total:number;drafts:number;pending:number;approved:number;
  issued:number;rejected:number;returned:number;paidVerified:number;partiallyPaid:number;
@@ -65,6 +65,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  const [busy,setBusy]=useState(false);
  const [offset,setOffset]=useState(0);
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
+ const [registerFilters,setRegisterFilters]=useState({branchRef:"",from:"",to:"",paymentStatus:""});
+ const updateRegisterFilter=(k:keyof typeof registerFilters,v:string)=>{setOffset(0);setRegisterFilters(old=>({...old,[k]:v}));};
  const listGeneration=useRef(0);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [pending,setPending]=useState<{key:string;url:string;method:string;body:unknown}|null>(null);
@@ -95,14 +97,13 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   setRefreshVersion(n=>n+1);
   const generation=++listGeneration.current;setError("");
   try{
-   const req=await fetch("/api/finance/invoices/drafts?offset="+offset+
-    "&status="+encodeURIComponent(filter)+"&q="+encodeURIComponent(appliedQuery),{cache:"no-store"});
+   const req=await fetch("/api/finance/invoices/drafts?"+new URLSearchParams({offset:String(offset),status:filter,q:appliedQuery,...registerFilters}),{cache:"no-store"});
    if(!req.ok)throw Error(await errorFor(req));
    const value=await req.json() as {invoices?:Invoice[];nextOffset?:number|null};
    if(!Array.isArray(value.invoices))throw Error("Original invoices could not be verified.");
    if(generation===listGeneration.current){setRows(value.invoices);setNextOffset(value.nextOffset??null);}
   }catch(e){if(generation===listGeneration.current){setError(errorMessage(e));setRows([]);}}
- },[offset,filter,appliedQuery]);
+ },[offset,filter,appliedQuery,registerFilters]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{
   let live=true;
@@ -481,13 +482,13 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      aria-current={filter===key?"page":undefined}
      onClick={()=>{setFilter(key);setOffset(0);}}>{label}</button>)}
   </div>}
-  {(!editorOpen||!canManage)&&<form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");}}>Reset</button></div></form>}
+  {(!editorOpen||!canManage)&&<form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Branch<select value={registerFilters.branchRef} onChange={e=>updateRegisterFilter("branchRef",e.target.value)}><option value="">All permitted branches</option>{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label>{(["from","to"] as const).map(k=><label className="cg-fin-field" key={k}>{k==="from"?"Invoice date from":"Invoice date to"}<input type="date" value={registerFilters[k]} onChange={e=>updateRegisterFilter(k,e.target.value)}/></label>)}<label className="cg-fin-field">Verified receipt status<select value={registerFilters.paymentStatus} onChange={e=>updateRegisterFilter("paymentStatus",e.target.value)}><option value="">All</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partially paid</option><option value="PAID">Paid</option></select></label><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");setRegisterFilters({branchRef:"",from:"",to:"",paymentStatus:""});}}>Reset</button></div></form>}
   {(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
-   <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Counterparty</th>
-    <th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>
-    {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td>
-     <td>{v.counterpartyName??"Not yet submitted"}</td>
-     <td>{format(v.totalMinor)}</td><td>{v.status==="ISSUED"?"Issued — not proof of payment":v.status==="CREDITED"?"Credited — history kept":v.status}</td>
+   <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Due date</th><th>Counterparty</th><th>Category</th>
+    <th>Total</th><th>Verified receipts</th><th>Invoice status</th><th>Payment status</th><th>Action</th></tr></thead><tbody>
+    {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td><td>{v.dueDate??"—"}</td>
+     <td>{v.counterpartyName??"Not yet submitted"}</td><td>{v.category??"—"}</td>
+     <td>{format(v.totalMinor)}</td><td>{format(v.receivedMinor??null)}</td><td>{v.status}</td><td>{v.paymentStatus==="NOT_APPLICABLE"?"—":v.paymentStatus?.replaceAll("_"," ")??"Unavailable"}</td>
      <td><button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>void openInvoice(v)}>Open</button></td></tr>)}
    </tbody></table>
    {!rows.length&&!error&&<p className="cg-fin-empty">No invoices match the selected filters.</p>}

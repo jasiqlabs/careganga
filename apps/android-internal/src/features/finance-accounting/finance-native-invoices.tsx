@@ -17,7 +17,7 @@ type InvoiceDashboard={cards:{total:number;drafts:number;pending:number;approved
  issued:number;rejected:number;returned:number;paidVerified:number;partiallyPaid:number;
  issuedMinor:string;receivedVerifiedMinor:string};monthly:{month:string;count:number}[];explanation:string};
 type Invoice={invoiceRef:string;invoiceNumber:string;status:string;version:number;
- counterpartyName:string|null;invoiceDate:string|null;totalMinor:string|null};
+ counterpartyName:string|null;invoiceDate:string|null;totalMinor:string|null;dueDate?:string|null;category?:string|null;receivedMinor?:string;paymentStatus?:string};
 type Detail={invoiceRef:string;invoiceNumber:string;status:string;version:number;
  draft:{info?:Record<string,unknown>;items?:Record<string,unknown>;payment?:Record<string,unknown>}};
 type Year={yearRef:string;name:string;status:string};
@@ -91,6 +91,8 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
   [notice,setNotice]=useState("");
  const [offset,setOffset]=useState(0);
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
+ const [registerFilters,setRegisterFilters]=useState({branchRef:"",from:"",to:"",paymentStatus:""});
+ const updateRegisterFilter=(k:keyof typeof registerFilters,v:string)=>{setOffset(0);setRegisterFilters(old=>({...old,[k]:v}));};
  const listGeneration=useRef(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
  const [next,setNext]=useState<number|null>(null);
@@ -99,11 +101,11 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
   const generation=++listGeneration.current;setError("");
   try{
    const result=await request<{invoices:Invoice[];nextOffset:number|null}>(token,
-    "/api/finance-accounting/invoices/drafts?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}).toString());
+    "/api/finance-accounting/invoices/drafts?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...registerFilters}).toString());
    if(!Array.isArray(result.invoices))throw Error("UNKNOWN");
    if(generation===listGeneration.current){setList(result.invoices);setNext(result.nextOffset);}
   }catch(e){if(generation===listGeneration.current){setError(problem(e));expire(e);}}
- },[token,offset,statusFilter,appliedQuery,onExpired]);
+ },[token,offset,statusFilter,appliedQuery,registerFilters,onExpired]);
  useEffect(()=>{void load();},[load]);
  const loadDashboard=useCallback(async()=>{
   try{
@@ -335,12 +337,12 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
    {editorOpen&&<Action label="Back to invoices" secondary disabled={busy||Boolean(pending)} onPress={()=>{setEditorOpen(false);setCurrent(null);}}/>}
    <Card title="Invoice register">
     <Action label="Refresh invoices" secondary onPress={()=>{void load();void loadDashboard();}}/>
-    <Field label="Search invoices" value={query} onChange={setQuery} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}/>
+    <Options label="Branch" value={registerFilters.branchRef} options={[{ref:"",label:"All permitted branches"},...branches.map(b=>({ref:b.branchRef,label:b.name}))]} onChange={v=>updateRegisterFilter("branchRef",v)}/><Field label="Invoice date from (YYYY-MM-DD)" value={registerFilters.from} onChange={v=>updateRegisterFilter("from",v)}/><Field label="Invoice date to (YYYY-MM-DD)" value={registerFilters.to} onChange={v=>updateRegisterFilter("to",v)}/><Options label="Verified receipt status" value={registerFilters.paymentStatus} options={[{ref:"",label:"All"},{ref:"UNPAID",label:"Unpaid"},{ref:"PARTIAL",label:"Partially paid"},{ref:"PAID",label:"Paid"}]} onChange={v=>updateRegisterFilter("paymentStatus",v)}/><Field label="Search invoices" value={query} onChange={setQuery} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","RETURNED","REJECTED","APPROVED","POSTED","ISSUED","REVERSED","CREDITED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setRegisterFilters({branchRef:"",from:"",to:"",paymentStatus:""});}}/>
     {list.map(v=><Pressable key={v.invoiceRef} accessibilityRole="button"
      disabled={busy||Boolean(pending)} onPress={()=>void open(v)} style={s.card}>
      <Text style={s.heading}>{v.invoiceNumber}</Text>
      <Text style={s.text}>{v.counterpartyName??"Incomplete draft"} · {money(v.totalMinor)}</Text>
-     <Text style={s.muted}>{v.status==="ISSUED"?"Issued, not proof of payment":v.status}</Text>
+     <Text style={s.muted}>{v.category??"Category not set"} · Due {v.dueDate??"Not set"}</Text><Text style={s.muted}>{v.status==="ISSUED"?"Issued":v.status}{v.paymentStatus&&v.paymentStatus!=="NOT_APPLICABLE"?" · "+v.paymentStatus.replaceAll("_"," "):""}</Text>{v.receivedMinor!==undefined&&<Text style={s.text}>Verified receipts {money(v.receivedMinor)}</Text>}
     </Pressable>)}
     {!list.length&&<Text style={s.muted}>No original invoices saved yet.</Text>}
     <View style={s.row}>
