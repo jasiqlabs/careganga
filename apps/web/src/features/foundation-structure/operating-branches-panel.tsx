@@ -60,6 +60,7 @@ type Branch = {
   managerName: string;
 };
 
+type BranchDirectoryAnalytics={stateCount:number;stateSummary:{value:string;label:string;total:number}[];districtOptions:{value:string;label:string;stateRef:string}[];managerOptions:{value:string;label:string}[];staffCount:number|null;};
 type BranchTotals = {
   total: number;
   active: number;
@@ -185,7 +186,8 @@ export function OperatingBranchesPanel({
   const [stateFilter, setStateFilter] = useState("ALL");
   const [districtFilter, setDistrictFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
-  const [regionFilter, setRegionFilter] = useState("ALL");
+  const [appliedFilters,setAppliedFilters]=useState({type:"ALL",state:"ALL",district:"ALL",manager:"ALL",from:"",to:""});
+  const [analytics,setAnalytics]=useState<BranchDirectoryAnalytics|null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [managerFilter, setManagerFilter] = useState("ALL");
@@ -255,18 +257,19 @@ export function OperatingBranchesPanel({
         nextOffset: number | null;
         totals: BranchTotals;
         branchTypes: BranchTypeSummary[];
-      }>(
+      } & BranchDirectoryAnalytics>(
         "/operating-branches?offset=" +
           offset +
           (filter !== "ALL" ? "&status=" + encodeURIComponent(filter) : "") +
-          (searchApplied ? "&search=" + encodeURIComponent(searchApplied) : "")
+          (searchApplied ? "&search=" + encodeURIComponent(searchApplied) : "") +
+          Object.entries(appliedFilters).filter(([,value])=>value&&value!=="ALL").map(([key,value])=>"&"+key+"="+encodeURIComponent(value)).join("")
       );
       setRows((prev) => (offset === 0 ? result.branches : [...prev, ...result.branches]));
       setTotals(result.totals);
-      setBranchTypes(result.branchTypes);
+      setBranchTypes(result.branchTypes);setAnalytics(result);
       setNext(result.nextOffset);
     },
-    [statusFilter, searchApplied]
+    [statusFilter, searchApplied,appliedFilters]
   );
 
   useEffect(() => {
@@ -274,7 +277,7 @@ export function OperatingBranchesPanel({
     void load(0)
       .catch(() => {
         if (live) {
-          setRows([]);
+          setRows([]);setTotals(null);setAnalytics(null);setBranchTypes([]);
           setError("Operating branches cannot be verified.");
         }
       })
@@ -426,61 +429,11 @@ export function OperatingBranchesPanel({
     { value: "CLOSED", label: "Closed" }
   ];
 
-  const stateOptions: DropdownOption[] = useMemo(() => {
-    const uniqueStates = Array.from(
-      new Set(rows.map((r) => r.areaName.split(",").pop()?.trim() || r.areaName).filter(Boolean))
-    );
-    return [
-      { value: "ALL", label: "All States" },
-      ...uniqueStates.map((s) => ({ value: s, label: s }))
-    ];
-  }, [rows]);
-
-  const districtOptions: DropdownOption[] = useMemo(() => {
-    const uniqueDistricts = Array.from(
-      new Set(rows.map((r) => r.areaName.split(",")[0]?.trim() || r.areaName).filter(Boolean))
-    );
-    return [
-      { value: "ALL", label: stateFilter === "ALL" ? "Select a state first" : "All Districts" },
-      ...uniqueDistricts.map((d) => ({ value: d, label: d }))
-    ];
-  }, [rows, stateFilter]);
-
-  const typeOptions: DropdownOption[] = useMemo(() => {
-    const types = Array.from(new Set(rows.map((r) => r.branchType).filter(Boolean)));
-    return [
-      { value: "ALL", label: "All Types" },
-      ...types.map((t) => ({ value: t, label: t }))
-    ];
-  }, [rows]);
-
-  const regionOptions: DropdownOption[] = [
-    { value: "ALL", label: "All Regions" },
-    { value: "NORTH_EAST", label: "North-East Region" },
-    { value: "EAST", label: "East Region" },
-    { value: "WEST", label: "West Region" },
-    { value: "SOUTH", label: "South Region" }
-  ];
-
-  const managerDropdownOptions: DropdownOption[] = useMemo(() => {
-    return [
-      { value: "ALL", label: "All Managers" },
-      ...managers.map((m) => ({ value: m.value, label: m.label }))
-    ];
-  }, [managers]);
-
-  // Filtered rows for client-side state/district/type refinements
-  const filteredRows = useMemo(() => {
-    return rows.filter((r) => {
-      if (typeFilter !== "ALL" && r.branchType !== typeFilter) return false;
-      if (stateFilter !== "ALL" && !r.areaName.toLowerCase().includes(stateFilter.toLowerCase())) return false;
-      if (districtFilter !== "ALL" && !r.areaName.toLowerCase().includes(districtFilter.toLowerCase())) return false;
-      if (dateFrom && r.openingDate && r.openingDate < dateFrom) return false;
-      if (dateTo && r.openingDate && r.openingDate > dateTo) return false;
-      return true;
-    });
-  }, [rows, typeFilter, stateFilter, districtFilter, dateFrom, dateTo]);
-
+  const stateOptions: DropdownOption[] = [{value:"ALL",label:"All States"},...(analytics?.stateSummary??[]).map(({value,label})=>({value,label}))];
+  const districtOptions: DropdownOption[] = [{value:"ALL",label:stateFilter==="ALL"?"Select a state first":"All Districts"},...(analytics?.districtOptions??[]).filter(d=>d.stateRef===stateFilter).map(({value,label})=>({value,label}))];
+  const typeOptions: DropdownOption[] = [{value:"ALL",label:"All Types"},...branchTypes.map(t=>({value:t.name,label:t.name}))];
+  const managerDropdownOptions: DropdownOption[] = [{value:"ALL",label:"All Managers"},...(analytics?.managerOptions??[])];
+  const filteredRows=rows;
   // Donut chart calculations
   const totalBranchesCount = totals?.total || rows.length || 0;
   const activeCount = totals?.active ?? rows.filter((r) => r.status === "ACTIVE").length;
@@ -491,15 +444,7 @@ export function OperatingBranchesPanel({
   const inactivePct = totalBranchesCount ? Math.round((inactiveCount / totalBranchesCount) * 100) : 0;
   const closedPct = totalBranchesCount ? Math.round((closedCount / totalBranchesCount) * 100) : 0;
 
-  // States summary calculation
-  const statesSummary = useMemo(() => {
-    const map: Record<string, number> = {};
-    rows.forEach((r) => {
-      const state = r.areaName.split(",").pop()?.trim() || "West Bengal";
-      map[state] = (map[state] || 0) + 1;
-    });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [rows]);
+  const statesSummary=(analytics?.stateSummary??[]).slice(0,5).map(s=>[s.label,s.total] as const);
 
   // If + Add New Branch is clicked, toggle the 7-stage wizard
   if (isWizardOpen) {
@@ -584,7 +529,7 @@ export function OperatingBranchesPanel({
               </span>
             </div>
             <h1 className="cg-hero-name">{selected.branchName}</h1>
-            <span className="cg-hero-type">{selected.branchType || "Regional Office"}</span>
+            <span className="cg-hero-type">{selected.branchType || "Unspecified"}</span>
             <p className="cg-hero-quote">“Empowering Communities for a Better Tomorrow”</p>
 
             {canManage && (
@@ -830,7 +775,7 @@ export function OperatingBranchesPanel({
                 <tr>
                   <td className="cg-info-label">Branch Type</td>
                   <td className="cg-info-separator">:</td>
-                  <td className="cg-info-value">{selected.branchType || "Regional Office"}</td>
+                  <td className="cg-info-value">{selected.branchType || "Unspecified"}</td>
                 </tr>
                 <tr>
                   <td className="cg-info-label">State</td>
@@ -1426,7 +1371,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Total Branches</span>
             <span className="cg-kpi-value">{totalBranchesCount}</span>
-            <span className="cg-kpi-subtext">↑ 100% from last year</span>
+            <span className="cg-kpi-subtext">Current authorized network</span>
           </div>
         </div>
 
@@ -1437,7 +1382,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Active Branches</span>
             <span className="cg-kpi-value">{activeCount}</span>
-            <span className="cg-kpi-subtext">↑ 100% from last year</span>
+            <span className="cg-kpi-subtext">Current authorized network</span>
           </div>
         </div>
 
@@ -1448,7 +1393,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Inactive Branches</span>
             <span className="cg-kpi-value">{inactiveCount}</span>
-            <span className="cg-kpi-subtext">↑ 100% from last year</span>
+            <span className="cg-kpi-subtext">Current authorized network</span>
           </div>
         </div>
 
@@ -1459,7 +1404,7 @@ export function OperatingBranchesPanel({
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Closed Branches</span>
             <span className="cg-kpi-value">{closedCount}</span>
-            <span className="cg-kpi-subtext muted">↑ 0% from last year</span>
+            <span className="cg-kpi-subtext muted">Current authorized network</span>
           </div>
         </div>
 
@@ -1469,7 +1414,7 @@ export function OperatingBranchesPanel({
           </div>
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">States Covered</span>
-            <span className="cg-kpi-value">{statesSummary.length || 1}</span>
+            <span className="cg-kpi-value">{analytics?.stateCount??"—"}</span>
             <span className="cg-kpi-subtext muted">Across your branch network</span>
           </div>
         </div>
@@ -1480,8 +1425,8 @@ export function OperatingBranchesPanel({
           </div>
           <div className="cg-kpi-content">
             <span className="cg-kpi-label">Total Staff</span>
-            <span className="cg-kpi-value">{rows.length > 0 ? rows.length : 2}</span>
-            <span className="cg-kpi-subtext muted">Assigned to a branch</span>
+            <span className="cg-kpi-value">{analytics?.staffCount??"—"}</span>
+            <span className="cg-kpi-subtext muted">Active/probation employees with eligible accounts</span>
           </div>
         </div>
       </section>
@@ -1545,7 +1490,7 @@ export function OperatingBranchesPanel({
                       label="State"
                       options={stateOptions}
                       value={stateFilter}
-                      onChange={(val) => setStateFilter(val)}
+                      onChange={(val) => {setStateFilter(val);setDistrictFilter("ALL");}}
                     />
                   </div>
 
@@ -1570,15 +1515,6 @@ export function OperatingBranchesPanel({
 
                 {/* Row 2: Region, Opening Dates, Manager, Actions */}
                 <div className="cg-filters-grid">
-                  <div className="cg-filter-item">
-                    <CustomDropdown
-                      label="Region"
-                      options={regionOptions}
-                      value={regionFilter}
-                      onChange={(val) => setRegionFilter(val)}
-                    />
-                  </div>
-
                   <div className="cg-filter-item">
                     <span className="cg-filter-label">Opening Date From</span>
                     <div className="cg-input-with-icon">
@@ -1625,11 +1561,11 @@ export function OperatingBranchesPanel({
                         setStateFilter("ALL");
                         setDistrictFilter("ALL");
                         setTypeFilter("ALL");
-                        setRegionFilter("ALL");
+                        setAppliedFilters({type:"ALL",state:"ALL",district:"ALL",manager:"ALL",from:"",to:""});
                         setDateFrom("");
                         setDateTo("");
                         setManagerFilter("ALL");
-                        void load(0, "ALL");
+
                       }}
                     >
                       Reset
@@ -1639,7 +1575,8 @@ export function OperatingBranchesPanel({
                       className="cg-btn-apply"
                       onClick={() => {
                         setSearchApplied(searchInput.trim());
-                        void load(0, statusFilter);
+                        if(dateFrom&&dateTo&&dateFrom>dateTo){setError("Opening date range is invalid.");return;}
+                        setAppliedFilters({type:typeFilter,state:stateFilter,district:districtFilter,manager:managerFilter,from:dateFrom,to:dateTo});
                       }}
                     >
                       Apply Filters
@@ -1861,7 +1798,7 @@ export function OperatingBranchesPanel({
                 return (
                   <div key={t.name} className="cg-type-bar-item">
                     <div className="cg-type-bar-labels">
-                      <span>{t.name || "Regional Office"}</span>
+                      <span>{t.name || "Unspecified"}</span>
                       <span style={{ fontWeight: 700 }}>{pct}%</span>
                     </div>
                     <div className="cg-progress-track">
@@ -1872,28 +1809,7 @@ export function OperatingBranchesPanel({
                 );
               })
             ) : (
-              <>
-                <div className="cg-type-bar-item">
-                  <div className="cg-type-bar-labels">
-                    <span>Head Office</span>
-                    <span style={{ fontWeight: 700 }}>33%</span>
-                  </div>
-                  <div className="cg-progress-track">
-                    <div className="cg-progress-fill" style={{ width: "33%" }}></div>
-                  </div>
-                  <div className="cg-type-sub">1 branch</div>
-                </div>
-                <div className="cg-type-bar-item">
-                  <div className="cg-type-bar-labels">
-                    <span>Regional Office</span>
-                    <span style={{ fontWeight: 700 }}>67%</span>
-                  </div>
-                  <div className="cg-progress-track">
-                    <div className="cg-progress-fill" style={{ width: "67%" }}></div>
-                  </div>
-                  <div className="cg-type-sub">2 branches</div>
-                </div>
-              </>
+              <p>No verified branch types.</p>
             )}
           </div>
 

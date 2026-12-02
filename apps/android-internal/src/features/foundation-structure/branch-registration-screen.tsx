@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
+import {File,Paths} from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { careGangaTheme as theme } from "../../../../../packages/design-tokens/src/index";
 import { identityRequest } from "../identity-access/http-client";
@@ -58,6 +60,7 @@ type OperatingBranch = {
   managerName: string;
 };
 
+type BranchDirectoryAnalytics={stateCount:number;stateSummary:{value:string;label:string;total:number}[];districtOptions:{value:string;label:string;stateRef:string}[];managerOptions:{value:string;label:string}[];staffCount:number|null;};
 type BranchTotals = {
   total: number;
   active: number;
@@ -239,23 +242,25 @@ export function BranchRegistrationScreen({
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [operatingTypeFilter, setOperatingTypeFilter] = useState("ALL");
+  const [appliedOperatingSearch,setAppliedOperatingSearch]=useState("");
+  const [operatingAnalytics,setOperatingAnalytics]=useState<(BranchDirectoryAnalytics&{branchTypes:{name:string;total:number}[]})|null>(null);
+  const [nextOperatingOffset,setNextOperatingOffset]=useState<number|null>(null);
   const [selectedDetailTab, setSelectedDetailTab] = useState("OVERVIEW");
 
   // Load Operating Branches
-  const loadOperating = useCallback(async () => {
+  const loadOperating = useCallback(async (offset=0) => {
     try {
       const res = await api<{
         branches: OperatingBranch[];
         nextOffset: number | null;
-        totals: BranchTotals;
-      }>(token, "operating-branches?offset=0");
-      setOperatingBranches(res.branches || []);
-      setOperatingTotals(res.totals || null);
+        totals: BranchTotals;branchTypes:{name:string;total:number}[];
+      }&BranchDirectoryAnalytics>(token, "operating-branches?offset="+offset+(operatingStatusFilter==="ALL"?"":"&status="+encodeURIComponent(operatingStatusFilter))+(operatingTypeFilter==="ALL"?"":"&type="+encodeURIComponent(operatingTypeFilter))+(appliedOperatingSearch?"&search="+encodeURIComponent(appliedOperatingSearch):""));
+      setOperatingBranches(prev=>offset===0?res.branches:[...prev,...res.branches.filter(b=>!prev.some(p=>p.branchRef===b.branchRef))]);
+      setOperatingTotals(res.totals || null);setOperatingAnalytics(res);setNextOperatingOffset(res.nextOffset);
     } catch {
-      // Graceful fallback if operating endpoint is initializing
-      setOperatingBranches([]);
+      setOperatingBranches([]);setOperatingTotals(null);setOperatingAnalytics(null);setNextOperatingOffset(null);setMessage("Operating branches cannot be verified.");
     }
-  }, [token]);
+  }, [token,operatingStatusFilter,operatingTypeFilter,appliedOperatingSearch]);
 
   // Load Drafts
   const loadDrafts = useCallback(
@@ -498,19 +503,7 @@ export function BranchRegistrationScreen({
   }
 
   // Filtered Operating branches
-  const filteredOperating = useMemo(() => {
-    return operatingBranches.filter((b) => {
-      if (operatingStatusFilter !== "ALL" && b.status !== operatingStatusFilter) return false;
-      if (operatingTypeFilter !== "ALL" && b.branchType !== operatingTypeFilter) return false;
-      if (
-        operatingSearch.trim() &&
-        !b.branchName.toLowerCase().includes(operatingSearch.toLowerCase()) &&
-        !b.branchCode.toLowerCase().includes(operatingSearch.toLowerCase())
-      )
-        return false;
-      return true;
-    });
-  }, [operatingBranches, operatingStatusFilter, operatingTypeFilter, operatingSearch]);
+  const filteredOperating=operatingBranches;
 
   const statusDropdownOptions: NativeDropdownOption[] = [
     { value: "ALL", label: "All Status" },
@@ -519,21 +512,23 @@ export function BranchRegistrationScreen({
     { value: "CLOSED", label: "Closed" }
   ];
 
-  const typeDropdownOptions: NativeDropdownOption[] = [
-    { value: "ALL", label: "All Types" },
-    { value: "Head Office", label: "Head Office" },
-    { value: "Regional Office", label: "Regional Office" },
-    { value: "District Office", label: "District Office" },
-    { value: "Field Office", label: "Field Office" },
-    { value: "Service Center", label: "Service Center" }
-  ];
-
-  function exportBranches() {
-    Alert.alert(
-      "Verified Branches Export",
-      `Exported ${filteredOperating.length} verified operating branch records.`
-    );
-    setMessage(`Exported ${filteredOperating.length} verified branch records.`);
+  const typeDropdownOptions: NativeDropdownOption[] = [{value:"ALL",label:"All Types"},...(operatingAnalytics?.branchTypes??[]).map(t=>({value:t.name,label:t.name}))];
+  async function exportBranches(){
+    if(busy)return;setBusy(true);setMessage("");
+    let file:File|undefined;
+    try{
+      if(!await Sharing.isAvailableAsync())throw Error("File sharing is unavailable on this device.");
+      const parts:string[]=[];let offset:number|null=0;
+      do{
+        const page:{csv:string;nextOffset:number|null}=await api(token,"operating-branches/export?offset="+offset);
+        parts.push(parts.length?page.csv.slice(page.csv.indexOf("\r\n")+2):page.csv);
+        if(page.nextOffset!==null&&page.nextOffset<=offset)throw Error("Export could not be verified.");
+        offset=page.nextOffset;
+      }while(offset!==null&&offset<=50000);
+      if(offset!==null)throw Error("Export exceeds the supported limit.");
+      file=new File(Paths.cache,"CareGanga-approved-branches-"+Crypto.randomUUID()+".csv");file.create();await file.write(parts.join("\r\n"));
+      await Sharing.shareAsync(file.uri,{mimeType:"text/csv",dialogTitle:"Export authorized branches"});
+    }catch(e){setMessage(friendly(e));}finally{try{file?.delete();}catch{}setBusy(false);}
   }
 
   const totalBranches = operatingTotals?.total || operatingBranches.length || 0;
@@ -689,7 +684,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Total Branches</Text>
                     <Text style={styles.kpiValue}>{totalBranches}</Text>
-                    <Text style={styles.kpiSub}>↑ 100% last year</Text>
+                    <Text style={styles.kpiSub}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -700,7 +695,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Active Branches</Text>
                     <Text style={styles.kpiValue}>{activeBranches}</Text>
-                    <Text style={styles.kpiSub}>↑ 100% last year</Text>
+                    <Text style={styles.kpiSub}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -711,7 +706,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Inactive</Text>
                     <Text style={styles.kpiValue}>{inactiveBranches}</Text>
-                    <Text style={styles.kpiSub}>↑ 100% last year</Text>
+                    <Text style={styles.kpiSub}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -722,7 +717,7 @@ export function BranchRegistrationScreen({
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Closed</Text>
                     <Text style={styles.kpiValue}>{closedBranches}</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>↑ 0% last year</Text>
+                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Current authorized network</Text>
                   </View>
                 </View>
 
@@ -732,7 +727,7 @@ export function BranchRegistrationScreen({
                   </View>
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>States Covered</Text>
-                    <Text style={styles.kpiValue}>1</Text>
+                    <Text style={styles.kpiValue}>{operatingAnalytics?.stateCount??"—"}</Text>
                     <Text style={[styles.kpiSub, { color: "#64748B" }]}>Across your network</Text>
                   </View>
                 </View>
@@ -743,8 +738,8 @@ export function BranchRegistrationScreen({
                   </View>
                   <View style={styles.kpiTextGroup}>
                     <Text style={styles.kpiLabel}>Total Staff</Text>
-                    <Text style={styles.kpiValue}>2</Text>
-                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Assigned to branch</Text>
+                    <Text style={styles.kpiValue}>{operatingAnalytics?.staffCount??"—"}</Text>
+                    <Text style={[styles.kpiSub, { color: "#64748B" }]}>Active/probation employees</Text>
                   </View>
                 </View>
               </View>
@@ -753,9 +748,9 @@ export function BranchRegistrationScreen({
               <View style={styles.card}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={styles.sectionHeading}>Search & Filter Branches</Text>
-                  <Pressable style={styles.exportBtn} onPress={exportBranches}>
+                  <Pressable style={styles.exportBtn} onPress={()=>void exportBranches()} disabled={busy}>
                     <IconDownload size={14} color="#475569" />
-                    <Text style={styles.exportBtnText}>Export</Text>
+                    <Text style={styles.exportBtnText}>Export all</Text>
                   </Pressable>
                 </View>
                 <View style={styles.searchBar}>
@@ -766,6 +761,7 @@ export function BranchRegistrationScreen({
                     placeholderTextColor="#94A3B8"
                     value={operatingSearch}
                     onChangeText={setOperatingSearch}
+                    onSubmitEditing={()=>setAppliedOperatingSearch(operatingSearch.trim())}
                   />
                 </View>
 
@@ -830,39 +826,12 @@ export function BranchRegistrationScreen({
                   </View>
                 </View>
 
-                {/* Branches by Type */}
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSubheading}>Branches by Type</Text>
-                  <View style={styles.typeDistributionRow}>
-                    <View style={styles.typeDistItem}>
-                      <Text style={styles.typeDistLabel}>Head Office (1)</Text>
-                      <Text style={styles.typeDistPercent}>33%</Text>
-                    </View>
-                    <View style={styles.progressBarTrack}>
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#2563EB", flex: 33 }]} />
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#E2E8F0", flex: 67 }]} />
-                    </View>
-                  </View>
-                  <View style={styles.typeDistributionRow}>
-                    <View style={styles.typeDistItem}>
-                      <Text style={styles.typeDistLabel}>Regional Office (2)</Text>
-                      <Text style={styles.typeDistPercent}>67%</Text>
-                    </View>
-                    <View style={styles.progressBarTrack}>
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#4F46E5", flex: 67 }]} />
-                      <View style={[styles.progressBarSegment, { backgroundColor: "#E2E8F0", flex: 33 }]} />
-                    </View>
-                  </View>
+                  {(operatingAnalytics?.branchTypes??[]).map(t=>{const pct=totalBranches?Math.round(100*t.total/totalBranches):0;return <View key={t.name} style={styles.typeDistributionRow}><View style={styles.typeDistItem}><Text style={styles.typeDistLabel}>{t.name} ({t.total})</Text><Text style={styles.typeDistPercent}>{pct}%</Text></View><View style={styles.progressBarTrack}><View style={[styles.progressBarSegment,{backgroundColor:"#4F46E5",flex:pct}]}/><View style={[styles.progressBarSegment,{backgroundColor:"#E2E8F0",flex:100-pct}]}/></View></View>;})}
                 </View>
-
-                {/* Top 5 States */}
-                <View style={styles.analyticsSection}>
-                  <Text style={styles.analyticsSubheading}>Top 5 States</Text>
-                  <View style={styles.stateRow}>
-                    <IconMapPin size={14} color="#64748B" />
-                    <Text style={styles.stateNameText}>West Bengal</Text>
-                    <Text style={styles.stateCountText}>3 branches</Text>
-                  </View>
+                <View style={styles.analyticsSection}><Text style={styles.analyticsSubheading}>Top 5 States</Text>
+                  {(operatingAnalytics?.stateSummary??[]).slice(0,5).map(s=><View key={s.value} style={styles.stateRow}><IconMapPin size={14} color="#64748B"/><Text style={styles.stateNameText}>{s.label}</Text><Text style={styles.stateCountText}>{s.total} branches</Text></View>)}
                 </View>
               </View>
 
@@ -908,14 +877,14 @@ export function BranchRegistrationScreen({
 
                       <View style={styles.branchMetaRow}>
                         <Text style={styles.branchTypePill}>
-                          {branch.branchType || "Regional Office"}
+                          {branch.branchType || "Unspecified"}
                         </Text>
                         <Text style={styles.branchAreaText}>{branch.areaName}</Text>
                       </View>
 
                       <View style={styles.branchFooterRow}>
                         <Text style={styles.branchManagerText}>
-                          Manager: {branch.managerName || "Super Admin"}
+                          Manager: {branch.managerName || "Unassigned"}
                         </Text>
                         <IconChevronRight size={16} color="#94A3B8" />
                       </View>
@@ -924,6 +893,7 @@ export function BranchRegistrationScreen({
                 )}
               </View>
 
+              {nextOperatingOffset!==null&&<Pressable style={styles.button} disabled={busy} onPress={()=>void loadOperating(nextOperatingOffset)}><Text style={styles.buttonText}>Load more branches</Text></Pressable>}
               {/* Staff Access delegation if admin */}
               {canAdmin&&<BranchStaffAccessNative token={token} onExpired={onExpired}/>}
             </>

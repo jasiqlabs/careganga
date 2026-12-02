@@ -7,6 +7,7 @@ import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import {BranchSourceFacade} from "./branch-source.facade";
+import {currentTaskEmployee,taskEmployeeFrom} from "../../cg-10-human-resources/application/hr-project-task-source";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
 import type {BranchFileVersion,ReadProof} from "./branch-lifecycle.service";
 
@@ -203,7 +204,7 @@ export class BranchOperationsService{
      if(cycle.rowCount)throw new ConflictException("The department would contain itself");
    }
  }
- async list(bearer:string,offset=0,status?:string,search=""){
+ async list(bearer:string,offset=0,status?:string,search="",filters:{type?:string;state?:string;district?:string;manager?:string;from?:string;to?:string}={}){
    const actor=await this.sessions.requireAction(bearer,"foundation.branches.view");
    const admin=await this.root(bearer);
    if(!Number.isInteger(offset)||offset<0||offset>50000||
@@ -211,25 +212,39 @@ export class BranchOperationsService{
      typeof search!=="string"||search.length>80)
      throw new BadRequestException("Check branch list filters");
    const query=search.trim();
+   const type=filters.type===undefined?null:text(filters.type,80,true),state=filters.state===undefined?null:id(filters.state),district=filters.district===undefined?null:id(filters.district),manager=filters.manager===undefined?null:id(filters.manager),from=date(filters.from),to=date(filters.to);
+   if(from&&to&&from>to)throw new BadRequestException("Opening date range is invalid");
    const allowed=admin?[]:await this.branches.currentStaffBranchRefs(
     this.db,actor.realmId,actor.accountId);
-   const [rows,count,byType]=await Promise.all([
+   // All analytics and selectors use the same authorized branch set, independent of page/filter.
+   const scope=`WITH RECURSIVE permitted AS (
+     SELECT b.* FROM branch b WHERE b.root_realm_id=$1 AND
+       ($2::boolean OR b.manager_account_ref=$3 OR (b.status='ACTIVE' AND b.id=ANY($4::uuid[])))
+   ), lineage AS (
+     SELECT b.id AS branch_id,g.id AS area_id,g.level,g.display_name,g.parent_area_id,1 AS depth
+     FROM permitted b JOIN geography_area g ON g.root_realm_id=b.root_realm_id AND g.id=b.geography_area_id
+     UNION ALL
+     SELECT l.branch_id,g.id,g.level,g.display_name,g.parent_area_id,l.depth+1
+     FROM lineage l JOIN geography_area g ON g.root_realm_id=$1 AND g.id=l.parent_area_id WHERE l.depth<8
+   )`;
+   const scopeArgs=[actor.realmId,admin,actor.accountId,allowed];
+   const [rows,count,byType,states,districts,managerOptions]=await Promise.all([
      this.db.query<Branch & {area_name:string;manager_name:string}>(`
+       ${scope}
        SELECT b.*,geo.display_name AS area_name,person.display_name AS manager_name
-       FROM branch b
-       JOIN geography_area geo ON geo.id=b.geography_area_id
-         AND geo.root_realm_id=b.root_realm_id
-       JOIN account person ON person.id=b.manager_account_ref
-         AND person.realm_id=b.root_realm_id
-       WHERE b.root_realm_id=$1
-         AND ($2::boolean OR b.manager_account_ref=$3 OR
-          (b.status='ACTIVE' AND b.id=ANY($7::uuid[])))
-         AND ($4::text IS NULL OR b.status=$4)
-         AND ($5::text='' OR b.name ILIKE '%'||$5||'%'
-            OR b.branch_code ILIKE '%'||$5||'%'
-            OR b.branch_type ILIKE '%'||$5||'%')
-       ORDER BY b.name,b.id LIMIT 50 OFFSET $6
-     `,[actor.realmId,admin,actor.accountId,status??null,query,offset,allowed]),
+       FROM permitted b
+       JOIN geography_area geo ON geo.id=b.geography_area_id AND geo.root_realm_id=b.root_realm_id
+       JOIN account person ON person.id=b.manager_account_ref AND person.realm_id=b.root_realm_id
+       WHERE ($5::text IS NULL OR b.status=$5)
+         AND ($6::text='' OR strpos(lower(b.name),lower($6))>0 OR strpos(lower(b.branch_code),lower($6))>0 OR strpos(lower(b.branch_type),lower($6))>0)
+         AND ($7::text IS NULL OR b.branch_type=$7)
+         AND ($8::uuid IS NULL OR EXISTS(SELECT 1 FROM lineage l WHERE l.branch_id=b.id AND l.level='STATE' AND l.area_id=$8))
+         AND ($9::uuid IS NULL OR EXISTS(SELECT 1 FROM lineage l WHERE l.branch_id=b.id AND l.level='DISTRICT' AND l.area_id=$9))
+         AND ($10::uuid IS NULL OR b.manager_account_ref=$10)
+         AND ($11::date IS NULL OR b.opening_date >= $11)
+         AND ($12::date IS NULL OR b.opening_date <= $12)
+       ORDER BY b.name,b.id LIMIT 51 OFFSET $13
+     `,[...scopeArgs,status??null,query,type,state,district,manager,from,to,offset]),
      this.db.query<{total:number;active:number;inactive:number;closed:number}>(`
        SELECT count(*)::integer AS total,
          count(*) FILTER (WHERE status='ACTIVE')::integer AS active,
@@ -244,17 +259,39 @@ export class BranchOperationsService{
        FROM branch WHERE root_realm_id=$1
          AND ($2::boolean OR manager_account_ref=$3 OR
           (status='ACTIVE' AND id=ANY($4::uuid[])))
-       GROUP BY branch_type ORDER BY total DESC,branch_type LIMIT 8
-     `,[actor.realmId,admin,actor.accountId,allowed])
+       GROUP BY branch_type ORDER BY total DESC,branch_type
+     `,[actor.realmId,admin,actor.accountId,allowed]),
+     this.db.query<{area_ref:string;name:string;total:number}>(`${scope}
+       SELECT area_id AS area_ref,display_name AS name,count(DISTINCT branch_id)::int AS total
+       FROM lineage WHERE level='STATE' GROUP BY area_id,display_name ORDER BY total DESC,name,area_id`,scopeArgs),
+     this.db.query<{area_ref:string;state_ref:string;name:string}>(`${scope}
+       SELECT DISTINCT d.area_id AS area_ref,d.parent_area_id AS state_ref,d.display_name AS name
+       FROM lineage d WHERE d.level='DISTRICT' ORDER BY name,area_ref`,scopeArgs),
+     this.db.query<{value:string;label:string}>(`${scope}
+       SELECT DISTINCT a.id AS value,a.display_name AS label FROM permitted b
+       JOIN account a ON a.id=b.manager_account_ref AND a.realm_id=b.root_realm_id ORDER BY label,value`,scopeArgs)
    ]);
-   return {branches:rows.rows.map(x=>({branchRef:x.id,branchName:x.name,
+   let staffCount:number|null=null;
+   try{
+     // HR's current task-eligible employee projection; never count branches or fabricated staff.
+     await this.sessions.requireAction(bearer,"hr.employees.view");
+     const result=await this.db.query<{total:number}>(`
+       SELECT count(DISTINCT e.id)::int AS total FROM ${taskEmployeeFrom}
+       WHERE e.root_realm_id=$1 AND ${currentTaskEmployee}
+       AND ($2::boolean OR b.manager_account_ref=$3 OR b.id=ANY($4::uuid[]))
+     `,scopeArgs);
+     staffCount=result.rows[0]?.total??0;
+   }catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   return {branches:rows.rows.slice(0,50).map(x=>({branchRef:x.id,branchName:x.name,
        branchCode:x.branch_code,status:x.status,version:x.version,
        branchType:x.branch_type,
        openingDate:x.opening_date?new Date(x.opening_date).toISOString().slice(0,10):null,
        areaName:x.area_name,managerName:x.manager_name})),
      totals:count.rows[0]??{total:0,active:0,inactive:0,closed:0},
      branchTypes:byType.rows.map(x=>({name:x.branch_type||"Unspecified",total:x.total})),
-     offset,limit:50,nextOffset:rows.rows.length===50?offset+50:null};
+     stateCount:states.rows.length,stateSummary:states.rows.map(x=>({value:x.area_ref,label:x.name,total:x.total})),
+     districtOptions:districts.rows.map(x=>({value:x.area_ref,stateRef:x.state_ref,label:x.name})),managerOptions:managerOptions.rows,staffCount,
+     offset,limit:50,nextOffset:rows.rows.length>50&&offset<50000?offset+50:null};
  }
  async exportPage(bearer:string,offset=0){
    const actor=await this.sessions.requireAction(bearer,"foundation.branches.view");
