@@ -10,12 +10,16 @@ import {fields,ref as projectRefValue,version} from "../../cg-05-projects-field-
 import {PrivateObjectStorage} from "../infrastructure/private-object-storage";
 const invalid=()=>new BadRequestException({code:"CG05_COVER_INVALID"});
 const changed=()=>new ConflictException({code:"CG05_COVER_INVALID"});
-const MIME=["image/jpeg","image/png","image/webp"];
+const COVER_MIME=["image/jpeg","image/png","image/webp"];
+const DOC_MIME=["image/jpeg","image/png","image/webp","application/pdf","video/mp4"];
 type Intent={id:string;realm_id:string;project_id:string;proposal_revision:number;requested_by:string;request_key:string;mime:string;size_bytes:string;expected_sha256:string;request_digest:string;object_key:string;status:string;reserved_until:Date};
 function parse(v:unknown){
- const x=fields(v,["projectRef","projectVersion","requestKey","mime","sizeBytes","sha256"]);
- if(typeof x.mime!=="string"||!MIME.includes(x.mime)||typeof x.sizeBytes!=="number"||!Number.isSafeInteger(x.sizeBytes)||x.sizeBytes<1||x.sizeBytes>10485760||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw invalid();
- return {projectRef:projectRefValue(x.projectRef),projectVersion:version(x.projectVersion),requestKey:projectRefValue(x.requestKey),mime:x.mime,sizeBytes:x.sizeBytes,sha256:x.sha256};
+ const x=fields(v,["projectRef","projectVersion","requestKey","mime","sizeBytes","sha256","classification"]);
+ const classification=x.classification===undefined?"PROJECT_COVER":x.classification;
+ if(classification!=="PROJECT_COVER"&&classification!=="PROJECT_DOCUMENT")throw invalid();
+ const allowed=classification==="PROJECT_COVER"?COVER_MIME:DOC_MIME;
+ if(typeof x.mime!=="string"||!allowed.includes(x.mime)||typeof x.sizeBytes!=="number"||!Number.isSafeInteger(x.sizeBytes)||x.sizeBytes<1||x.sizeBytes>10485760||typeof x.sha256!=="string"||!/^[a-f0-9]{64}$/.test(x.sha256))throw invalid();
+ return {projectRef:projectRefValue(x.projectRef),projectVersion:version(x.projectVersion),requestKey:projectRefValue(x.requestKey),mime:x.mime,sizeBytes:x.sizeBytes,sha256:x.sha256,classification};
 }
 @Injectable()
 export class ProjectCoverEvidenceService{
@@ -41,7 +45,7 @@ export class ProjectCoverEvidenceService{
   const input=parse(body),digest=createHash("sha256").update(JSON.stringify(input)).digest("hex");
   const intent=await this.run(token,true,async(tx,a)=>{
    await this.source.guardCover(tx,a,input.projectRef,input.projectVersion,true);
-   const q=await tx.query<Intent>("INSERT INTO cg19_upload_intent(realm_id,case_id,proposal_revision,requested_by,request_key,mime,size_bytes,expected_sha256,request_digest,classification,object_key,reserved_until,owner_kind,project_id) VALUES($1,NULL,$10,$2,$3,$4,$5,$6,$7,'PROJECT_COVER',$8,now()+interval '15 minutes','CG05_PROJECT',$9) ON CONFLICT(realm_id,requested_by,request_key) DO NOTHING RETURNING *",[a.realmId,a.accountId,input.requestKey,input.mime,input.sizeBytes,input.sha256,digest,"careganga/private/cg19/"+a.realmId+"/"+randomUUID(),input.projectRef,input.projectVersion]);
+   const q=await tx.query<Intent>("INSERT INTO cg19_upload_intent(realm_id,case_id,proposal_revision,requested_by,request_key,mime,size_bytes,expected_sha256,request_digest,classification,object_key,reserved_until,owner_kind,project_id) VALUES($1,NULL,$10,$2,$3,$4,$5,$6,$7,$11,$8,now()+interval '15 minutes','CG05_PROJECT',$9) ON CONFLICT(realm_id,requested_by,request_key) DO NOTHING RETURNING *",[a.realmId,a.accountId,input.requestKey,input.mime,input.sizeBytes,input.sha256,digest,"careganga/private/cg19/"+a.realmId+"/"+randomUUID(),input.projectRef,input.projectVersion,input.classification]);
    if(q.rows[0]){await this.event(tx,a,q.rows[0],"UPLOAD_INITIATED");return q.rows[0];}
    const prior=(await tx.query<Intent>("SELECT * FROM cg19_upload_intent WHERE realm_id=$1 AND requested_by=$2 AND request_key=$3 AND owner_kind='CG05_PROJECT' FOR SHARE",[a.realmId,a.accountId,input.requestKey])).rows[0];
    if(!prior||prior.request_digest!==digest)throw changed();return prior;
@@ -90,7 +94,7 @@ export class ProjectCoverEvidenceService{
  async list(token:string,projectRef:string){
   return this.run(token,false,async(tx,a)=>{
    const source=await this.source.guardCover(tx,a,projectRef,null,false);
-   const q=await tx.query("SELECT f.id AS \"fileRef\",f.revision AS \"fileVersion\",f.original_mime AS mime,f.verified_size_bytes::text AS size,f.created_at AS \"createdAt\" FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.realm_id=$1 AND f.project_id=$2 AND f.proposal_revision=$3 AND f.owner_kind='CG05_PROJECT' AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.owner_kind='CG05_PROJECT' AND i.status='VALIDATED' ORDER BY f.created_at DESC,f.id DESC LIMIT 16",[a.realmId,source.id,source.version]);
+   const q=await tx.query("SELECT f.id AS \"fileRef\",f.revision AS \"fileVersion\",f.original_mime AS mime,f.verified_size_bytes::text AS size,f.created_at AS \"createdAt\",i.classification FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.realm_id=$1 AND f.project_id=$2 AND f.proposal_revision=$3 AND f.owner_kind='CG05_PROJECT' AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.owner_kind='CG05_PROJECT' AND i.status='VALIDATED' ORDER BY f.created_at DESC,f.id DESC LIMIT 24",[a.realmId,source.id,source.version]);
    return {files:q.rows,projectVersion:source.version};
   });
  }
@@ -105,7 +109,7 @@ export class ProjectCoverEvidenceService{
  async preview(token:string,fileRef:string){
   const f=await this.run(token,false,(tx,a)=>this.fileSource(tx,a,fileRef));
   const bytes=await this.objects.readVerifiedPrivateObject({objectKey:f.object_key,objectVersion:f.object_version,maxBytes:10485760});
-  if(!MIME.includes(f.original_mime)||bytes.length!==Number(f.verified_size_bytes)||createHash("sha256").update(bytes).digest("hex")!==f.verified_sha256)throw changed();
+  if(!DOC_MIME.includes(f.original_mime)||bytes.length!==Number(f.verified_size_bytes)||createHash("sha256").update(bytes).digest("hex")!==f.verified_sha256)throw changed();
   const current=await this.run(token,false,(tx,a)=>this.fileSource(tx,a,fileRef));
   if(current.revision!==f.revision||current.object_version!==f.object_version)throw changed();
   return {bytes,mime:f.original_mime};

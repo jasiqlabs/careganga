@@ -34,7 +34,9 @@ export default async function ApprovalsPage(){
     const canAccess=keys.includes("approvals.view")||keys.includes("approvals.propose");
     const canMember=["approvals.review","membership.applications.review","documents.files.view"].every(k=>keys.includes(k));
     const canVolunteer=["approvals.review","volunteers.applications.review","documents.files.view"].every(k=>keys.includes(k));
-    if(!canAccess&&!canMember&&!canVolunteer)
+    const canProjects=keys.includes("projects.view");
+    const canVisits=keys.includes("projects.visits.view");
+    if(!canAccess&&!canMember&&!canVolunteer&&!canProjects&&!canVisits)
       return <AccessDeniedView reason="Protected approval records require permission." />;
     return <div className="shell">
       <FoundationAdminNav initialActions={Array.from(keys)} canViewFinance={keys.includes("finance.accounts.view")} canViewVouchers={keys.includes("finance.vouchers.view")} active="approvals" displayName={actor.displayName}
@@ -51,6 +53,7 @@ export default async function ApprovalsPage(){
           keys.includes("communications.delivery.view")}
         canViewSupport={keys.includes("support.cases.view")||keys.includes("support.faq.manage")}/>
       <main className="workspace"><RegistrationInbox canAccess={canAccess} canMember={canMember} canVolunteer={canVolunteer}
+        canProjects={canProjects} canVisits={canVisits}
         mayConfigure={keys.includes("approvals.process.manage")}
         mayPropose={keys.includes("approvals.propose")}
         mayReview={keys.includes("approvals.review")}/></main>

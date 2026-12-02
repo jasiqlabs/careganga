@@ -6,7 +6,7 @@ import {SessionService} from "../../cg-01-identity-access/application/session.se
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
 import {opaqueProjectQr} from "../../cg-19-documents-notifications/application/cg19-appointment-qr";
-import {projectBudgetProjection} from "../../cg-09-finance-accounting/application/finance-project-budget-projection";
+import {projectBudgetProjection,projectLinkedFinanceRecords} from "../../cg-09-finance-accounting/application/finance-project-budget-projection";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {canTransition,choice,clean,date,invalid,optionalRef,parseBranch,parseProjectComment,projectQrToken,projectRefFromQr,parseCreate,parseEdit,parseStatus,priorities,ref,stale,statuses,type ProjectStatus} from "../domain/project-input";
 
@@ -29,11 +29,15 @@ export class ProjectsService{
   try{
    await this.identity.assertCurrent(tx,a,"finance.budgets.view");
    const result=await projectBudgetProjection(tx,a,{all:s.all,branchRefs:s.branches.map(b=>b.value)},mine,target);
+   let includeVouchers=false;
+   if(target){try{await this.identity.assertCurrent(tx,a,"finance.vouchers.view");includeVouchers=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}}
+   const records=target?await projectLinkedFinanceRecords(tx,a,{all:s.all,branchRefs:s.branches.map(b=>b.value)},target,includeVouchers):undefined;
    await tx.query("RELEASE SAVEPOINT cg05_budget_read");
-   return {status:result.linked?"LINKED":"NOT_LINKED",...result};
+   return {status:result.linked?"LINKED":"NOT_LINKED",...result,...(records?{budgets:records.budgets,vouchers:records.vouchers}:{})};
   }catch(e){await tx.query("ROLLBACK TO SAVEPOINT cg05_budget_read");await tx.query("RELEASE SAVEPOINT cg05_budget_read");return {status:e instanceof ForbiddenException?"RESTRICTED":"UNAVAILABLE",linked:null,approved:null,ceilingMinor:null,allocatedMinor:null,utilizedMinor:null};}
  }
  private scopeParams(a:VerifiedFoundationActor,s:Scope){return [a.realmId,s.all,s.branches.map(b=>b.value),a.accountId];}
+ async branchScopeInTx(tx:PoolClient,a:VerifiedFoundationActor){return this.branches.projectBranchScope(tx,a);}
  private async owner(tx:PoolClient,a:VerifiedFoundationActor,branch:string|null,owner:string){
   const b=await this.branches.projectBranch(tx,a,branch);
   if(branch&&owner!==a.accountId&&owner!==b.managerRef)throw new ForbiddenException("Choose the current branch coordinator");

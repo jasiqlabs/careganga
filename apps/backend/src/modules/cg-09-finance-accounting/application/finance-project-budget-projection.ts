@@ -52,3 +52,21 @@ export async function projectBudgetProjection(tx:PoolClient,a:VerifiedFoundation
  const {invalid,...verified}=result;
  return verified;
 }
+
+export async function projectLinkedFinanceRecords(tx:PoolClient,a:VerifiedFoundationActor,scope:{all:boolean;branchRefs:string[]},target:string,includeVouchers:boolean){
+ const budgets=(await tx.query<{ref:string;category:string;status:string;ceilingMinor:string;periodStart:string;periodEnd:string}>(`
+  SELECT b.id AS ref,b.category_label AS category,b.status,b.approved_ceiling_minor::text AS "ceilingMinor",b.period_start::text AS "periodStart",b.period_end::text AS "periodEnd"
+  FROM finance_budget b JOIN project p ON p.id=b.project_ref AND p.root_realm_id=b.root_realm_id
+  WHERE b.root_realm_id=$1 AND p.id=$4 AND p.branch_ref IS NOT DISTINCT FROM b.branch_id
+   AND ((b.branch_id IS NULL AND $2::boolean) OR b.branch_id=ANY($3::uuid[]))
+   AND (b.branch_id IS NULL OR EXISTS(SELECT 1 FROM branch br WHERE br.root_realm_id=b.root_realm_id AND br.id=b.branch_id AND br.status='ACTIVE'))
+  ORDER BY b.period_start DESC,b.id DESC LIMIT 12`,[a.realmId,scope.all,scope.branchRefs,target])).rows;
+ const vouchers=includeVouchers?(await tx.query<{ref:string;voucherNumber:string;voucherType:string;status:string;amountMinor:string;postingDate:string;payeeName:string;purpose:string}>(`
+  SELECT v.id AS ref,v.voucher_number AS "voucherNumber",v.voucher_type AS "voucherType",v.status,v.total_minor::text AS "amountMinor",v.posting_date::text AS "postingDate",v.payee_name AS "payeeName",v.purpose
+  FROM finance_voucher v JOIN project p ON p.id=v.project_ref AND p.root_realm_id=v.root_realm_id
+  WHERE v.root_realm_id=$1 AND p.id=$4 AND p.branch_ref IS NOT DISTINCT FROM v.branch_id
+   AND ((v.branch_id IS NULL AND $2::boolean) OR v.branch_id=ANY($3::uuid[]))
+   AND (v.branch_id IS NULL OR EXISTS(SELECT 1 FROM branch br WHERE br.root_realm_id=v.root_realm_id AND br.id=v.branch_id AND br.status='ACTIVE'))
+  ORDER BY v.posting_date DESC,v.id DESC LIMIT 12`,[a.realmId,scope.all,scope.branchRefs,target])).rows:null;
+ return {budgets,vouchers};
+}

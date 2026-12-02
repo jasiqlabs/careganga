@@ -7,7 +7,7 @@ async function proxy(req:NextRequest,ctx:Ctx,method:"GET"|"POST"){
  const p=(await ctx.params).parts,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const reply=(v:unknown,status=200)=>NextResponse.json(v,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
  if(method==="POST"&&!isAllowedOrigin(req))return reply({message:"Request origin not allowed."},403);
- if(!(p.length===2&&p[0]==="projects"&&uuid.test(p[1])&&method==="GET"||p.length===3&&uuid.test(p[1])&&method==="POST"&&(p[0]==="projects"&&p[2]==="submit"||p[0]==="cases"&&p[2]==="decide")))return reply({message:"Project review action unavailable."},404);
+ if(!(p.length===1&&p[0]==="inbox"&&method==="GET"||p.length===2&&p[0]==="projects"&&uuid.test(p[1])&&method==="GET"||p.length===3&&uuid.test(p[1])&&method==="POST"&&(p[0]==="projects"&&p[2]==="submit"||p[0]==="cases"&&p[2]==="decide")))return reply({message:"Project review action unavailable."},404);
  const token=(await cookies()).get("cg_staff_session")?.value,base=process.env.BACKEND_URL;
  if(!token)return reply({message:"Sign in again."},401);
  if(!base)return reply({message:"Review service unavailable."},503);

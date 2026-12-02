@@ -175,4 +175,23 @@ export class FieldVisitReviewService{
    return {status:next==="PENDING_OWNER"?"OWNER_COMPLETED":next,replayed:false};
   });
  }
+ async inbox(token:string){
+  return this.projects.run(token,"projects.visits.view",async(tx,a)=>{
+   const scope=await this.projects.branchScopeInTx(tx,a);
+   let canFinal=false,canStep1=false;
+   try{await this.owner.verifyReviewer(tx,a,"approvals.review",false);canFinal=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   try{await this.identity.assertCurrent(tx,a,"projects.visits.manage");canStep1=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}
+   const q=await tx.query<{caseRef:string;caseNumber:string;targetRef:string;code:string;title:string;status:string;revision:number;submittedAt:string;branchName:string;proposerId:string;actorRef:string;stepCap:string;stepProtected:boolean}>(`
+    SELECT c.id AS "caseRef",c.case_number AS "caseNumber",v.id AS "targetRef",v.visit_code AS code,(p.title||' · '||v.visit_kind) AS title,c.status,c.revision,c.submitted_at::text AS "submittedAt",COALESCE(b.name,'Foundation') AS "branchName",c.proposer_id AS "proposerId",v.actor_account_ref AS "actorRef",s.capability_key AS "stepCap",s.protected_root_required AS "stepProtected"
+    FROM cg03_case c JOIN field_visit v ON v.root_realm_id=c.realm_id AND v.id=c.visit_review_id
+    JOIN project p ON p.root_realm_id=v.root_realm_id AND p.id=v.project_id
+    JOIN cg03_process_step s ON s.process_id=c.process_id AND s.ordinal=c.current_step
+    LEFT JOIN branch b ON b.root_realm_id=p.root_realm_id AND b.id=p.branch_ref
+    WHERE c.realm_id=$1 AND c.case_kind='FIELD_VISIT_REVIEW'
+     AND ((p.branch_ref IS NULL AND ($2::boolean OR p.owner_account_ref=$4 OR v.actor_account_ref=$4)) OR (b.status='ACTIVE' AND p.branch_ref=ANY($3::uuid[])))
+    ORDER BY (c.status IN('SUBMITTED','IN_REVIEW')) DESC,c.submitted_at DESC,c.id DESC LIMIT 50`,
+    [a.realmId,scope.all,scope.branches.map(b=>b.value),a.accountId]);
+   return {items:q.rows.map(r=>({caseRef:r.caseRef,caseNumber:r.caseNumber,targetRef:r.targetRef,code:r.code,title:r.title,status:r.status,revision:r.revision,submittedAt:r.submittedAt,branchName:r.branchName,canDecide:["SUBMITTED","IN_REVIEW"].includes(r.status)&&r.proposerId!==a.accountId&&r.actorRef!==a.accountId&&(r.stepProtected?canFinal:canStep1)}))};
+  },true);
+ }
 }

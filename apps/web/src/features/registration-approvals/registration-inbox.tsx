@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import Link from "next/link";
 import {ClipboardList,Clock,CheckCircle2,XCircle,Users,Hourglass,Search,RefreshCw,Eye,Download,Filter} from "lucide-react";
 import {ProposalWorkspace} from "./proposal-workspace";
+import {OperationalReviewsPanel} from "./operational-reviews-panel";
 import "./registration-inbox.css";
 
 type Kind="Member"|"Volunteer";
@@ -20,8 +21,8 @@ const amount=(minor?:string)=>minor&&/^\d{1,15}$/.test(minor)?new Intl.NumberFor
 const csv=(v:string)=>'"'+(/^[=+\-@\t\r]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';
 const zero:Summary={total:0,pending:0,underReview:0,approved:0,rejected:0,returned:0,today:0,decisionCount:0,decisionHours:0};
 function matchesStatus(s:string,f:string){return f==="ALL"||f==="APPROVED"&&["PENDING_OWNER","FINAL_APPROVED","OWNER_COMPLETED"].includes(s)||s===f;}
-export function RegistrationInbox({canMember,canVolunteer,canAccess,mayConfigure,mayPropose,mayReview}:{canMember:boolean;canVolunteer:boolean;canAccess:boolean;mayConfigure:boolean;mayPropose:boolean;mayReview:boolean}){
- const [access,setAccess]=useState(false),[draft,setDraft]=useState<Filters>(empty),[filters,setFilters]=useState<Filters>(empty),[hide,setHide]=useState(false);
+export function RegistrationInbox({canMember,canVolunteer,canAccess,canProjects=false,canVisits=false,mayConfigure,mayPropose,mayReview}:{canMember:boolean;canVolunteer:boolean;canAccess:boolean;canProjects?:boolean;canVisits?:boolean;mayConfigure:boolean;mayPropose:boolean;mayReview:boolean}){
+ const [tabMode,setTabMode]=useState<"REG"|"ACCESS"|"OPS">("REG"),[draft,setDraft]=useState<Filters>(empty),[filters,setFilters]=useState<Filters>(empty),[hide,setHide]=useState(false);
  const [rows,setRows]=useState<Row[]>([]),[summary,setSummary]=useState<Partial<Record<Kind,Summary>>>({}),[more,setMore]=useState<Partial<Record<Kind,number>>>({});
  const [errors,setErrors]=useState<string[]>([]),[loading,setLoading]=useState(true),[epoch,setEpoch]=useState(0),[selected,setSelected]=useState<string[]>([]);
  const [bulkAction,setBulkAction]=useState<"APPROVE"|"REJECT"|null>(null),[bulkRemarks,setBulkRemarks]=useState(""),[bulkPassword,setBulkPassword]=useState(""),[bulkBusy,setBulkBusy]=useState(false),[bulkNotice,setBulkNotice]=useState("");
@@ -81,11 +82,11 @@ export function RegistrationInbox({canMember,canVolunteer,canAccess,mayConfigure
  };
  const exportRows=()=>{const entries=selectedVisible.length?selectedVisible:visible;const lines=[["Application ID","Case Reference","Applicant","Contact","Type","Membership","Payment","Status","Applied on"],...entries.map(r=>[r.applicationNumber,r.reference,r.name,r.mobile??"",r.kind,r.plan??"Volunteer (Free)",r.kind==="Member"?paymentLabel(r.paymentStatus):"Free",statusLabel(r.status),dateLabel(r.submittedAt)])];const url=URL.createObjectURL(new Blob([lines.map(r=>r.map(csv).join(",")).join("\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="careganga-registration-applications.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  const stats=[{label:"Total Applications",value:shown(totals.total),icon:ClipboardList,tone:"blue"},{label:"Pending Approval",value:shown(totals.pending+totals.underReview),icon:Clock,tone:"amber"},{label:"Approved",value:shown(totals.approved),icon:CheckCircle2,tone:"green"},{label:"Rejected",value:shown(totals.rejected),icon:XCircle,tone:"red"},{label:"Today's Registrations",value:shown(totals.today),icon:Users,tone:"teal"},{label:"Avg. Approval Time",value:complete&&totals.decisionCount?(totals.decisionHours/totals.decisionCount).toFixed(1)+" hrs":"—",icon:Hourglass,tone:"purple"}];
- if(!canMember&&!canVolunteer)return <ProposalWorkspace mayConfigure={mayConfigure} mayPropose={mayPropose} mayReview={mayReview}/>;
+ if(!canMember&&!canVolunteer){if(canProjects||canVisits)return <section className="cg-reg-inbox"><header className="cg-reg-title"><div><h1>Approval Inbox</h1><p>Complete Command Center &amp; Control Panel</p></div></header><nav className="cg-reg-tabs" aria-label="Approval workspaces">{canAccess&&<button type="button" aria-pressed={tabMode!=="OPS"} onClick={()=>setTabMode("ACCESS")}>Staff access approvals</button>}<button type="button" aria-pressed={tabMode==="OPS"} onClick={()=>setTabMode("OPS")}>Projects &amp; Field Visits</button></nav>{tabMode==="OPS"||!canAccess?<OperationalReviewsPanel canProjects={canProjects} canVisits={canVisits}/>:<ProposalWorkspace mayConfigure={mayConfigure} mayPropose={mayPropose} mayReview={mayReview}/>}</section>;return <ProposalWorkspace mayConfigure={mayConfigure} mayPropose={mayPropose} mayReview={mayReview}/>;}
  return <section className="cg-reg-inbox">
   <header className="cg-reg-title"><div><h1>Registration &amp; Approval</h1><p>Complete Command Center &amp; Control Panel</p></div><button type="button" onClick={()=>setEpoch(x=>x+1)} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
-  {canAccess&&<nav className="cg-reg-tabs" aria-label="Approval workspaces"><button type="button" aria-pressed={!access} onClick={()=>setAccess(false)}>Registration applications</button><button type="button" aria-pressed={access} onClick={()=>setAccess(true)}>Staff access approvals</button></nav>}
-  {access&&canAccess?<ProposalWorkspace mayConfigure={mayConfigure} mayPropose={mayPropose} mayReview={mayReview}/>:<>
+  {(canAccess||canProjects||canVisits)&&<nav className="cg-reg-tabs" aria-label="Approval workspaces"><button type="button" aria-pressed={tabMode==="REG"} onClick={()=>setTabMode("REG")}>Registration applications</button>{canAccess&&<button type="button" aria-pressed={tabMode==="ACCESS"} onClick={()=>setTabMode("ACCESS")}>Staff access approvals</button>}{(canProjects||canVisits)&&<button type="button" aria-pressed={tabMode==="OPS"} onClick={()=>setTabMode("OPS")}>Projects &amp; Field Visits</button>}</nav>}
+  {tabMode==="ACCESS"&&canAccess?<ProposalWorkspace mayConfigure={mayConfigure} mayPropose={mayPropose} mayReview={mayReview}/>:tabMode==="OPS"&&(canProjects||canVisits)?<OperationalReviewsPanel canProjects={canProjects} canVisits={canVisits}/>:<>
   <div className="cg-reg-stats">{stats.map(({label,value,icon:Icon,tone})=><article key={label}><span className={"cg-reg-icon "+tone}><Icon size={21}/></span><div><small>{label}</small><strong>{value}</strong></div></article>)}</div>
   {errors.map(e=><p key={e} role="alert" className="cg-reg-error">{e} <button type="button" onClick={()=>setEpoch(x=>x+1)}>Retry</button></p>)}
   <div className="cg-reg-columns"><div className="cg-reg-main">

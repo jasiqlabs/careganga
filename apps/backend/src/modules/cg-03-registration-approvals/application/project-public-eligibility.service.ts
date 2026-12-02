@@ -23,7 +23,7 @@ export class ProjectPublicEligibilityService{
   if(!["PLANNED","ACTIVE"].includes(p.status))throw stale();
   const s=(await tx.query<Snapshot>("SELECT *,planned_launch::text AS planned_launch FROM project_public_eligibility WHERE root_realm_id=$1 AND id=$2 AND project_id=$3 AND project_version=$4 AND source_digest=$5 AND revoked_at IS NULL FOR SHARE",[a.realmId,c.project_public_ref,p.id,p.version,c.project_public_digest])).rows[0];
   if(!s)throw stale();
-  if(s.cover_file_ref){await this.identity.assertCurrent(tx,a,"documents.files.view");if(!(await tx.query("SELECT 1 FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.project_id=$3 AND f.proposal_revision=$4 AND f.revision=$5 AND f.owner_kind='CG05_PROJECT' AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.status='VALIDATED' FOR SHARE OF f,i",[s.cover_file_ref,a.realmId,p.id,p.version,s.cover_file_version])).rowCount)throw stale();}
+  if(s.cover_file_ref){await this.identity.assertCurrent(tx,a,"documents.files.view");if(!(await tx.query("SELECT 1 FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.project_id=$3 AND f.proposal_revision=$4 AND f.revision=$5 AND f.owner_kind='CG05_PROJECT' AND f.original_mime IN('image/jpeg','image/png','image/webp') AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.status='VALIDATED' FOR SHARE OF f,i",[s.cover_file_ref,a.realmId,p.id,p.version,s.cover_file_version])).rowCount)throw stale();}
   return s;
  }
  async submit(token:string,projectRef:string,raw:unknown){
@@ -46,7 +46,7 @@ export class ProjectPublicEligibilityService{
     const c=(await tx.query<Case>("SELECT * FROM cg03_case WHERE realm_id=$1 AND project_public_ref=$2 AND case_kind='PROJECT_PUBLIC_ELIGIBILITY'",[a.realmId,prior.id])).rows[0];
     if(!c)throw stale();return {caseNumber:c.case_number,status:c.status,replayed:true};
    }
-   if(cover){await this.identity.assertCurrent(tx,a,"documents.files.view");if(!(await tx.query("SELECT 1 FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.project_id=$3 AND f.proposal_revision=$4 AND f.revision=$5 AND f.owner_kind='CG05_PROJECT' AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.status='VALIDATED' FOR SHARE OF f,i",[cover,a.realmId,p.id,p.version,coverVersion])).rowCount)throw stale();}
+   if(cover){await this.identity.assertCurrent(tx,a,"documents.files.view");if(!(await tx.query("SELECT 1 FROM cg19_stored_file f JOIN cg19_upload_intent i ON i.id=f.upload_intent_id AND i.realm_id=f.realm_id WHERE f.id=$1 AND f.realm_id=$2 AND f.project_id=$3 AND f.proposal_revision=$4 AND f.revision=$5 AND f.owner_kind='CG05_PROJECT' AND f.original_mime IN('image/jpeg','image/png','image/webp') AND f.scan_status='CLEAN_VERIFIED' AND f.revoked_at IS NULL AND i.status='VALIDATED' FOR SHARE OF f,i",[cover,a.realmId,p.id,p.version,coverVersion])).rowCount)throw stale();}
    await this.owner.requireDistinctFinalReviewer(tx,a.realmId,a.accountId);
    const current=await tx.query<{process_id:string}>("SELECT process_id FROM cg03_project_public_process_current WHERE realm_id=$1 FOR SHARE",[a.realmId]);
    let process=current.rows[0]?.process_id;
