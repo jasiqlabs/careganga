@@ -1,11 +1,12 @@
-import {useCallback,useEffect,useState} from "react";
-import {ActivityIndicator,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from "react-native";
+import {useCallback,useEffect,useState,useRef} from "react";
+import {ActivityIndicator,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {careGangaTheme as theme} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
 import {FinanceSetupEditor,type FinanceKind,type FinanceSetup} from "./finance-setup-editor";
 import {FinanceVoucherDraftScreen} from "./finance-voucher-draft-screen";
 import {FinanceNativeManualReversal} from "./finance-native-manual-reversal";
+import {NativeFinanceOptions as Options,NativeFinanceAction as Action} from "./finance-native-source-kit";
 
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string;version:number};
 type Account={accountRef:string;name:string;code:string;groupName:string;kind:string;
@@ -13,7 +14,7 @@ type Account={accountRef:string;name:string;code:string;groupName:string;kind:st
   bankLabel:string|null;maskedDetails:string|null;version:number};
 type Setup=FinanceSetup & {accounts:Account[];years:Year[];
   openingJournals:{journalRef:string;yearName:string;postingDate:string;amountMinor:string}[];
-  canManageFoundationFinance:boolean;nextOffset:number|null;categorySummary?:{category:string;balanceMinor:string;accountCount:string}[]};
+  canManageFoundationFinance:boolean;nextOffset:number|null;categorySummary?:{category:string;balanceMinor:string;accountCount:string}[];chartSummary?:{kind:string;label:string;balanceMinor:string}[]};
 type Props={token:string;canManage:boolean;canPost:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean;canReverse:boolean;onExit:()=>void;onExpired:()=>void};
 function inr(minor:string):string{
  try{
@@ -36,6 +37,10 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
  const [data,setData]=useState<Setup|null>(null);
  const canFoundation=Boolean(data?.canManageFoundationFinance);
  const [offset,setOffset]=useState(0);
+ const [query,setQuery]=useState(""),[search,setSearch]=useState("");
+ const [filters,setFilters]=useState({kind:"ALL",status:"ALL",yearRef:"",branchRef:"",groupRef:""});
+ const generation=useRef(0);
+ const filter=(key:keyof typeof filters,value:string)=>{setOffset(0);setFilters(v=>({...v,[key]:value}));};
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
  const [category,setCategory]=useState<"ACCOUNTS"|"GROUPS"|"YEARS"|"OPENING"|"JOURNALS">("ACCOUNTS");
@@ -66,11 +71,13 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
  const [editor,setEditor]=useState<{kind:FinanceKind;target?:{
    ref:string;name:string;status:string;version:number}}|null>(null);
  const reload=useCallback(async()=>{
+  const current=++generation.current;
   setBusy(true);setNotice("");
   try{
-   const response=await identityRequest("/api/finance-accounting/setup?offset="+offset,{
+   const response=await identityRequest("/api/finance-accounting/setup?"+new URLSearchParams({offset:String(offset),search,...filters}).toString(),{
     headers:{Authorization:"Bearer "+token},cache:"no-store"
    });
+   if(current!==generation.current)return;
    if(response.status===401){onExpired();return;}
    if(!response.ok){setData(null);setNotice(viewError(response.status));return;}
    const result:unknown=await response.json();
@@ -84,10 +91,10 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
        !(typeof result.nextOffset==="number"&&Number.isSafeInteger(result.nextOffset)))){
     setData(null);setNotice("The finance list could not be verified. Refresh and try again.");return;
    }
-   setData(result as Setup);
-  }catch{setData(null);setNotice("Cannot reach the finance service. Check your connection and try again.");}
-  finally{setBusy(false);}
- },[token,offset,onExpired]);
+   if(current===generation.current)setData(result as Setup);
+  }catch{if(current===generation.current){setData(null);setNotice("Cannot reach the finance service. Check your connection and try again.");}}
+  finally{if(current===generation.current)setBusy(false);}
+ },[token,offset,search,filters,onExpired]);
  useEffect(()=>{void reload();},[reload]);
  useEffect(()=>{
   const sub=BackHandler.addEventListener("hardwareBackPress",()=>{if(editor)setEditor(null);else if(voucherOpen)setVoucherOpen(false);else onExit();return true;});
@@ -164,8 +171,10 @@ export function FinanceAccountsScreen({token,canManage,canPost,canViewVouchers,c
    {!!notice&&<View style={s.error} accessibilityRole="alert"><Text style={s.errorText}>{notice}</Text>
     <Pressable onPress={()=>void reload()} style={s.retry} accessibilityRole="button">
      <Text style={s.retryText}>Try again</Text></Pressable></View>}
+   {category==="ACCOUNTS"&&<View style={s.card}><Text style={s.cardTitle}>Advanced Search &amp; Filters</Text><TextInput accessibilityLabel="Search accounts" value={query} onChangeText={v=>setQuery(v.slice(0,80))} placeholder="Account name or code" style={{borderWidth:1,borderColor:theme.border,borderRadius:8,padding:10,color:theme.text}}/><Options label="Account type" value={filters.kind} options={["ALL","GENERAL","CASH","BANK"].map(ref=>({ref,label:ref}))} onChange={v=>filter("kind",v)}/><Options label="Status" value={filters.status} options={["ALL","ACTIVE","INACTIVE"].map(ref=>({ref,label:ref}))} onChange={v=>filter("status",v)}/><Options label="Financial year" value={filters.yearRef} options={[{ref:"",label:"All"},...(data?.years??[]).map(x=>({ref:x.yearRef,label:x.name}))]} onChange={v=>filter("yearRef",v)}/><Options label="Branch" value={filters.branchRef} options={[{ref:"",label:"All permitted"},...(data?.branches??[]).map(x=>({ref:x.branchRef,label:x.name}))]} onChange={v=>filter("branchRef",v)}/><Options label="Account group" value={filters.groupRef} options={[{ref:"",label:"All"},...(data?.groups??[]).map(x=>({ref:x.groupRef,label:x.name}))]} onChange={v=>filter("groupRef",v)}/><Action label="Search" onPress={()=>{setOffset(0);setSearch(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setSearch("");setFilters({kind:"ALL",status:"ALL",yearRef:"",branchRef:"",groupRef:""});}}/></View>}
    {!busy&&data&&category==="ACCOUNTS"&&<>
     {Array.isArray(data.categorySummary)&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{data.categorySummary.map(row=><View key={row.category} style={[s.card,{flexBasis:"46%",flexGrow:1}]}><Text style={s.meta}>{row.category[0]+row.category.slice(1).toLowerCase()}</Text><Text style={s.amount}>{inr(row.balanceMinor)}</Text><Text style={s.meta}>{row.accountCount} accounts</Text></View>)}</View>}
+    {Array.isArray(data.chartSummary)&&["EXPENSE_HEAD","ACCOUNT_KIND"].map(kind=><View key={kind} style={s.card}><Text style={s.cardTitle}>{kind==="EXPENSE_HEAD"?"Expense by Head":"Balance by Account Type"}</Text>{data.chartSummary!.filter(x=>x.kind===kind).length?data.chartSummary!.filter(x=>x.kind===kind).map((x,i)=><View key={i}><Text style={s.meta}>{x.label}</Text><Text style={s.amount}>{inr(x.balanceMinor)}</Text></View>):<Text style={s.meta}>No posted entries.</Text>}<Text style={s.meta}>Posted movements for selected year and branch.</Text></View>)}
     {!data.accounts.length?<Text style={s.empty}>There are no financial accounts on this page. Ask your Finance Administrator to create accounts in CareGanga Admin.</Text>:
      data.accounts.map(a=><View style={s.card} key={a.accountRef}>
       <View style={s.line}><Text style={s.cardTitle} numberOfLines={2}>{a.name}</Text>

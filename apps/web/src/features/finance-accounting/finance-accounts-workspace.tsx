@@ -14,6 +14,7 @@ type PostingChoice={accountRef:string;code:string;name:string;branchRef:string|n
  branchName:string|null;branchVersion:number|null};
 type Setup={years:Year[];groups:Group[];branches:Branch[];accounts:Account[];
  openingJournals:Opening[];categorySummary:{category:string;balanceMinor:string;accountCount:string}[];
+ chartSummary?:{kind:string;label:string;balanceMinor:string}[];
  canManageFoundationFinance:boolean;nextOffset:number|null};
 type FormKind="year"|"group"|"account"|"opening";
 type Pending={key:string;kind:string;path:string;payload:Record<string,unknown>;method?:"POST"|"PATCH"};
@@ -430,6 +431,11 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
      </div>
      {!countTotal&&<p className="cg-fin-empty">Create your first account to see its category.</p>}
     </section>
+    {Array.isArray(data.chartSummary)&&<>
+     <AccountAmountChart title="Expense by Head" rows={data.chartSummary.filter(x=>x.kind==="EXPENSE_HEAD")}/>
+     <AccountAmountChart title="Balance by Account Type" rows={data.chartSummary.filter(x=>x.kind==="ACCOUNT_KIND")}/>
+     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method.</p>
+    </>}
     <section className="cg-fin-rail-card">
      <h2>Cash & Bank Accounts</h2>
      <p>Accounts on the current page. Bank numbers remain masked.</p>
@@ -594,4 +600,9 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
    </div>
   </div>}
  </div>;
+}
+
+function AccountAmountChart({title,rows}:{title:string;rows:{label:string;balanceMinor:string}[]}){
+ const max=Math.max(1,...rows.map(x=>Math.abs(Number(x.balanceMinor))).filter(Number.isFinite));
+ return <section className="cg-fin-rail-card"><h2>{title}</h2>{rows.length?rows.map((x,i)=><div key={i} style={{marginBlock:10}}><div style={{display:"flex",justifyContent:"space-between",gap:8}}><span>{x.label==="GENERAL"?"General":x.label==="BANK"?"Bank":x.label==="CASH"?"Cash":x.label}</span><strong>{rupees(x.balanceMinor)}</strong></div><div style={{height:7,background:"#e2e8f0",borderRadius:4}}><div style={{height:7,borderRadius:4,background:Number(x.balanceMinor)<0?"#dc2626":"#2563eb",width:Math.min(100,Math.abs(Number(x.balanceMinor))/max*100)+"%"}}/></div></div>):<p>No posted entries for this selection.</p>}</section>;
 }

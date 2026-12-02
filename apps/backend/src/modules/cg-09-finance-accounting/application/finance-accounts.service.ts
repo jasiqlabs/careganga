@@ -168,7 +168,7 @@ export class FinanceAccountsService{
     [year,actor.realmId]);
    if(!found.rowCount)throw new BadRequestException({code:"FINANCE_YEAR_CLOSED",field:"startOn"});
   }
-  const [years,groups,accounts,opening,branches,categorySummary]=await Promise.all([
+  const [years,groups,accounts,opening,branches,categorySummary,chartSummary]=await Promise.all([
    this.db.query<{yearRef:string;name:string;startOn:string;endOn:string;status:string;version:number}>(`
     SELECT id AS "yearRef",name,start_on::text AS "startOn",end_on::text AS "endOn",status,version
     FROM financial_year WHERE root_realm_id=$1
@@ -245,7 +245,25 @@ export class FinanceAccountsService{
       AND ($3::boolean OR l.branch_id=ANY($4::uuid[]))
     LEFT JOIN journal j ON j.id=l.journal_id AND j.root_realm_id=l.root_realm_id
     WHERE g.root_realm_id=$1 GROUP BY g.category ORDER BY g.category`,
-    [actor.realmId,year,scope.all,scope.branchRefs])
+    [actor.realmId,year,scope.all,scope.branchRefs]),
+   this.db.query<{kind:string;label:string;balanceMinor:string}>(`
+    WITH scoped AS (
+     SELECT a.account_kind,g.name AS group_name,g.category,
+       CASE WHEN a.normal_side='DEBIT' THEN l.debit_minor-l.credit_minor ELSE l.credit_minor-l.debit_minor END AS amount
+     FROM journal_line l JOIN journal j ON j.id=l.journal_id AND j.root_realm_id=l.root_realm_id
+     JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
+     JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id
+     WHERE j.root_realm_id=$1 AND j.status='POSTED'
+       AND ($2::uuid IS NULL OR j.financial_year_id=$2)
+       AND ($3::boolean OR l.branch_id=ANY($4::uuid[]))
+       AND ($5::uuid IS NULL OR l.branch_id=$5)
+    ), expense_heads AS (
+     SELECT 'EXPENSE_HEAD' AS kind,group_name AS label,SUM(amount)::text AS "balanceMinor"
+     FROM scoped WHERE category='EXPENSE' GROUP BY group_name ORDER BY ABS(SUM(amount)) DESC,group_name LIMIT 8
+    )
+    SELECT * FROM expense_heads UNION ALL
+    SELECT 'ACCOUNT_KIND',account_kind,SUM(amount)::text FROM scoped GROUP BY account_kind
+    `,[actor.realmId,year,scope.all,scope.branchRefs,branch])
   ]);
   const hasMore=accounts.rows.length>50;
   const accountRows=accounts.rows.slice(0,50);
@@ -255,7 +273,7 @@ export class FinanceAccountsService{
     ...a,branchName:a.branchRef?(branchLabels[a.branchRef]??"Branch unavailable"):null
   }));
   return {years:years.rows,groups:groups.rows,accounts:safeAccounts,
-   openingJournals:opening.rows,branches,categorySummary:categorySummary.rows,
+   openingJournals:opening.rows,branches,categorySummary:categorySummary.rows,chartSummary:chartSummary.rows,
    canManageFoundationFinance:scope.all,nextOffset:hasMore?offset+50:null};
  }
  /** Authenticated, root-scoped account search independent of the current table page.
