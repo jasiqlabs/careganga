@@ -12,7 +12,7 @@ type Detail={budgetRef:string;budgetNumber:string;name:string;status:string;vers
  utilizedMinor:string;availableMinor:string;overBudgetMinor:string;releasedMinor:string;
  items:{description:string;quantityMilli:string;unitRateMinor:string;totalMinor:string}[];
  events:{kind:string;amountMinor:string;recordedAt:string}[]};
-type Dashboard={cards:{total:number;drafts:number;submitted:number;approved:number;
+type Dashboard={topProjects?:{label:string;ceilingMinor:string;utilizedMinor:string}[];cards:{total:number;drafts:number;submitted:number;approved:number;
  returned:number;rejected:number;archived:number;totalCeilingMinor:string;
  allocatedMinor:string;committedOutstandingMinor:string;utilizedMinor:string;
  availableMinor:string;overBudgetMinor:string};explanation:string};
@@ -52,6 +52,8 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
  const listGeneration=useRef(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
+ const [selection,setSelectionFilters]=useState({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});
+ const updateFilter=(key:keyof typeof selection,value:string)=>{setOffset(0);setSelectionFilters(v=>({...v,[key]:value,...(key==="branchRef"?{projectRef:""}:{})}));};
  const [next,setNext]=useState<number|null>(null);
  const [eventKind,setEventKind]=useState("ALLOCATE");
  const [eventAmount,setEventAmount]=useState("");
@@ -64,25 +66,25 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
   const generation=++listGeneration.current;setError("");
   setRefreshTick(v=>v+1);
   try{
-   const response=await fetch("/api/finance/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}),{cache:"no-store"});
+   const response=await fetch("/api/finance/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...selection}),{cache:"no-store"});
    if(!response.ok)throw Error(await failure(response));
    const value=await response.json() as {budgets?:Budget[];nextOffset?:number|null};
    if(!Array.isArray(value.budgets))throw Error("The original budget list is unavailable.");
    if(generation===listGeneration.current){setBudgets(value.budgets);setNext(value.nextOffset??null);}
   }catch(e){if(generation===listGeneration.current)setError(e instanceof Error?e.message:"Budget list is unavailable.");}
- },[offset,statusFilter,appliedQuery]);
+ },[offset,statusFilter,appliedQuery,selection]);
  useEffect(()=>{void list();},[list]);
  useEffect(()=>{
   let live=true;
   void(async()=>{try{
-   const r=await fetch("/api/finance/budgets/dashboard",{cache:"no-store"});
+   const r=await fetch("/api/finance/budgets/dashboard?"+new URLSearchParams(selection),{cache:"no-store"});
    if(!r.ok)throw Error(await failure(r));
    const data=await r.json() as Dashboard;
    if(!data?.cards)throw Error("Original budget totals cannot be confirmed.");
    if(live)setOverview(data);
   }catch(e){if(live)setError(e instanceof Error?e.message:"Budget totals unavailable.");}})();
   return()=>{live=false;};
- },[refreshTick]);
+ },[refreshTick,selection]);
  useEffect(()=>{let mounted=true;
   void(async()=>{
    try{
@@ -191,7 +193,8 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
     </article>)}
    </div>
    <article className="cg-fin-voucher-chart"><h4>Budget Utilization</h4>{utilization!==null?<><progress aria-label="Posted budget utilization" value={Math.min(100,utilization)} max={100}/><p>{currency(overview.cards.utilizedMinor)} utilized of {currency(overview.cards.totalCeilingMinor)} approved</p></>:<p>No valid approved ceiling.</p>}</article>
-   <p className="cg-fin-help">{overview.explanation}</p>
+   <article className="cg-fin-voucher-chart"><h4>Top Projects by Approved Budget</h4>{overview.topProjects?.length?overview.topProjects.map((x,i)=><div key={i}><strong>{x.label}</strong><p>{currency(x.ceilingMinor)} approved · {currency(x.utilizedMinor)} utilized</p></div>):<p>No approved linked project budgets in this selection.</p>}</article>
+   <p className="cg-fin-help">{overview.explanation} Overview reflects year, branch, project, category and amount filters; search and status refine the register only.</p>
   </div>}
   {selected&&<div className="cg-fin-card"><h3>{selected.name}</h3><p>Project: {selected.projectLabel??"General budget"}</p><p>Period: {selected.start} to {selected.end} · {selected.status}</p></div>}
   <div className="cg-fin-voucher-tiles">
@@ -202,7 +205,7 @@ export function FinanceBudgetWorkspace({canManage}:{canManage:boolean}){
    ]:[]).map(([title,value])=><article className="cg-fin-voucher-tile" key={title}>
     <div><p>{title}</p><strong>{currency(value)}</strong></div></article>)}
   </div>
-  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}>Reset</button></div></form>
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><label className="cg-fin-field">Financial year<select value={selection.yearRef} onChange={e=>updateFilter("yearRef",e.target.value)}><option value="">All</option>{years.map(x=><option key={x.yearRef} value={x.yearRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Branch<select value={selection.branchRef} onChange={e=>updateFilter("branchRef",e.target.value)}><option value="">All</option>{branches.map(x=><option key={x.branchRef} value={x.branchRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Project<select value={selection.projectRef} onChange={e=>updateFilter("projectRef",e.target.value)}><option value="">All</option>{projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label><label className="cg-fin-field">Expense category<select value={selection.category} onChange={e=>updateFilter("category",e.target.value)}><option value="">All</option>{categories.map(x=><option key={x.code} value={x.code}>{x.name}</option>)}</select></label>{(["min","max"] as const).map(k=><label key={k} className="cg-fin-field">{k==="min"?"Min budget (₹)":"Max budget (₹)"}<input inputMode="decimal" maxLength={15} value={selection[k]} onChange={e=>updateFilter(k,e.target.value)}/></label>)}<div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});}}>Reset</button></div></form>
   <div className="cg-fin-table-wrap"><h3>Budget Register</h3>
    <table className="cg-fin-table"><thead><tr><th>Budget</th><th>Category</th>
     <th>Project</th><th>Period</th><th>Ceiling</th><th>Utilized</th><th>Committed</th><th>Available</th><th>Utilization</th><th>Status</th><th>Action</th></tr></thead><tbody>

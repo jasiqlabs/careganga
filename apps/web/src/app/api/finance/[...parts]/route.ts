@@ -165,6 +165,9 @@ async function handler(request:NextRequest,parts:string[],method:string){
    target.searchParams.set(k,value);
   }
  }
+ if(method==="GET"&&parts[0]==="budgets"&&["list","dashboard"].includes(parts[1])){
+  for(const key of ["yearRef","branchRef","projectRef","category","min","max"]){const value=request.nextUrl.searchParams.get(key);if(!value)continue;if(value.length>80||(key.endsWith("Ref")&&!UUID.test(value))||(["min","max"].includes(key)&&!/^([1-9][0-9]{0,11}|0)(\.[0-9]{1,2})?$/.test(value)))return NextResponse.json({message:"Choose valid budget filters."},{status:400});target.searchParams.set(key,value);}
+ }
  if(method==="GET"&&parts[0]==="budgets"&&parts[1]==="list"){
   const offset=request.nextUrl.searchParams.get("offset")??"0";
   if(!/^(0|[1-9][0-9]{0,4})$/.test(offset))

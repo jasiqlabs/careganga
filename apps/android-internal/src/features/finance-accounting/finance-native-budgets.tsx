@@ -29,6 +29,8 @@ const key=()=>Crypto.randomUUID();
 export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
  token:string;canManage:boolean;onExit:()=>void;onExpired:()=>void}){
  const [list,setList]=useState<Budget[]>([]);
+ const [topProjects,setTopProjects]=useState<{label:string;ceilingMinor:string;utilizedMinor:string}[]>([]);
+ const overviewGeneration=useRef(0);
  const [overview,setOverview]=useState<{total:number;approved:number;submitted:number;
   totalCeilingMinor:string;committedOutstandingMinor:string;allocatedMinor:string;
   utilizedMinor:string;availableMinor:string;overBudgetMinor:string}|null>(null);
@@ -45,25 +47,28 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
  const listGeneration=useRef(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
+ const [selection,setSelectionFilters]=useState({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});
+ const updateFilter=(key:keyof typeof selection,value:string)=>{setOffset(0);setSelectionFilters(v=>({...v,[key]:value,...(key==="branchRef"?{projectRef:""}:{})}));};
  const fail=(e:unknown)=>{setError(problem(e));
   if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();};
  const load=useCallback(async()=>{
   const generation=++listGeneration.current;setError("");
   try{
    const x=await request<{budgets:Budget[];nextOffset:number|null}>(token,
-    "/api/finance-accounting/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery}).toString());
+    "/api/finance-accounting/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...selection}).toString());
    if(!Array.isArray(x.budgets))throw Error("UNKNOWN");
    if(generation===listGeneration.current){setList(x.budgets);setNext(x.nextOffset);}
   }catch(e){if(generation===listGeneration.current)fail(e);}
- },[token,offset,statusFilter,appliedQuery,onExpired]);
+ },[token,offset,statusFilter,appliedQuery,selection,onExpired]);
  useEffect(()=>{void load();},[load]);
  const loadOverview=useCallback(async()=>{
+  const generation=++overviewGeneration.current;setOverview(null);setTopProjects([]);
   try{
-   const result=await request<{cards:NonNullable<typeof overview>}>(token,
-    "/api/finance-accounting/budgets/dashboard");
-   setOverview(result.cards);
-  }catch(e){fail(e);}
- },[token,onExpired]);
+   const result=await request<{cards:NonNullable<typeof overview>;topProjects?:{label:string;ceilingMinor:string;utilizedMinor:string}[]}>(token,
+    "/api/finance-accounting/budgets/dashboard?"+new URLSearchParams(selection).toString());
+   if(generation===overviewGeneration.current){setOverview(result.cards);setTopProjects(result.topProjects??[]);}
+  }catch(e){if(generation===overviewGeneration.current)fail(e);}
+ },[token,onExpired,selection]);
  useEffect(()=>{void loadOverview();},[loadOverview]);
  useEffect(()=>{let alive=true;void(async()=>{
   try{
@@ -172,9 +177,10 @@ export function FinanceNativeBudgets({token,canManage,onExit,onExpired}:{
      <Text key={label} style={s.text}>{label}: {value}</Text>)}
     <Text style={s.heading}>Budget utilization</Text><View accessibilityRole="progressbar" accessibilityLabel="Posted budget utilization" accessibilityValue={{min:0,max:100,now:Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}} style={{height:10,borderRadius:5,backgroundColor:"#E2E8F0",overflow:"hidden"}}><View style={{height:10,backgroundColor:"#16A34A",width:`${Math.min(100,budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)??0)}%`}}/></View><Text style={s.muted}>{budgetUtilization(overview.utilizedMinor,overview.totalCeilingMinor)===null?"No valid approved ceiling":money(overview.utilizedMinor)+" utilized of "+money(overview.totalCeilingMinor)+" approved"}</Text>
    </Card>}
+   {overview&&<Card title="Top projects by approved budget">{topProjects.length?topProjects.map((x,i)=><View key={i}><Text style={s.heading}>{x.label}</Text><Text style={s.text}>{money(x.ceilingMinor)} approved · {money(x.utilizedMinor)} utilized</Text></View>):<Text style={s.muted}>No approved linked project budgets in this selection.</Text>}</Card>}
    <Card title="Existing budgets">
     <Action label="Refresh budgets" secondary onPress={()=>{void load();void loadOverview();}}/>
-    <Field label="Search budgets" value={query} onChange={v=>setQuery(v.slice(0,80))} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");}}/>
+    <Field label="Search budgets" value={query} onChange={v=>setQuery(v.slice(0,80))} placeholder="Search by name or number"/><Options label="Status" value={statusFilter} options={["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(ref=>({ref,label:ref==="ALL"?"All":ref[0]+ref.slice(1).toLowerCase()}))} onChange={v=>{setOffset(0);setStatusFilter(v);}}/><Options label="Financial year" value={selection.yearRef} options={[{ref:"",label:"All"},...year.map(x=>({ref:x.yearRef,label:x.name}))]} onChange={v=>updateFilter("yearRef",v)}/><Options label="Branch" value={selection.branchRef} options={[{ref:"",label:"All"},...branches.map(x=>({ref:x.branchRef,label:x.name}))]} onChange={v=>updateFilter("branchRef",v)}/><Options label="Project" value={selection.projectRef} options={[{ref:"",label:"All"},...projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=>({ref:x.value,label:x.label}))]} onChange={v=>updateFilter("projectRef",v)}/><Options label="Expense category" value={selection.category} options={[{ref:"",label:"All"},...categories.map(x=>({ref:x.code,label:x.name}))]} onChange={v=>updateFilter("category",v)}/><Field label="Min budget (₹)" value={selection.min} onChange={v=>updateFilter("min",v.slice(0,15))} keyboardType="decimal-pad"/><Field label="Max budget (₹)" value={selection.max} onChange={v=>updateFilter("max",v.slice(0,15))} keyboardType="decimal-pad"/><Action label="Search" onPress={()=>{setOffset(0);setAppliedQuery(query.trim());}}/><Action label="Reset filters" secondary onPress={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",category:"",min:"",max:""});}}/>
     {list.map(x=><Pressable accessibilityRole="button" key={x.budgetRef} style={s.card}
       disabled={busy||Boolean(pending)} onPress={()=>void open(x.budgetRef)}>
      <Text style={s.heading}>{x.budgetNumber} · {x.name}</Text>

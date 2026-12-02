@@ -1,4 +1,4 @@
-import {BadRequestException,ConflictException,Inject,Injectable} from "@nestjs/common";
+import {BadRequestException,ForbiddenException,ConflictException,Inject,Injectable} from "@nestjs/common";
 import {createHash,randomUUID} from "node:crypto";
 import {assertFinanceProject,financeProjectOptions} from "../../cg-05-projects-field-operations/application/project-finance-source";
 import {financeSqlFailure} from "./finance-sql-error";
@@ -91,6 +91,7 @@ type Command={digest:string;budget_id:string;version:number;result_status:string
 type Input={budgetName:string;financialYearRef:string;branchRef:string|null;
  branchVersion:number|null;category:string;periodStart:string;periodEnd:string;
  fundingNote:string;ceilingMinor:string;items:BudgetItem[];projectRef?:string};
+type BudgetListFilters={yearRef?:string;branchRef?:string;projectRef?:string;category?:string;min?:string;max?:string};
 /** Shared reversal-aware budget event projection for dashboard and scoped register. */
 const budgetMovementSql=
  "movement AS(SELECT root_realm_id,budget_id,"+
@@ -470,12 +471,24 @@ export class FinanceBudgetService{
    overBudgetMinor:available<0n?(-available).toString():"0",events:events.rows,
    explanation:"Allocation is earmarked, not spent. Utilized totals are exclusively matched original posted expenses."};
  }
- async list(bearer:string,offsetInput?:string,statusInput="ALL",q=""){
+ private budgetListFilters(filters:BudgetListFilters,scope:{all:boolean;branchRefs:string[]}){
+  const year=filters.yearRef?id(filters.yearRef,"yearRef"):null,branch=filters.branchRef?id(filters.branchRef,"branchRef"):null,
+   project=filters.projectRef?id(filters.projectRef,"projectRef"):null;
+  if(branch&&!scope.all&&!scope.branchRefs.includes(branch))throw new ForbiddenException("This budget branch is not assigned to your account");
+  const category=filters.category??"";
+  if(typeof category!=="string"||category.length>80)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"category"});
+  const parse=(raw:string|undefined)=>{if(raw===undefined||raw==="")return null;if(typeof raw!=="string"||!/^([1-9][0-9]{0,11}|0)(\.[0-9]{1,2})?$/.test(raw))throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"amount"});const [a,b=""]=raw.split(".");return BigInt(a)*100n+BigInt((b+"00").slice(0,2));};
+  const min=parse(filters.min),max=parse(filters.max);
+  if(min!==null&&max!==null&&min>max)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"amount"});
+  return [year,branch,project,category,min?.toString()??null,max?.toString()??null] as const;
+ }
+ async list(bearer:string,offsetInput?:string,statusInput="ALL",q="",filters:BudgetListFilters={}){
   const actor=await this.actor(bearer);
   const scope=await this.branches.financeReportScope(bearer,"finance.budgets.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"offset"});
   if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].includes(statusInput)||typeof q!=="string"||q.length>80)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"status"});
+  const selection=this.budgetListFilters(filters,scope);
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{budgetRef:string;budgetNumber:string;
    name:string;status:string;version:number;category:string;ceilingMinor:string;
@@ -488,32 +501,37 @@ export class FinanceBudgetService{
    "AND ($3::boolean OR branch_id=ANY($4::uuid[])) "+
    "AND ($5::text='ALL' OR status::text=$5) "+
    "AND ($6::text='' OR strpos(lower(budget_number),lower($6))>0 OR strpos(lower(budget_name),lower($6))>0 OR strpos(lower(COALESCE(project_label,'')),lower($6))>0) "+
+   "AND ($7::uuid IS NULL OR financial_year_id=$7) AND ($8::uuid IS NULL OR branch_id=$8) AND ($9::uuid IS NULL OR project_ref=$9) "+
+   "AND ($10::text='' OR category_label=$10) AND ($11::numeric IS NULL OR approved_ceiling_minor >= $11) AND ($12::numeric IS NULL OR approved_ceiling_minor <= $12) "+
    "ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET $2) "+
    "SELECT p.\"budgetRef\",p.\"budgetNumber\",p.name,p.status,p.version,p.category,p.\"ceilingMinor\",p.\"branchRef\",p.\"periodStart\",p.\"periodEnd\",p.\"projectRef\",p.\"projectLabel\","+ 
    "COALESCE(m.utilized,0)::text AS \"utilizedMinor\",GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))::text AS \"committedOutstandingMinor\","+ 
    "(p.approved_ceiling_minor-GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))-COALESCE(m.utilized,0))::text AS \"availableMinor\" "+
    "FROM page p LEFT JOIN movement m ON m.root_realm_id=p.root_realm_id AND m.budget_id=p.id ORDER BY p.created_at DESC,p.id DESC",
-   [actor.realmId,offset,scope.all,scope.branchRefs,statusInput,q.trim()]);
+   [actor.realmId,offset,scope.all,scope.branchRefs,statusInput,q.trim(),...selection]);
   return {budgets:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null};
  }
  /** B01 overview is one root-scoped projection over the ONLY budget event store.
   * No fabricated project allocation, donor cash or competing balance table.
   */
- async dashboard(bearer:string){
+ async dashboard(bearer:string,filters:BudgetListFilters={}){
   const actor=await this.actor(bearer);
   const scope=await this.branches.financeReportScope(bearer,"finance.budgets.view");
+  const selection=this.budgetListFilters(filters,scope);
   const rows=await this.db.query<{total:number;drafts:number;submitted:number;approved:number;
    returned:number;rejected:number;archived:number;totalCeilingMinor:string;
    allocatedMinor:string;committedOutstandingMinor:string;utilizedMinor:string;
-   availableMinor:string;overBudgetMinor:string}>(
+   availableMinor:string;overBudgetMinor:string;topProjects:{label:string;ceilingMinor:string;utilizedMinor:string}[]}>(
    "WITH "+budgetMovementSql+","+
-   "fact AS(SELECT b.status,b.approved_ceiling_minor,"+
+   "fact AS(SELECT b.status,b.approved_ceiling_minor,b.project_ref,b.project_label,"+
    "COALESCE(m.allocated,0) AS allocated,"+
    "GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0)) AS outstanding,"+
    "COALESCE(m.utilized,0) AS utilized "+
    "FROM finance_budget b LEFT JOIN movement m "+
    "ON m.budget_id=b.id AND m.root_realm_id=b.root_realm_id "+
-   "WHERE b.root_realm_id=$1 AND ($2::boolean OR b.branch_id=ANY($3::uuid[]))) "+
+   "WHERE b.root_realm_id=$1 AND ($2::boolean OR b.branch_id=ANY($3::uuid[])) "+
+   "AND ($4::uuid IS NULL OR b.financial_year_id=$4) AND ($5::uuid IS NULL OR b.branch_id=$5) AND ($6::uuid IS NULL OR b.project_ref=$6) "+
+   "AND ($7::text='' OR b.category_label=$7) AND ($8::numeric IS NULL OR b.approved_ceiling_minor >= $8) AND ($9::numeric IS NULL OR b.approved_ceiling_minor <= $9)) "+
    "SELECT COUNT(*)::int AS total,"+
    "COUNT(*) FILTER(WHERE status='DRAFT')::int AS drafts,"+
    "COUNT(*) FILTER(WHERE status='SUBMITTED')::int AS submitted,"+
@@ -528,9 +546,11 @@ export class FinanceBudgetService{
    "COALESCE(SUM(approved_ceiling_minor-outstanding-utilized) "+
    "FILTER(WHERE status='APPROVED'),0)::text AS \"availableMinor\","+
    "COALESCE(SUM(GREATEST(outstanding+utilized-approved_ceiling_minor,0)) "+
-   "FILTER(WHERE status='APPROVED'),0)::text AS \"overBudgetMinor\" "+
-   "FROM fact",[actor.realmId,scope.all,scope.branchRefs]);
-  return {cards:rows.rows[0],explanation:
+   "FILTER(WHERE status='APPROVED'),0)::text AS \"overBudgetMinor\", "+
+   "(SELECT COALESCE(jsonb_agg(jsonb_build_object('label',p.label,'ceilingMinor',p.ceiling::text,'utilizedMinor',p.used::text) ORDER BY p.ceiling DESC,p.label),'[]'::jsonb) FROM (SELECT COALESCE(MAX(project_label),'Linked project') AS label,SUM(approved_ceiling_minor) AS ceiling,SUM(utilized) AS used FROM fact WHERE status='APPROVED' AND project_ref IS NOT NULL GROUP BY project_ref ORDER BY ceiling DESC,project_ref LIMIT 8) p) AS \"topProjects\" "+
+   "FROM fact",[actor.realmId,scope.all,scope.branchRefs,...selection]);
+  const {topProjects,...cards}=rows.rows[0];
+  return {cards,topProjects,explanation:
    "Approved ceilings and allocations are authorizations, not received funds. Utilized is matched original posted expense only."};
  }
  async options(bearer:string){

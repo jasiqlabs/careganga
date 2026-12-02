@@ -6,11 +6,11 @@ export class FinanceBudgetController{
  @Get("options") options(@Headers("authorization")a:string){
   return this.budgets.options(a);
  }
- @Get("dashboard") dashboard(@Headers("authorization")a:string){
-  return this.budgets.dashboard(a);
+ @Get("dashboard") dashboard(@Headers("authorization")a:string,@Query()filters:Record<string,string>){
+  return this.budgets.dashboard(a,filters);
  }
- @Get("list") list(@Headers("authorization")a:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string){
-  return this.budgets.list(a,offset,status,q);
+ @Get("list") list(@Headers("authorization")a:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string,@Query()filters?:Record<string,string>){
+  return this.budgets.list(a,offset,status,q,filters);
  }
  @Post("drafts") create(@Headers("authorization")a:string,@Body()b:unknown){
   return this.budgets.save(a,b);
