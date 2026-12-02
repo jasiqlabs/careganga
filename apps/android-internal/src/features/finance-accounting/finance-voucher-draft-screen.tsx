@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {ActivityIndicator,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import * as Crypto from "expo-crypto";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -60,6 +60,11 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [dashboard,setDashboard]=useState<{total:number;pending:number;approved:number;rejected:number;paid:number;posted:number;totalMinor:string}|null>(null);
  const [workflowRef,setWorkflowRef]=useState("");
  const [offset,setOffset]=useState(0);
+ const [statusFilter,setStatusFilter]=useState("ALL");
+ const [typeFilter,setTypeFilter]=useState("ALL");
+ const [searchInput,setSearchInput]=useState("");
+ const [search,setSearch]=useState("");
+ const listGeneration=useRef(0);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [loading,setLoading]=useState(true);
  const [problem,setProblem]=useState("");
@@ -82,9 +87,10 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
  const [pending,setPending]=useState<Pending|null>(null);
  const [retryAllowed,setRetryAllowed]=useState(false);
  const fetchDrafts=useCallback(async()=>{
-  setLoading(true);setProblem("");
+  const generation=++listGeneration.current;
+  setLoading(true);setProblem("");setDashboard(null);
   try{
-   const res=await identityRequest("/api/finance-accounting/vouchers/drafts?offset="+offset,
+   const res=await identityRequest("/api/finance-accounting/vouchers/drafts?offset="+offset+"&status="+encodeURIComponent(statusFilter)+"&type="+encodeURIComponent(typeFilter)+"&q="+encodeURIComponent(search),
     {headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(res.status===401){onExpired();return;}
    if(!res.ok)throw Error(await reason(res));
@@ -92,20 +98,23 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
    if(!val||typeof val!=="object"||!("vouchers" in val)||!Array.isArray(val.vouchers)||
       !("nextOffset" in val)||!(val.nextOffset===null||typeof val.nextOffset==="number"))
     throw Error("Voucher list could not be verified. Refresh and retry.");
+   if(generation!==listGeneration.current)return;
    setDrafts(val.vouchers);setNextOffset(val.nextOffset);
    try{
     const counts=await identityRequest("/api/finance-accounting/vouchers/dashboard",{
      cache:"no-store",headers:{Authorization:"Bearer "+token}});
+    if(generation!==listGeneration.current)return;
+    if(counts.status===401){onExpired();return;}
     if(counts.ok){const summary:unknown=await counts.json();
      if(summary&&typeof summary==="object"&&"cards" in summary&&summary.cards&&
       typeof summary.cards==="object"&&"total" in summary.cards)
-      setDashboard(summary.cards as typeof dashboard);
+      if(generation===listGeneration.current)setDashboard(summary.cards as typeof dashboard);
     }else setDashboard(null);
-   }catch{setDashboard(null);}
+   }catch{if(generation===listGeneration.current)setDashboard(null);}
 
-  }catch(e){setDrafts([]);setNextOffset(null);setProblem(e instanceof Error?e.message:"Cannot load vouchers. Check the connection.");}
-  finally{setLoading(false);}
- },[token,offset,onExpired]);
+  }catch(e){if(generation===listGeneration.current){setDrafts([]);setNextOffset(null);setProblem(e instanceof Error?e.message:"Cannot load vouchers. Check the connection.");}}
+  finally{if(generation===listGeneration.current)setLoading(false);}
+ },[token,offset,statusFilter,typeFilter,search,onExpired]);
  useEffect(()=>{void fetchDrafts();},[fetchDrafts]);
  useEffect(()=>{
   if(!editing)return;
@@ -256,26 +265,28 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canVie
    disabled={busy||Boolean(pending)} onPress={()=>editing?setEditing(false):onClose()}>
    <Text style={s.link}>‹ Back</Text></Pressable>
    <View style={s.heading}><Text style={s.eyebrow}>CAREGANGA / FINANCE</Text>
-    <Text style={s.title}>{editing?(target?"Edit "+target.number:"New Voucher Draft"):"Finance Vouchers"}</Text></View>
+    <Text style={s.title}>{editing?(target?"Edit "+target.number:"New Voucher Draft"):"Voucher Entry & Approval"}</Text></View>
   </View>
   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
    {!editing&&<>
     <Text style={s.hint}>Real current vouchers; approval, payment verification and balanced ledger posting are separate.</Text>
     {dashboard&&<View style={s.card}>
      <Text style={s.bold}>Voucher Management Dashboard</Text>
-     <Text style={s.hint}>Total {dashboard.total} · Awaiting review {dashboard.pending}</Text>
-     <Text style={s.hint}>Approved or in progress {dashboard.approved} · Rejected {dashboard.rejected}</Text>
-     <Text style={s.hint}>Money verified {dashboard.paid} · Journal posted {dashboard.posted}</Text>
-     <Text style={s.money}>All voucher amounts: {money(dashboard.totalMinor)}</Text>
+     <View style={s.metrics}>{[["Total vouchers",String(dashboard.total)],["Pending approval",String(dashboard.pending)],["Approved / in progress",String(dashboard.approved)],["Rejected",String(dashboard.rejected)],["Payment verified",String(dashboard.paid)],["Total voucher amount",money(dashboard.totalMinor)]].map(([label,value])=><View style={s.metric} key={label}><Text style={s.hint}>{label}</Text><Text style={s.money}>{value}</Text></View>)}</View>
+     <Text style={s.hint}>Posted journals: {dashboard.posted}</Text>
     </View>}
     <View style={s.actions}>
      <Pressable style={s.button} onPress={()=>void fetchDrafts()}><Text style={s.plain}>Refresh</Text></Pressable>
      {canManage&&<Pressable style={[s.button,s.primary]} onPress={start}>
-      <Text style={s.primaryText}>+ New Voucher</Text></Pressable>}
+      <Text style={s.primaryText}>+ Create New Voucher</Text></Pressable>}
     </View>
+    <View style={s.card}><TextField label="Search vouchers" value={searchInput} update={setSearchInput} maxLength={80} placeholder="Voucher number, payee or purpose"/>
+     <Select label="Voucher type" value={typeFilter} options={["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(value=>({value,label:value==="ALL"?"All types":value[0]+value.slice(1).toLowerCase()}))} onChange={value=>{setOffset(0);setTypeFilter(value);}}/>
+     <Select label="Voucher status" value={statusFilter} options={[["ALL","All vouchers"],["DRAFT","Draft"],["SUBMITTED","Pending approval"],["APPROVED","Approved"],["RETURNED","Returned"],["REJECTED","Rejected"],["PAYMENT_REQUESTED","Payment requested"],["PAID_VERIFIED","Payment verified"],["POSTED","Posted"]].map(([value,label])=>({value,label}))} onChange={value=>{setOffset(0);setStatusFilter(value);}}/>
+     <View style={s.actions}><Pressable accessibilityRole="button" style={[s.button,s.primary]} onPress={()=>{setOffset(0);setSearch(searchInput.trim());}}><Text style={s.primaryText}>Search</Text></Pressable><Pressable accessibilityRole="button" style={s.button} onPress={()=>{setOffset(0);setSearchInput("");setSearch("");setTypeFilter("ALL");setStatusFilter("ALL");}}><Text style={s.plain}>Reset</Text></Pressable></View></View>
     {loading&&<ActivityIndicator color={t.primary}/>}
-    {!loading&&!drafts.length&&<Text style={s.hint}>No voucher draft is available yet.</Text>}
-    {drafts.map(v=><View key={v.voucherRef} style={s.card}>
+    {!loading&&!drafts.length&&<Text style={s.hint}>No vouchers match the selected filters.</Text>}
+    {!loading&&drafts.map(v=><View key={v.voucherRef} style={s.card}>
      <Text style={s.bold}>{v.voucherNumber} · {v.type}</Text>
      <Text style={s.hint}>{v.payeeName} · {v.postingDate}</Text>
      <Text style={s.hint}>{v.purpose}</Text>
@@ -415,6 +426,8 @@ const s=StyleSheet.create({
  card:{borderWidth:1,borderColor:t.border,borderRadius:14,backgroundColor:t.surface,padding:14,gap:7,
     shadowColor:t.sidebar,shadowOpacity:0.045,
     shadowOffset:{width:0,height:2},shadowRadius:8,elevation:1},
+ metrics:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ metric:{flexBasis:"46%",flexGrow:1,borderWidth:1,borderColor:t.border,borderRadius:10,padding:10,gap:4},
  bold:{fontSize:15,fontWeight:"700",color:t.text},
  money:{fontSize:17,fontWeight:"700",color:t.text},
  actions:{flexDirection:"row",justifyContent:"space-between",flexWrap:"wrap",alignItems:"center",gap:9},

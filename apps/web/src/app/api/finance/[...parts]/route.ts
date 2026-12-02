@@ -210,6 +210,10 @@ async function handler(request:NextRequest,parts:string[],method:string){
   if(!/^(0|[1-9][0-9]{0,4})$/.test(offset))
    return NextResponse.json({message:"Choose a valid voucher list page and try again."},{status:400});
   target.searchParams.set("offset",offset);
+  const status=request.nextUrl.searchParams.get("status")??"ALL",type=request.nextUrl.searchParams.get("type")??"ALL",q=request.nextUrl.searchParams.get("q")??"";
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(status)||!["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].includes(type)||q.length>80)
+   return NextResponse.json({message:"Choose a valid voucher filter or shorter search."},{status:400});
+  target.searchParams.set("status",status);target.searchParams.set("type",type);target.searchParams.set("q",q);
  }
  if(method==="GET"&&parts[0]==="vouchers"&&["payment-accounts","posting-accounts"].includes(parts[1])){
   const query=request.nextUrl.searchParams.get("q")??"";

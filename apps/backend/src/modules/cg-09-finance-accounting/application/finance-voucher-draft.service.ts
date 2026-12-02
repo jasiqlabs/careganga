@@ -187,11 +187,13 @@ export class FinanceVoucherDraftService{
   const projects=await financeProjectOptions(this.db,actor.realmId,scope);
   return {years:years.rows,branches,projects};
  }
- async list(bearer:string,offsetInput?:string){
+ async list(bearer:string,offsetInput?:string,statusInput="ALL",typeInput="ALL",queryInput=""){
   const actor=await this.actor(bearer,"finance.vouchers.view");
   const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    throw new BadRequestException({code:"FINANCE_FILTER_INVALID",field:"offset"});
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(statusInput)||!["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].includes(typeInput)||typeof queryInput!=="string"||queryInput.length>80)
+   throw new BadRequestException({code:"FINANCE_FILTER_INVALID",field:"status"});
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{voucherRef:string;voucherNumber:string;type:string;
     postingDate:string;payeeName:string;purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;paymentAccountKind:"CASH"|"BANK"|null}>(`
@@ -202,7 +204,10 @@ export class FinanceVoucherDraftService{
     FROM finance_voucher v LEFT JOIN cash_bank_account b ON b.account_id=v.payment_account_id
       AND b.root_realm_id=v.root_realm_id WHERE v.root_realm_id=$1
       AND ($3::boolean OR v.branch_id=ANY($4::uuid[]))
-    ORDER BY v.updated_at DESC,v.id DESC LIMIT 41 OFFSET $2`,[actor.realmId,offset,scope.all,scope.branchRefs]);
+      AND ($5::text='ALL' OR v.status::text=$5)
+      AND ($6::text='ALL' OR v.voucher_type::text=$6)
+      AND ($7::text='' OR strpos(lower(v.voucher_number),lower($7))>0 OR strpos(lower(v.payee_name),lower($7))>0 OR strpos(lower(v.purpose),lower($7))>0)
+    ORDER BY v.updated_at DESC,v.id DESC LIMIT 41 OFFSET $2`,[actor.realmId,offset,scope.all,scope.branchRefs,statusInput,typeInput,queryInput.trim()]);
   return {vouchers:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null,
    status:"SOURCE_BACKED_VOUCHER_STATUS"};
  }

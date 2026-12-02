@@ -1,5 +1,5 @@
 "use client";
-import {FormEvent,useCallback,useEffect,useState} from "react";
+import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
 import {FinanceVoucherSubmissionTools,type VoucherWorkflowRow} from "./finance-voucher-submission-tools";
 import {FinanceVoucherPaymentTools} from "./finance-voucher-payment-tools";
 import {FinanceVoucherDashboard} from "./finance-voucher-dashboard";
@@ -51,6 +51,11 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
 }){
  const [data,setData]=useState<Voucher[]>([]);
  const [offset,setOffset]=useState(0);
+ const [statusFilter,setStatusFilter]=useState("ALL");
+ const [typeFilter,setTypeFilter]=useState("ALL");
+ const [searchInput,setSearchInput]=useState("");
+ const [search,setSearch]=useState("");
+ const listGeneration=useRef(0);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
@@ -78,19 +83,21 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [pending,setPending]=useState<Pending|null>(null);
  const [notFound,setNotFound]=useState(false);
  const refresh=useCallback(async()=>{
+  const generation=++listGeneration.current;
   setLoading(true);setError("");
   try{
-   const res=await fetch("/api/finance/vouchers/drafts?offset="+offset,{cache:"no-store"});
+   const params=new URLSearchParams({offset:String(offset),status:statusFilter,type:typeFilter,q:search});
+   const res=await fetch("/api/finance/vouchers/drafts?"+params,{cache:"no-store"});
    if(!res.ok)throw Error(await failure(res));
    const raw:unknown=await res.json();
    if(!raw||typeof raw!=="object"||!("vouchers" in raw)||!Array.isArray(raw.vouchers)||
      !("nextOffset" in raw)||!(raw.nextOffset===null||typeof raw.nextOffset==="number"))
     throw Error("Voucher records could not be verified. Refresh and try again.");
-   setData(raw.vouchers as Voucher[]);setNextOffset(raw.nextOffset);
-  }catch(e){setData([]);setNextOffset(null);setError(e instanceof Error?e.message:
-   "Cannot load voucher drafts. Check your connection and retry.");}
-  finally{setLoading(false);}
- },[offset]);
+   if(generation===listGeneration.current){setData(raw.vouchers as Voucher[]);setNextOffset(raw.nextOffset);}
+  }catch(e){if(generation===listGeneration.current){setData([]);setNextOffset(null);setError(e instanceof Error?e.message:
+   "Cannot load voucher drafts. Check your connection and retry.");}}
+  finally{if(generation===listGeneration.current)setLoading(false);}
+ },[offset,statusFilter,typeFilter,search]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{
   if(!editing)return;
@@ -260,13 +267,19 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
   }finally{setBusy(false);}
  }
  return <section className="cg-fin-manual">
-  <div className="cg-fin-toolbar"><div><h1>Finance Voucher Drafts</h1>
+  <div className="cg-fin-toolbar"><div><h1>Voucher Entry &amp; Approval</h1>
    <p>Drafts are not approved, posted or paid. Verified file and reviewer workflows follow separately.</p></div>
    <div className="cg-fin-toolbar-actions">
     <button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button>
-    {canManage&&<button className="primary" onClick={start} type="button">+ New Voucher</button>}
+    {canManage&&<button className="primary" onClick={start} type="button">+ Create New Voucher</button>}
    </div></div>
   <FinanceVoucherDashboard onRefresh={()=>void refresh()}/>
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setSearch(searchInput.trim());}}>
+   <label className="cg-fin-field">Search vouchers<input type="search" maxLength={80} value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="Voucher number, payee or purpose"/></label>
+   <label className="cg-fin-field">Voucher type<select value={typeFilter} onChange={e=>{setOffset(0);setTypeFilter(e.target.value);}}>{["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(v=><option key={v} value={v}>{v==="ALL"?"All types":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>
+   <div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setSearchInput("");setSearch("");setStatusFilter("ALL");setTypeFilter("ALL");}}>Reset</button></div>
+  </form>
+  <div className="cg-fin-toolbar-actions" role="group" aria-label="Voucher status filters">{[["ALL","All vouchers"],["DRAFT","Draft"],["SUBMITTED","Pending approval"],["APPROVED","Approved"],["RETURNED","Returned"],["REJECTED","Rejected"],["PAYMENT_REQUESTED","Payment requested"],["PAID_VERIFIED","Payment verified"],["POSTED","Posted"]].map(([value,label])=><button type="button" key={value} aria-pressed={statusFilter===value} className={statusFilter===value?"primary":undefined} onClick={()=>{setOffset(0);setStatusFilter(value);}}>{label}</button>)}</div>
   {success&&<p role="status" className="cg-fin-success">{success}</p>}
   {(error||(!editing&&notice))&&<div className="cg-fin-notice" role="alert">
    <p>{error||notice}</p><button type="button" onClick={()=>void refresh()}>Retry</button></div>}
@@ -301,9 +314,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        <span className="cg-fin-help">Read-only review outcome</span>}
      </td>}
     </tr>)}</tbody>
-   </table>{!data.length&&<p className="cg-fin-empty">No vouchers have been drafted.
-    {canManage?" Choose New Voucher to start a genuine draft.":""}</p>}
-   <div className="cg-fin-paging"><span>{data.length} voucher drafts displayed</span>
+   </table>{!data.length&&<p className="cg-fin-empty">No vouchers match the selected filters.
+    {canManage&&statusFilter==="ALL"&&typeFilter==="ALL"&&!search?" Choose Create New Voucher to start.":""}</p>}
+   <div className="cg-fin-paging"><span>{data.length} vouchers displayed</span>
     <button type="button" disabled={offset===0||loading}
       onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
     <button type="button" disabled={nextOffset===null||loading}
