@@ -3,22 +3,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
+  BadgePercent,
+  BedDouble,
+  Bone,
   Building2,
   Check,
   ChevronDown,
+  Droplet,
   FlaskConical,
   HeartPulse,
+  LayoutGrid,
+  Leaf,
   MapPin,
+  Microscope,
+  Pill,
   Search,
   ShieldCheck,
+  Smile,
   Stethoscope,
 } from "lucide-react";
 import type { PublicCmsPage } from "./cms-public-page";
 import type { PublicCmsNavigation } from "./cms-public-source";
 import type { PublicLabOffersResult } from "../diagnostics/public-lab-offers";
 import type { currentConsultationBenefits } from "../healthcare-assistance/public-consultation-benefits";
+import type { PublicArea } from "../health-network/public-directory-source";
 
 type ConsultationBenefitsResult = Awaited<ReturnType<typeof currentConsultationBenefits>>;
 
@@ -49,14 +58,18 @@ function resolveCategoryCode(title: string): string {
   return CATEGORY_CODE_MAP[title.trim().toLowerCase()] ?? "";
 }
 
-function splitHeroHeading(heading: string): { lead: string; accent: string } {
-  const words = heading.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= 1) return { lead: heading, accent: "" };
-  const splitAt = words.length >= 4 ? words.length - 2 : Math.ceil(words.length / 2);
-  return {
-    lead: words.slice(0, splitAt).join(" "),
-    accent: words.slice(splitAt).join(" "),
-  };
+function getServiceIcon(title: string) {
+  const key = title.trim().toLowerCase();
+  if (key.includes("poly") || key.includes("consult")) return Stethoscope;
+  if (key.includes("diagnostic")) return Microscope;
+  if (key.includes("dental") || key.includes("tooth")) return Smile;
+  if (key.includes("lab") || key.includes("pathology")) return FlaskConical;
+  if (key.includes("hospital") || key.includes("nursing")) return BedDouble;
+  if (key.includes("pharmacy") || key.includes("medicine")) return Pill;
+  if (key.includes("ortho")) return Bone;
+  if (key.includes("homoeo") || key.includes("homeo")) return Droplet;
+  if (key.includes("ayur")) return Leaf;
+  return HeartPulse;
 }
 
 function formatPaise(minor: string): string {
@@ -67,27 +80,19 @@ function formatPaise(minor: string): string {
 
 export function CmsHealthcareView({
   page,
-  navigation,
+  navigation: _navigation,
   benefits,
   labOffers,
+  areas = [],
 }: {
   page: PublicCmsPage;
   navigation?: PublicCmsNavigation | null;
   benefits?: ConsultationBenefitsResult | null;
   labOffers?: PublicLabOffersResult | null;
+  areas?: PublicArea[];
 }) {
-  const heroSection = page.sections.find((s) => s.kind === "HERO");
   const categoriesSection = page.sections.find((s) => s.kind === "HEALTHCARE_CATEGORIES");
-
-  const hf = heroSection?.fields ?? {};
   const cf = categoriesSection?.fields ?? {};
-
-  const eyebrow = str(hf.eyebrow) || page.title;
-  const rawHeading = str(hf.heading) || page.title;
-  const { lead: headingLead, accent: headingAccent } = splitHeroHeading(rawHeading);
-  const heroDescription = str(hf.description) || str(hf.subtitle) || page.seoDescription;
-  const primaryPath = str(hf.primaryPath) || str(cf.ctaPath) || "/contact";
-  const primaryLabel = str(hf.primaryLabel) || str(cf.ctaLabel) || "Contact Us";
 
   const categories = useMemo(() => {
     const raw = Array.isArray(cf.categories) ? cf.categories : [];
@@ -107,19 +112,27 @@ export function CmsHealthcareView({
     [categories]
   );
 
-  const [selectedCode, setSelectedCode] = useState("");
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const districts = useMemo(
+    () => areas.filter((a) => a.level === "DISTRICT"),
+    [areas]
+  );
+
+  const [selectedService, setSelectedService] = useState("");
+  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [selectedCenterType, setSelectedCenterType] = useState("");
+  const [pinCode, setPinCode] = useState("");
+  const [openMenu, setOpenMenu] = useState<"service" | "district" | "centerType" | null>(null);
+  const searchBarRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!dropdownOpen) return;
+    if (!openMenu) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
+      if (searchBarRef.current && !searchBarRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDropdownOpen(false);
+      if (e.key === "Escape") setOpenMenu(null);
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -127,235 +140,323 @@ export function CmsHealthcareView({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [dropdownOpen]);
+  }, [openMenu]);
 
-  const selectedLabel =
-    selectableCategories.find((c) => c.code === selectedCode)?.title || "All Categories";
+  const selectedStateRef = useMemo(() => {
+    if (!selectedDistrict) return "";
+    return districts.find((d) => d.value === selectedDistrict)?.parentRef ?? "";
+  }, [districts, selectedDistrict]);
+
+  const selectedServiceLabel = selectedService || "Select Service";
+  const selectedDistrictLabel =
+    districts.find((d) => d.value === selectedDistrict)?.label || "All Districts";
+  const selectedCenterTypeLabel =
+    selectableCategories.find((c) => c.code === selectedCenterType)?.title || "All Centers";
 
   const sectionHeading = str(cf.heading);
   const sectionIntro = str(cf.intro);
 
-  const isRoutePublished = (path: string) =>
-    navigation?.publishedRoutes?.some((r) => r.path === path) ?? false;
-
-  const doctorsHref = "/health-network?tab=doctors";
-  const centersHref = "/health-network?tab=centers";
   const labsHref = "/health-network/lab-tests";
-  const safePrimaryHref = primaryPath.startsWith("/") ? primaryPath : "/contact";
 
   return (
     <div className="cg-hc-root">
-      {/* 1. Crimson / Burgundy Hero Banner */}
-      <section className="cg-hc-hero" aria-label={page.title}>
-        <div className="cg-hc-hero-glow" aria-hidden="true" />
-        <div className="cg-hc-hero-inner">
-          <div className="cg-hc-pill">
-            <HeartPulse size={14} aria-hidden="true" />
-            <span>{eyebrow}</span>
-          </div>
-          <h1 className="cg-hc-hero-title">
-            {headingLead}
-            {headingAccent ? (
-              <>
-                {" "}
-                <span>{headingAccent}</span>
-              </>
-            ) : null}
-          </h1>
-          {heroDescription && <p className="cg-hc-hero-desc">{heroDescription}</p>}
-        </div>
-      </section>
-
-      {/* 2. Warm Cream Main Body with Overlapping White Card */}
-      <div className="cg-hc-body">
+      {/* 1. Compact Single-Row Horizontal Search Bar */}
+      <div className="cg-hc-body cg-hc-body-compact">
         <div className="cg-hc-container">
-          <section className="cg-hc-feature-card" aria-label="Healthcare services discovery">
-            <div className="cg-hc-card-icon" aria-hidden="true">
-              <HeartPulse size={24} />
-            </div>
-
-            {sectionHeading && <h2 className="cg-hc-card-title">{sectionHeading}</h2>}
-            {sectionIntro && <p className="cg-hc-card-intro">{sectionIntro}</p>}
-
-            {/* 3 Quick-Access Pillars (matching screenshot 3-pill strip) */}
-            <div className="cg-hc-quick-grid">
-              <Link href={doctorsHref} className="cg-hc-quick-pill">
-                <Stethoscope size={18} className="cg-hc-quick-ico" aria-hidden="true" />
-                <span>Verified Doctors</span>
-              </Link>
-              <Link href={centersHref} className="cg-hc-quick-pill">
-                <Building2 size={18} className="cg-hc-quick-ico" aria-hidden="true" />
-                <span>Healthcare Centers</span>
-              </Link>
-              <Link href={labsHref} className="cg-hc-quick-pill">
-                <FlaskConical size={18} className="cg-hc-quick-ico" aria-hidden="true" />
-                <span>Lab Tests &amp; Prices</span>
-              </Link>
-            </div>
-
-            {/* Search & Custom Dropdown Form */}
+          <section className="cg-hc-searchbar-wrap" aria-label="Find and book healthcare service">
             <form
-              className="cg-hc-search-form"
+              ref={searchBarRef}
+              className="cg-hc-searchbar-form"
               action="/health-network"
               method="get"
-              aria-label="Search verified healthcare centers"
+              aria-label="Search verified healthcare services and centers"
             >
               <input type="hidden" name="tab" value="centers" />
-              <input type="hidden" name="category" value={selectedCode} />
+              {selectedService && <input type="hidden" name="service" value={selectedService} />}
+              {selectedDistrict && <input type="hidden" name="district" value={selectedDistrict} />}
+              {selectedStateRef && <input type="hidden" name="state" value={selectedStateRef} />}
+              {selectedCenterType && <input type="hidden" name="category" value={selectedCenterType} />}
 
-              <div className="cg-hc-field">
-                <label htmlFor="cg-hc-q">Center or provider</label>
-                <div className="cg-hc-input-wrap">
-                  <Search size={16} className="cg-hc-input-ico" aria-hidden="true" />
-                  <input
-                    id="cg-hc-q"
-                    type="search"
-                    name="q"
-                    maxLength={80}
-                    placeholder="Find a verified center"
+              {/* Left Title Badge */}
+              <div className="cg-hc-searchbar-badge">
+                <Search size={18} className="cg-hc-searchbar-badge-ico" aria-hidden="true" />
+                <span>Find &amp; Book Healthcare Service</span>
+              </div>
+
+              {/* Field 1: Select Service (Custom Dropdown) */}
+              <div className="cg-hc-bar-field">
+                <span id="cg-hc-service-label" className="cg-hc-sr-only">
+                  Select Service
+                </span>
+                <button
+                  type="button"
+                  className={`cg-hc-bar-trigger ${openMenu === "service" ? "is-open" : ""}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={openMenu === "service"}
+                  aria-labelledby="cg-hc-service-label"
+                  onClick={() => setOpenMenu((m) => (m === "service" ? null : "service"))}
+                >
+                  <LayoutGrid size={16} className="cg-hc-bar-ico" aria-hidden="true" />
+                  <span className="cg-hc-bar-value">{selectedServiceLabel}</span>
+                  <ChevronDown
+                    size={15}
+                    className={`cg-hc-bar-chev ${openMenu === "service" ? "is-rotated" : ""}`}
+                    aria-hidden="true"
                   />
-                </div>
+                </button>
+                {openMenu === "service" && (
+                  <ul className="cg-hc-bar-menu" role="listbox" aria-labelledby="cg-hc-service-label">
+                    <li>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selectedService === ""}
+                        className={`cg-hc-bar-option ${selectedService === "" ? "is-selected" : ""}`}
+                        onClick={() => {
+                          setSelectedService("");
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <span>Select Service</span>
+                        {selectedService === "" && <Check size={14} aria-hidden="true" />}
+                      </button>
+                    </li>
+                    {categories.map((cat) => {
+                      const active = selectedService === cat.title;
+                      return (
+                        <li key={cat.title}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            className={`cg-hc-bar-option ${active ? "is-selected" : ""}`}
+                            onClick={() => {
+                              setSelectedService(cat.title);
+                              setOpenMenu(null);
+                            }}
+                          >
+                            <span>{cat.title}</span>
+                            {active && <Check size={14} aria-hidden="true" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
 
-              <div className="cg-hc-field" ref={dropdownRef}>
-                <label id="cg-hc-cat-label">Service category</label>
-                <div className="cg-hc-dropdown">
-                  <button
-                    type="button"
-                    className={`cg-hc-dropdown-trigger ${dropdownOpen ? "is-open" : ""}`}
-                    aria-haspopup="listbox"
-                    aria-expanded={dropdownOpen}
-                    aria-labelledby="cg-hc-cat-label"
-                    onClick={() => setDropdownOpen((o) => !o)}
-                  >
-                    <span>{selectedLabel}</span>
-                    <ChevronDown
-                      size={16}
-                      className={`cg-hc-dropdown-chev ${dropdownOpen ? "is-rotated" : ""}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  {dropdownOpen && (
-                    <ul
-                      className="cg-hc-dropdown-menu"
-                      role="listbox"
-                      aria-labelledby="cg-hc-cat-label"
-                    >
-                      <li>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={selectedCode === ""}
-                          className={`cg-hc-dropdown-option ${selectedCode === "" ? "is-selected" : ""}`}
-                          onClick={() => {
-                            setSelectedCode("");
-                            setDropdownOpen(false);
-                          }}
-                        >
-                          <span>All Categories</span>
-                          {selectedCode === "" && <Check size={15} aria-hidden="true" />}
-                        </button>
-                      </li>
-                      {selectableCategories.map((cat) => {
-                        const active = selectedCode === cat.code;
-                        return (
-                          <li key={cat.code + "-" + cat.title}>
-                            <button
-                              type="button"
-                              role="option"
-                              aria-selected={active}
-                              className={`cg-hc-dropdown-option ${active ? "is-selected" : ""}`}
-                              onClick={() => {
-                                setSelectedCode(cat.code);
-                                setDropdownOpen(false);
-                              }}
-                            >
-                              <span>{cat.title}</span>
-                              {active && <Check size={15} aria-hidden="true" />}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
+              {/* Field 2: Location (District) (Custom Dropdown) */}
+              <div className="cg-hc-bar-field cg-hc-bar-field-labeled">
+                <span id="cg-hc-district-label" className="cg-hc-bar-float-label">
+                  Location (District)
+                </span>
+                <button
+                  type="button"
+                  className={`cg-hc-bar-trigger ${openMenu === "district" ? "is-open" : ""}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={openMenu === "district"}
+                  aria-labelledby="cg-hc-district-label"
+                  onClick={() => setOpenMenu((m) => (m === "district" ? null : "district"))}
+                >
+                  <MapPin size={16} className="cg-hc-bar-ico" aria-hidden="true" />
+                  <span className="cg-hc-bar-value">{selectedDistrictLabel}</span>
+                  <ChevronDown
+                    size={15}
+                    className={`cg-hc-bar-chev ${openMenu === "district" ? "is-rotated" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {openMenu === "district" && (
+                  <ul className="cg-hc-bar-menu" role="listbox" aria-labelledby="cg-hc-district-label">
+                    <li>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selectedDistrict === ""}
+                        className={`cg-hc-bar-option ${selectedDistrict === "" ? "is-selected" : ""}`}
+                        onClick={() => {
+                          setSelectedDistrict("");
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <span>All Districts</span>
+                        {selectedDistrict === "" && <Check size={14} aria-hidden="true" />}
+                      </button>
+                    </li>
+                    {districts.map((d) => {
+                      const active = selectedDistrict === d.value;
+                      return (
+                        <li key={d.value}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            className={`cg-hc-bar-option ${active ? "is-selected" : ""}`}
+                            onClick={() => {
+                              setSelectedDistrict(d.value);
+                              setOpenMenu(null);
+                            }}
+                          >
+                            <span>{d.label}</span>
+                            {active && <Check size={14} aria-hidden="true" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
 
-              <div className="cg-hc-field cg-hc-field-pin">
-                <label htmlFor="cg-hc-pin">PIN code (optional)</label>
-                <div className="cg-hc-input-wrap">
-                  <MapPin size={16} className="cg-hc-input-ico" aria-hidden="true" />
+              {/* Field 3: Center Type (Custom Dropdown) */}
+              <div className="cg-hc-bar-field cg-hc-bar-field-labeled">
+                <span id="cg-hc-center-type-label" className="cg-hc-bar-float-label">
+                  Center Type
+                </span>
+                <button
+                  type="button"
+                  className={`cg-hc-bar-trigger ${openMenu === "centerType" ? "is-open" : ""}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={openMenu === "centerType"}
+                  aria-labelledby="cg-hc-center-type-label"
+                  onClick={() => setOpenMenu((m) => (m === "centerType" ? null : "centerType"))}
+                >
+                  <Building2 size={16} className="cg-hc-bar-ico" aria-hidden="true" />
+                  <span className="cg-hc-bar-value">{selectedCenterTypeLabel}</span>
+                  <ChevronDown
+                    size={15}
+                    className={`cg-hc-bar-chev ${openMenu === "centerType" ? "is-rotated" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {openMenu === "centerType" && (
+                  <ul className="cg-hc-bar-menu" role="listbox" aria-labelledby="cg-hc-center-type-label">
+                    <li>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selectedCenterType === ""}
+                        className={`cg-hc-bar-option ${selectedCenterType === "" ? "is-selected" : ""}`}
+                        onClick={() => {
+                          setSelectedCenterType("");
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <span>All Centers</span>
+                        {selectedCenterType === "" && <Check size={14} aria-hidden="true" />}
+                      </button>
+                    </li>
+                    {selectableCategories.map((cat) => {
+                      const active = selectedCenterType === cat.code;
+                      return (
+                        <li key={cat.code + "-" + cat.title}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            className={`cg-hc-bar-option ${active ? "is-selected" : ""}`}
+                            onClick={() => {
+                              setSelectedCenterType(cat.code);
+                              setOpenMenu(null);
+                            }}
+                          >
+                            <span>{cat.title}</span>
+                            {active && <Check size={14} aria-hidden="true" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {/* Field 4: Pin Code (Optional) */}
+              <div className="cg-hc-bar-field cg-hc-bar-field-labeled cg-hc-bar-field-pin">
+                <label className="cg-hc-bar-float-label" htmlFor="cg-hc-pin">
+                  Pin Code (Optional)
+                </label>
+                <div className="cg-hc-bar-control">
+                  <MapPin size={16} className="cg-hc-bar-ico" aria-hidden="true" />
                   <input
                     id="cg-hc-pin"
                     name="pin"
                     inputMode="numeric"
                     maxLength={6}
                     pattern="[1-9][0-9]{5}"
-                    placeholder="6-digit PIN"
+                    placeholder="e.g. 742101"
+                    value={pinCode}
+                    onChange={(e) => setPinCode(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div className="cg-hc-form-submit">
-                <button type="submit" className="cg-hc-btn-crimson">
-                  <Search size={16} aria-hidden="true" />
-                  <span>Search Centers</span>
-                </button>
-              </div>
+              {/* Right Action Button */}
+              <button type="submit" className="cg-hc-bar-submit">
+                <Search size={16} aria-hidden="true" />
+                <span>Search</span>
+              </button>
             </form>
-
-            {/* Primary & Secondary Action Buttons */}
-            <div className="cg-hc-card-actions">
-              <Link
-                href={isRoutePublished(safePrimaryHref) ? safePrimaryHref : "/contact"}
-                className="cg-hc-btn-crimson"
-              >
-                <span>{primaryLabel}</span>
-              </Link>
-              <Link href="/" className="cg-hc-btn-outline">
-                <ArrowLeft size={15} aria-hidden="true" />
-                <span>Back to Home</span>
-              </Link>
-            </div>
           </section>
 
           {/* 3. CMS Healthcare Service Categories Grid */}
           {categories.length > 0 && (
-            <section className="cg-hc-section" aria-label="Healthcare service categories">
-              <div className="cg-hc-section-head">
-                <h2>{sectionHeading || page.title}</h2>
-                {sectionIntro && <p>{sectionIntro}</p>}
+            <section className="cg-hc-section cg-hc-services-section" aria-label="Our Healthcare Services">
+              <div className="cg-hc-services-header">
+                <div className="cg-hc-services-title-group">
+                  <LayoutGrid size={22} className="cg-hc-services-grid-ico" aria-hidden="true" />
+                  <h2 className="cg-hc-services-heading">{sectionHeading || "Our Healthcare Services"}</h2>
+                  <p className="cg-hc-services-sub">
+                    {sectionIntro || "Explore and book a wide range of healthcare facilities from our verified partner network."}
+                  </p>
+                </div>
+
+                <div className="cg-hc-services-notice" role="note">
+                  <span className="cg-hc-services-notice-ico" aria-hidden="true">
+                    <BadgePercent size={18} />
+                  </span>
+                  <span className="cg-hc-services-notice-text">
+                    <strong>Discount &amp; Contribution Percentage is Admin Controlled</strong>
+                    <span>and will be applied automatically at the time of booking.</span>
+                  </span>
+                </div>
               </div>
 
               <div className="cg-hc-cat-grid">
-                {categories.map((cat, idx) => (
-                  <article key={cat.title + "-" + idx} className="cg-hc-cat-card">
-                    <div className="cg-hc-cat-media">
-                      {cat.asset ? (
-                        <img src={cat.asset.src} alt={cat.asset.altText || cat.title} loading="lazy" />
-                      ) : (
-                        <div className="cg-hc-cat-placeholder" aria-hidden="true">
-                          <HeartPulse size={32} />
-                        </div>
-                      )}
-                    </div>
-                    <div className="cg-hc-cat-body">
-                      <h3>{cat.title}</h3>
-                      {cat.description && <p>{cat.description}</p>}
+                {categories.map((cat, idx) => {
+                  const ServiceIcon = getServiceIcon(cat.title);
+                  return (
+                    <article key={cat.title + "-" + idx} className="cg-hc-cat-card">
+                      <div className="cg-hc-cat-media">
+                        {cat.asset ? (
+                          <img src={cat.asset.src} alt={cat.asset.altText || cat.title} loading="lazy" />
+                        ) : (
+                          <div className="cg-hc-cat-placeholder" aria-hidden="true">
+                            <ServiceIcon size={28} />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="cg-hc-cat-icon-badge" aria-hidden="true">
+                        <ServiceIcon size={20} strokeWidth={2} />
+                      </div>
+
+                      <div className="cg-hc-cat-body">
+                        <h3>{cat.title}</h3>
+                        {cat.description && <p>{cat.description}</p>}
+                      </div>
+
                       <Link
-                        className="cg-hc-cat-link"
+                        className="cg-hc-cat-cta"
                         href={
                           "/health-network?tab=centers" +
                           (cat.code ? "&category=" + encodeURIComponent(cat.code) : "")
                         }
                       >
-                        <span>Find centers</span>
-                        <ArrowRight size={15} aria-hidden="true" />
+                        <span>Find &amp; Book</span>
+                        <ArrowRight size={13} aria-hidden="true" />
                       </Link>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             </section>
           )}

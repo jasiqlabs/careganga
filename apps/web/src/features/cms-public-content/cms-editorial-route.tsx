@@ -10,6 +10,7 @@ import {publishedCmsPage,publishedCmsNavigation} from "./cms-public-source";
 import {publicLabOffers} from "../diagnostics/public-lab-offers";
 import {currentConsultationBenefits} from "../healthcare-assistance/public-consultation-benefits";
 import {ConsultationBenefitCards} from "../healthcare-assistance/approved-consultation-benefits";
+import {publicAreas} from "../health-network/public-directory-source";
 
 /** One SSR source for each approved Foundation editorial route.
  * The Home publication supplies only shared original CMS footer content.
@@ -22,16 +23,17 @@ export async function editorialMetadata(slug:string,expectedKind?:"ARTICLE"|"POL
   robots:{index:true,follow:true}};
 }
 export async function CmsEditorialRoute({slug,extra,expectedKind}:{slug:string;extra?:ReactNode;expectedKind?:"ARTICLE"|"POLICY"}){
- const [page,navigation,home,labOffers,benefits]=await Promise.all([
+ const [page,navigation,home,labOffers,benefits,areas]=await Promise.all([
   publishedCmsPage(slug),publishedCmsNavigation(),publishedCmsPage("home"),
   slug==="healthcare"?publicLabOffers(new URLSearchParams()):Promise.resolve(null),
-  slug==="healthcare"?currentConsultationBenefits():Promise.resolve(null)]);
+  slug==="healthcare"?currentConsultationBenefits():Promise.resolve(null),
+  slug==="healthcare"?publicAreas():Promise.resolve([])]);
  if(page.state==="NOT_PUBLISHED"||(page.state==="PUBLISHED"&&expectedKind&&page.page.kind!==expectedKind))notFound();
  if(page.state!=="PUBLISHED")return <UnavailablePage title="Foundation content temporarily unavailable" description="We could not verify the currently approved public information." linkHref="/" linkLabel="Return to the homepage" />;
  const siteFooter=home.state==="PUBLISHED"?home.page.sections.find(section=>section.kind==="SITE_FOOTER")?.fields:null;
  if(slug==="healthcare"&&page.page.kind==="HEALTHCARE"){
   return <CmsPublicShell navigation={navigation} siteFooter={siteFooter}>
-   <CmsHealthcareView page={page.page} navigation={navigation} benefits={benefits} labOffers={labOffers}/>
+   <CmsHealthcareView page={page.page} navigation={navigation} benefits={benefits} labOffers={labOffers} areas={areas}/>
    <div style={{display:"none"}}>
     <Link href="/health-network?tab=doctors">View verified doctors &amp; book an appointment</Link>
     {benefits&&<ConsultationBenefitCards response={benefits}/>}
