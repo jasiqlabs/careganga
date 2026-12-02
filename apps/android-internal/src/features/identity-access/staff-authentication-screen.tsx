@@ -1373,6 +1373,7 @@ export function StaffAuthenticationScreen() {
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
           <FinanceNativeInvoices token={token}
             canViewAllowance={roleActions.includes("finance.claims.view")}
+            canManageAllowance={roleActions.includes("finance.claims.manage")}
             canRequestAllowance={roleActions.includes("finance.claims.create")}
             canUploadAllowanceBill={roleActions.includes("finance.claims.create")&&roleActions.includes("documents.files.manage")&&roleActions.includes("documents.files.view")}
             canManage={roleActions.includes("finance.invoices.manage")}
@@ -1441,11 +1442,12 @@ export function StaffAuthenticationScreen() {
       </ScreenErrorBoundary>, "financeClaimReviews", closeFinanceClaimReviews)
     );
   if (financeClaimsOpen && token && actor &&
-    (roleActions.includes("finance.claims.view") || roleActions.includes("finance.claims.create")))
+    (roleActions.includes("finance.claims.view") || roleActions.includes("finance.claims.create") || roleActions.includes("finance.claims.manage")))
     return (
       renderInShell(<ScreenErrorBoundary onExit={closeFinanceClaims}>
         <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
           <FinanceExpenseClaimsScreen token={token}
+            canManage={roleActions.includes("finance.claims.manage")}
             canView={roleActions.includes("finance.claims.view")}
             canCreate={roleActions.includes("finance.claims.create")}
             canUploadBill={roleActions.includes("finance.claims.create") && roleActions.includes("documents.files.manage") && roleActions.includes("documents.files.view")}

@@ -1,3 +1,4 @@
+import {FinanceNativeManagedClaims} from "./finance-native-managed-claims";
 import {useCallback,useEffect,useRef,useState} from "react";
 import * as Crypto from "expo-crypto";
 import {ActivityIndicator,BackHandler,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
@@ -42,10 +43,11 @@ async function failure(response:Response):Promise<Problem>{
   response.status===409?"This claim changed. Check the original record before retrying.":
   "The result could not be confirmed. Check your saved claims before retrying."};
 }
-export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBill=false,allowanceMode=false,onExit,onExpired}:{
- token:string;canCreate:boolean;canView:boolean;canUploadBill?:boolean;allowanceMode?:boolean;onExit:()=>void;onExpired:()=>void
+export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBill=false,allowanceMode=false,canManage=false,onExit,onExpired}:{
+ token:string;canCreate:boolean;canView:boolean;canUploadBill?:boolean;allowanceMode?:boolean;canManage?:boolean;onExit:()=>void;onExpired:()=>void
 }){
  const [claims,setClaims]=useState<Claim[]>([]);
+ const [managedOpen,setManagedOpen]=useState(canManage&&!canView&&!canCreate);
  const [overview,setOverview]=useState<AllowanceOverview|null>(null),[appliedSearch,setAppliedSearch]=useState("");
  const readGeneration=useRef(0),writeInFlight=useRef(false);
  const [eligible,setEligible]=useState(false),[search,setSearch]=useState(""),[filter,setFilter]=useState("ALL"),[drawer,setDrawer]=useState(false);
@@ -80,9 +82,10 @@ export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBil
  },[token,canView,onExpired,offset,allowanceMode,filter,appliedSearch]);
  useEffect(()=>{void refresh();return()=>{readGeneration.current++;};},[refresh]);
  useEffect(()=>{
+  if(managedOpen)return;
   const back=BackHandler.addEventListener("hardwareBackPress",()=>{if(busy||uncertain)return true;if(drawer){setDrawer(false);return true;}onExit();return true;});
   return()=>back.remove();
- },[onExit,busy,uncertain,drawer]);
+ },[managedOpen,onExit,busy,uncertain,drawer]);
  function change(field:keyof Draft,value:string){
   if(busy||uncertain)return;
   setForm(f=>({...f,[field]:value}));
@@ -155,6 +158,7 @@ export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBil
     </Pressable>
    </View>;
  const visible=claims;
+ if(managedOpen&&canManage)return <FinanceNativeManagedClaims token={token} allowanceMode={allowanceMode} onExit={()=>{if(!canView&&!canCreate)onExit();else setManagedOpen(false);}} onExpired={onExpired}/>;
  return <SafeAreaView style={s.safe} edges={["left","right"]}>
   <View style={s.header}>
    <Pressable accessibilityRole="button" disabled={busy||uncertain} onPress={onExit} style={s.back}>
@@ -163,6 +167,7 @@ export function FinanceExpenseClaimsScreen({token,canCreate,canView,canUploadBil
     <Text style={s.title} accessibilityRole="header">{allowanceMode?"My Allowances":"Expense Claims"}</Text></View>
   </View>
   <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+   {canManage&&<Pressable accessibilityRole="button" disabled={busy||uncertain||drawer} style={s.action} onPress={()=>setManagedOpen(true)}><Text style={s.actionText}>Manage expense requests</Text></Pressable>}
    <Text style={s.muted}>Submit a draft as an existing Foundation account. Drafts are not approved expenses or payments.</Text>
    {allowanceMode&&overview&&<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{[{label:"Total requested",amount:overview.requestedMinor},{label:"Pending review",amount:overview.pendingMinor},{label:"Payment received (verified)",amount:overview.paidMinor},{label:"Rejected",amount:overview.rejectedMinor}].map(x=><View key={x.label} style={[s.card,{flexBasis:"46%",flexGrow:1,minWidth:130,padding:12}]}><Text style={s.muted}>{x.label}</Text><Text style={s.heading}>{inr(x.amount)}</Text></View>)}</View>}
    {allowCreate&&<Pressable accessibilityRole="button" style={s.action} disabled={busy||uncertain} onPress={()=>setDrawer(true)}><Text style={s.actionText}>{allowanceMode?"Request Allowance":"+ Submit Expense Claim"}</Text></Pressable>}
