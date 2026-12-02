@@ -19873,3 +19873,15 @@ button:disabled {
 @media(max-width:1000px){.cg-ops-workspace .cg05-project-workspace .cg05-grid{grid-template-columns:minmax(0,1fr)}.cg-ops-workspace .cg05-project-workspace .cg05-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.cg-ops-workspace .cg05-project-workspace .cg05-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.cg-ops-workspace .cg05-project-workspace .cg05-filters,.cg-ops-workspace .cg05-project-workspace .cg05-form{grid-template-columns:minmax(0,1fr)}}
+
+.cg-ops-filter-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;grid-column:1/-1}
+.cg-ops-list-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.cg-ops-workspace .cg05-project-workspace .cg05-tabs{gap:2px}
+.cg-ops-workspace .cg05-project-workspace .cg05-tab{padding:7px 8px;font-size:11px}
+.cg-ops-workspace .cg05-visit-modal .cg05-task-actions{justify-content:flex-end}
+.cg-ops-workspace .cg05-task-main>section>.cg05-task-filters>div.cg05-task-actions{display:flex;gap:8px;grid-column:1/-1;justify-content:flex-end}
+.cg-ops-workspace .cg06-reference-filters>button{align-self:end;min-height:34px}
+.cg-ops-workspace .cg06-reference-intake-grid{gap:14px}
+.cg-ops-workspace .cg06-reference-intake-card h3{background:#edf3ff;border-radius:6px;padding:8px 10px;margin:0 0 12px;color:#173983}
+@media(min-width:1251px){.cg-ops-workspace .cg05-project-workspace .cg05-filters{grid-template-columns:repeat(5,minmax(0,1fr))}.cg-ops-workspace .cg06-reference-intake-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(200px,.75fr)}.cg-ops-workspace .cg06-reference-intake-grid>.cg06-reference-aside{grid-column:auto;grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.cg-ops-filter-actions>button{flex:1}.cg-ops-list-toolbar>div{max-width:100%}.cg-ops-workspace .cg06-reference-kpi{padding:9px!important;gap:7px}.cg-ops-workspace .cg06-reference-kpi small{overflow-wrap:anywhere}}
