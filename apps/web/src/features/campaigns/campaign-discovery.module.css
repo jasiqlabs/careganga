@@ -1,0 +1,44 @@
+/* Scoped public campaign directory. CMS teaser and campaign detail remain unchanged. */
+.discovery{max-width:1240px;width:100%;min-width:0;margin:0 auto;color:#19362c}
+.filters{display:grid;gap:18px;background:#fff;border:1px solid #e2e8df;border-radius:16px;padding:20px 24px;margin-bottom:30px;box-shadow:0 4px 18px #163d2b06}
+.search{display:flex;align-items:center;gap:12px;border:1px solid #dbe4dc;background:#f9fbf9;color:#65756b;border-radius:10px;padding:0 14px;max-width:640px;width:100%;margin:auto;box-sizing:border-box}
+.search input{flex:1;min-width:0;min-height:48px;padding:0;border:0;background:transparent;font:inherit;font-size:14px;color:#19362c;outline:none}
+.search:focus-within{border-color:#28684e;box-shadow:0 0 0 3px #28684e14}
+.search button{display:grid;place-items:center;border:0;background:transparent;color:#65756b;padding:7px;cursor:pointer}
+.categories{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.categories button{font:inherit;font-size:13px;font-weight:650;line-height:1.3;min-height:40px;border-radius:999px;padding:8px 16px;border:1px solid #dbe6dd;color:#355646;background:#fff;cursor:pointer}
+.categories button[aria-pressed=true]{background:#194a3a;border-color:#194a3a;color:#fff}
+.categories button:hover:not([aria-pressed=true]){background:#eef5ee;border-color:#b7cfbf}
+.results{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.results h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(1.4rem,2.3vw,1.85rem);color:#173c2d;margin:0;line-height:1.25}
+.results p{margin:5px 0 0;font-size:13px;color:#65756b}
+.results button,.empty button{display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:650;font-size:13px;color:#194a3a;border:1px solid #cfded3;background:white;border-radius:8px;padding:9px 13px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;align-items:stretch}
+.card{display:flex;flex-direction:column;min-width:0;background:#fff;border:1px solid #e0e7df;border-radius:17px;overflow:hidden;box-shadow:0 4px 15px #15352909;transition:box-shadow .2s,border-color .2s}
+.card:hover{box-shadow:0 9px 26px #15352915;border-color:#c6d8c9}
+.media{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:#e9efe6;text-decoration:none}
+.media img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .25s}
+.card:hover .media img{transform:scale(1.025)}
+.categoryBadge{position:absolute;top:13px;left:13px;max-width:calc(100% - 26px);box-sizing:border-box;overflow-wrap:anywhere;border-radius:999px;padding:6px 12px;background:#fff;color:#194a3a;font-size:11px;font-weight:750;letter-spacing:.025em;box-shadow:0 1px 5px #132d2320}
+.placeholder{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#54715e;text-align:center;background:radial-gradient(ellipse at 80% 20%,#f3e9d1,transparent 75%),linear-gradient(135deg,#edf4e8,#dbe8da);padding:22px;box-sizing:border-box}
+.placeholder>span{font-size:14px;font-weight:650}.placeholder small{font-size:11px}
+.cardBody{display:flex;flex:1;flex-direction:column;gap:17px;min-width:0;padding:20px}
+.intro{flex:1;min-width:0;display:grid;align-content:start;gap:9px}
+.organizer{font-size:11px;font-weight:650;color:#627969;margin:0;overflow-wrap:anywhere}
+.intro h3{font-family:Georgia,"Times New Roman",serif;font-size:clamp(1.2rem,1.7vw,1.48rem);line-height:1.28;color:#17362b;margin:0;overflow-wrap:anywhere}
+.intro h3 a{color:inherit;text-decoration:none}.intro h3 a:hover{text-decoration:underline;text-underline-offset:3px}
+.location{display:flex;align-items:flex-start;gap:5px;font-size:12px;color:#627469;margin:0;overflow-wrap:anywhere}.location svg{flex-shrink:0;margin-top:1px}
+.summary{font-size:14px;line-height:1.55;color:#53655a;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.funding{padding:13px;background:#f4f8f3;border:1px solid #e8eee5;border-radius:10px;display:grid;gap:10px;min-width:0}
+.fundingNumbers{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.fundingNumbers>div{display:grid;gap:3px;min-width:0}.fundingNumbers>div:last-child:not(:only-child){text-align:right}.fundingNumbers span{font-size:11px;color:#5e7164}.fundingNumbers strong{font-size:19px;font-weight:750;color:#176348;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.fundingNumbers>div:last-child:not(:only-child) strong{font-size:15px;color:#334b3e}
+.progress{display:block;width:100%;height:8px;border:0;border-radius:999px;overflow:hidden;accent-color:#268459;background:#dde8de}.progress::-webkit-progress-bar{background:#dde8de;border-radius:999px}.progress::-webkit-progress-value{background:#268459;border-radius:999px}.progress::-moz-progress-bar{background:#268459;border-radius:999px}
+.fundingMeta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#51675a;margin:0}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:auto}
+.actions a{flex:1 1 110px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:9px;padding:8px 10px;font-size:13px;font-weight:700;text-decoration:none;line-height:1.3;text-align:center}
+.actions .details{border:1px solid #c9d9cd;color:#194a3a;background:white}.actions .details:hover{background:#eef5ee}.actions .support{border:1px solid #194a3a;background:#194a3a;color:#fff}.actions .support:hover{background:#12392b}
+.empty{display:grid;justify-items:center;gap:10px;padding:44px 16px;border:1px dashed #cfded1;background:#fff;border-radius:14px;text-align:center;color:#52685a}.empty h3,.empty p{margin:0}.empty h3{color:#19362c;font-size:18px}.empty p{font-size:14px}
+.fundingNote{font-size:12px;color:#627469;text-align:center;line-height:1.5;margin:20px 0 0}
+.discovery :is(a,button):focus-visible{outline:3px solid #28684e;outline-offset:3px}.discovery .media:focus-visible{outline-offset:-4px}
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}.cardBody{padding:17px}}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:16px}.filters{padding:14px;margin-bottom:22px;gap:13px}.categories{justify-content:flex-start;gap:6px}.categories button{font-size:12px;padding:8px 12px;min-height:40px}.results{margin-bottom:12px}.intro h3{font-size:1.35rem}.cardBody{padding:17px}.actions a{min-height:46px}}
+@media(prefers-reduced-motion:reduce){.card,.media img{transition:none}.card:hover .media img{transform:none}}
