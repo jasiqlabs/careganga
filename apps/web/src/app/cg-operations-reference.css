@@ -1,0 +1,70 @@
+/* Scoped CareGanga project and operations reference corrections. */
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) {
+ --ops-violet:#5035ef; --ops-control-border:var(--cg-border,#dbe2ed);
+}
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) :is(button,input,select,textarea) { font-family:inherit; }
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) button:focus-visible,
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) a:focus-visible {outline:2px solid #6366f1;outline-offset:2px}
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) button:disabled{opacity:.55;cursor:not-allowed}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer>form>fieldset.cg05-project-drawer-fields {
+ display:grid;grid-auto-rows:max-content;align-content:start;align-items:start;gap:14px;flex:1 1 0;min-height:0;
+}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer .cg05-project-drawer-fields label{display:grid;grid-auto-rows:max-content;align-content:start;align-items:start;gap:6px}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer :is(select,input:not([type=file]):not([type=checkbox]):not([type=radio])){height:40px;min-height:40px;max-height:40px;align-self:start;box-sizing:border-box}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer textarea{height:auto;min-height:76px;align-self:start;resize:vertical}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer:is(.cg05-drawer-status,.cg05-drawer-move) .cg05-project-drawer-fields textarea{min-height:110px}
+.cg-ops-workspace .cg05-project-workspace .cg05-drawer-create .cg05-footer button[type=submit]{background:#34885e!important}
+.cg-ops-workspace .cg05-project-detail{min-width:0;padding-bottom:12px}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-title{font-size:21px;color:#203686;margin:0 0 5px;line-height:1.3}
+.cg-ops-workspace .cg05-project-detail :is(.cg05-detail-head,.cg05-reference-overview,.cg05-reference-lower)>section,
+.cg-ops-workspace .cg05-project-detail :is(.cg05-quick-card,.cg05-roster-card,.cg05-approval-panel,.cg05-comments-panel){background:var(--cg-surface,#fff);box-shadow:0 2px 3px #17255412;border-radius:12px!important;border:1px solid var(--ops-control-border)}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-head{gap:14px;align-items:stretch}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-head>section{padding:16px!important;min-height:142px}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-project-identity{align-items:center}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-project-identity h2{font-size:18px;margin:5px 0}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-project-mark{height:116px;flex:none}
+.cg-ops-workspace .cg05-project-detail .cg05-project-qr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:6px 12px}
+.cg-ops-workspace .cg05-project-detail .cg05-project-qr h3{grid-column:1;margin:0}
+.cg-ops-workspace .cg05-project-detail .cg05-project-qr>strong{grid-column:1;font-size:16px;overflow-wrap:anywhere}
+.cg-ops-workspace .cg05-project-detail .cg05-project-qr>div{grid-column:2;grid-row:1/span 3;display:grid!important;justify-items:center;margin:0!important;gap:4px!important}
+.cg-ops-workspace .cg05-project-detail .cg05-project-qr>div small{max-width:100px;text-align:center;font-size:10px}
+.cg-ops-workspace .cg05-project-detail .cg05-project-qr>button{justify-self:start;grid-column:1}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs{gap:5px!important;padding:8px!important;flex-wrap:wrap}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs>a{display:inline-flex;align-items:center;gap:6px;padding:9px 12px;border-radius:8px;color:#43536d;text-decoration:none;font-weight:600;border:1px solid transparent;min-height:36px}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs>a:first-child,.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs>a:hover,.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs>a:focus-visible{background:#eeebff;color:#5035ef;border-color:#c7bfff}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-heading{border-bottom:1px solid var(--ops-control-border);padding-bottom:10px}
+.cg-ops-workspace .cg05-project-detail .cg05-project-facts{display:grid;gap:8px;margin:0 0 12px}
+.cg-ops-workspace .cg05-project-detail .cg05-project-facts>div{display:grid;grid-template-columns:minmax(90px,.8fr) minmax(0,1.4fr);gap:10px;align-items:baseline}
+.cg-ops-workspace .cg05-project-detail .cg05-project-facts dt{color:#64748b;font-size:12px}
+.cg-ops-workspace .cg05-project-detail .cg05-project-facts dd{margin:0;overflow-wrap:anywhere;font-weight:500;font-size:12px}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-overview{align-items:stretch}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-overview>section{padding:16px!important}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-map-empty{min-height:210px;background:#fafbff}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-panel{min-width:0;display:grid;gap:10px}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-card{padding:14px;min-width:0;min-height:200px}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-panel .cg05-detail-body{align-items:stretch}
+.cg-ops-workspace .cg05-project-detail .cg05-assign-link{background:var(--ops-violet);color:#fff;border-radius:7px;text-decoration:none;padding:7px 10px;font-size:11px;font-weight:600;white-space:nowrap}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-assign{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid var(--ops-control-border);padding:14px;border-radius:10px;background:var(--cg-surface,#fff);min-width:0}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-assign legend{font-weight:700;padding:0 5px}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-assign>small{grid-column:1/-1}
+.cg-ops-workspace .cg05-project-detail :is(.cg05-roster-panel,.cg05-reference-lower,.cg05-comments-panel) label:not(:has(input[type=checkbox])){display:grid;gap:5px;align-content:start;font-weight:500}
+.cg-ops-workspace .cg05-project-detail :is(.cg05-roster-panel,.cg05-reference-lower,.cg05-comments-panel) :is(input:not([type=checkbox]):not([type=radio]),select,textarea),
+.cg-ops-workspace :is(.cg05-task-drawer,.cg05-visit-modal) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){box-sizing:border-box;width:100%;min-width:0;min-height:38px;height:auto;padding:8px 10px;border:1px solid var(--ops-control-border);border-radius:8px;background:var(--cg-surface,#fff);color:var(--cg-text,#172554);font:inherit}
+.cg-ops-workspace .cg05-project-detail :is(.cg05-roster-panel,.cg05-reference-lower,.cg05-comments-panel) textarea{min-height:88px;resize:vertical}
+.cg-ops-workspace .cg05-project-detail :is(.cg05-roster-panel,.cg05-reference-lower,.cg05-comments-panel) button{background:var(--cg-surface,#fff);border:1px solid var(--ops-control-border);border-radius:8px;color:#334155;font-weight:600;padding:8px 12px;cursor:pointer;min-height:34px}
+.cg-ops-workspace .cg05-project-detail :is(.cg05-roster-panel,.cg05-reference-lower,.cg05-comments-panel) button:not(:disabled):hover{border-color:var(--ops-violet)}
+.cg-ops-workspace .cg05-project-detail .cg05-roster-assign>button,.cg-ops-workspace .cg05-project-detail .cg05-forward-button{background:var(--ops-violet)!important;color:#fff!important;border-color:var(--ops-violet)!important}
+.cg-ops-workspace .cg05-project-detail .cg05-quick-approval{background:#5035ef!important;color:white!important;border:1px solid #5035ef!important;border-radius:8px;text-decoration:none}
+.cg-ops-workspace .cg05-project-detail .cg05-quick-comment{background:#7c3aed!important;color:white!important;border-color:#7c3aed!important}
+.cg-ops-workspace .cg05-project-detail .cg05-reference-project-quick>a,.cg-ops-workspace .cg05-project-detail .cg05-reference-project-quick>button{font-weight:600;display:flex;align-items:center;justify-content:center;min-height:37px}
+.cg-ops-workspace .cg05-project-detail .cg05-detail-footer{position:sticky!important;bottom:0!important;z-index:5;box-shadow:0 -2px 12px #17255412;border:1px solid var(--ops-control-border);border-radius:10px;padding:10px 14px!important}
+.cg-ops-workspace .cg05-project-detail .cg05-footer-caption{margin-right:auto;color:#64748b;font-size:12px;align-self:center;font-weight:600}
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) table{border-collapse:collapse}
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) table :is(th,td){padding:10px 9px;border-bottom:1px solid var(--ops-control-border);vertical-align:middle}
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) table th{font-weight:600;background:#f5f7fa;color:#64748b;white-space:nowrap}
+.cg-ops-workspace :is(.cg05-project-workspace,.cg05-task-page,.cg06-reference) tbody tr:hover{background:#f8faff}
+.cg-ops-workspace :is(.cg05-task-drawer,.cg05-visit-modal) fieldset{align-content:start;grid-auto-rows:max-content;min-width:0}
+.cg-ops-workspace :is(.cg05-task-drawer,.cg05-visit-modal) label{align-content:start;grid-auto-rows:max-content}
+.cg-ops-workspace :is(.cg05-task-drawer,.cg05-visit-modal) textarea{min-height:72px;resize:vertical}
+@media(max-width:850px){.cg-ops-workspace .cg05-project-detail .cg05-detail-head{grid-template-columns:minmax(0,1fr)}.cg-ops-workspace .cg05-project-detail .cg05-detail-head>section{min-height:0}.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs{flex-wrap:nowrap;overflow-x:auto}.cg-ops-workspace .cg05-project-detail .cg05-detail-tabs>a{flex:none;white-space:nowrap}}
+@media(max-width:600px){.cg-ops-workspace .cg05-project-detail .cg05-roster-assign,.cg-ops-workspace .cg05-project-detail .cg05-detail-body{grid-template-columns:minmax(0,1fr)}.cg-ops-workspace .cg05-project-detail .cg05-footer-caption{flex-basis:100%}.cg-ops-workspace .cg05-project-detail .cg05-reference-project-mark{height:80px}}
