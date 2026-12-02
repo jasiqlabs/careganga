@@ -41,6 +41,11 @@ export function opaqueAppointmentQr(token:string):boolean[][]{
  return encodeQr(token);
 }
 export function foundationWebsiteQr():boolean[][]{return encodeQr("https://www.careganga.com");}
+/** Staff-only project locator, not a public verification credential. */
+export function opaqueProjectQr(token:string):boolean[][]{
+ if(!/^CGP-[A-F0-9]{32}$/.test(token))throw Error("Invalid project QR format");
+ return encodeQr(token);
+}
 function encodeQr(token:string):boolean[][]{
  const size=29;
  const black=Array.from({length:size},()=>Array<boolean>(size).fill(false));

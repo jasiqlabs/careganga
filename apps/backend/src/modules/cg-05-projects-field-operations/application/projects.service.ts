@@ -5,9 +5,10 @@ import {DATABASE} from "../../../core/infrastructure/database.module";
 import {SessionService} from "../../cg-01-identity-access/application/session.service";
 import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/application/foundation-structure-identity.facade";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
+import {opaqueProjectQr} from "../../cg-19-documents-notifications/application/cg19-appointment-qr";
 import {projectBudgetProjection} from "../../cg-09-finance-accounting/application/finance-project-budget-projection";
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
-import {canTransition,choice,clean,date,invalid,optionalRef,parseBranch,parseProjectComment,parseCreate,parseEdit,parseStatus,priorities,ref,stale,statuses,type ProjectStatus} from "../domain/project-input";
+import {canTransition,choice,clean,date,invalid,optionalRef,parseBranch,parseProjectComment,projectQrToken,projectRefFromQr,parseCreate,parseEdit,parseStatus,priorities,ref,stale,statuses,type ProjectStatus} from "../domain/project-input";
 
 type ProjectRow={id:string;root_realm_id:string;branch_ref:string|null;owner_account_ref:string;status:ProjectStatus;version:number};
 type Scope={all:boolean;branches:{value:string;label:string;managerRef:string}[]};
@@ -244,16 +245,16 @@ export class ProjectsService{
    return {items:q.rows.slice(0,50),hasMore:q.rows.length>50};
   },true);
  }
- async detail(token:string,id:string){
-  const target=ref(id);
-  return this.run(token,"projects.view",async(tx,a)=>{
-   await this.row(tx,a,target);
+ async lookupQr(token:string,raw:unknown){return this.detail(token,projectRefFromQr(raw));}
+ async detail(token:string,id:string){return this.run(token,"projects.view",(tx,a)=>this.detailInTx(tx,a,id),true);}
+ async detailInTx(tx:PoolClient,a:VerifiedFoundationActor,id:string){
+   await this.identity.assertCurrent(tx,a,"projects.view");const target=ref(id);await this.row(tx,a,target);
    const item=(await tx.query("SELECT "+projection+joins+" WHERE p.root_realm_id=$1 AND p.id=$2",[a.realmId,target])).rows[0];
    const history=(await tx.query("SELECT e.action,e.prior_status AS \"priorStatus\",e.resulting_status AS status,e.reason,e.occurred_at AS at,a.display_name AS actor FROM project_event e JOIN account a ON a.id=e.actor_ref AND a.realm_id=e.root_realm_id WHERE e.root_realm_id=$1 AND e.project_id=$2 ORDER BY e.result_version DESC LIMIT 50",[a.realmId,target])).rows;
    const branchHistory=(await tx.query("SELECT COALESCE(b.name,'Foundation') AS branch,h.valid_from AS \"validFrom\",h.valid_to AS \"validTo\" FROM project_branch_history h LEFT JOIN branch b ON b.id=h.branch_ref AND b.root_realm_id=h.root_realm_id WHERE h.root_realm_id=$1 AND h.project_id=$2 ORDER BY h.valid_from DESC LIMIT 50",[a.realmId,target])).rows;
    let canManage=false;try{await this.identity.assertCurrent(tx,a,"projects.manage");await this.branches.projectBranch(tx,a,item.branchRef);canManage=true;}catch(e){if(!(e instanceof ForbiddenException))throw e;}
    const finance=await this.budgetOverview(tx,a,await this.branches.projectBranchScope(tx,a),false,target);
-   return {...item,history,branchHistory,canManage,finance,financeStatus:finance.status,publicStatus:"CHECK_ELIGIBILITY"};
-  },true);
+   const token=projectQrToken(target);
+   return {...item,history,branchHistory,canManage,finance,financeStatus:finance.status,publicStatus:"CHECK_ELIGIBILITY",qr:{token,matrix:opaqueProjectQr(token)}};
  }
 }

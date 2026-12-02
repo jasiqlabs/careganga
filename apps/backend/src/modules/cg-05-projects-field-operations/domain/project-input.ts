@@ -37,3 +37,7 @@ export function parseBranch(raw:unknown){const x=fields(raw,["requestKey","expec
 export function canTransition(from:ProjectStatus,to:ProjectStatus){const graph:Record<ProjectStatus,readonly ProjectStatus[]>={DRAFT:["PLANNED","ACTIVE","CANCELLED"],PLANNED:["DRAFT","ACTIVE","CANCELLED"],ACTIVE:["ON_HOLD","COMPLETED","CANCELLED"],ON_HOLD:["ACTIVE","COMPLETED","CANCELLED"],COMPLETED:[],CANCELLED:[]};return graph[from].includes(to);}
 
 export function parseProjectComment(raw:unknown){const x=fields(raw,["requestKey","body"]);return {key:ref(x.requestKey),body:clean(x.body,1,2000)};}
+
+/** QR references are opaque locators. Every lookup still requires the original project view and branch scope. */
+export function projectQrToken(projectRef:string){return "CGP-"+ref(projectRef).replaceAll("-","").toUpperCase();}
+export function projectRefFromQr(raw:unknown){const v=clean(raw,36,36).toUpperCase();if(!/^CGP-[A-F0-9]{32}$/.test(v))throw invalid();const h=v.slice(4).toLowerCase();return ref(h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20));}
