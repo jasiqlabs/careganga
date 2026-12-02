@@ -253,8 +253,10 @@ export function OperatingBranchesPanel({
   } | null>(null);
 
   // Load Main Operating Branches
+  const branchReadGeneration=useRef(0);
   const load = useCallback(
     async (offset = 0, filter = statusFilter) => {
+      const generation=++branchReadGeneration.current;
       const result = await req<{
         branches: Branch[];
         nextOffset: number | null;
@@ -267,7 +269,8 @@ export function OperatingBranchesPanel({
           (searchApplied ? "&search=" + encodeURIComponent(searchApplied) : "") +
           Object.entries(appliedFilters).filter(([,value])=>value&&value!=="ALL").map(([key,value])=>"&"+key+"="+encodeURIComponent(value)).join("")
       );
-      setRows((prev) => (offset === 0 ? result.branches : [...prev, ...result.branches]));
+      if(generation!==branchReadGeneration.current)return;
+      setRows((prev) => (offset === 0 ? result.branches : [...prev, ...result.branches.filter(b=>!prev.some(x=>x.branchRef===b.branchRef))]));
       setTotals(result.totals);
       setBranchTypes(result.branchTypes);setAnalytics(result);
       setNext(result.nextOffset);
@@ -1342,8 +1345,8 @@ export function OperatingBranchesPanel({
                       type="button"
                       className="cg-btn-apply"
                       onClick={() => {
-                        setSearchApplied(searchInput.trim());
                         if(dateFrom&&dateTo&&dateFrom>dateTo){setError("Opening date range is invalid.");return;}
+                        setSearchApplied(searchInput.trim());
                         setAppliedFilters({type:typeFilter,state:stateFilter,district:districtFilter,manager:managerFilter,from:dateFrom,to:dateTo});
                       }}
                     >

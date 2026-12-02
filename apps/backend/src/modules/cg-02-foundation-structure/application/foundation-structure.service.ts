@@ -410,6 +410,18 @@ export class FoundationStructureService {
         (SELECT count(*)::text FROM project pr JOIN department d ON d.id=pr.department_ref AND d.root_realm_id=pr.root_realm_id
           WHERE pr.root_realm_id=$1 AND d.scope_kind='FOUNDATION' AND pr.status<>'CANCELLED') AS project_count
       FROM department WHERE root_realm_id=$1 AND scope_kind='FOUNDATION'`,[actor.realmId]);
+    // Rank the entire permitted Foundation department directory, not a filtered or paginated client list.
+    const ranked=recordRef?{rows:[]}:await this.db.query<{departmentRef:string;name:string;staffCount:number}>(`
+      SELECT d.id AS "departmentRef",d.name,((SELECT count(DISTINCT staff.member_key)::text FROM (
+          SELECT 'acc:'||p.account_ref::text AS member_key FROM department_participation p
+          WHERE p.root_realm_id=d.root_realm_id AND p.department_id=d.id AND p.active_until IS NULL
+          UNION SELECT 'acc:'||d.head_account_ref::text WHERE d.head_account_ref IS NOT NULL
+          UNION SELECT COALESCE('acc:'||e.account_ref::text,'emp:'||e.id::text)
+            FROM hr_employment_assignment ha JOIN hr_employee e ON e.id=ha.employee_id AND e.root_realm_id=ha.root_realm_id
+            WHERE ha.root_realm_id=d.root_realm_id AND ha.department_ref=d.id AND ha.valid_to IS NULL AND e.status IN('ACTIVE','PROBATION')
+        ) staff))::int AS "staffCount"
+      FROM department d WHERE d.root_realm_id=$1 AND d.scope_kind='FOUNDATION'
+      ORDER BY "staffCount" DESC,d.name,d.id LIMIT 5`,[actor.realmId]);
     const recent=recordRef?{rows:[]}:await this.db.query<{action:string;at:Date;department_name:string|null}>(`
       SELECT e.action,e.at,d.name AS department_name
       FROM foundation_event e
@@ -437,7 +449,7 @@ export class FoundationStructureService {
       assignedOfficeholders:Number(count.rows[0].assigned_count),
       staffCount:Number(count.rows[0].staff_count),
       volunteerCount:Number(count.rows[0].volunteer_count),
-      projectCount:Number(count.rows[0].project_count)
+      projectCount:Number(count.rows[0].project_count),topDepartments:ranked.rows
     },recentActivities:recent.rows.map(x=>({
       action:x.action,departmentName:x.department_name??"Department",recordedAt:x.at.toISOString()
     }))};

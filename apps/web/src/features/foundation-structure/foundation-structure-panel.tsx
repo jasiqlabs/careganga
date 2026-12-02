@@ -130,6 +130,7 @@ type DeptSummary = {
   staffCount?: number;
   volunteerCount?: number;
   projectCount?: number;
+  topDepartments?: {departmentRef:string;name:string;staffCount:number}[];
 };
 
 type Officeholder = {
@@ -1448,10 +1449,10 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
               <section className="cg-reference-dept-card"><h2>Department Types</h2><div className="cg-reference-dept-types"><div><strong>{departmentSummary.total - departmentSummary.committees}</strong><small>Departments · Regular Departments</small></div><div><strong>{departmentSummary.committees}</strong><small>Committees · Special Committees</small></div></div></section>
               <section className="cg-reference-dept-card"><h2>Top Departments (by Staff)</h2>
                 {(() => {
-                  const ranked = [...departments].sort((a,b) => (b.staffCount ?? b.assignedOfficeholders ?? 0) - (a.staffCount ?? a.assignedOfficeholders ?? 0)).slice(0,5);
-                  const maxStaff = Math.max(1, ...ranked.map(d => d.staffCount ?? d.assignedOfficeholders ?? 0));
+                  const ranked = departmentSummary.topDepartments??[];
+                  const maxStaff = Math.max(1, ...ranked.map(d => d.staffCount));
                   return ranked.length ? ranked.map((d, idx) => {
-                    const sc = d.staffCount ?? d.assignedOfficeholders ?? 0;
+                    const sc = d.staffCount;
                     return <div className="cg-reference-dept-ranking" key={d.departmentRef} style={{flexDirection:"column",alignItems:"stretch"}}>
                       <div style={{display:"flex",justifyContent:"space-between",gap:8}}><span><strong style={{marginRight:6,color:"#64748b"}}>{idx+1}</strong>{d.name}</span><strong>{sc} Staff</strong></div>
                       <div className="cg-dept-bar-track"><div className="cg-dept-bar-fill" style={{width:`${Math.round((100*sc)/maxStaff)}%`}}/></div>

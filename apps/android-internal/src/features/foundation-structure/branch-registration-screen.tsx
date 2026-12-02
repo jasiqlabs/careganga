@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -270,19 +270,23 @@ export function BranchRegistrationScreen({
   const [appliedOperatingSearch,setAppliedOperatingSearch]=useState("");
   const [operatingAnalytics,setOperatingAnalytics]=useState<(BranchDirectoryAnalytics&{branchTypes:{name:string;total:number}[]})|null>(null);
   const [nextOperatingOffset,setNextOperatingOffset]=useState<number|null>(null);
+  const operatingGeneration=useRef(0);
 
 
   // Load Operating Branches
   const loadOperating = useCallback(async (offset=0) => {
+    const generation=++operatingGeneration.current;
     try {
       const res = await api<{
         branches: OperatingBranch[];
         nextOffset: number | null;
         totals: BranchTotals;branchTypes:{name:string;total:number}[];
       }&BranchDirectoryAnalytics>(token, "operating-branches?offset="+offset+(operatingStatusFilter==="ALL"?"":"&status="+encodeURIComponent(operatingStatusFilter))+(operatingTypeFilter==="ALL"?"":"&type="+encodeURIComponent(operatingTypeFilter))+(appliedOperatingSearch?"&search="+encodeURIComponent(appliedOperatingSearch):"")+Object.entries(appliedFilters).filter(([,v])=>v&&v!=="ALL").map(([k,v])=>"&"+k+"="+encodeURIComponent(v)).join(""));
+      if(generation!==operatingGeneration.current)return;
       setOperatingBranches(prev=>offset===0?res.branches:[...prev,...res.branches.filter(b=>!prev.some(p=>p.branchRef===b.branchRef))]);
       setOperatingTotals(res.totals || null);setOperatingAnalytics(res);setNextOperatingOffset(res.nextOffset);
     } catch {
+      if(generation!==operatingGeneration.current)return;
       setOperatingBranches([]);setOperatingTotals(null);setOperatingAnalytics(null);setNextOperatingOffset(null);setMessage("Operating branches cannot be verified.");
     }
   }, [token,operatingStatusFilter,operatingTypeFilter,appliedOperatingSearch,appliedFilters]);
@@ -806,7 +810,7 @@ export function BranchRegistrationScreen({
               {/* Search & Filter */}
               <View style={styles.card}>
                 <View style={styles.cardHeaderRow}>
-                  <Text style={styles.sectionHeading}>Search & Filter Branches</Text>
+                  <Text style={styles.sectionHeading}>Advanced Search &amp; Filters</Text>
                   <Pressable style={styles.exportBtn} onPress={()=>void exportBranches()} disabled={busy}>
                     <IconDownload size={14} color="#475569" />
                     <Text style={styles.exportBtnText}>Export all</Text>
@@ -843,7 +847,7 @@ export function BranchRegistrationScreen({
                   <NativeCustomDropdown label="Manager" options={[{value:"ALL",label:"All managers"},...(operatingAnalytics?.managerOptions??[])]} value={operatingFilters.manager} onChange={v=>setOperatingFilters(old=>({...old,manager:v}))}/>
                   <TextInput style={styles.input} placeholder="Opening date from (YYYY-MM-DD)" value={operatingFilters.from} onChangeText={v=>setOperatingFilters(old=>({...old,from:v}))}/>
                   <TextInput style={styles.input} placeholder="Opening date to (YYYY-MM-DD)" value={operatingFilters.to} onChangeText={v=>setOperatingFilters(old=>({...old,to:v}))}/>
-                  <Pressable style={styles.button} disabled={busy} onPress={()=>{setAppliedFilters({...operatingFilters});setAppliedOperatingSearch(operatingSearch.trim());}}><Text style={styles.buttonText}>Apply filters</Text></Pressable>
+                  <Pressable style={styles.button} disabled={busy||Boolean(operatingFilters.from&&operatingFilters.to&&operatingFilters.from>operatingFilters.to)} onPress={()=>{setAppliedFilters({...operatingFilters});setAppliedOperatingSearch(operatingSearch.trim());}}><Text style={styles.buttonText}>Apply filters</Text></Pressable><Pressable style={styles.button} disabled={busy} onPress={()=>{const all={state:"ALL",district:"ALL",manager:"ALL",from:"",to:""};setOperatingFilters(all);setAppliedFilters(all);setOperatingStatusFilter("ALL");setOperatingTypeFilter("ALL");setOperatingSearch("");setAppliedOperatingSearch("");}}><Text style={styles.buttonText}>Reset filters</Text></Pressable>
                 </View>
               </View>
 
@@ -875,7 +879,7 @@ export function BranchRegistrationScreen({
                         styles.progressBarSegment,
                         {
                           backgroundColor: "#16A34A",
-                          flex: Math.max(0.1, activeBranches)
+                          flex: activeBranches
                         }
                       ]}
                     />
@@ -884,10 +888,11 @@ export function BranchRegistrationScreen({
                         styles.progressBarSegment,
                         {
                           backgroundColor: "#CA8A04",
-                          flex: Math.max(0.1, inactiveBranches)
+                          flex: inactiveBranches
                         }
                       ]}
                     />
+                    {closedBranches>0&&<View style={[styles.progressBarSegment,{backgroundColor:"#DC2626",flex:closedBranches}]}/>}
                   </View>
                 </View>
 

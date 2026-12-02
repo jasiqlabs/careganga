@@ -86,6 +86,7 @@ type Dept = {
   headDisplayName: string | null;
   parentName?: string | null;
   assignedOfficeholders?: number;
+  staffCount?:number;volunteerCount?:number;projectCount?:number;branchCount?:number;
 };
 
 type DepartmentChild = { departmentRef:string; name:string; kind:string; active:boolean };
@@ -107,6 +108,7 @@ type DeptSummary = {
   inactive: number;
   committees: number;
   assignedOfficeholders?: number;
+  staffCount?:number;volunteerCount?:number;projectCount?:number;topDepartments?:{departmentRef:string;name:string;staffCount:number}[];
 };
 
 type Officeholder = {
@@ -202,6 +204,7 @@ export function FoundationStructureScreen({
   // Departments state
   const [departments, setDepartments] = useState<Dept[]>([]);
   const [deptSummary, setDeptSummary] = useState<DeptSummary | null>(null);
+  const [recentDeptActivities,setRecentDeptActivities]=useState<{action:string;departmentName:string;recordedAt:string}[]>([]);
   const [deptNextOffset, setDeptNextOffset] = useState<number | null>(null);
   const [deptSearch, setDeptSearch] = useState("");
   const [deptKindFilter, setDeptKindFilter] = useState("ALL");
@@ -359,17 +362,17 @@ export function FoundationStructureScreen({
 
     if (canViewDepartments) {
       tasks.push(
-        api<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null }>("departments"+(appliedDeptQuery?"?"+appliedDeptQuery:""))
+        api<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null;recentActivities?:{action:string;departmentName:string;recordedAt:string}[] }>("departments"+(appliedDeptQuery?"?"+appliedDeptQuery:""))
           .then((res) => {
             setDepartments(res.departments);
             if(!appliedDeptQuery)setDeptOptions(res.departments);
-            setDeptSummary(res.summary);
+            setDeptSummary(res.summary);setRecentDeptActivities(res.recentActivities??[]);
             setDeptNextOffset(res.nextOffset);
           })
           .catch((err) => {
             setDepartments([]);
             if(!appliedDeptQuery)setDeptOptions([]);
-            setDeptSummary(null);
+            setDeptSummary(null);setRecentDeptActivities([]);
             setDeptNextOffset(null);
             throw err;
           })
@@ -1331,13 +1334,17 @@ export function FoundationStructureScreen({
                     <IconUsers size={20} color="#15803D" />
                   </View>
                   <View>
-                    <Text style={styles.kpiLabel}>Assigned officeholders</Text>
-                    <Text style={styles.kpiValue}>{deptSummary.assignedOfficeholders ?? "—"}</Text>
+                    <Text style={styles.kpiLabel}>Total staff assigned</Text>
+                    <Text style={styles.kpiValue}>{deptSummary.staffCount ?? "—"}</Text>
                   </View>
                 </View>
+                <View style={styles.kpiCard}><View style={[styles.kpiIconWrap,{backgroundColor:"#FCE7F3"}]}><IconUsers size={20} color="#BE185D"/></View><View><Text style={styles.kpiLabel}>Total volunteers</Text><Text style={styles.kpiValue}>{deptSummary.volunteerCount??"—"}</Text></View></View>
               </View>
             )}
-
+            {deptSummary&&<View style={styles.card}><Text style={styles.cardTitle}>Department Overview</Text><View style={{flexDirection:"row",height:12,borderRadius:6,overflow:"hidden",backgroundColor:"#e2e8f0",marginVertical:8}}>{deptSummary.active>0&&<View style={{backgroundColor:"#16a34a",flex:deptSummary.active}}/>}{deptSummary.inactive>0&&<View style={{backgroundColor:"#f59e0b",flex:deptSummary.inactive}}/>}</View><Text style={styles.listItemMetaText}>{deptSummary.active} active · {deptSummary.inactive} inactive</Text>
+             <Text style={styles.cardTitle}>Department Types</Text><Text style={styles.listItemMetaText}>{deptSummary.total-deptSummary.committees} departments · {deptSummary.committees} committees</Text>
+             <Text style={styles.cardTitle}>Top Departments (by Staff)</Text>{deptSummary.topDepartments?.length?deptSummary.topDepartments.map(d=><View key={d.departmentRef} style={{gap:4}}><Text style={styles.listItemMetaText}>{d.name} · {d.staffCount} staff</Text><View style={{height:6,backgroundColor:"#e2e8f0",borderRadius:3,overflow:"hidden"}}><View style={{height:6,backgroundColor:"#4f46e5",width:(100*d.staffCount/Math.max(1,...(deptSummary.topDepartments??[]).map(v=>v.staffCount)))+"%" as `${number}%`}}/></View></View>):<Text style={styles.listItemMetaText}>No department staffing records.</Text>}
+             <Text style={styles.cardTitle}>Recent Activities</Text>{recentDeptActivities.length?recentDeptActivities.map((v,i)=><Text key={v.recordedAt+i} style={styles.listItemMetaText}>{v.departmentName} · {v.action.replace("DEPARTMENT_","").replaceAll("_"," ").toLowerCase()} · {new Date(v.recordedAt).toLocaleDateString("en-GB")}</Text>):<Text style={styles.listItemMetaText}>No recent department activities.</Text>}</View>}
             {/* Main Departments Card */}
             <View style={styles.card}>
               <View style={styles.cardHeader}>
@@ -1490,7 +1497,7 @@ export function FoundationStructureScreen({
                     {!!item.description && <Text style={styles.listItemMetaText}>{item.description}</Text>}
                     <Text style={styles.listItemMetaText}>Parent: {item.parentName ?? (item.parentRef ? "Parent assigned" : "Organization root")}</Text>
                     <Text style={styles.listItemMetaText}>Opening date: {item.openingDate ?? "—"}</Text>
-                    <Text style={styles.listItemMetaText}>Assigned officeholders: {item.assignedOfficeholders ?? "—"}</Text>
+                    <Text style={styles.listItemMetaText}>Staff: {item.staffCount ?? "—"} · Volunteers: {item.volunteerCount ?? "—"}</Text><Text style={styles.listItemMetaText}>Projects: {item.projectCount ?? "—"} · Branches: {item.branchCount ?? "—"}</Text>
                     {/* Action buttons */}
                     <View style={styles.itemActionRow}>
                       <Pressable
