@@ -163,7 +163,6 @@ export function NativeMemberRoster({
   >(null);
   const [chosenMember, setChosenMember] = useState<CG04RosterRow | null>(null);
   const [reviewCaseRef, setReviewCaseRef] = useState<string | null>(null);
-  const [reviewQueueOpen, setReviewQueueOpen] = useState(false);
 
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const listSectionY = useRef(0);
@@ -411,15 +410,14 @@ export function NativeMemberRoster({
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }, [page?.overview.byPlan, pendingPage?.pendingPlans]);
 
-  // If reviewing a member/application case directly or opening the review queue
-  if ((reviewCaseRef || reviewQueueOpen) && canReview) {
+  // If reviewing a member/application case directly
+  if (reviewCaseRef && canReview) {
     return (
       <View style={styles.root}>
         <Pressable
           accessibilityRole="button"
           onPress={() => {
             setReviewCaseRef(null);
-            setReviewQueueOpen(false);
             setEpoch(x => x + 1);
           }}
           style={styles.backToMembersBtn}
@@ -427,8 +425,8 @@ export function NativeMemberRoster({
           <Text style={styles.backToMembersText}>← Back to Members</Text>
         </Pressable>
         <NativeMemberReview
-          key={reviewCaseRef ?? "queue"}
-          initialCaseRef={reviewCaseRef ?? undefined}
+          key={reviewCaseRef}
+          initialCaseRef={reviewCaseRef}
           token={token}
           canConfigure={canConfigure}
           onExpired={onExpired}
@@ -1142,14 +1140,6 @@ export function NativeMemberRoster({
                   style={styles.quickActionBtn}
                 >
                   <Text style={styles.quickActionText}>Review applications</Text>
-                </Pressable>
-              )}
-              {canReview && (
-                <Pressable
-                  onPress={() => setReviewQueueOpen(true)}
-                  style={styles.quickActionBtn}
-                >
-                  <Text style={styles.quickActionText}>Open review queue</Text>
                 </Pressable>
               )}
               {canExport && (
