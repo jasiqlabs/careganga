@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import Link from "next/link";
-import {ArrowLeft,Building2,CheckCircle2,ClipboardCheck,Clock,Eye,MapPin,Plus,Save,Search,Trash2} from "lucide-react";
+import {ArrowLeft,Building2,CheckCircle2,ClipboardCheck,Clock,Edit3,Eye,Landmark,MapPin,Plus,Save,Search,ShieldCheck,Trash2,UserPlus} from "lucide-react";
 import {blankCenter,CenterEditor,type CenterDraft} from "./center-editor";
 import {HealthEvidenceUploader} from "./health-evidence-uploader";
 import {CenterRepresentatives} from "./center-representatives";
@@ -103,6 +103,8 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
   const [detailLoading,setDetailLoading]=useState(false);
   const activeProvider=useRef("");
   const [selected,setSelected]=useState<Detail|null>(null);
+  const [detailTab,setDetailTab]=useState<"locations"|"proof"|"bank">("locations");
+  const [activeCenterRef,setActiveCenterRef]=useState<string>("");
   const [provider,setProvider]=useState(emptyProvider);
   const [centers,setCenters]=useState<CenterDraft[]>([blankCenter()]);
   const [mode,setMode]=useState<"list"|"create">("list");
@@ -500,7 +502,7 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
         </div>
       </div>
     </form>}
-    {mode==="list"&&<>
+    {mode==="list"&&!selected&&<>
       <div className="cg-hstats-grid" aria-label="Loaded provider summary" aria-busy={loading}>
         <div className="cg-hstat-card cg-hstat-card--green">
           <div className="cg-hstat-icon cg-hstat-icon--green"><Building2 size={20} aria-hidden="true"/></div>
@@ -600,206 +602,308 @@ export function ProviderOnboarding({canManage,canSelectAccounts,canViewFinance,c
           onClick={()=>void loadMoreProviders()}>
           {listPageLoading?"Loading more…":"Load more providers"}</button>
       </div>}
-      {detailLoading&&<p role="status">Loading provider details…</p>}
-      {selected&&!detailLoading&&<section key={selected.provider.providerRef} className="form-section">
-        <h2>{selected.provider.name}</h2><p>Provider status: {selected.provider.status.replaceAll("_"," ")}.
-          {selected.provider.status!=="VERIFIED"?" Centers cannot be publicly published.":""}</p>
-        <p>Contact: {selected.provider.contactName} · {selected.provider.contactPhone}</p>
-        {canVerify&&selected.provider.status==="VERIFIED"&&
-          <div className="form-section">
-            <h3>Independent suspension</h3>
-            <p>Suspension withdraws all provider center access and public listings.
-              Restoration requires a fresh Foundation review.</p>
-            <label className="field">Confirm your password
-              <input type="password" minLength={8} autoComplete="current-password"
-                value={suspensionPassword} disabled={busy||uncertain}
-                onChange={e=>{setSuspensionPassword(e.target.value);
-                  delete reviewRequestKeys.current["suspend:providers:"+selected.provider.providerRef];}}/>
-            </label>
-            <button type="button" disabled={busy||uncertain||suspensionPassword.length<8}
-              onClick={()=>void suspendOriginal("providers",selected.provider.providerRef,
-                selected.provider.version)}>Suspend provider and its centers</button>
-          </div>}
-        {canVerify&&selected.provider.status==="SUSPENDED"&&
-          <div className="form-section">
-            <h3>Reopen for a new independent review</h3>
-            <p>The original approval is not restored. Centers remain disabled and unpublished.</p>
-            <label className="field">Confirm your current password
-              <input type="password" minLength={8} autoComplete="current-password"
-                value={suspensionPassword} disabled={busy||uncertain}
-                onChange={e=>setSuspensionPassword(e.target.value)}/>
-            </label>
-            <button type="button" disabled={busy||uncertain||suspensionPassword.length<8}
-              onClick={()=>void reopenOriginal("providers",selected.provider.providerRef,
-                selected.provider.version)}>Reopen provider as pending</button>
-          </div>}
-        {canManage&&selected.provider.status==="PENDING"&&<button type="button" onClick={()=>{
-          setProvider({providerCode:selected.provider.code,legalName:selected.provider.name,
-            providerType:selected.provider.type,contactName:selected.provider.contactName,
-            contactPhone:selected.provider.contactPhone,
-            contactEmail:selected.provider.contactEmail??"",
-            registrationRef:selected.provider.registrationRef??""});
-          key.current="";setEditingProvider(true);
-        }}>Edit pending provider</button>}
-        {editingProvider&&canManage&&<form className="form-section"
-          onSubmit={event=>void saveProvider(event)}>
-          <h3>Correct pending provider details</h3>
-          <ProviderFields value={provider} onChange={setProvider}/>
-          <div className="toolbar">
-            <button type="submit" className="primary" disabled={busy||uncertain}>
-              Save corrections</button>
-            <button type="button" onClick={()=>setEditingProvider(false)}>Cancel</button>
+    </>}
+    {mode==="list"&&detailLoading&&<div className="cg-hcard"><div className="cg-hcard-body"><p role="status" className="cg-module-loading">Loading provider details…</p></div></div>}
+    {mode==="list"&&selected&&!detailLoading&&(()=>{
+        const center=selected.centers.find(c=>c.centerRef===activeCenterRef)??selected.centers[0]??null;
+        return <section key={selected.provider.providerRef} className="cg-hcard">
+          <div className="cg-hcard-header">
+            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"10px"}}>
+              <h2 style={{margin:0}}><Building2 size={17} aria-hidden="true"/> {selected.provider.name}</h2>
+              <span className={statusBadgeClass(selected.provider.status)} style={{background:"#FFFFFF",color:"#0B3D24"}}>{selected.provider.status.replaceAll("_"," ")}</span>
+            </div>
+            <div className="cg-hcard-actions">
+              {canManage&&selected.provider.status==="PENDING"&&<button type="button" className="cg-hpill-btn cg-hpill-btn--mint" onClick={()=>{
+                setProvider({providerCode:selected.provider.code,legalName:selected.provider.name,
+                  providerType:selected.provider.type,contactName:selected.provider.contactName,
+                  contactPhone:selected.provider.contactPhone,
+                  contactEmail:selected.provider.contactEmail??"",
+                  registrationRef:selected.provider.registrationRef??""});
+                key.current="";setEditingProvider(true);
+              }}><Edit3 size={14} aria-hidden="true"/> Edit provider</button>}
+              <button type="button" className="cg-hpill-btn" onClick={()=>{setSelected(null);setEditingProvider(false);setCenterEditor(null);}}>
+                <ArrowLeft size={14} aria-hidden="true"/> Back to directory</button>
+            </div>
           </div>
-        </form>}
-        <div className="toolbar">{canManage&&["PENDING","VERIFIED"].includes(selected.provider.status)&&
-          <button type="button" onClick={()=>{
-          key.current="";setCenterEditor({centerRef:null,version:0,value:blankCenter()});
-        }}>Add pending location</button>}</div>
-        {selected.centers.map(center=><section key={center.centerRef} className="form-section">
-          <h3>{center.name}</h3>
-          <p>{center.type.replaceAll("_"," ")} · {center.status.replaceAll("_"," ")}</p>
-          {canVerify&&center.status==="SUSPENDED"&&<div className="form-section">
-            <p>This center is suspended, not approved for new access or public listing.</p>
-            <label className="field">Confirm your current password
-              <input type="password" minLength={8} autoComplete="current-password"
-                value={suspensionPassword} disabled={busy||uncertain}
-                onChange={e=>setSuspensionPassword(e.target.value)}/>
-            </label>
-            <button type="button" disabled={busy||uncertain||suspensionPassword.length<8}
-              onClick={()=>void reopenOriginal("centers",center.centerRef,center.version)}>
-              Reopen center for new licence review
-            </button>
-          </div>}
-          {canManage&&center.status==="PENDING"&&<button type="button" onClick={()=>void editCenter(center.centerRef)}>
-            Edit pending center</button>}
-          {canSelectAccounts&&canManage&&["PENDING","VERIFIED"].includes(center.status)&&<div className="toolbar">
-            <label className="field">Eligible representative
-              <select value={account} onChange={e=>setAccount(e.target.value)}>
-                <option value="">Choose active staff</option>
-                {options.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
-              </select>
-            </label>
-            <button type="button" disabled={!account||busy||uncertain}
-              onClick={()=>void assign(center.centerRef)}>Assign to this center</button>
-          </div>}
-          {center.status==="VERIFIED"&&
-            <div className="form-section">
-              <p><strong>Current center status:</strong> verified.
-                Access: {center.accessState==="ENABLED"?"Enabled":"Disabled"}.
-                Public listing: {center.publicationState==="PUBLISHED"?"Published":"Not published"}.
-              </p>
-              {center.publicationState==="PUBLISHED"&&center.publicSlug&&
-                <p><Link href={"/healthcare/centers/"+encodeURIComponent(center.publicSlug)}>
-                  View current public center page</Link></p>}
-              {canActivate&&<div className="form">
-                <label className="field">Confirm password for center access
-                  <input type="password" minLength={8} autoComplete="current-password"
-                    value={accessPassword} disabled={busy||uncertain}
-                    onChange={e=>{setAccessPassword(e.target.value);
-                      delete reviewRequestKeys.current["access:"+center.centerRef];}}/>
-                </label>
-                <button type="button" disabled={busy||uncertain||accessPassword.length<8}
-                  onClick={()=>void changeAccess(center.centerRef,center.version,
-                    center.accessState!=="ENABLED")}>
-                  {center.accessState==="ENABLED"?"Disable center access":"Enable verified center access"}
-                </button>
+          <div className="cg-hcard-body" style={{display:"grid",gap:"14px"}}>
+            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"10px 14px",borderRadius:"10px",background:"#F0FDF4",border:"1px solid #BBF7D0"}}>
+              <div style={{fontSize:".84rem",color:"#14532D"}}>
+                <strong>Contact:</strong> {selected.provider.contactName} · {selected.provider.contactPhone}
+                {selected.provider.status!=="VERIFIED"?" · Centers cannot be publicly published until verified.":""}
+              </div>
+            </div>
+
+            {editingProvider&&canManage&&<form className="cg14-subbox" onSubmit={event=>void saveProvider(event)}>
+              <div className="cg14-subbox-head"><span><Edit3 size={15} aria-hidden="true"/> Correct pending provider details</span></div>
+              <ProviderFields value={provider} onChange={setProvider}/>
+              <div className="toolbar">
+                <button type="submit" className="cg14-btn-green" disabled={busy||uncertain}><Save size={14} aria-hidden="true"/> Save corrections</button>
+                <button type="button" className="cg-hbtn-outline" onClick={()=>setEditingProvider(false)}>Cancel</button>
+              </div>
+            </form>}
+
+            <div style={{display:"flex",flexWrap:"wrap",gap:"10px",borderBottom:"1px solid #E2E8F0",paddingBottom:"12px"}} role="tablist" aria-label="Provider detail sections">
+              <button type="button" role="tab" aria-selected={detailTab==="locations"}
+                className={detailTab==="locations"?"cg14-btn-green":"cg-hbtn-outline"}
+                onClick={()=>setDetailTab("locations")}>
+                <MapPin size={14} aria-hidden="true"/> Locations &amp; Staff ({selected.centers.length})
+              </button>
+              <button type="button" role="tab" aria-selected={detailTab==="proof"}
+                className={detailTab==="proof"?"cg14-btn-green":"cg-hbtn-outline"}
+                onClick={()=>setDetailTab("proof")}>
+                <ShieldCheck size={14} aria-hidden="true"/> Provider Proof &amp; Submit
+              </button>
+              {(canManageFinance||canViewFinance)&&<button type="button" role="tab" aria-selected={detailTab==="bank"}
+                className={detailTab==="bank"?"cg14-btn-green":"cg-hbtn-outline"}
+                onClick={()=>setDetailTab("bank")}>
+                <Landmark size={14} aria-hidden="true"/> Bank &amp; Settlement
+              </button>}
+            </div>
+
+            {detailTab==="locations"&&<div style={{display:"grid",gap:"14px"}}>
+              <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"10px"}}>
+                <div style={{display:"flex",flexWrap:"wrap",gap:"10px"}}>
+                  {selected.centers.map(c=><button key={c.centerRef} type="button"
+                    className={center?.centerRef===c.centerRef?"cg14-btn-green":"cg-hbtn-outline"}
+                    style={{gap:"8px"}}
+                    onClick={()=>setActiveCenterRef(c.centerRef)}>
+                    <Building2 size={14} aria-hidden="true"/> <span>{c.name}</span>
+                    <span className={statusBadgeClass(c.status)} style={center?.centerRef===c.centerRef?{background:"#FFFFFF",color:"#0B3D24"}:undefined}>{c.status.replaceAll("_"," ")}</span>
+                  </button>)}
+                </div>
+                {canManage&&["PENDING","VERIFIED"].includes(selected.provider.status)&&
+                  <button type="button" className="cg-hbtn-outline" onClick={()=>{
+                    key.current="";setCenterEditor({centerRef:null,version:0,value:blankCenter()});
+                  }}><Plus size={14} aria-hidden="true"/> Add pending location</button>}
+              </div>
+
+              {centerEditor&&canManage&&<div className="cg14-subbox">
+                <div className="cg14-subbox-head"><span><Edit3 size={15} aria-hidden="true"/> {centerEditor.centerRef?"Edit current center":"Add pending center"}</span></div>
+                <CenterEditor value={centerEditor.value} disabled={busy}
+                  onChange={value=>setCenterEditor(prev=>prev?{...prev,value}:null)}/>
+                <div className="toolbar">
+                  <button type="button" className="cg14-btn-green" disabled={busy||uncertain}
+                    onClick={()=>void saveCenter()}><Save size={14} aria-hidden="true"/> Save center</button>
+                  <button type="button" className="cg-hbtn-outline" onClick={()=>setCenterEditor(null)}>Cancel</button>
+                </div>
               </div>}
-              {canPublish&&center.accessState==="ENABLED"&&<div className="form">
-                <label className="field">Public page address
-                  <input value={publicSlug} maxLength={80}
-                    placeholder={center.publicSlug??"clinic-location"}
-                    disabled={busy||uncertain}
-                    onChange={e=>{setPublicSlug(e.target.value.toLowerCase());
-                      delete reviewRequestKeys.current["publish:"+center.centerRef];}}/>
-                </label>
-                <label className="field">Confirm password for publication
-                  <input type="password" minLength={8} autoComplete="current-password"
-                    value={publicationPassword} disabled={busy||uncertain}
-                    onChange={e=>{setPublicationPassword(e.target.value);
-                      delete reviewRequestKeys.current["publish:"+center.centerRef];}}/>
-                </label>
-                <button type="button" disabled={busy||uncertain||
-                  publicationPassword.length<8||
-                  (center.publicationState!=="PUBLISHED"&&!publicSlug.trim())}
-                  onClick={()=>void changePublication(center.centerRef,center.version,
-                    center.publicationState!=="PUBLISHED")}>
-                  {center.publicationState==="PUBLISHED"?"Withdraw public listing":
-                    "Publish verified center"}
-                </button>
-              </div>}
-              {canVerify&&<div className="form">
-                <label className="field">Confirm password to suspend center
-                  <input type="password" minLength={8} autoComplete="current-password"
-                    value={suspensionPassword} disabled={busy||uncertain}
-                    onChange={e=>{setSuspensionPassword(e.target.value);
-                      delete reviewRequestKeys.current["suspend:centers:"+center.centerRef];}}/>
-                </label>
-                <button type="button" disabled={busy||uncertain||suspensionPassword.length<8}
-                  onClick={()=>void suspendOriginal("centers",center.centerRef,center.version)}>
-                  Suspend this center
-                </button>
+
+              {center&&!centerEditor&&<div key={center.centerRef} style={{display:"grid",gap:"12px"}}>
+                <div className="cg14-subbox">
+                  <div className="cg14-subbox-head">
+                    <span><MapPin size={15} aria-hidden="true"/> {center.name} · {center.type.replaceAll("_"," ")}</span>
+                    <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px"}}>
+                      <span className={statusBadgeClass(center.status)}>{center.status.replaceAll("_"," ")}</span>
+                      {canManage&&center.status==="PENDING"&&
+                        <button type="button" className="cg-hbtn-outline" onClick={()=>void editCenter(center.centerRef)}>
+                          <Edit3 size={14} aria-hidden="true"/> Edit pending center</button>}
+                    </div>
+                  </div>
+
+                  {canVerify&&center.status==="SUSPENDED"&&<div className="cg14-subbox" style={{background:"#FFFBEB",borderColor:"#FDE68A"}}>
+                    <p style={{margin:0,fontSize:".84rem"}}>This center is suspended, not approved for new access or public listing.</p>
+                    <div className="cg14-form-grid-2">
+                      <label className="cg14-field"><span>Confirm your current password</span>
+                        <input type="password" minLength={8} autoComplete="current-password"
+                          value={suspensionPassword} disabled={busy||uncertain}
+                          onChange={e=>setSuspensionPassword(e.target.value)}/>
+                      </label>
+                      <div style={{display:"flex",alignItems:"flex-end"}}>
+                        <button type="button" className="cg14-btn-green" disabled={busy||uncertain||suspensionPassword.length<8}
+                          onClick={()=>void reopenOriginal("centers",center.centerRef,center.version)}>
+                          Reopen center for new licence review</button>
+                      </div>
+                    </div>
+                  </div>}
+
+                  {canSelectAccounts&&canManage&&["PENDING","VERIFIED"].includes(center.status)&&
+                    <div className="cg14-form-grid-2" style={{alignItems:"end"}}>
+                      <div className="cg14-field">
+                        <span>Eligible representative</span>
+                        <HealthSelect value={account} onChange={setAccount}
+                          ariaLabel="Eligible representative"
+                          options={[{value:"",label:"Choose active staff"},...options]}/>
+                      </div>
+                      <div style={{display:"flex",alignItems:"flex-end"}}>
+                        <button type="button" className="cg14-btn-green" disabled={!account||busy||uncertain}
+                          onClick={()=>void assign(center.centerRef)}>
+                          <UserPlus size={14} aria-hidden="true"/> Assign to this center</button>
+                      </div>
+                    </div>}
+
+                  {center.status==="VERIFIED"&&<div style={{display:"grid",gap:"10px",padding:"12px",borderRadius:"10px",background:"#F8FAFC",border:"1px solid #E2E8F0"}}>
+                    <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",fontSize:".84rem"}}>
+                      <strong>Verified center controls:</strong>
+                      <span className={center.accessState==="ENABLED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--suspended"}>
+                        Access: {center.accessState==="ENABLED"?"Enabled":"Disabled"}
+                      </span>
+                      <span className={center.publicationState==="PUBLISHED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+                        Listing: {center.publicationState==="PUBLISHED"?"Published":"Not published"}
+                      </span>
+                      {center.publicationState==="PUBLISHED"&&center.publicSlug&&
+                        <Link className="cg-hbtn-outline" href={"/healthcare/centers/"+encodeURIComponent(center.publicSlug)}>
+                          <Eye size={14} aria-hidden="true"/> View public page</Link>}
+                    </div>
+                    {canActivate&&<div className="cg14-form-grid-2" style={{alignItems:"end"}}>
+                      <label className="cg14-field"><span>Confirm password for center access</span>
+                        <input type="password" minLength={8} autoComplete="current-password"
+                          value={accessPassword} disabled={busy||uncertain}
+                          onChange={e=>{setAccessPassword(e.target.value);
+                            delete reviewRequestKeys.current["access:"+center.centerRef];}}/>
+                      </label>
+                      <div>
+                        <button type="button" className="cg14-btn-green" disabled={busy||uncertain||accessPassword.length<8}
+                          onClick={()=>void changeAccess(center.centerRef,center.version,
+                            center.accessState!=="ENABLED")}>
+                          {center.accessState==="ENABLED"?"Disable center access":"Enable verified center access"}
+                        </button>
+                      </div>
+                    </div>}
+                    {canPublish&&center.accessState==="ENABLED"&&<div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+                      <label className="cg14-field"><span>Public page address</span>
+                        <input value={publicSlug} maxLength={80}
+                          placeholder={center.publicSlug??"clinic-location"}
+                          disabled={busy||uncertain}
+                          onChange={e=>{setPublicSlug(e.target.value.toLowerCase());
+                            delete reviewRequestKeys.current["publish:"+center.centerRef];}}/>
+                      </label>
+                      <label className="cg14-field"><span>Confirm password for publication</span>
+                        <input type="password" minLength={8} autoComplete="current-password"
+                          value={publicationPassword} disabled={busy||uncertain}
+                          onChange={e=>{setPublicationPassword(e.target.value);
+                            delete reviewRequestKeys.current["publish:"+center.centerRef];}}/>
+                      </label>
+                      <div>
+                        <button type="button" className="cg14-btn-green" disabled={busy||uncertain||
+                          publicationPassword.length<8||
+                          (center.publicationState!=="PUBLISHED"&&!publicSlug.trim())}
+                          onClick={()=>void changePublication(center.centerRef,center.version,
+                            center.publicationState!=="PUBLISHED")}>
+                          {center.publicationState==="PUBLISHED"?"Withdraw public listing":
+                            "Publish verified center"}
+                        </button>
+                      </div>
+                    </div>}
+                    {canVerify&&<div className="cg14-form-grid-2" style={{alignItems:"end"}}>
+                      <label className="cg14-field"><span>Confirm password to suspend center</span>
+                        <input type="password" minLength={8} autoComplete="current-password"
+                          value={suspensionPassword} disabled={busy||uncertain}
+                          onChange={e=>{setSuspensionPassword(e.target.value);
+                            delete reviewRequestKeys.current["suspend:centers:"+center.centerRef];}}/>
+                      </label>
+                      <div>
+                        <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||suspensionPassword.length<8}
+                          onClick={()=>void suspendOriginal("centers",center.centerRef,center.version)}>
+                          Suspend this center</button>
+                      </div>
+                    </div>}
+                  </div>}
+                </div>
+
+                {canManage&&<CenterRepresentatives centerRef={center.centerRef}
+                  canRevoke={canManage} refresh={representativeRefresh}/>}
+
+                {canManage&&center.status==="PENDING"&&<>
+                  <HealthEvidenceUploader providerRef={selected.provider.providerRef}
+                    centerRef={center.centerRef} sourceVersion={center.version}
+                    classification="HEALTH_CENTER_LICENSE"
+                    onVerified={fileRef=>setCenterProofs(prev=>({...prev,
+                      [center.centerRef]:fileRef}))}/>
+                  {selected.provider.status==="VERIFIED"&&<div>
+                    <button type="button" className="cg14-btn-green" disabled={busy||uncertain||
+                      !centerProofs[center.centerRef]}
+                      onClick={()=>void submitCenterForReview(center.centerRef,center.version)}>
+                      <CheckCircle2 size={14} aria-hidden="true"/> Submit center licence for review</button>
+                  </div>}
+                </>}
               </div>}
             </div>}
-          {canManage&&<CenterRepresentatives centerRef={center.centerRef}
-            canRevoke={canManage} refresh={representativeRefresh}/>}
-          {canManage&&center.status==="PENDING"&&
-            <HealthEvidenceUploader providerRef={selected.provider.providerRef}
-            centerRef={center.centerRef} sourceVersion={center.version}
-            classification="HEALTH_CENTER_LICENSE"
-            onVerified={fileRef=>setCenterProofs(prev=>({...prev,
-              [center.centerRef]:fileRef}))}/>}
-          {canManage&&center.status==="PENDING"&&selected.provider.status==="VERIFIED"&&
-            <button type="button" className="primary" disabled={busy||uncertain||
-              !centerProofs[center.centerRef]}
-              onClick={()=>void submitCenterForReview(center.centerRef,center.version)}>
-              Submit center licence for review</button>}
-        </section>)}
-        {centerEditor&&canManage&&<div className="form-section">
-          <h3>{centerEditor.centerRef?"Edit current center":"Add pending center"}</h3>
-          <CenterEditor value={centerEditor.value} disabled={busy}
-            onChange={value=>setCenterEditor(prev=>prev?{...prev,value}:null)}/>
-          <div className="toolbar">
-            <button type="button" className="primary" disabled={busy||uncertain}
-              onClick={()=>void saveCenter()}>Save center</button>
-            <button type="button" onClick={()=>setCenterEditor(null)}>Cancel</button>
+
+            {detailTab==="proof"&&<div style={{display:"grid",gap:"12px"}}>
+              {canManage&&selected.provider.status==="PENDING"&&<>
+                <HealthEvidenceUploader providerRef={selected.provider.providerRef}
+                  sourceVersion={selected.provider.version}
+                  classification="HEALTH_PROVIDER_REGISTRATION"
+                  onVerified={fileRef=>{if(activeProvider.current===selected.provider.providerRef)setProviderProof(fileRef);}}/>
+                <div>
+                  <button type="button" className="cg14-btn-green"
+                    disabled={busy||uncertain||!providerProof}
+                    onClick={()=>void submitProviderForReview()}>
+                    <CheckCircle2 size={14} aria-hidden="true"/> Submit provider for independent verification</button>
+                </div>
+              </>}
+              {selected.provider.status!=="PENDING"&&<div className="cg14-subbox">
+                <p style={{margin:0,fontSize:".86rem"}}>Provider status is currently <strong>{selected.provider.status.replaceAll("_"," ")}</strong>.</p>
+              </div>}
+              {canVerify&&selected.provider.status==="VERIFIED"&&<div className="cg14-subbox">
+                <div className="cg14-subbox-head"><span>Independent suspension</span></div>
+                <p className="muted" style={{margin:0,fontSize:".82rem"}}>Suspension withdraws all provider center access and public listings. Restoration requires a fresh Foundation review.</p>
+                <div className="cg14-form-grid-2" style={{alignItems:"end"}}>
+                  <label className="cg14-field"><span>Confirm your password</span>
+                    <input type="password" minLength={8} autoComplete="current-password"
+                      value={suspensionPassword} disabled={busy||uncertain}
+                      onChange={e=>{setSuspensionPassword(e.target.value);
+                        delete reviewRequestKeys.current["suspend:providers:"+selected.provider.providerRef];}}/>
+                  </label>
+                  <div>
+                    <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||suspensionPassword.length<8}
+                      onClick={()=>void suspendOriginal("providers",selected.provider.providerRef,
+                        selected.provider.version)}>Suspend provider and its centers</button>
+                  </div>
+                </div>
+              </div>}
+              {canVerify&&selected.provider.status==="SUSPENDED"&&<div className="cg14-subbox">
+                <div className="cg14-subbox-head"><span>Reopen for a new independent review</span></div>
+                <p className="muted" style={{margin:0,fontSize:".82rem"}}>The original approval is not restored. Centers remain disabled and unpublished.</p>
+                <div className="cg14-form-grid-2" style={{alignItems:"end"}}>
+                  <label className="cg14-field"><span>Confirm your current password</span>
+                    <input type="password" minLength={8} autoComplete="current-password"
+                      value={suspensionPassword} disabled={busy||uncertain}
+                      onChange={e=>setSuspensionPassword(e.target.value)}/>
+                  </label>
+                  <div>
+                    <button type="button" className="cg14-btn-green" disabled={busy||uncertain||suspensionPassword.length<8}
+                      onClick={()=>void reopenOriginal("providers",selected.provider.providerRef,
+                        selected.provider.version)}>Reopen provider as pending</button>
+                  </div>
+                </div>
+              </div>}
+            </div>}
+
+            {detailTab==="bank"&&<div style={{display:"grid",gap:"12px"}}>
+              {canManageFinance&&<div className="cg14-subbox">
+                <div className="cg14-subbox-head"><span><Landmark size={15} aria-hidden="true"/> Protected settlement reference</span></div>
+                <p className="muted" style={{margin:0,fontSize:".82rem"}}>Enter only a masked display label. The full bank document stays in protected private storage.</p>
+                {!!existingBankProof&&<div>
+                  <a className="cg-hbtn-outline" href={"/api/documents/health-draft/files/"+encodeURIComponent(existingBankProof)+"/download"}>
+                    <Eye size={14} aria-hidden="true"/> View current private bank proof</a>
+                </div>}
+                <HealthEvidenceUploader providerRef={selected.provider.providerRef}
+                  sourceVersion={selected.provider.version} classification="HEALTH_BANK_PROOF"
+                  onVerified={ref=>{if(activeProvider.current===selected.provider.providerRef)setBankProof(ref);}}/>
+                <div className="cg14-form-grid-2" style={{alignItems:"end"}}>
+                  <label className="cg14-field"><span>Masked bank label</span>
+                    <input value={maskedLabel} maxLength={60} placeholder="Bank ****1234"
+                      onChange={e=>setMaskedLabel(e.target.value)}/>
+                  </label>
+                  <div>
+                    <button type="button" className="cg14-btn-green" disabled={!bankProof||busy||uncertain}
+                      onClick={()=>void saveBank()}><Save size={14} aria-hidden="true"/> Save protected reference</button>
+                  </div>
+                </div>
+              </div>}
+              {!canManageFinance&&canViewFinance&&<div className="cg14-subbox">
+                <p style={{margin:0,fontSize:".86rem"}}>
+                  {existingBankProof?<>
+                    Masked settlement reference: <strong>{maskedLabel}</strong>.{" "}
+                    <a className="cg-hbtn-outline" href={"/api/documents/health-draft/files/"+encodeURIComponent(existingBankProof)+"/download"}>
+                      <Eye size={14} aria-hidden="true"/> View private verified proof</a>
+                  </>:"No current protected settlement reference is available."}
+                </p>
+              </div>}
+            </div>}
           </div>
-        </div>}
-        {canManage&&selected.provider.status==="PENDING"&&<section>
-          <h3>Private provider proof</h3>
-          <HealthEvidenceUploader providerRef={selected.provider.providerRef}
-            sourceVersion={selected.provider.version}
-            classification="HEALTH_PROVIDER_REGISTRATION"
-            onVerified={fileRef=>{if(activeProvider.current===selected.provider.providerRef)setProviderProof(fileRef);}}/>
-          <button type="button" className="primary"
-            disabled={busy||uncertain||!providerProof}
-            onClick={()=>void submitProviderForReview()}>
-            Submit provider for independent verification</button>
-        </section>}
-        {canManageFinance&&<section className="form-section"><h3>Protected settlement reference</h3>
-          <p>Enter only a masked display label. The full bank document stays in protected private storage.</p>
-          {!!existingBankProof&&<p>
-            <a href={"/api/documents/health-draft/files/"+encodeURIComponent(existingBankProof)+"/download"}>
-              View current private bank proof</a></p>}
-          <HealthEvidenceUploader providerRef={selected.provider.providerRef}
-            sourceVersion={selected.provider.version} classification="HEALTH_BANK_PROOF"
-            onVerified={ref=>{if(activeProvider.current===selected.provider.providerRef)setBankProof(ref);}}/>
-          <div className="toolbar">
-            <label className="field">Masked bank label
-              <input value={maskedLabel} maxLength={60} placeholder="Bank ****1234"
-                onChange={e=>setMaskedLabel(e.target.value)}/>
-            </label>
-            <button type="button" disabled={!bankProof||busy||uncertain}
-              onClick={()=>void saveBank()}>Save protected reference</button>
-          </div>
-        </section>}
-        {!canManageFinance&&canViewFinance&&<p>
-          {existingBankProof?<>
-            Masked settlement reference: {maskedLabel}.{" "}
-            <a href={"/api/documents/health-draft/files/"+encodeURIComponent(existingBankProof)+"/download"}>
-              View private verified proof</a>
-          </>:"No current protected settlement reference is available."}
-        </p>}
-      </section>}
-    </>}
+        </section>;
+      })()}
   </div>;
 }

@@ -40,7 +40,9 @@ export default async function ReceptionPatientIntake(){
   return <HealthcareAdminShell active="healthPatientIntake"
     actor={{displayName:actor.displayName,roleName:actor.roleName}}
     actions={actions}>
-    <p><Link href="/admin">Back to my account</Link></p>
+    <div className="toolbar" style={{justifyContent:"flex-end",marginBottom:"10px"}}>
+     <Link className="cg-hbtn-outline" href="/admin">Back to my account</Link>
+    </div>
     <CenterPatientIntakeWorkspace/>
    
   </HealthcareAdminShell>;

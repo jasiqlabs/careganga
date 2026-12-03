@@ -674,7 +674,7 @@ export class HealthNetworkService{
         "SELECT c.id FROM health_center c JOIN health_provider p "+
         "ON p.root_realm_id=c.root_realm_id AND p.id=c.provider_id "+
         "WHERE c.root_realm_id=$1 AND c.id=$2 "+
-        "AND c.status IN('PENDING','VERIFIED','SUSPENDED') FOR SHARE OF c,p",
+        "AND c.status IN('PENDING','SUBMITTED','RETURNED','VERIFIED','SUSPENDED') FOR SHARE OF c,p",
         [actor.realmId,ref]);
       if(!center.rows[0])throw new NotFoundException("Pending center unavailable");
       const reps=await client.query<{id:string;account_ref:string;status:string;revision:number}>(

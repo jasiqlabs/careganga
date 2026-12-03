@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
+import {HealthSelect} from "./health-select";
 
 type Candidate={accountRef:string;displayName:string};
 type Link={linkRef:string;status:string;accountName:string};
@@ -70,51 +71,64 @@ export function ClinicianAccountLinkReviewer({doctorRef}:{
   }catch(e){setError(e instanceof Error?e.message:"Revocation result uncertain. Refresh source.");}
   finally{setBusy(false);}
  }
- return <section className="form-section" aria-label="Verified clinician account association">
-  <h3>Doctor login authorization</h3>
-  <p>Professional verification alone does not grant a staff login permission to
-   complete another person's consultation. A separate reviewer proposes the
-   doctor-account match, and that clinician must personally accept.</p>
+ return <div className="cg14-subbox" aria-label="Verified clinician account association">
+  <div className="cg14-subbox-head">
+    <div>
+      <h4>Doctor login authorization</h4>
+      <p className="muted">Professional verification alone does not grant a staff login permission to
+       complete another person&apos;s consultation. A separate reviewer proposes the
+       doctor-account match, and that clinician must personally accept.</p>
+    </div>
+  </div>
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  {current?<div>
-   <p>Assigned account: <strong>{current.accountName}</strong></p>
-   <p>Verification: <strong>{current.status==="ACTIVE"?
-     "Personally accepted":"Pending clinician acceptance"}</strong></p>
-   {!revokeConfirm?<button type="button" disabled={busy}
-    onClick={()=>setRevokeConfirm(true)}>Revoke doctor login assignment</button>:
-    <div className="toolbar">
+  {current?<div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
+   <div className="cg14-form-grid-2">
+     <div className="cg14-field"><span className="muted">Assigned account</span><strong>{current.accountName}</strong></div>
+     <div className="cg14-field"><span className="muted">Verification</span>
+       <span><span className={current.status==="ACTIVE"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+         {current.status==="ACTIVE"?"Personally accepted":"Pending clinician acceptance"}
+       </span></span>
+     </div>
+   </div>
+   {!revokeConfirm?<div className="toolbar"><button type="button" className="cg-hbtn-outline" disabled={busy}
+    onClick={()=>setRevokeConfirm(true)}>Revoke doctor login assignment</button></div>:
+    <div className="toolbar" style={{flexWrap:"wrap",gap:"8px"}}>
      <span>Revoke this professional-to-account assignment?</span>
-     <button type="button" disabled={busy} onClick={()=>void revoke()}>Confirm revoke</button>
-     <button type="button" disabled={busy} onClick={()=>setRevokeConfirm(false)}>Keep</button>
+     <button type="button" className="cg14-btn-green" disabled={busy} onClick={()=>void revoke()}>Confirm revoke</button>
+     <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>setRevokeConfirm(false)}>Keep</button>
     </div>}
   </div>:<>
-   <form onSubmit={e=>{e.preventDefault();void lookup();}}>
-    <label>Find the doctor's registered staff account by name
+   <form className="cg14-form-grid-2" style={{alignItems:"end"}} onSubmit={e=>{e.preventDefault();void lookup();}}>
+    <label className="cg14-field">Find the doctor&apos;s registered staff account by name
      <input type="search" value={search} maxLength={80}
       disabled={busy} onChange={e=>setSearch(e.target.value)}
       placeholder="Search staff name" autoComplete="off"/></label>
-    <button type="submit" disabled={busy||search.trim().length<2}>
-     Find eligible accounts</button>
+    <div className="toolbar">
+      <button type="submit" className="cg14-btn-green" disabled={busy||search.trim().length<2}>
+       Find eligible accounts</button>
+    </div>
    </form>
-   {!!candidates.length&&<label>Staff account for this verified doctor
-    <select value={chosen} disabled={busy} onChange={e=>setChosen(e.target.value)}>
-     <option value="">Choose an account</option>
-     {candidates.map(x=><option key={x.accountRef} value={x.accountRef}>
-      {x.displayName}</option>)}
-    </select>
-   </label>}
-   {chosen&&<button type="button" disabled={busy} onClick={()=>void propose()}>
-    Request doctor account acceptance</button>}
+   {!!candidates.length&&<div className="cg14-form-grid-2" style={{alignItems:"end",marginTop:"10px"}}>
+    <div className="cg14-field">Staff account for this verified doctor
+     <HealthSelect ariaLabel="Staff account for this verified doctor"
+      value={chosen} disabled={busy} onChange={setChosen}
+      options={[{value:"",label:"Choose an account"},...candidates.map(x=>({value:x.accountRef,label:x.displayName}))]}/>
+    </div>
+    {chosen&&<div className="toolbar">
+     <button type="button" className="cg14-btn-green" disabled={busy} onClick={()=>void propose()}>
+      Request doctor account acceptance</button>
+    </div>}
+   </div>}
    {search.trim().length>=2&&!candidates.length&&
-    <p role="status">Search again if no eligible active account is listed.</p>}
+    <p role="status" className="muted" style={{marginTop:"8px"}}>Search again if no eligible active account is listed.</p>}
   </>}
-  <div className="toolbar">
-   <button type="button" disabled={busy} onClick={()=>void refresh().catch(()=>
+  <div className="toolbar" style={{marginTop:"12px"}}>
+   <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void refresh().catch(()=>
     setError("Doctor account assignment could not be refreshed."))}>
     Refresh original assignment</button>
   </div>
- </section>;
+ </div>;
 }
 /** Shown only on the account's own signed-in dashboard, not on public Web.
  * A pending link is never active until this actual recipient accepts it.

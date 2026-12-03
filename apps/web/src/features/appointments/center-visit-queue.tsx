@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {Building2,CalendarCheck,Info,QrCode,RefreshCw} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 import {CenterConsultationSlip} from "./center-consultation-slip";
 import {CenterQrCameraScanner} from "./center-qr-camera-scanner";
 import {ClinicianVisitHistory} from "./clinician-visit-history";
@@ -250,112 +252,148 @@ export function CenterVisitQueue(){
   .sort((a,b)=>a.name.localeCompare(b.name));
  const visible=items.filter(x=>(!doctorFilter||x.doctorRef===doctorFilter)&&
   (!statusFilter||x.bookingStatus===statusFilter));
- return <section className="form-section cg-health-queue-page" aria-label="My healthcare center consultation queue">
-  <h1>Consultation check-in & queue</h1>
-  <p>Only bookings at the selected assigned center appear here. Queue tokens are
-   center-specific; no other center's patient history is shown.</p>
-  {!!message&&<p role="alert" aria-live="polite">{message}</p>}
-  {loading?<p role="status">Checking current center permissions…</p>:<>
-   <div className="toolbar">
-    <label>Assigned healthcare center
-     <select value={center} disabled={busy} onChange={e=>{const next=centers.find(x=>x.centerRef===e.target.value);
-      const today=next?centerToday(next.timeZone):null;
-      if(next&&!today){setMessage("The selected center's local time zone is unavailable.");return;}
-      if(today)setDay(today);
-      selectedCenterRef.current=e.target.value;requestSerial.current++;
-      setItems([]);setSummary(null);setCursor("");setNextCursor(null);setPreviousCursors([]);setVerifiedSlip(null);setQrToken("");setDoctorFilter("");setStatusFilter("");setCancelPending(null);
-       setCenter(e.target.value);setUncertain(false);}}>
-      <option value="">Select center</option>
-      {centers.map(x=><option key={x.centerRef} value={x.centerRef}>
-       {x.centerName}</option>)}
-     </select></label>
-    <label>Consultation date
-     <input type="date" value={day} disabled={busy} onChange={e=>{requestSerial.current++;setItems([]);setSummary(null);setCursor("");setNextCursor(null);setPreviousCursors([]);setVerifiedSlip(null);setQrToken("");setDoctorFilter("");setStatusFilter("");
-       setDay(e.target.value);setUncertain(false);setCancelPending(null);}}/>
-    </label>
-    <button type="button" disabled={busy||!center}
-     onClick={()=>void load(center,day,cursor).catch(e=>setMessage(e instanceof Error?e.message:"The queue cannot be refreshed."))}>
-     Refresh current queue</button>
+ return <section className="role-workspace cg-health-queue-page" aria-label="My healthcare center consultation queue" style={{display:"flex",flexDirection:"column",gap:"16px"}}>
+  <div className="cg14-settlement-card">
+   <div className="cg14-settlement-head">
+    <div className="cg14-settlement-title">
+     <div className="cg14-settlement-title-icon" aria-hidden="true"><CalendarCheck size={18}/></div>
+     <h3>Consultation check-in &amp; queue</h3>
+    </div>
    </div>
-   {center&&summary&&summary.centerRef===center&&summary.day===day&&
-    <section aria-label="Original center daily attendance totals" className="form-section">
-     <h3>Consultations for {day}</h3>
-     <div className="cg-health-kpi-grid">
-      {([["Total",summary.total],["Confirmed",summary.confirmed],
-        ["Checked in",summary.arrived],["Waiting",summary.waiting],
-        ["With doctor",summary.inConsultation],["Completed",summary.completed],
-        ["Missed",summary.noShow],["Cancelled",summary.cancelled]] as const)
-        .map(([label,value])=><div key={label} className="card"><strong>{value}</strong><p>{label}</p></div>)}
+   <div className="cg14-status-banner" style={{marginBottom:"14px"}}>
+    <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+    <span>Only bookings at the selected assigned center appear here. Queue tokens are center-specific; no other center&apos;s patient history is shown.</span>
+   </div>
+   {!!message&&<p role="alert" className="notice error" aria-live="polite">{message}</p>}
+   {loading?<p role="status" className="muted">Checking current center permissions…</p>:<>
+    <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+     <div className="cg14-field">Assigned healthcare center
+      <HealthSelect ariaLabel="Assigned healthcare center" value={center} disabled={busy}
+       onChange={v=>{const next=centers.find(x=>x.centerRef===v);
+        const today=next?centerToday(next.timeZone):null;
+        if(next&&!today){setMessage("The selected center's local time zone is unavailable.");return;}
+        if(today)setDay(today);
+        selectedCenterRef.current=v;requestSerial.current++;
+        setItems([]);setSummary(null);setCursor("");setNextCursor(null);setPreviousCursors([]);setVerifiedSlip(null);setQrToken("");setDoctorFilter("");setStatusFilter("");setCancelPending(null);
+         setCenter(v);setUncertain(false);}}
+       options={[{value:"",label:"Select center"},...centers.map(x=>({value:x.centerRef,label:x.centerName}))]}/>
      </div>
-     <p>Verified totals cover all appointments at this assigned center on its local day,
+     <label className="cg14-field">Consultation date
+      <input type="date" value={day} disabled={busy} onChange={e=>{requestSerial.current++;setItems([]);setSummary(null);setCursor("");setNextCursor(null);setPreviousCursors([]);setVerifiedSlip(null);setQrToken("");setDoctorFilter("");setStatusFilter("");
+        setDay(e.target.value);setUncertain(false);setCancelPending(null);}}/>
+     </label>
+     <div className="toolbar">
+      <button type="button" className="cg14-btn-green" disabled={busy||!center}
+       onClick={()=>void load(center,day,cursor).catch(e=>setMessage(e instanceof Error?e.message:"The queue cannot be refreshed."))}>
+       <RefreshCw size={14} aria-hidden="true"/> Refresh current queue</button>
+     </div>
+    </div>
+    {!centers.length&&<div className="cg14-restricted-card" style={{marginTop:"14px",marginBottom:0}} role="status">
+     <Building2 size={18} aria-hidden="true" style={{color:"#64748B",flexShrink:0,marginTop:"2px"}}/>
+     <div>
+      <strong style={{display:"block",marginBottom:"2px",color:"#102A24"}}>No assigned center available</strong>
+      <span style={{fontSize:"0.84rem"}}>No current assigned, enabled healthcare center is available.</span>
+     </div>
+    </div>}
+   </>}
+  </div>
+  {!loading&&<>
+   {center&&summary&&summary.centerRef===center&&summary.day===day&&
+    <section aria-label="Original center daily attendance totals" className="cg14-settlement-card">
+     <h4 style={{marginTop:0,marginBottom:"12px"}}>Consultations for {day}</h4>
+     <div className="cg15-kpi-grid" style={{marginBottom:"8px"}}>
+      {([
+       ["Total",summary.total,"blue"],
+       ["Confirmed",summary.confirmed,"green"],
+       ["Checked in",summary.arrived,"purple"],
+       ["Waiting",summary.waiting,"amber"],
+       ["With doctor",summary.inConsultation,"slate"],
+       ["Completed",summary.completed,"green"],
+       ["Missed",summary.noShow,"coral"],
+       ["Cancelled",summary.cancelled,"coral"]
+      ] as const).map(([label,value,tone])=><div key={label} className={`cg15-kpi-card cg15-kpi-card--${tone}`}>
+       <div className="cg15-kpi-meta">
+        <span className="cg15-kpi-label">{label}</span>
+        <strong className="cg15-kpi-val">{value}</strong>
+       </div>
+      </div>)}
+     </div>
+     <p className="muted" style={{margin:0,fontSize:"0.8rem"}}>Verified totals cover all appointments at this assigned center on its local day,
       including records outside the currently displayed 100-row page.</p>
     </section>}
-   {center&&<section aria-label="Verify an appointment QR at my center"
-    style={{border:"1px solid #d7dfdb",borderRadius:12,padding:12}}>
-    <h3>Verify a consultation QR code</h3>
-    <p>Enter the opaque status code from the actual patient's slip. A code for another
-     center will not reveal that center's patient or booking.</p>
-    <label>Slip QR code
-     <input type="text" maxLength={28} value={qrToken} autoCapitalize="characters"
-      onChange={e=>{setQrToken(e.target.value.toUpperCase());setVerifiedSlip(null);}}
-      placeholder="CGV-XXXXXXXXXXXXXXXXXXXXXXXX"/>
-    </label>
-    <button type="button" disabled={busy||uncertain||!/^CGV-[A-F0-9]{24}$/.test(qrToken)}
-     onClick={()=>void verifySlip()}>Verify for my center</button>
+   {center&&<section aria-label="Verify an appointment QR at my center" className="cg14-settlement-card">
+    <div className="cg14-settlement-head">
+     <div className="cg14-settlement-title">
+      <div className="cg14-settlement-title-icon" aria-hidden="true"><QrCode size={18}/></div>
+      <h3>Verify a consultation QR code</h3>
+     </div>
+    </div>
+    <p className="muted" style={{marginTop:0}}>Enter the opaque status code from the actual patient&apos;s slip. A code for another
+     center will not reveal that center&apos;s patient or booking.</p>
+    <div className="cg14-form-grid-2" style={{alignItems:"end",marginBottom:"12px"}}>
+     <label className="cg14-field">Slip QR code
+      <input type="text" maxLength={28} value={qrToken} autoCapitalize="characters"
+       onChange={e=>{setQrToken(e.target.value.toUpperCase());setVerifiedSlip(null);}}
+       placeholder="CGV-XXXXXXXXXXXXXXXXXXXXXXXX"/>
+     </label>
+     <div className="toolbar">
+      <button type="button" className="cg14-btn-green" disabled={busy||uncertain||!/^CGV-[A-F0-9]{24}$/.test(qrToken)}
+       onClick={()=>void verifySlip()}>Verify for my center</button>
+     </div>
+    </div>
     <CenterQrCameraScanner disabled={busy||uncertain||!center}
      resetKey={center+":"+day} onCode={code=>{
       setQrToken(code);setVerifiedSlip(null);void verifySlip(code);
      }}/>
-    {verifiedSlip?.valid&&<p role="status">
+    {verifiedSlip?.valid&&<p role="status" className="notice" style={{marginTop:"10px"}}>
      Original booking: {verifiedSlip.bookingId}, {verifiedSlip.patientName},
      status {verifiedSlip.bookingStatus}. Use the current source row below to check in.
     </p>}
    </section>}
-   {!centers.length&&<p>No current assigned, enabled healthcare center is available.</p>}
-   {center&&items.length>0&&<div className="toolbar" aria-label="Consultation queue filters">
-    <label>Doctor
-     <select value={doctorFilter} onChange={e=>setDoctorFilter(e.target.value)}>
-      <option value="">All doctors</option>
-      {doctorChoices.map(d=><option key={d.ref} value={d.ref}>{d.name}</option>)}
-     </select></label>
-    <label>Visit status
-     <select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
-      <option value="">All statuses</option>
-      {["CONFIRMED","ARRIVED","WAITING","IN_CONSULTATION","COMPLETED","NO_SHOW",
-        "CANCELLED"].map(state=><option key={state} value={state}>
-       {state.replaceAll("_"," ")}</option>)}
-     </select></label>
+   {center&&items.length>0&&<div className="cg14-settlement-card">
+    <div className="cg14-form-grid-2" aria-label="Consultation queue filters">
+     <div className="cg14-field">Doctor
+      <HealthSelect ariaLabel="Doctor" value={doctorFilter} onChange={setDoctorFilter}
+       options={[{value:"",label:"All doctors"},...doctorChoices.map(d=>({value:d.ref,label:d.name}))]}/>
+     </div>
+     <div className="cg14-field">Visit status
+      <HealthSelect ariaLabel="Visit status" value={statusFilter} onChange={setStatusFilter}
+       options={[{value:"",label:"All statuses"},...["CONFIRMED","ARRIVED","WAITING","IN_CONSULTATION","COMPLETED","NO_SHOW",
+         "CANCELLED"].map(state=>({value:state,label:state.replaceAll("_"," ")}))]}/>
+     </div>
+    </div>
    </div>}
-   {queueLoading&&<p role="status">Checking current center appointments…</p>}
+   {queueLoading&&<p role="status" className="muted">Checking current center appointments…</p>}
    {center&&!queueLoading&&items.length===0&&!message&&
-    <p>No booked consultations for this center and date.</p>}
+    <div className="cg14-settlement-card"><p className="muted" style={{margin:0}}>No booked consultations for this center and date.</p></div>}
    {center&&!queueLoading&&items.length>0&&visible.length===0&&
-    <p>No consultations match these filters.</p>}
-   {!queueLoading&&visible.map(item=><article className="card" key={item.appointmentRef}
-    style={{border:"1px solid #d7dfdb",padding:14,marginBlock:8,borderRadius:12}}>
-    <h3>{item.patientName}</h3>
-    <p>Doctor: {item.doctorName}</p>
-    <p>Booking: {item.bookingId} · {new Date(item.startAt).toLocaleString("en-IN",{
+    <div className="cg14-settlement-card"><p className="muted" style={{margin:0}}>No consultations match these filters.</p></div>}
+   {!queueLoading&&visible.map(item=><article className="cg14-settlement-card" key={item.appointmentRef}
+    style={{display:"flex",flexDirection:"column",gap:"8px"}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:"8px"}}>
+     <h4 style={{margin:0}}>{item.patientName}</h4>
+     <span className="cg-hbadge cg-hbadge--pending">{item.bookingStatus.replaceAll("_"," ")} · Queue: {item.queueToken??"Not checked in"}</span>
+    </div>
+    <p className="muted" style={{margin:0}}>Doctor: <strong>{item.doctorName}</strong> · Booking: <strong>{item.bookingId}</strong> · {new Date(item.startAt).toLocaleString("en-IN",{
      timeZone:item.timeZone,dateStyle:"medium",timeStyle:"short"})}</p>
-    <p><strong>{item.bookingStatus.replaceAll("_"," ")}</strong> · Queue: {item.queueToken??"Not checked in"}</p>
-    <div className="toolbar">
-     {item.consentGranted&&item.bookingStatus==="CONFIRMED"&&<button className="primary" type="button" disabled={busy||uncertain||queueLoading}
+    <div className="toolbar" style={{flexWrap:"wrap",gap:"8px"}}>
+     {item.consentGranted&&item.bookingStatus==="CONFIRMED"&&<button className="cg14-btn-green" type="button" disabled={busy||uncertain||queueLoading}
        onClick={()=>void command(item,"CHECK_IN")}>Check in</button>}
-     {item.visitStatus==="ARRIVED"&&<button className="primary" type="button" disabled={busy||uncertain||queueLoading}
+     {item.visitStatus==="ARRIVED"&&<button className="cg14-btn-green" type="button" disabled={busy||uncertain||queueLoading}
        onClick={()=>void command(item,"WAITING")}>Move to waiting</button>}
-     {canClinicalManage&&clinicianAssignments.some(a=>a.centerRef===center&&a.doctorRef===item.doctorRef)&&item.visitStatus==="WAITING"&&<button className="primary" type="button" disabled={busy||uncertain||queueLoading}
+     {canClinicalManage&&clinicianAssignments.some(a=>a.centerRef===center&&a.doctorRef===item.doctorRef)&&item.visitStatus==="WAITING"&&<button className="cg14-btn-green" type="button" disabled={busy||uncertain||queueLoading}
        onClick={()=>void command(item,"IN_CONSULTATION")}>Start consultation</button>}
-     {canClinicalManage&&clinicianAssignments.some(a=>a.centerRef===center&&a.doctorRef===item.doctorRef)&&item.visitStatus==="IN_CONSULTATION"&&<button className="primary" type="button" disabled={busy||uncertain||queueLoading}
+     {canClinicalManage&&clinicianAssignments.some(a=>a.centerRef===center&&a.doctorRef===item.doctorRef)&&item.visitStatus==="IN_CONSULTATION"&&<button className="cg14-btn-green" type="button" disabled={busy||uncertain||queueLoading}
        onClick={()=>void command(item,"COMPLETED")}>Complete visit</button>}
      {item.bookingStatus==="CONFIRMED"&&!item.visitRef&&
       Number.isFinite(Date.parse(item.endAt))&&Date.parse(item.endAt)<=Date.now()&&
-      <button type="button" disabled={busy||uncertain||queueLoading}
+      <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain||queueLoading}
        onClick={()=>void command(item,"NO_SHOW")}>Mark missed appointment</button>}
+     <button type="button" className="cg-hbtn-outline" aria-expanded={expanded===item.appointmentRef} disabled={busy||queueLoading}
+      onClick={()=>{setExpanded(expanded===item.appointmentRef?"":item.appointmentRef);setCancelPending(null);
+       auditSerial.current++;setHistoryRef("");setHistory(null);setHistoryError("");setHistoryBusy(false);}}>
+      {expanded===item.appointmentRef?"Hide appointment details":"Appointment details & documents"}</button>
     </div>
-    <button type="button" aria-expanded={expanded===item.appointmentRef} disabled={busy||queueLoading}
-     onClick={()=>{setExpanded(expanded===item.appointmentRef?"":item.appointmentRef);setCancelPending(null);
-      auditSerial.current++;setHistoryRef("");setHistory(null);setHistoryError("");setHistoryBusy(false);}}>
-     {expanded===item.appointmentRef?"Hide appointment details":"Appointment details & documents"}</button>
     {expanded===item.appointmentRef&&<>
     {item.consentGranted&&item.visitRef&&canClinicalManage&&
      clinicianAssignments.some(a=>a.centerRef===center&&a.doctorRef===item.doctorRef)&&
@@ -401,19 +439,19 @@ export function CenterVisitQueue(){
 
     </>}
    </article>)}
-   {center&&items.length>0&&<nav aria-label="Queue pages" className="toolbar">
-    <button type="button" disabled={busy||queueLoading||!previousCursors.length}
+   {center&&items.length>0&&<nav aria-label="Queue pages" className="toolbar" style={{gap:"10px",flexWrap:"wrap",alignItems:"center"}}>
+    <button type="button" className="cg-hbtn-outline" disabled={busy||queueLoading||!previousCursors.length}
      onClick={()=>{const older=previousCursors.at(-1)??"";
       void load(center,day,older).then(()=>setPreviousCursors(p=>p.slice(0,-1)))
        .catch(e=>setMessage(e instanceof Error?e.message:"Queue page unavailable."));}}>
      Previous 100</button>
     <span>Page {previousCursors.length+1} · {items.length} appointments on this page</span>
-    <button type="button" disabled={busy||queueLoading||!nextCursor}
+    <button type="button" className="cg-hbtn-outline" disabled={busy||queueLoading||!nextCursor}
      onClick={()=>{if(!nextCursor)return;const prior=cursor;
       void load(center,day,nextCursor).then(()=>setPreviousCursors(p=>[...p,prior]))
        .catch(e=>setMessage(e instanceof Error?e.message:"Queue page unavailable."));}}>
      Next 100</button>
-    <small>Filters apply to the current page.</small>
+    <small className="muted">Filters apply to the current page.</small>
    </nav>}
   </>}
  </section>;

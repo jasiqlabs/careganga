@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {AlertCircle,AlertTriangle,CalendarDays,CheckCircle2,Clock,History,Printer,RotateCcw,Search,ShieldCheck,UserCheck,Users} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 import {FoundationPatientDuplicateReviews} from "./foundation-patient-duplicate-reviews";
 type Row={bookingRef:string;bookingId:string;virtualPatientId:string;
  patientName:string;patientProfileStatus:string;patientConsentGranted:boolean|null;
@@ -251,6 +253,21 @@ export function FoundationPatientBookings({canOverride=false}:{canOverride?:bool
    setOverridePassword("");setOverrideAcknowledged(false);setOverrideBusy(false);
   }
  }
+ const statusPillClass=(s:string)=>{
+  if(s==="COMPLETED")return "cg15-status-pill cg15-status-pill--completed";
+  if(s==="CONFIRMED")return "cg15-status-pill cg15-status-pill--confirmed";
+  if(s==="CANCELLED"||s==="NO_SHOW")return "cg15-status-pill cg15-status-pill--cancelled";
+  return "cg15-status-pill cg15-status-pill--progress";
+ };
+ const kpiItems=[
+  {label:"Total Patients",n:metrics?.totalPatients,tone:"blue",Icon:Users},
+  {label:"Active Patients",n:metrics?.activePatients,tone:"green",Icon:UserCheck},
+  {label:"Total Bookings",n:metrics?.totalBookings,tone:"amber",Icon:CalendarDays},
+  {label:"Today's Bookings",n:metrics?.todayBookings,tone:"purple",Icon:Clock},
+  {label:"Completed",n:metrics?.completed,tone:"slate",Icon:CheckCircle2},
+  {label:"Pending",n:metrics?.pending,tone:"coral",Icon:AlertCircle}
+ ] as const;
+
  return <section className="role-workspace cg-health-workspace" aria-label="Patient and booking management">
   <style>{`@media print{
    body *{visibility:hidden!important;}
@@ -267,218 +284,284 @@ export function FoundationPatientBookings({canOverride=false}:{canOverride?:bool
    .cg15-print-scope p{break-inside:avoid;}
    .cg15-print-scope article{break-inside:avoid;}
   }`}</style>
-  <header className="topbar"><div>
+  <header className="topbar" style={{marginBottom:"12px"}}><div>
    <p className="cg-health-eyebrow">Healthcare / Patient records</p>
    <h1>Patient &amp; Booking Management</h1>
-   <p>Manage actual patient consultations across healthcare centers</p>
+   <p>Manage actual patient consultations across healthcare centers · Medical reports are kept private.</p>
   </div></header>
-  <p>View current bookings and their recorded changes. Medical reports are kept private.</p>
   {!!message&&<p role="alert" className="notice error">{message}</p>}
-  <p>Foundation-wide totals across all dates and centers. Filters below apply to consultation records only.</p>
-  <div className="cg-health-kpi-grid" aria-label="Six Foundation patient and booking indicators">
-   {([
-    ["Total Patients",metrics?.totalPatients],
-    ["Active Patients",metrics?.activePatients],
-    ["Total Bookings",metrics?.totalBookings],
-    ["Today's Bookings",metrics?.todayBookings],
-    ["Completed",metrics?.completed],
-    ["Pending",metrics?.pending]
-   ] as const).map(([label,n])=><article className="cg-health-kpi-card" key={label}>
-    <p>{label}</p><strong>{n===undefined?"—":n.toLocaleString("en-IN")}</strong>
+  <div className="cg15-kpi-grid" aria-label="Six Foundation patient and booking indicators">
+   {kpiItems.map(({label,n,tone,Icon})=><article className={`cg15-kpi-card cg15-kpi-card--${tone}`} key={label}>
+    <div className={`cg15-kpi-icon cg15-kpi-icon--${tone}`} aria-hidden="true">
+     <Icon size={24} strokeWidth={2}/>
+    </div>
+    <div className="cg15-kpi-meta">
+     <span className="cg15-kpi-label">{label}</span>
+     <strong className="cg15-kpi-val">{n===undefined?"—":n.toLocaleString("en-IN")}</strong>
+    </div>
    </article>)}
   </div>
-  <fieldset className="form-section" aria-label="Source-backed booking filters" disabled={blocked} style={{minWidth:0}}>
-   {!result?.geographyComplete&&result&&
-    <p role="status">The original location categories exceed the safe single-response limit.
-     Narrow by a specific center name to find an existing booking.</p>}
-   {!result?.centerChoicesComplete&&result&&
-    <p role="status">More than 100 healthcare centers match.
-     Select a state, district or facility type, or search by center name.</p>}
-   <form onSubmit={e=>{e.preventDefault();
-    const value=searchDraft.trim();
-    if(value&&value.length<2){setMessage("Enter at least two characters to search.");return;}
-    setMessage("");update({search:value});
-   }} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"end"}}>
-    <label>Find a patient or booking
-     <input type="search" value={searchDraft} maxLength={80}
-      onChange={e=>setSearchDraft(e.target.value)}
-      placeholder="Patient name, Virtual Patient ID, or booking ID"
-      aria-label="Search own Foundation patient bookings"/>
-    </label>
-    <button type="submit">Search bookings</button>
-   </form>
-   <div className="toolbar">
-    <label>State
-     <select value={query.stateRef} onChange={e=>update({
-      stateRef:e.target.value,districtRef:"",centerRef:""})}>
-      <option value="">All states</option>
-      {result?.states.map(x=><option key={x.stateRef} value={x.stateRef}>
-       {x.stateName}</option>)}
-     </select>
-    </label>
-    <label>District
-     <select value={query.districtRef} onChange={e=>update({
-      districtRef:e.target.value,centerRef:""})}>
-      <option value="">All districts</option>
-      {districts.map(x=><option key={x.districtRef} value={x.districtRef}>
-       {x.districtName}</option>)}
-     </select>
-    </label>
-    <form onSubmit={e=>{e.preventDefault();
-      update({centerSearch:centerDraft.trim(),centerRef:""});}}
-     style={{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}}>
-     <label>Find healthcare center
-      <input type="search" value={centerDraft} maxLength={60}
-       onChange={e=>setCenterDraft(e.target.value)}
-       placeholder="Center name"/></label>
-     <button type="submit">Filter centers</button>
-     <button type="button" onClick={()=>{setCenterDraft("");
-      update({centerSearch:"",centerRef:""});}}>Clear center search</button>
-    </form>
-    <label>Healthcare center
-     <select value={query.centerRef} onChange={e=>update({centerRef:e.target.value})}>
-      <option value="">All centers</option>
-      {centerChoices.map(c=><option key={c.centerRef} value={c.centerRef}>
-       {c.centerName}</option>)}
-     </select>
-    </label>
-    <label>Facility type
-     <select value={query.centerType}
-      onChange={e=>update({centerType:e.target.value,centerRef:""})}>
-      <option value="">All facility types</option>
-      {result?.centerTypes.map(type=><option key={type} value={type}>
-       {centerKind(type)}</option>)}
-     </select>
-    </label>
-    <label>Consultation status
-     <select value={query.status} onChange={e=>update({status:e.target.value})}>
-      <option value="">All statuses</option>
-      {["CONFIRMED","ARRIVED","WAITING","IN_CONSULTATION","COMPLETED",
-        "NO_SHOW","CANCELLED"].map(status=><option key={status} value={status}>
-       {status.replaceAll("_"," ")}</option>)}
-     </select>
-    </label>
-    <label>Appointment from (center local date)
-     <input type="date" value={query.fromDay} max={query.untilDay||undefined}
-      onChange={e=>{setMessage("");update({fromDay:e.target.value,day:""});}}/>
-    </label>
-    <label>Appointment through (center local date)
-     <input type="date" value={query.untilDay} min={query.fromDay||undefined}
-      onChange={e=>{setMessage("");update({untilDay:e.target.value,day:""});}}/>
-    </label>
-    <button type="button" onClick={()=>{setSearchDraft("");setCenterDraft("");setMessage("");setQuery({status:"",centerRef:"",after:"",day:"",fromDay:"",untilDay:"",
-      stateRef:"",districtRef:"",centerType:"",search:"",centerSearch:""});}}>
-     Reset filters</button>
+
+  <div className="cg15-main-grid">
+   <div>
+    <fieldset className="cg14-settlement-card" aria-label="Source-backed booking filters" disabled={blocked} style={{minWidth:0}}>
+     <div className="cg14-settlement-head" style={{marginBottom:"10px"}}>
+      <div className="cg14-settlement-title">
+       <div className="cg14-settlement-title-icon" aria-hidden="true"><Search size={17}/></div>
+       <h3>Search Bookings</h3>
+      </div>
+      <span className="muted" style={{fontSize:"0.78rem"}}>Foundation-wide totals above; filters apply to consultation records.</span>
+     </div>
+     {!result?.geographyComplete&&result&&
+      <p role="status" className="notice">The original location categories exceed the safe single-response limit.
+       Narrow by a specific center name to find an existing booking.</p>}
+     {!result?.centerChoicesComplete&&result&&
+      <p role="status" className="notice">More than 100 healthcare centers match.
+       Select a state, district or facility type, or search by center name.</p>}
+     <form onSubmit={e=>{e.preventDefault();
+      const value=searchDraft.trim();
+      if(value&&value.length<2){setMessage("Enter at least two characters to search.");return;}
+      setMessage("");update({search:value});
+     }} className="cg14-form-grid-2" style={{alignItems:"end",marginBottom:"12px"}}>
+      <label className="cg14-field">Find a patient or booking
+       <input type="search" value={searchDraft} maxLength={80}
+        onChange={e=>setSearchDraft(e.target.value)}
+        placeholder="Patient name, Virtual Patient ID, or booking ID"
+        aria-label="Search own Foundation patient bookings"/>
+      </label>
+      <div className="toolbar">
+       <button type="submit" className="cg14-btn-green"><Search size={14} aria-hidden="true"/> Search bookings</button>
+      </div>
+     </form>
+     <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+      <div className="cg14-field">State
+       <HealthSelect ariaLabel="State" value={query.stateRef}
+        onChange={v=>update({stateRef:v,districtRef:"",centerRef:""})}
+        options={[{value:"",label:"All states"},...(result?.states.map(x=>({value:x.stateRef,label:x.stateName}))??[])]}/>
+      </div>
+      <div className="cg14-field">District
+       <HealthSelect ariaLabel="District" value={query.districtRef}
+        onChange={v=>update({districtRef:v,centerRef:""})}
+        options={[{value:"",label:"All districts"},...districts.map(x=>({value:x.districtRef,label:x.districtName}))]}/>
+      </div>
+      <form onSubmit={e=>{e.preventDefault();
+        update({centerSearch:centerDraft.trim(),centerRef:""});}}
+       style={{display:"flex",gap:"8px",alignItems:"end",flexWrap:"wrap"}}>
+       <label className="cg14-field" style={{flex:1,minWidth:"130px"}}>Find healthcare center
+        <input type="search" value={centerDraft} maxLength={60}
+         onChange={e=>setCenterDraft(e.target.value)}
+         placeholder="Center name"/></label>
+       <button type="submit" className="cg-hbtn-outline">Filter centers</button>
+       {!!centerDraft&&<button type="button" className="cg-hbtn-outline" onClick={()=>{setCenterDraft("");
+        update({centerSearch:"",centerRef:""});}}>Clear</button>}
+      </form>
+      <div className="cg14-field">Healthcare center
+       <HealthSelect ariaLabel="Healthcare center" value={query.centerRef}
+        onChange={v=>update({centerRef:v})}
+        options={[{value:"",label:"All centers"},...centerChoices.map(c=>({value:c.centerRef,label:c.centerName}))]}/>
+      </div>
+      <div className="cg14-field">Facility type
+       <HealthSelect ariaLabel="Facility type" value={query.centerType}
+        onChange={v=>update({centerType:v,centerRef:""})}
+        options={[{value:"",label:"All facility types"},...(result?.centerTypes.map(type=>({value:type,label:centerKind(type)}))??[])]}/>
+      </div>
+      <div className="cg14-field">Consultation status
+       <HealthSelect ariaLabel="Consultation status" value={query.status}
+        onChange={v=>update({status:v})}
+        options={[{value:"",label:"All statuses"},...["CONFIRMED","ARRIVED","WAITING","IN_CONSULTATION","COMPLETED",
+          "NO_SHOW","CANCELLED"].map(s=>({value:s,label:s.replaceAll("_"," ")}))]}/>
+      </div>
+      <label className="cg14-field">Appointment from (center local date)
+       <input type="date" value={query.fromDay} max={query.untilDay||undefined}
+        onChange={e=>{setMessage("");update({fromDay:e.target.value,day:""});}}/>
+      </label>
+      <label className="cg14-field">Appointment through (center local date)
+       <input type="date" value={query.untilDay} min={query.fromDay||undefined}
+        onChange={e=>{setMessage("");update({untilDay:e.target.value,day:""});}}/>
+      </label>
+      <div className="toolbar">
+       <button type="button" className="cg-hbtn-outline" onClick={()=>{setSearchDraft("");setCenterDraft("");setMessage("");setQuery({status:"",centerRef:"",after:"",day:"",fromDay:"",untilDay:"",
+         stateRef:"",districtRef:"",centerType:"",search:"",centerSearch:""});}}>
+        <RotateCcw size={14} aria-hidden="true"/> Reset filters</button>
+      </div>
+     </div>
+    </fieldset>
+
+    {loading&&<p role="status" className="cg-module-loading" style={{marginTop:"14px"}}>Checking current protected source records…</p>}
+
+    {!loading&&result&&<div className="cg15-records-split">
+     <section className="cg14-settlement-card" aria-label="Protected consultations">
+      <div className="cg14-subbox-head">
+       <h3 style={{margin:0,fontSize:"1rem",fontWeight:700}}>Consultation records</h3>
+       <span className="cg-hbadge cg-hbadge--verified">{result.items.length}</span>
+      </div>
+      {result.items.length===0&&<p className="muted">No consultations match these filters.</p>}
+      <div className="cg15-record-list">
+       {result.items.map(item=><button key={item.bookingRef} type="button" className="cg15-record-card"
+        aria-pressed={selected===item.bookingRef} disabled={blocked}
+        onClick={()=>setSelected(item.bookingRef)}>
+        <div className="cg15-record-head">
+         <strong style={{fontSize:"0.86rem",color:"#0F172A"}}>{item.bookingId}</strong>
+         <span className={statusPillClass(item.bookingStatus)}>{statusName(item.bookingStatus)}</span>
+        </div>
+        <div style={{fontSize:"0.83rem",color:"#334155"}}>{item.patientName} · {item.centerName}</div>
+        <div className="muted" style={{fontSize:"0.76rem"}}>{centerTime(item.startAt,item.timeZone)}</div>
+       </button>)}
+      </div>
+      {result.next&&<div className="toolbar" style={{marginTop:"10px"}}>
+       <button type="button" className="cg-hbtn-outline" disabled={blocked} onClick={()=>
+        setQuery(q=>({...q,after:result.next!}))}>Next results</button>
+      </div>}
+     </section>
+
+     <section className="cg15-print-scope cg14-settlement-card" aria-label="Selected patient and appointment details">
+      <div className="cg14-subbox-head" style={{marginBottom:"10px"}}>
+       <h3 style={{margin:0,fontSize:"1rem",fontWeight:700}}>Patient Details</h3>
+       {selectedBooking&&<span className={statusPillClass(selectedBooking.bookingStatus)}>{statusName(selectedBooking.bookingStatus)}</span>}
+      </div>
+      {!selectedBooking?<p className="muted">Select an actual consultation to view its limited details.</p>:
+       <div style={{display:"flex",flexDirection:"column",gap:"10px",fontSize:"0.84rem"}}>
+        <div style={{display:"flex",flexWrap:"wrap",gap:"6px"}}>
+         <span className={selectedBooking.patientProfileStatus==="VERIFIED"?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+          <ShieldCheck size={12} aria-hidden="true"/>{" "}
+          {selectedBooking.patientProfileStatus==="VERIFIED"?
+           "Identity verified":selectedBooking.patientProfileStatus==="PROVISIONAL"?
+           "Provisional — identity pending":"Status unavailable"}
+         </span>
+         <span className={selectedBooking.patientConsentGranted===true?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--suspended"}>
+          {selectedBooking.patientConsentGranted===true?
+           "Currently granted":selectedBooking.patientConsentGranted===false?
+           "Withdrawn":"Not recorded"}
+         </span>
+        </div>
+        <div className="cg14-breakdown-list">
+         <div className="cg14-breakdown-row">
+          <span className="muted">Patient</span>
+          <strong>{selectedBooking.patientName}</strong>
+         </div>
+         <div className="cg14-breakdown-row">
+          <span className="muted">Virtual Patient ID</span>
+          <code style={{background:"#F1F5F9",padding:"2px 6px",borderRadius:"6px",fontSize:"0.78rem"}}>{selectedBooking.virtualPatientId}</code>
+         </div>
+         <div className="cg14-breakdown-row">
+          <span className="muted">Booking ID</span>
+          <strong>{selectedBooking.bookingId}</strong>
+         </div>
+         <div className="cg14-breakdown-row">
+          <span className="muted">Doctor</span>
+          <strong>{selectedBooking.doctorName}</strong>
+         </div>
+         <div className="cg14-breakdown-row">
+          <span className="muted">Center</span>
+          <strong style={{textAlign:"right"}}>{selectedBooking.centerName}</strong>
+         </div>
+         <div className="cg14-breakdown-row">
+          <span className="muted">Appointment</span>
+          <strong style={{textAlign:"right"}}>{centerTime(selectedBooking.startAt,selectedBooking.timeZone)}</strong>
+         </div>
+         <div className="cg14-breakdown-row">
+          <span className="muted">Consultation</span>
+          <span style={{textAlign:"right"}}><strong style={{color:"#047857"}}>{money(selectedBooking.consultationFeeMinor)}</strong> · {statusName(selectedBooking.collectionStatus)}</span>
+         </div>
+        </div>
+        <div className="muted" style={{fontSize:"0.75rem"}}>This is a CareGanga patient record, not a government-issued Health ID.</div>
+        {canOverride&&selectedBooking.bookingStatus==="CONFIRMED"&&
+         new Date(selectedBooking.startAt).getTime()>Date.now()&&
+         <section className="cg14-subbox" style={{marginTop:"8px"}}
+          aria-label="Protected Foundation appointment cancellation override">
+          <h4 style={{marginTop:0}}>Exceptional cancellation review</h4>
+          <p className="muted" style={{fontSize:"0.78rem"}}>Only a protected Foundation administrator may cancel a confirmed
+           appointment after the normal cancellation cutoff or while its center
+           is suspended, provided the consultation has not started.</p>
+          <label className="cg14-field">Confirm your current Foundation password
+           <input type="password" autoComplete="current-password"
+            value={overridePassword} onChange={e=>setOverridePassword(e.target.value)}
+            maxLength={1024} disabled={overrideBusy||overrideUncertain}/>
+          </label>
+          <label style={{display:"flex",alignItems:"flex-start",gap:"8px",cursor:"pointer",margin:"8px 0"}}>
+           <input type="checkbox" style={{width:"auto",marginTop:"3px"}} checked={overrideAcknowledged}
+            onChange={e=>setOverrideAcknowledged(e.target.checked)}
+            disabled={overrideBusy||overrideUncertain}/>
+           <span style={{fontSize:"0.8rem"}}>I reviewed this exact appointment, its patient, doctor, date and
+            current status, and authorize an exceptional cancellation.</span>
+          </label>
+          <button type="button" className="cg14-btn-green" disabled={overrideBusy||overrideUncertain||
+           !overrideAcknowledged||overridePassword.length<8||loading}
+           onClick={()=>void applyFoundationOverride()}>
+           {overrideBusy?"Checking original cancellation…":"Confirm exceptional cancellation"}
+          </button>
+         </section>}
+        {!!overrideMessage&&<p role="status" className="notice">{overrideMessage}</p>}
+        {overrideUncertain&&<button type="button" className="cg-hbtn-outline" disabled={loading||overrideBusy}
+         onClick={()=>void refreshOverrideSource()}>
+         Refresh original booking before another cancellation
+        </button>}
+        <div className="muted" style={{fontSize:"0.76rem",marginTop:"4px"}}>Original CareGanga appointment record — not a receipt, prescription,
+         government Health ID or evidence of financial assistance.</div>
+        <div className="toolbar" style={{marginTop:"6px"}}>
+         <button type="button" className="cg14-btn-green" disabled={blocked||historyBusy||
+          !currentHistory||!!currentHistory.next}
+          onClick={()=>void printSelectedBooking()}>
+          <Printer size={14} aria-hidden="true"/>
+          {printBusy?"Checking protected report…":"Print selected booking report"}</button>
+        </div>
+        {!!printMessage&&<p role="status" className="notice">{printMessage}</p>}
+       </div>}
+     </section>
+    </div>}
    </div>
-  </fieldset>
-  {loading&&<p role="status" className="cg-module-loading">Checking current protected source records…</p>}
-  {!loading&&result&&<div className="cg-health-record-layout">
-   <section className="cg-health-records" aria-label="Protected consultations">
-    <h2>Consultation records</h2>
-    {result.items.length===0&&<p>No consultations match these filters.</p>}
-    {result.items.map(item=><button key={item.bookingRef} type="button" className="cg-health-record"
-     aria-pressed={selected===item.bookingRef} disabled={blocked}
-     onClick={()=>setSelected(item.bookingRef)}>
-     <strong>{item.bookingId}</strong><span> — {statusName(item.bookingStatus)}</span>
-     <p>{item.patientName} · {item.centerName}</p>
-     <p>{centerTime(item.startAt,item.timeZone)}</p>
-    </button>)}
-    {result.next&&<button type="button" disabled={blocked} onClick={()=>
-     setQuery(q=>({...q,after:result.next!}))}>Next results</button>}
-   </section>
-   <section className="cg15-print-scope cg-health-patient-detail" aria-label="Selected patient and appointment details">
-    <h2>Patient Details</h2>
-    {!selectedBooking?<p>Select an actual consultation to view its limited details.</p>:
-     <>
-      <p><strong>Patient:</strong> {selectedBooking.patientName}</p>
-      <p><strong>Virtual Patient ID:</strong> {selectedBooking.virtualPatientId}</p>
-      <p><strong>Patient profile:</strong> {selectedBooking.patientProfileStatus==="VERIFIED"?
-       "Identity verified":selectedBooking.patientProfileStatus==="PROVISIONAL"?
-       "Provisional — identity verification pending":"Current status unavailable"}</p>
-      <p><strong>Patient-care consent:</strong> {selectedBooking.patientConsentGranted===true?
-       "Currently granted":selectedBooking.patientConsentGranted===false?
-       "Withdrawn":"Not recorded"}</p>
-      <p>This is a CareGanga patient record, not a government-issued Health ID.</p>
-      <p><strong>Booking ID:</strong> {selectedBooking.bookingId}</p>
-      <p><strong>Doctor:</strong> {selectedBooking.doctorName}</p>
-      <p><strong>Center:</strong> {selectedBooking.centerName}</p>
-      <p><strong>Appointment:</strong> {centerTime(selectedBooking.startAt,selectedBooking.timeZone)}</p>
-      <p><strong>Status:</strong> {statusName(selectedBooking.bookingStatus)}</p>
-      <p><strong>Consultation:</strong> {money(selectedBooking.consultationFeeMinor)}
-       · {statusName(selectedBooking.collectionStatus)}</p>
-      {canOverride&&selectedBooking.bookingStatus==="CONFIRMED"&&
-       new Date(selectedBooking.startAt).getTime()>Date.now()&&
-       <section className="form-section"
-        aria-label="Protected Foundation appointment cancellation override">
-        <h3>Exceptional cancellation review</h3>
-        <p>Only a protected Foundation administrator may cancel a confirmed
-         appointment after the normal cancellation cutoff or while its center
-         is suspended, provided the consultation has not started. Every change
-         uses the real appointment version and an immutable actor/reason audit.
-         The doctor reservation is released; previous clinical outcomes cannot
-         be rewritten. Sending a patient notification is a separate operation.</p>
-        <label>Confirm your current Foundation password
-         <input type="password" autoComplete="current-password"
-          value={overridePassword} onChange={e=>setOverridePassword(e.target.value)}
-          maxLength={1024} disabled={overrideBusy||overrideUncertain}/>
-        </label>
-        <label><input type="checkbox" checked={overrideAcknowledged}
-         onChange={e=>setOverrideAcknowledged(e.target.checked)}
-         disabled={overrideBusy||overrideUncertain}/>
-         I reviewed this exact appointment, its patient, doctor, date and
-         current status, and authorize an exceptional cancellation.
-        </label>
-        <button type="button" disabled={overrideBusy||overrideUncertain||
-         !overrideAcknowledged||overridePassword.length<8||loading}
-         onClick={()=>void applyFoundationOverride()}>
-         {overrideBusy?"Checking original cancellation…":"Confirm exceptional cancellation"}
-        </button>
-       </section>}
-      {!!overrideMessage&&<p role="status" className="notice">{overrideMessage}</p>}
-      {overrideUncertain&&<button type="button" disabled={loading||overrideBusy}
-       onClick={()=>void refreshOverrideSource()}>
-       Refresh original booking before another cancellation
-      </button>}
-      <p>Original CareGanga appointment record — not a receipt, prescription,
-       government Health ID or evidence of financial assistance.</p>
-      <button type="button" disabled={blocked||historyBusy||
-       !currentHistory||!!currentHistory.next}
-       onClick={()=>void printSelectedBooking()}>
-       {printBusy?"Checking protected report…":"Print selected booking report"}</button>
-      {!!printMessage&&<p role="status">{printMessage}</p>}
-      <h3>Booking History</h3>
-      {historyBusy&&!currentHistory&&<p role="status">Checking original booking events…</p>}
-      {!!historyError&&<p role="alert">{historyError}</p>}
-      {currentHistory?.items.length===0&&<p>No recorded changes are available for this booking.</p>}
-      {currentHistory?.items.map(e=><article key={e.revision}
-       style={{padding:10,borderBottom:"1px solid #d7dfdb"}}>
-       <p><strong>{e.action.replaceAll("_"," ")}</strong> —
-        {new Date(e.when).toLocaleString("en-IN")}</p>
-       <p>Recorded by {e.by}</p>
-       {e.before?.status&&<p>Previously: {statusName(e.before.status)}
-        {e.before.startAt?" · "+new Date(e.before.startAt).toLocaleString("en-IN"):""}</p>}
-       {e.after?.status&&<p>Updated: {statusName(e.after.status)}
-        {e.after.startAt?" · "+new Date(e.after.startAt).toLocaleString("en-IN"):""}</p>}
-       {e.before?.centerName&&<p>Previous center: {e.before.centerName}</p>}
-       {e.after?.centerName&&<p>Current center: {e.after.centerName}</p>}
-       {e.after?.reason&&<p>Reason: {e.after.reason.replaceAll("_"," ").toLowerCase()}</p>}
-       {e.after?.consultationFeeMinor&&
-        <p>Accepted consultation: {money(e.after.consultationFeeMinor)}</p>}
-      </article>)}
-      {currentHistory?.next&&<p>Older booking events remain. Load all original
+
+   <div className="cg15-right-col">
+    <section className="cg14-settlement-card" aria-label="Selected booking history">
+     <div className="cg14-settlement-head" style={{marginBottom:"8px"}}>
+      <div className="cg14-settlement-title">
+       <div className="cg14-settlement-title-icon" aria-hidden="true"><History size={17}/></div>
+       <h3>Booking History</h3>
+      </div>
+     </div>
+     {!selectedBooking?<p className="muted">Select a consultation record to view its timeline.</p>:<>
+      {historyBusy&&!currentHistory&&<p role="status" className="muted">Checking original booking events…</p>}
+      {!!historyError&&<p role="alert" className="notice error">{historyError}</p>}
+      {currentHistory?.items.length===0&&<p className="muted">No recorded changes are available for this booking.</p>}
+      {!!currentHistory?.items.length&&<div className="cg15-timeline">
+       {currentHistory.items.map(e=>{
+        const milestone=["COMPLETED","CONFIRMED"].includes(e.after?.status??"")||e.action.includes("CONFIRM")||e.action.includes("COMPLETE");
+        return <article key={e.revision} className="cg15-timeline-item">
+         <span className={`cg15-timeline-dot${milestone?" cg15-timeline-dot--milestone":""}`} aria-hidden="true"/>
+         <p style={{margin:0}}><strong>{e.action.replaceAll("_"," ")}</strong> —{" "}
+          <span className="muted">{new Date(e.when).toLocaleString("en-IN")}</span></p>
+         <p style={{margin:"2px 0 0"}} className="muted">Recorded by {e.by}</p>
+         {e.before?.status&&<p style={{margin:"2px 0 0"}}>Previously: {statusName(e.before.status)}
+          {e.before.startAt?" · "+new Date(e.before.startAt).toLocaleString("en-IN"):""}</p>}
+         {e.after?.status&&<p style={{margin:"2px 0 0"}}>Updated: {statusName(e.after.status)}
+          {e.after.startAt?" · "+new Date(e.after.startAt).toLocaleString("en-IN"):""}</p>}
+         {e.before?.centerName&&<p style={{margin:"2px 0 0"}}>Previous center: {e.before.centerName}</p>}
+         {e.after?.centerName&&<p style={{margin:"2px 0 0"}}>Current center: {e.after.centerName}</p>}
+         {e.after?.reason&&<p style={{margin:"2px 0 0"}}>Reason: {e.after.reason.replaceAll("_"," ").toLowerCase()}</p>}
+         {e.after?.consultationFeeMinor&&
+          <p style={{margin:"2px 0 0",color:"#047857",fontWeight:600}}>Fee: {money(e.after.consultationFeeMinor)}</p>}
+        </article>;
+       })}
+      </div>}
+      {currentHistory?.next&&<p className="muted" style={{marginTop:"10px"}}>Older booking events remain. Load all original
        history pages before printing the complete protected report.</p>}
-      {currentHistory?.next&&<button type="button" disabled={historyBusy}
-       onClick={()=>void moreHistory()}>Older booking events</button>}
-      <p>This event history contains only this protected booking's operational changes.
-       Medical reports and other patient records are not disclosed.</p>
-      <p>Medical Profile, Documents, Prescriptions and Care Plan remain hidden until
-       their actual consented owner sources are authorized.</p>
+      {currentHistory?.next&&<div className="toolbar" style={{marginTop:"8px"}}>
+       <button type="button" className="cg-hbtn-outline" disabled={historyBusy}
+        onClick={()=>void moreHistory()}>Older booking events</button>
+      </div>}
+      <p className="muted" style={{fontSize:"0.76rem",marginTop:"12px",marginBottom:0}}>
+       This event history contains only this protected booking&apos;s operational changes. Medical Profile, Documents, Prescriptions and Care Plan remain hidden until authorized.
+      </p>
      </>}
-   </section>
-  </div>}
-  <details className="form-section" aria-label="Restricted patient duplicate reviews">
-   <summary>Review possible duplicate patient identities</summary>
-   <FoundationPatientDuplicateReviews/>
-  </details>
+    </section>
+
+    <details className="cg15-dup-warning" aria-label="Restricted patient duplicate reviews">
+     <summary><AlertTriangle size={16} aria-hidden="true"/> Review possible duplicate patient identities</summary>
+     <div style={{marginTop:"10px"}}>
+      <FoundationPatientDuplicateReviews/>
+     </div>
+    </details>
+   </div>
+  </div>
  </section>;
 }

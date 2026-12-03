@@ -135,8 +135,9 @@ async function proxy(request:NextRequest,parts:string[],method:"GET"|"POST"){
     const target=new URL(path,process.env.BACKEND_URL);
     if(method==="GET"&&parts[0]==="health-draft"&&parts[1]==="providers")
       target.search=request.nextUrl.search;
+    const isConfirm=parts.at(-1)==="confirm";
     const response=await fetch(target,{
-      method,cache:"no-store",signal:AbortSignal.timeout(12000),body,
+      method,cache:"no-store",signal:AbortSignal.timeout(isConfirm||download?45000:15000),body,
       headers:{Authorization:"Bearer "+session,
         ...(body?{"Content-Type":"application/json"}:{})}
     });

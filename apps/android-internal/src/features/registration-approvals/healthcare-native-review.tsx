@@ -7,6 +7,12 @@ import * as Crypto from "expo-crypto";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
 import {NativeCenterContentReview} from "../health-network/native-center-content-review";
+import {IconApprovals,IconCheckCircle,IconClock,IconRefresh,IconSearch,IconShieldCheck} from "../dashboard/dashboard-icons";
+import {
+  CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthHeroHeader,HealthKpiGrid,
+  HealthLoadingSkeleton,HealthNotice,HealthSectionCard,HealthStatusBadge,
+  cgHealthSharedStyles,useHealthResponsive
+} from "../health-network/native-health-theme";
 
 type Kind="HEALTH_PROVIDER_VERIFICATION"|"HEALTH_CENTER_VERIFICATION"|"HEALTH_DOCTOR_VERIFICATION";
 type Review={caseRef:string;reference:string;title:string;kind:Kind;status:string;revision:number};
@@ -190,154 +196,142 @@ export function HealthcareNativeReview({token,canDoctors,canProviders,
     canManageDoctors:canManageProviders;
   const rows=detail?.source?Object.entries(detail.source.source).filter(([key])=>
     !/(?:Ref|Id|digest|file|url|token|objectKey|bank)/i.test(key)):[];
-  return <SafeAreaView style={styles.page} edges={["left","right"]}>
-    <KeyboardAvoidingView style={styles.page}
+  const {pad}=useHealthResponsive();
+  return <SafeAreaView style={cgHealthSharedStyles.screen} edges={["left","right"]}>
+    <KeyboardAvoidingView style={cgHealthSharedStyles.screen}
       behavior={Platform.OS==="ios"?"padding":undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" style={styles.button}
-            disabled={busy||uncertain}
-            onPress={()=>{if(detail)setDetail(null);else onExit()}}>
-            <Text style={styles.link}>Back</Text>
-          </Pressable>
-          <Text style={styles.title} accessibilityRole="header">Healthcare verification</Text>
-        </View>
-        <Text style={styles.hint}>Original Foundation review records. Only approved,
-          currently authorized staff may decide. No action creates bookings or payments.</Text>
-        {loading&&<ActivityIndicator color={t.primary}/>}
-        {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        {!!notice&&<Text accessibilityRole="summary" style={styles.hint}>{notice}</Text>}
-        {uncertain&&<View style={styles.card}>
-          <Text style={styles.error}>The last change may have succeeded. Check the original case
-            before another review action.</Text>
-          <Pressable accessibilityRole="button" style={styles.button}
-            disabled={busy} onPress={()=>void refresh()}>
-            <Text style={styles.link}>Check original case</Text>
-          </Pressable>
-        </View>}
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[cgHealthSharedStyles.content,{padding:pad,maxWidth:780,width:"100%",alignSelf:"center"}]}>
+        <HealthHeroHeader
+          eyebrow="Healthcare / Registration reviews"
+          title="Healthcare verification"
+          subtitle="Original Foundation review records. Only approved, currently authorized staff may decide. No action creates bookings or payments."
+          onBack={()=>{if(busy||uncertain)return;if(detail)setDetail(null);else onExit()}}
+          rightAction={<HealthButton label="Refresh" variant="mint" disabled={busy}
+            icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenDark}/>}
+            onPress={()=>void refresh()}/>}
+        />
+        <HealthKpiGrid items={[
+          {label:"Loaded Cases",value:cases.length,tone:"emerald",icon:<IconApprovals size={16} color="#16A34A"/>},
+          {label:"Awaiting Review",value:cases.filter(c=>["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(c.status)).length,tone:"amber",icon:<IconClock size={16} color="#D97706"/>},
+          {label:"Verified & Applied",value:cases.filter(c=>c.status==="OWNER_COMPLETED").length,tone:"blue",icon:<IconCheckCircle size={16} color="#2563EB"/>}
+        ]}/>
+        {loading&&<HealthLoadingSkeleton rows={3}/>}
+        <HealthNotice text={error} error/>
+        <HealthNotice text={notice}/>
+        {uncertain&&<HealthSectionCard title="Outcome uncertain" icon={<IconShieldCheck size={16} color="#FFFFFF"/>}>
+          <Text style={styles.error}>The last change may have succeeded. Check the original case before another review action.</Text>
+          <HealthButton label="Check original case" variant="outline" disabled={busy} onPress={()=>void refresh()}/>
+        </HealthSectionCard>}
         {!detail&&<>
           {canProviders&&<NativeCenterContentReview token={token} onExpired={onExpired}/>}
-          <View style={styles.card}>
-            <Text style={styles.bold}>Find cases</Text>
-            <TextInput style={styles.input} value={query} maxLength={80}
+          <HealthSectionCard title="Find cases" icon={<IconSearch size={16} color="#FFFFFF"/>}>
+            <TextInput style={cgHealthSharedStyles.input} value={query} maxLength={80}
               onChangeText={setQuery} placeholder="Case number or name"
               accessibilityLabel="Search healthcare review cases"/>
-            <View style={styles.row}>
+            <View style={cgHealthSharedStyles.rowWrap}>
               {canDoctors&&canProviders&&<>
-                <Pressable accessibilityRole="button" style={styles.button}
+                <Pressable accessibilityRole="button"
+                  style={[cgHealthSharedStyles.pillTab,kind==="ALL"&&cgHealthSharedStyles.pillTabActive]}
                   accessibilityState={{selected:kind==="ALL"}}
-                  onPress={()=>setKind("ALL")}><Text style={styles.link}>All</Text></Pressable>
-                <Pressable accessibilityRole="button" style={styles.button}
+                  onPress={()=>setKind("ALL")}>
+                  <Text style={[cgHealthSharedStyles.pillTabText,kind==="ALL"&&cgHealthSharedStyles.pillTabTextActive]}>All</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button"
+                  style={[cgHealthSharedStyles.pillTab,kind==="HEALTH_PROVIDER_VERIFICATION"&&cgHealthSharedStyles.pillTabActive]}
                   accessibilityState={{selected:kind==="HEALTH_PROVIDER_VERIFICATION"}}
                   onPress={()=>setKind("HEALTH_PROVIDER_VERIFICATION")}>
-                  <Text style={styles.link}>Providers</Text></Pressable>
+                  <Text style={[cgHealthSharedStyles.pillTabText,kind==="HEALTH_PROVIDER_VERIFICATION"&&cgHealthSharedStyles.pillTabTextActive]}>Providers</Text>
+                </Pressable>
               </>}
-              {canProviders&&<Pressable accessibilityRole="button" style={styles.button}
+              {canProviders&&<Pressable accessibilityRole="button"
+                style={[cgHealthSharedStyles.pillTab,kind==="HEALTH_CENTER_VERIFICATION"&&cgHealthSharedStyles.pillTabActive]}
                 accessibilityState={{selected:kind==="HEALTH_CENTER_VERIFICATION"}}
                 onPress={()=>setKind("HEALTH_CENTER_VERIFICATION")}>
-                <Text style={styles.link}>Centers</Text>
+                <Text style={[cgHealthSharedStyles.pillTabText,kind==="HEALTH_CENTER_VERIFICATION"&&cgHealthSharedStyles.pillTabTextActive]}>Centers</Text>
               </Pressable>}
-              {canDoctors&&<Pressable accessibilityRole="button" style={styles.button}
+              {canDoctors&&<Pressable accessibilityRole="button"
+                style={[cgHealthSharedStyles.pillTab,kind==="HEALTH_DOCTOR_VERIFICATION"&&cgHealthSharedStyles.pillTabActive]}
                 accessibilityState={{selected:kind==="HEALTH_DOCTOR_VERIFICATION"}}
                 onPress={()=>setKind("HEALTH_DOCTOR_VERIFICATION")}>
-                <Text style={styles.link}>Doctors</Text>
+                <Text style={[cgHealthSharedStyles.pillTabText,kind==="HEALTH_DOCTOR_VERIFICATION"&&cgHealthSharedStyles.pillTabTextActive]}>Doctors</Text>
               </Pressable>}
             </View>
-            <Pressable accessibilityRole="button" style={[styles.button,styles.primary]}
-              disabled={loading||busy} onPress={()=>setApplied(query.trim())}>
-              <Text style={styles.primaryText}>Search cases</Text>
-            </Pressable>
-          </View>
-          {cases.length===0&&!loading&&<Text style={styles.hint}>
-            No permitted healthcare review cases match this search.</Text>}
-          {cases.map(row=><Pressable key={row.caseRef} accessibilityRole="button"
-            style={styles.card} disabled={busy||uncertain}
-            onPress={()=>void open(row.caseRef)}>
-            <Text style={styles.bold}>{row.reference}</Text>
-            <Text style={styles.label}>{row.title}</Text>
-            <Text style={styles.hint}>{caption(row.kind)} · {label(row.status)}</Text>
-            <Text style={styles.link}>View original review</Text>
-          </Pressable>)}
-          {nextOffset!==null&&<Pressable accessibilityRole="button" style={styles.button}
-            disabled={loading||busy} onPress={()=>{
-              setLoading(true);
-              void load(nextOffset).catch(permission).finally(()=>setLoading(false));
-            }}><Text style={styles.link}>Load more cases</Text></Pressable>}
+            <HealthButton label="Search cases" variant="primary"
+              icon={<IconSearch size={14} color="#FFFFFF"/>}
+              disabled={loading||busy} onPress={()=>setApplied(query.trim())}/>
+          </HealthSectionCard>
+          <HealthSectionCard title={`Verification Cases (${cases.length})`} icon={<IconApprovals size={16} color="#FFFFFF"/>}>
+            {cases.length===0&&!loading&&<Text style={cgHealthSharedStyles.itemMeta}>No permitted healthcare review cases match this search.</Text>}
+            {cases.map(row=><Pressable key={row.caseRef} accessibilityRole="button"
+              style={cgHealthSharedStyles.itemCard} disabled={busy||uncertain}
+              onPress={()=>void open(row.caseRef)}>
+              <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+                <Text style={cgHealthSharedStyles.itemTitle}>{row.reference}</Text>
+                <HealthStatusBadge status={row.status}/>
+              </View>
+              <Text style={styles.label}>{row.title}</Text>
+              <Text style={cgHealthSharedStyles.itemMeta}>{caption(row.kind)} · Tap to review</Text>
+            </Pressable>)}
+            {nextOffset!==null&&<HealthButton label="Load more cases" variant="outline"
+              disabled={loading||busy} onPress={()=>{
+                setLoading(true);
+                void load(nextOffset).catch(permission).finally(()=>setLoading(false));
+              }}/>}
+          </HealthSectionCard>
         </>}
         {detail&&<>
-          <View style={styles.card}>
-            <Text style={styles.bold}>{detail.reference}</Text>
-            <Text style={styles.label}>{caption(detail.kind)} · {label(detail.status)}</Text>
+          <HealthSectionCard title={detail.reference}
+            rightSlot={<HealthStatusBadge status={detail.status}/>}>
+            <Text style={cgHealthSharedStyles.itemMeta}>{caption(detail.kind)} · {label(detail.status)}</Text>
             {!!detail.source&&<>
               <Text style={styles.bold}>Submitted registration</Text>
-              {rows.map(([key,value])=><View key={key}>
-                <Text style={styles.hint}>{label(key)}</Text>
+              {rows.map(([key,value])=><View key={key} style={{gap:2}}>
+                <Text style={cgHealthSharedStyles.itemMeta}>{label(key)}</Text>
                 <Text style={styles.label}>{renderable(value)}</Text>
               </View>)}
-              <Text style={styles.hint}>Private scanned evidence: {label(detail.source.proofStatus)}</Text>
-              <Pressable accessibilityRole="button" style={styles.button}
-                disabled={busy||uncertain} onPress={()=>void viewProtectedEvidence()}>
-                <Text style={styles.link}>View original private evidence</Text>
-              </Pressable>
+              <Text style={cgHealthSharedStyles.itemMeta}>Private scanned evidence: {label(detail.source.proofStatus)}</Text>
+              <HealthButton label="View original private evidence" variant="mint"
+                disabled={busy||uncertain} onPress={()=>void viewProtectedEvidence()}/>
             </>}
-          </View>
-          {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&<View style={styles.card}>
-            <Text style={styles.bold}>Independent reviewer decision</Text>
-            <View style={styles.row}>{(["APPROVE","RETURN","REJECT"] as const).map(value=>
-              <Pressable key={value} accessibilityRole="button" style={styles.button}
+          </HealthSectionCard>
+          {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&<HealthSectionCard title="Independent reviewer decision"
+            icon={<IconShieldCheck size={16} color="#FFFFFF"/>}>
+            <View style={cgHealthSharedStyles.rowWrap}>{(["APPROVE","RETURN","REJECT"] as const).map(value=>
+              <Pressable key={value} accessibilityRole="button"
+                style={[cgHealthSharedStyles.pillTab,action===value&&cgHealthSharedStyles.pillTabActive]}
                 accessibilityState={{selected:action===value}}
                 disabled={busy||uncertain}
                 onPress={()=>{setAction(value);requestKey.current=""}}>
-                <Text style={styles.link}>{label(value)}</Text>
+                <Text style={[cgHealthSharedStyles.pillTabText,action===value&&cgHealthSharedStyles.pillTabTextActive]}>{label(value)}</Text>
               </Pressable>)}</View>
-            <Text style={styles.hint}>Reviewer note</Text>
-            <TextInput value={remarks} onChangeText={value=>{
-              setRemarks(value);requestKey.current="";
-            }} multiline maxLength={500} numberOfLines={3}
-              style={styles.input} accessibilityLabel="Reviewer note"/>
-            <Text style={styles.hint}>Confirm your current password</Text>
-            <TextInput secureTextEntry autoCapitalize="none" value={password}
-              onChangeText={value=>{setPassword(value);requestKey.current=""}}
-              style={styles.input} accessibilityLabel="Current password"/>
-            <Pressable accessibilityRole="button" style={[styles.button,styles.primary]}
-              disabled={busy||uncertain||password.length<8} onPress={()=>void decide()}>
-              <Text style={styles.primaryText}>Record reviewer decision</Text>
-            </Pressable>
-          </View>}
-          {detail.status==="PENDING_OWNER"&&<Pressable accessibilityRole="button"
-            disabled={busy||uncertain} style={[styles.button,styles.primary]}
-            onPress={()=>void finalize("apply")}>
-            <Text style={styles.primaryText}>Apply independently approved registration</Text>
-          </Pressable>}
+            <View style={cgHealthSharedStyles.fieldWrap}>
+              <Text style={cgHealthSharedStyles.fieldLabel}>Reviewer note</Text>
+              <TextInput value={remarks} onChangeText={value=>{
+                setRemarks(value);requestKey.current="";
+              }} multiline maxLength={500} numberOfLines={3}
+                style={[cgHealthSharedStyles.input,{minHeight:64,textAlignVertical:"top"}]} accessibilityLabel="Reviewer note"/>
+            </View>
+            <View style={cgHealthSharedStyles.fieldWrap}>
+              <Text style={cgHealthSharedStyles.fieldLabel}>Confirm your current password</Text>
+              <TextInput secureTextEntry autoCapitalize="none" value={password}
+                onChangeText={value=>{setPassword(value);requestKey.current=""}}
+                style={cgHealthSharedStyles.input} accessibilityLabel="Current password"/>
+            </View>
+            <HealthButton label="Record reviewer decision" variant="primary"
+              disabled={busy||uncertain||password.length<8} onPress={()=>void decide()}/>
+          </HealthSectionCard>}
+          {detail.status==="PENDING_OWNER"&&<HealthButton label="Apply independently approved registration" variant="primary"
+            disabled={busy||uncertain} onPress={()=>void finalize("apply")}/>}
           {["RETURNED","REJECTED"].includes(detail.status)&&canManage(detail)&&
-            <Pressable accessibilityRole="button" disabled={busy||uncertain}
-              style={styles.button} onPress={()=>void finalize("return-to-draft")}>
-              <Text style={styles.link}>Reopen for corrections</Text>
-            </Pressable>}
+            <HealthButton label="Reopen for corrections" variant="outline"
+              disabled={busy||uncertain} onPress={()=>void finalize("return-to-draft")}/>}
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
- content:{padding:18,paddingBottom:60,gap:14,width:"100%",maxWidth:760,alignSelf:"center"},
- header:{flexDirection:"row",alignItems:"center",gap:12},
- title:{fontSize:23,fontWeight:"800",color:t.sidebar,flexShrink:1},
- card:{backgroundColor:t.surface,borderColor:t.border,borderWidth:1,
-   borderRadius:14,padding:16,gap:12,
-    shadowColor:t.sidebar,shadowOpacity:0.045,
-    shadowOffset:{width:0,height:2},shadowRadius:8,elevation:1},
- bold:{fontSize:15,fontWeight:"700",color:t.text},
- label:{fontSize:14,lineHeight:20,color:t.text},
- hint:{fontSize:13,lineHeight:19,color:t.mutedText},
- error:{fontSize:14,color:t.error},
- row:{flexDirection:"row",gap:8,flexWrap:"wrap",alignItems:"center"},
- button:{borderWidth:1,borderColor:t.border,minHeight:48,borderRadius:10,
-   paddingHorizontal:12,paddingVertical:8,justifyContent:"center"},
- primary:{backgroundColor:t.primary,borderColor:t.primary},
- primaryText:{fontSize:14,fontWeight:"700",color:t.primaryText},
- link:{fontSize:14,fontWeight:"600",color:t.primary},
- input:{borderWidth:1,borderColor:t.border,borderRadius:10,
-   backgroundColor:t.surface,color:t.text,minHeight:48,padding:11}
+ bold:{fontFamily:CG_HEALTH_FONT,fontSize:14,fontWeight:"700",color:t.text},
+ label:{fontFamily:CG_HEALTH_FONT,fontSize:13.5,lineHeight:19,color:t.text},
+ error:{fontFamily:CG_HEALTH_FONT,fontSize:13,color:t.error,fontWeight:"600"}
 });

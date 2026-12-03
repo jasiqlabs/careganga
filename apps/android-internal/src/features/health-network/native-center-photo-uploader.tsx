@@ -3,7 +3,8 @@ import {Pressable,StyleSheet,Text,TextInput,View} from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import {File,UploadType} from "expo-file-system";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
+import {IconCheckCircle,IconFolder,IconRefresh,IconShieldCheck,IconXCircle} from "../dashboard/dashboard-icons";
+import {CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles} from "./native-health-theme";
 import {identityRequest} from "../identity-access/http-client";
 type Photo={fileRef:string;fileVersion:number;rightsVersion:number|null;
  classification:string;sourceVersion:number;rights:string;altText:string|null;
@@ -146,50 +147,82 @@ export function NativeCenterPhotoUploader({token,centerRef,version,media,
   {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
   {button(picked?"Selected: "+picked.name:"Choose JPG/PNG center photo",
    ()=>void choose(),busy||uncertain)}
-  <TextInput accessibilityLabel="Accessible photo description" style={styles.input}
-   placeholder="Photo description" value={alt} onChangeText={setAlt}
+  <Text style={cgHealthSharedStyles.fieldLabel}>Photo description</Text>
+  <TextInput accessibilityLabel="Accessible photo description" style={cgHealthSharedStyles.input}
+   placeholder="Photo description" placeholderTextColor={CG_HEALTH_COLORS.textLight}
+   value={alt} onChangeText={setAlt}
    maxLength={180} editable={!disabled&&!busy}/>
+  <Text style={cgHealthSharedStyles.fieldLabel}>Original owner or consent holder</Text>
   <TextInput accessibilityLabel="Original owner or consenting person"
-   style={styles.input} placeholder="Original owner or consent holder"
+   style={cgHealthSharedStyles.input} placeholder="Original owner or consent holder"
+   placeholderTextColor={CG_HEALTH_COLORS.textLight}
    value={holder} onChangeText={setHolder} maxLength={120}
    editable={!disabled&&!busy}/>
-  {button((basis==="OWNED_ORIGINAL"?"✓ ":"")+"Center owns original photo",
-   ()=>setBasis("OWNED_ORIGINAL"),busy)}
-  {button((basis==="DOCUMENTED_CONSENT"?"✓ ":"")+"Documented permission to publish",
-   ()=>setBasis("DOCUMENTED_CONSENT"),busy)}
-  {button("Upload, scan and record publication rights",()=>void upload(),
-   busy||uncertain||!picked||version<1)}
-  {!!uploadRef&&button("Check same original upload and attest",()=>{
-   setBusy(true);void verify(uploadRef).catch(e=>{setUncertain(true);fail(e)})
-    .finally(()=>setBusy(false));
-  },busy)}
-  <Text style={styles.heading}>Original photos</Text>
-  {photos.map(item=><View key={item.fileRef} style={styles.panel}>
-   <Text style={styles.note}>{item.altText??"Original facility photograph"} ·
-    {item.status==="VALIDATED"?"Scanner-verified":"Not verified"}</Text>
-   <Text style={styles.note}>Publication rights: {item.rights}</Text>
+  <View style={styles.basisRow}>
+   <HealthButton label={(basis==="OWNED_ORIGINAL"?"✓ ":"")+"Center owns original photo"}
+    variant={basis==="OWNED_ORIGINAL"?"primary":"outline"} disabled={busy}
+    onPress={()=>setBasis("OWNED_ORIGINAL")}/>
+   <HealthButton label={(basis==="DOCUMENTED_CONSENT"?"✓ ":"")+"Documented permission to publish"}
+    variant={basis==="DOCUMENTED_CONSENT"?"primary":"outline"} disabled={busy}
+    onPress={()=>setBasis("DOCUMENTED_CONSENT")}/>
+  </View>
+  <HealthButton label="Upload, scan and record publication rights" variant="primary"
+   disabled={busy||uncertain||!picked||version<1}
+   icon={<IconShieldCheck size={15} color="#FFFFFF"/>}
+   onPress={()=>void upload()}/>
+  {!!uploadRef&&<HealthButton label="Check same original upload and attest" variant="outline" disabled={busy}
+   icon={<IconRefresh size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>{
+    setBusy(true);void verify(uploadRef).catch(e=>{setUncertain(true);fail(e)})
+     .finally(()=>setBusy(false));
+   }}/>}
+  <View style={styles.sectionHead}>
+   <IconFolder size={15} color={CG_HEALTH_COLORS.greenPrimary}/>
+   <Text style={styles.heading}>Original photos</Text>
+  </View>
+  {photos.map(item=><View key={item.fileRef} style={styles.photoCard}>
+   <View style={styles.rowBetween}>
+    <Text style={styles.photoTitle}>{item.altText??"Original facility photograph"}</Text>
+    <HealthStatusBadge status={item.status==="VALIDATED"?"VERIFIED":"PENDING"}/>
+   </View>
+   <View style={styles.rowBetween}>
+    <Text style={styles.note}>Publication rights:</Text>
+    <HealthStatusBadge status={item.rights}/>
+   </View>
    {item.status==="VALIDATED"&&item.rights==="CONFIRMED"&&
-    button((media.includes(item.fileRef)?"✓ ":"")+"Include in saved presentation",
-     ()=>onChange(media.includes(item.fileRef)?
-      media.filter(x=>x!==item.fileRef):media.length<8?[...media,item.fileRef]:media))}
+    <HealthButton label={(media.includes(item.fileRef)?"✓ ":"")+"Include in saved presentation"}
+     variant={media.includes(item.fileRef)?"primary":"mint"}
+     icon={<IconCheckCircle size={14} color={media.includes(item.fileRef)?"#FFFFFF":CG_HEALTH_COLORS.greenPrimary}/>}
+     onPress={()=>onChange(media.includes(item.fileRef)?
+      media.filter(x=>x!==item.fileRef):media.length<8?[...media,item.fileRef]:media)}/>}
    {item.rights==="CONFIRMED"&&!!item.rightsVersion&&
-    button("Withdraw publication permission",()=>void revoke(item,true),busy)}
+    <HealthButton label="Withdraw publication permission" variant="danger" disabled={busy}
+     icon={<IconXCircle size={14} color={CG_HEALTH_COLORS.danger}/>}
+     onPress={()=>void revoke(item,true)}/>}
    {item.status==="VALIDATED"&&
-    button("Revoke private original file",()=>void revoke(item,false),busy)}
+    <HealthButton label="Revoke private original file" variant="danger" disabled={busy}
+     icon={<IconXCircle size={14} color={CG_HEALTH_COLORS.danger}/>}
+     onPress={()=>void revoke(item,false)}/>}
   </View>)}
-  {uncertain&&<Text style={styles.error}>Outcome uncertain. Recheck
-   the original upload and rights before creating another request.</Text>}
+  {uncertain&&<HealthNotice error text="Outcome uncertain. Recheck the original upload and rights before creating another request."/>}
  </View>;
 }
 const styles=StyleSheet.create({
- panel:{backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
-  borderRadius:12,padding:10,gap:8},
- heading:{fontSize:16,fontWeight:"700",color:t.text},
- note:{fontSize:12,lineHeight:18,color:t.mutedText},
- text:{fontSize:13,fontWeight:"600",color:t.text},
- input:{borderWidth:1,borderColor:t.border,borderRadius:8,
-  backgroundColor:t.surface,color:t.text,minHeight:44,padding:10},
- button:{borderWidth:1,borderColor:t.border,borderRadius:9,
+ panel:{backgroundColor:CG_HEALTH_COLORS.surface,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,
+  borderRadius:14,padding:14,gap:10,shadowColor:"#0B3D24",shadowOpacity:0.05,shadowRadius:8,elevation:2},
+ photoCard:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,
+  borderRadius:12,padding:12,gap:8},
+ basisRow:{gap:8},
+ sectionHead:{flexDirection:"row",alignItems:"center",gap:7,marginTop:4},
+ rowBetween:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"},
+ heading:{fontSize:15,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT},
+ photoTitle:{fontSize:13.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT,flexShrink:1},
+ note:{fontSize:12,lineHeight:18,color:CG_HEALTH_COLORS.textMuted,fontFamily:CG_HEALTH_FONT},
+ text:{fontSize:13,fontWeight:"600",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT},
+ input:{borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:10,
+  backgroundColor:CG_HEALTH_COLORS.surface,color:CG_HEALTH_COLORS.text,minHeight:44,padding:10,fontFamily:CG_HEALTH_FONT},
+ button:{borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:10,
   padding:10,minHeight:44,justifyContent:"center"},
- disabled:{opacity:.4},error:{color:"#A52626",fontSize:13}
+ disabled:{opacity:.4},
+ error:{color:CG_HEALTH_COLORS.danger,fontSize:13,fontFamily:CG_HEALTH_FONT}
 });

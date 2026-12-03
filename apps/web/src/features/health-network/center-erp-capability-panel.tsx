@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {HealthSelect} from "./health-select";
 
 type Cap="LAB_ERP"|"PHARMACY_ERP"|"NURSING_ERP"|"OT_ERP";
 type Current={capability:Cap;state:string;version:number;reviewStatus:string|null;
@@ -60,43 +61,48 @@ export function CenterErpCapabilityPanel({centerRef}:{centerRef:string}){
    "Request outcome uncertain. Recheck the original center before retrying.");}
   finally{setBusy(false);}
  }
- return <section className="form-section" aria-labelledby="center-optional-erp">
-  <h2 id="center-optional-erp">Optional center operations</h2>
-  <p>CareGanga’s normal healthcare directory, professional consultations,
-   approved fees and Foundation support work without any ERP.
-   Lab, pharmacy, nursing and operation theatre ERP are separate optional modules.
-   Requesting or even approving permission does not install or enable them.</p>
+ return <div className="cg14-subbox" aria-labelledby="center-optional-erp">
+  <div className="cg14-subbox-head">
+    <div>
+      <h4 id="center-optional-erp">Optional center operations</h4>
+      <p className="muted">CareGanga’s normal healthcare directory, professional consultations,
+       approved fees and Foundation support work without any ERP.
+       Lab, pharmacy, nursing and operation theatre ERP are separate optional modules.
+       Requesting or even approving permission does not install or enable them.</p>
+    </div>
+    <button type="button" className="cg-hbtn-outline" disabled={busy}
+     onClick={()=>void load()}>Refresh actual permissions</button>
+  </div>
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  <div className="toolbar"><button type="button" disabled={busy}
-   onClick={()=>void load()}>Refresh actual permissions</button></div>
-  {rows.length===0?<p role="status">No optional operational permission confirmed.</p>:<>
-   <ul>{rows.map(row=><li key={row.capability}>
+  {rows.length===0?<p role="status" className="muted">No optional operational permission confirmed.</p>:<>
+   <ul style={{marginTop:0,paddingLeft:"18px",marginBottom:"14px"}}>{rows.map(row=><li key={row.capability} style={{marginBottom:"6px"}}>
     <strong>{names[row.capability]}</strong>: {row.state.replaceAll("_"," ")}.
     Independent review: {(row.reviewStatus??"Not submitted").replaceAll("_"," ")}.
     Deployment: {row.deployment.replaceAll("_"," ")}.
-    {row.message}
+    {" "}{row.message}
    </li>)}</ul>
-   <div className="form-grid">
-    <label>Optional capability to request
-     <select value={selected} disabled={busy} onChange={e=>{
-      setSelected(e.target.value as Cap);key.current="";}}>
-      {(Object.keys(names) as Cap[]).map(value=>
-       <option key={value} value={value}>{names[value]}</option>)}
-     </select></label>
-    <label>Requested start date (UTC)
+   <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+    <div className="cg14-field">Optional capability to request
+     <HealthSelect ariaLabel="Optional capability to request" value={selected} disabled={busy}
+      onChange={v=>{setSelected(v as Cap);key.current="";}}
+      options={(Object.keys(names) as Cap[]).map(value=>({value,label:names[value]}))}/>
+    </div>
+    <label className="cg14-field">Requested start date (UTC)
      <input type="date" value={from} disabled={busy||locked}
       onChange={e=>{setFrom(e.target.value);key.current="";}}/></label>
-    <label>Optional end date (UTC)
+    <label className="cg14-field">Optional end date (UTC)
      <input type="date" value={until} disabled={busy||locked}
       onChange={e=>{setUntil(e.target.value);key.current="";}}/></label>
    </div>
-   {locked&&<p role="status">This permission already has an active review or approved
+   {locked&&<p role="status" className="notice" style={{marginTop:"10px"}}>This permission already has an active review or approved
     record. A new request cannot bypass independent Foundation approval.</p>}
-   <button type="button" disabled={!canSubmit} onClick={()=>void submit()}>
-    {busy?"Submitting…":"Request independent Foundation approval"}</button>
-   {uncertain&&<p role="alert">The request may already have been received.
+   <div className="toolbar" style={{marginTop:"12px"}}>
+    <button type="button" className="cg14-btn-green" disabled={!canSubmit} onClick={()=>void submit()}>
+     {busy?"Submitting…":"Request independent Foundation approval"}</button>
+   </div>
+   {uncertain&&<p role="alert" className="notice" style={{marginTop:"10px"}}>The request may already have been received.
     Refresh its original status before creating a different request.</p>}
   </>}
- </section>;
+ </div>;
 }

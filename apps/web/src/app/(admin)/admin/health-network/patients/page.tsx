@@ -35,18 +35,19 @@ export default async function ProtectedH15PatientManagement(){
   return <HealthcareAdminShell active="healthPatientAdmin"
     actor={{displayName:actor.displayName,roleName:actor.roleName}}
     actions={rightsSet}>
-    <p><Link href="/admin">Back to account</Link></p>
     {rightsSet.has("health.patients.intake")&&
-     <section className="form-section cg-health-action-panel" aria-label="Authorized patient registration and new booking">
+     <section className="cg14-settlement-card" style={{marginBottom:"14px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"12px"}} aria-label="Authorized patient registration and new booking">
        <div>
-        <h2>Register patient or create a booking</h2>
-        <p>Complete a verified center intake or patient-authorized booking.
+        <h2 style={{margin:0,fontSize:"1rem",fontWeight:700,color:"#102A24"}}>Register patient or create a booking</h2>
+        <p className="muted" style={{margin:"4px 0 0",fontSize:"0.84rem"}}>Complete a verified center intake or patient-authorized booking.
          The Virtual Patient ID is not a government-issued health identifier.</p>
        </div>
-       <Link className="cg-health-link-action"
-        href="/admin/health-network/patient-intake">
-        Open patient intake
-       </Link>
+       <div className="toolbar" style={{gap:"8px",flexWrap:"wrap"}}>
+        <Link className="cg-hbtn-outline" href="/admin">Back to account</Link>
+        <Link className="cg14-btn-green" href="/admin/health-network/patient-intake">
+         Open patient intake
+        </Link>
+       </div>
       </section>}
     <FoundationPatientBookings canOverride={rightsSet.has("health.appointments.override")}/>
    

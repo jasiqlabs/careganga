@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {CheckCircle2,Eye,FileCheck2,FileUp,RefreshCw,ShieldCheck,Trash2,Upload} from "lucide-react";
 
 type Class="HEALTH_PROVIDER_REGISTRATION"|"HEALTH_CENTER_LICENSE"|"HEALTH_BANK_PROOF";
 type Props={providerRef:string;centerRef?:string;sourceVersion:number;classification:Class;
@@ -98,26 +99,32 @@ export function HealthEvidenceUploader({
       setNotice(e instanceof Error?e.message:"The upload is uncertain. Check original status.");
     }finally{setBusy(false);}
   }
-  return <div className="form">
-    <label className="field">{title}
-      <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"
-        disabled={disabled||busy||uncertain}
-        onChange={e=>choose(e.target.files?.[0]??null)}/>
-    </label>
-    <div className="toolbar">
-      <button type="button" disabled={disabled||busy||uncertain||!file||confirmed}
-        onClick={()=>void upload()}>{busy?"Verifying...":"Upload privately"}</button>
-      {!!uploadRef&&<button type="button" disabled={busy}
+  return <div className="cg14-subbox">
+    <div className="cg14-subbox-head">
+      <span><ShieldCheck size={15} aria-hidden="true"/> {title}</span>
+      {confirmed&&<span className="cg-hbadge cg-hbadge--verified">Verified</span>}
+    </div>
+    <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"10px"}}>
+      <label className="cg-hbtn-outline" style={{cursor:disabled||busy||uncertain?"not-allowed":"pointer",display:"inline-flex",alignItems:"center",gap:"7px",margin:0}}>
+        <FileUp size={15} aria-hidden="true"/>
+        <span>{file?file.name:"Choose PDF, JPG, PNG or WebP (max 10 MB)"}</span>
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" style={{display:"none"}}
+          disabled={disabled||busy||uncertain}
+          onChange={e=>choose(e.target.files?.[0]??null)}/>
+      </label>
+      <button type="button" className="cg14-btn-green" disabled={disabled||busy||uncertain||!file||confirmed}
+        onClick={()=>void upload()}><Upload size={14} aria-hidden="true"/> {busy?"Verifying...":"Upload privately"}</button>
+      {!!uploadRef&&<button type="button" className="cg-hbtn-outline" disabled={busy}
         onClick={()=>{setBusy(true);void verifyOriginal(uploadRef).catch(error=>{
           setUncertain(true);setNotice(error instanceof Error?error.message:
             "Original upload status unavailable.");
-        }).finally(()=>setBusy(false));}}>Check original upload</button>}
-      {uncertain&&<button type="button" disabled={busy} onClick={()=>{
+        }).finally(()=>setBusy(false));}}><RefreshCw size={14} aria-hidden="true"/> Check original upload</button>}
+      {uncertain&&<button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>{
         setUncertain(false);
         setNotice("Use the same original upload request or check its status before retrying.");
       }}>Review retry</button>}
     </div>
-    {!!notice&&<p className="notice" role={uncertain?"alert":"status"}>{notice}</p>}
+    {!!notice&&<p className={uncertain?"notice error":"notice"} role={uncertain?"alert":"status"}>{notice}</p>}
     {classification!=="HEALTH_BANK_PROOF"&&<HealthFileList
       providerRef={providerRef} centerRef={centerRef} refresh={fileRefresh}
       onChoose={onVerified}/>}
@@ -156,24 +163,31 @@ function HealthFileList({providerRef,centerRef,refresh,onChoose}:{
       setNotice(e instanceof Error?e.message:"File withdrawal cannot be confirmed.");
     }finally{setWorking(false);}
   }
-  return <div className="form-section">
-    <h4>Current private supporting files</h4>
+  return <div style={{display:"grid",gap:"8px",paddingTop:"4px",borderTop:"1px solid #E2E8F0"}}>
+    <strong style={{fontSize:".82rem",color:"#111827",display:"inline-flex",alignItems:"center",gap:"6px"}}>
+      <FileCheck2 size={14} aria-hidden="true"/> Current private supporting files
+    </strong>
     {!!notice&&<p role="status" className="notice">{notice}</p>}
-    {files.length===0&&<p>No verified supporting files recorded yet.</p>}
-    {files.map(file=><div key={file.fileRef} className="toolbar">
-      <span>{file.classification==="HEALTH_CENTER_LICENSE"?
-        "Center licence":"Provider registration"} · {file.status==="VALIDATED"&&file.currentVersion?
-        "Verified, current":"Not currently eligible"}</span>
-      {file.status==="VALIDATED"&&file.currentVersion&&<>
-        <a href={"/api/documents/health-draft/files/"+
-          encodeURIComponent(file.fileRef)+"/download"}>View private proof</a>
-        {onChoose&&<button type="button" disabled={working}
+    {files.length===0&&<p className="muted" style={{margin:0,fontSize:".8rem"}}>No verified supporting files recorded yet.</p>}
+    {files.map(file=><div key={file.fileRef} style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"9px 12px",border:"1px solid #E2E8F0",borderRadius:"10px",background:"#FFFFFF"}}>
+      <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px"}}>
+        <span style={{fontSize:".84rem",fontWeight:600,color:"#111827"}}>
+          {file.classification==="HEALTH_CENTER_LICENSE"?"Center licence":"Provider registration"}
+        </span>
+        <span className={file.status==="VALIDATED"&&file.currentVersion?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+          {file.status==="VALIDATED"&&file.currentVersion?"Verified, current":"Not currently eligible"}
+        </span>
+      </div>
+      {file.status==="VALIDATED"&&file.currentVersion&&<div style={{display:"flex",flexWrap:"wrap",gap:"6px"}}>
+        <a className="cg-hbtn-outline" href={"/api/documents/health-draft/files/"+
+          encodeURIComponent(file.fileRef)+"/download"}><Eye size={14} aria-hidden="true"/> View proof</a>
+        {onChoose&&<button type="button" className="cg14-btn-green" disabled={working}
           onClick={()=>{onChoose(file.fileRef,file.fileVersion);
             setNotice("Current verified proof selected for this registration.");}}>
-          Use verified proof</button>}
-        <button type="button" disabled={working} onClick={()=>void revoke(file)}>
-          Revoke proof</button>
-      </>}
+          <CheckCircle2 size={14} aria-hidden="true"/> Use verified proof</button>}
+        <button type="button" className="cg-hbtn-outline" disabled={working} onClick={()=>void revoke(file)}>
+          <Trash2 size={14} aria-hidden="true"/> Revoke</button>
+      </div>}
     </div>)}
   </div>;
 }

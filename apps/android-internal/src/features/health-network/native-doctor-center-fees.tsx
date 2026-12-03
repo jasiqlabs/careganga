@@ -1,9 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View}
+import {ActivityIndicator,Alert,StyleSheet,Text,TextInput,View}
  from "react-native";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
+import {IconBuilding,IconCheckCircle,IconCoins,IconRefresh,IconSearch,IconXCircle} from "../dashboard/dashboard-icons";
+import {CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles,useHealthResponsive} from "./native-health-theme";
 type Association={associationRef:string;centerRef?:string;doctorRef?:string;
  name:string;status:string;version:number;centerStatus?:string;
  specialties?:string[]};
@@ -89,16 +91,12 @@ export function NativeDoctorCenterFees({token,onExpired,doctorRef,centerRef,
    .finally(()=>{if(live)setLoading(false)});
   return()=>{live=false;++epoch.current};
  },[load,report]);
- const button=(label:string,act:()=>void,disabled=false)=>
-  <Pressable accessibilityRole="button" disabled={disabled}
-   accessibilityState={{disabled}} onPress={act}
-   style={[styles.button,disabled&&styles.disabled]}>
-   <Text style={styles.text}>{label}</Text>
-  </Pressable>;
+ const {isTablet}=useHealthResponsive();
  const input=(name:string,value:string,onChange:(s:string)=>void,max=120)=>
   <View style={styles.field}>
-   <Text style={styles.note}>{name}</Text>
-   <TextInput accessibilityLabel={name} style={styles.input} value={value}
+   <Text style={cgHealthSharedStyles.fieldLabel}>{name}</Text>
+   <TextInput accessibilityLabel={name} style={cgHealthSharedStyles.input} value={value}
+    placeholderTextColor={CG_HEALTH_COLORS.textLight}
     maxLength={max} onChangeText={onChange} editable={!busy&&!uncertain}/>
   </View>;
  async function candidates(){
@@ -172,104 +170,155 @@ export function NativeDoctorCenterFees({token,onExpired,doctorRef,centerRef,
    async()=>await loadFees(feeRoute(item)));
  }
  const selected=links.find(x=>x.associationRef===active);
- return <View style={styles.panel}>
-  <Text style={styles.heading}>{own?"Doctors at this center":
-   "Doctor's approved center associations"}</Text>
-  <Text style={styles.note}>Only current verified clinicians and centers may
-   be assigned. Proposed fees never become active without independent approval.</Text>
-  {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-  {loading&&<ActivityIndicator accessibilityLabel="Loading original doctor associations"/>}
-  {uncertain&&<Text style={styles.error}>Last action may have succeeded.
-   Refresh the original source and fees before another request.</Text>}
-  {button("Refresh original doctor associations",()=>{
-   setUncertain(false);key.current={};setLoading(true);
-   void load().catch(report).finally(()=>setLoading(false));
-  },busy)}
-  {canManage&&<View style={styles.panel}>
-   <Text style={styles.heading}>{own?"Find verified doctors":
-    "Find verified healthcare centers"}</Text>
+ return <HealthSectionCard
+  title={own?"Doctors at this center":"Doctor's approved center associations"}
+  icon={<IconCoins size={16} color="#FFFFFF"/>}
+  rightSlot={<HealthButton label="Refresh" variant="outline" disabled={busy}
+   icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenPrimary}/>}
+   onPress={()=>{
+    setUncertain(false);key.current={};setLoading(true);
+    void load().catch(report).finally(()=>setLoading(false));
+   }}/>}
+ >
+  <Text style={styles.note}>Only current verified clinicians and centers may be assigned. Proposed fees never become active without independent approval.</Text>
+  {!!error&&<HealthNotice error text={error}/>}
+  {!!notice&&<HealthNotice text={notice}/>}
+  {loading&&<ActivityIndicator color={CG_HEALTH_COLORS.greenPrimary} accessibilityLabel="Loading original doctor associations"/>}
+  {uncertain&&<HealthNotice error text="Last action may have succeeded. Refresh the original source and fees before another request."/>}
+  {canManage&&<View style={styles.subCard}>
+   <View style={styles.rowIconTitle}>
+    <IconBuilding size={15} color={CG_HEALTH_COLORS.greenPrimary}/>
+    <Text style={styles.subTitle}>{own?"Find verified doctors":
+     "Find verified healthcare centers"}</Text>
+   </View>
    {input("Search eligible name",query,setQuery,80)}
-   {button("Search current verified options",()=>void candidates(),busy||uncertain)}
-   {options.map(item=>{
-    const ref=own?item.doctorRef:item.centerRef;
-    if(!ref)return null;
-    return <View key={ref}>{button((candidate===ref?"✓ ":"")+item.name,
-     ()=>setCandidate(ref),busy||uncertain)}</View>;
-   })}
-   {button("Propose original association for Foundation review",()=>Alert.alert(
-    "Request this clinician-center association?",
-    "Association is pending and no unapproved clinical or fee access is granted.",[
-     {text:"Cancel",style:"cancel"},
-     {text:"Propose",onPress:()=>void proposeAssociation()}
-    ]),busy||uncertain||!candidate)}
+   <HealthButton label="Search current verified options" variant="outline"
+    disabled={busy||uncertain}
+    icon={<IconSearch size={15} color={CG_HEALTH_COLORS.greenPrimary}/>}
+    onPress={()=>void candidates()}/>
+   {options.length>0&&<NativeCustomDropdown
+    label={own?"Select verified doctor":"Select verified center"}
+    options={options.flatMap(item=>{
+     const ref=own?item.doctorRef:item.centerRef;
+     return ref?[{value:ref,label:item.name}]:[];
+    })}
+    value={candidate}
+    onChange={setCandidate}
+    disabled={busy||uncertain}
+    searchable
+   />}
+   <HealthButton label="Propose original association for Foundation review" variant="primary"
+    disabled={busy||uncertain||!candidate}
+    icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+    onPress={()=>Alert.alert(
+     "Request this clinician-center association?",
+     "Association is pending and no unapproved clinical or fee access is granted.",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Propose",onPress:()=>void proposeAssociation()}
+     ])}/>
   </View>}
-  {links.map(item=><View key={item.associationRef} style={styles.panel}>
-   <Text style={styles.heading}>{item.name} · {textLabel(item.status)}</Text>
-   {button("Show original fee history",()=>void select(item),busy||uncertain)}
-   {!own&&canVerify&&item.status==="PENDING"&&
-    button("Independently approve this center association",()=>Alert.alert(
-     "Approve verified association?","This is not a fee approval.",[
-      {text:"Cancel",style:"cancel"},
-      {text:"Approve",onPress:()=>void changeAssociation(item,"approve")}
-     ]),busy||uncertain)}
-   {!own&&canVerify&&item.status==="APPROVED"&&
-    button("Suspend this doctor-center association",()=>Alert.alert(
-     "Suspend clinician at this center?","Previously recorded fees stay in history.",[
-      {text:"Cancel",style:"cancel"},
-      {text:"Suspend",style:"destructive",
-       onPress:()=>void changeAssociation(item,"suspend")}
-     ]),busy||uncertain)}
+  {links.map(item=><View key={item.associationRef} style={styles.subCard}>
+   <View style={styles.rowBetween}>
+    <Text style={styles.subTitle}>{item.name}</Text>
+    <HealthStatusBadge status={item.status}/>
+   </View>
+   <View style={isTablet?styles.actionRow:styles.stack}>
+    <HealthButton label="Show original fee history" variant="outline"
+     disabled={busy||uncertain}
+     onPress={()=>void select(item)}/>
+    {!own&&canVerify&&item.status==="PENDING"&&
+     <HealthButton label="Independently approve this center association" variant="primary"
+      disabled={busy||uncertain}
+      icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+      onPress={()=>Alert.alert(
+       "Approve verified association?","This is not a fee approval.",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Approve",onPress:()=>void changeAssociation(item,"approve")}
+       ])}/>}
+    {!own&&canVerify&&item.status==="APPROVED"&&
+     <HealthButton label="Suspend this doctor-center association" variant="danger"
+      disabled={busy||uncertain}
+      icon={<IconXCircle size={15} color={CG_HEALTH_COLORS.danger}/>}
+      onPress={()=>Alert.alert(
+       "Suspend clinician at this center?","Previously recorded fees stay in history.",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Suspend",style:"destructive",
+         onPress:()=>void changeAssociation(item,"suspend")}
+       ])}/>}
+   </View>
   </View>)}
-  {selected&&selected.status==="APPROVED"&&<View style={styles.panel}>
-   <Text style={styles.heading}>Original center fee history</Text>
-   {fees.map(f=><View key={f.feeRef} style={styles.panel}>
-    <Text style={styles.note}>{textLabel(f.feeKind)} · {textLabel(f.consultationMode)}
-     · {money(f.amountMinor)}</Text>
-    <Text style={styles.note}>{textLabel(f.status)} ·
-     {f.current?"Current":"Historical/proposed"} ·
+  {selected&&selected.status==="APPROVED"&&<View style={styles.feeSection}>
+   <Text style={styles.subTitle}>Original center fee history</Text>
+   {fees.map(f=><View key={f.feeRef} style={styles.subCard}>
+    <View style={styles.rowBetween}>
+     <Text style={styles.feeTitle}>{textLabel(f.feeKind)} · {textLabel(f.consultationMode)} · {money(f.amountMinor)}</Text>
+     <HealthStatusBadge status={f.status}/>
+    </View>
+    <Text style={styles.note}>{f.current?"Current":"Historical/proposed"} ·
      Effective {new Date(f.effectiveFromUtc).toLocaleDateString("en-IN")}</Text>
     {!own&&canVerify&&f.status==="PROPOSED"&&
-     button("Independently approve fee version",()=>Alert.alert(
-      "Approve original clinician fee?",
-      "Approved fee effective dates follow original CG14 source rules.",[
-       {text:"Cancel",style:"cancel"},
-       {text:"Approve",onPress:()=>void approveFee(selected,f)}
-      ]),busy||uncertain)}
+     <HealthButton label="Independently approve fee version" variant="primary"
+      disabled={busy||uncertain}
+      icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+      onPress={()=>Alert.alert(
+       "Approve original clinician fee?",
+       "Approved fee effective dates follow original CG14 source rules.",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Approve",onPress:()=>void approveFee(selected,f)}
+       ])}/>}
    </View>)}
-   {canManage&&<>
-    <Text style={styles.heading}>Propose fee (not yet approved)</Text>
-    {button("Consultation"+(kind==="CONSULTATION"?" ✓":""),()=>setKind("CONSULTATION"),
-     busy||uncertain)}
-    {button("Follow-up"+(kind==="FOLLOW_UP"?" ✓":""),()=>setKind("FOLLOW_UP"),
-     busy||uncertain)}
-    {button("In-person"+(mode==="IN_PERSON"?" ✓":""),()=>setMode("IN_PERSON"),
-     busy||uncertain)}
-    {button("Video"+(mode==="VIDEO"?" ✓":""),()=>setMode("VIDEO"),
-     busy||uncertain)}
+   {canManage&&<View style={styles.subCard}>
+    <Text style={styles.subTitle}>Propose fee (not yet approved)</Text>
+    <View style={isTablet?styles.gridRow:styles.stack}>
+     <View style={isTablet?styles.gridCol:undefined}>
+      <NativeCustomDropdown
+       label="Fee kind"
+       options={[{value:"CONSULTATION",label:"Consultation"},{value:"FOLLOW_UP",label:"Follow-up"}]}
+       value={kind}
+       onChange={setKind}
+       disabled={busy||uncertain}
+      />
+     </View>
+     <View style={isTablet?styles.gridCol:undefined}>
+      <NativeCustomDropdown
+       label="Consultation mode"
+       options={[{value:"IN_PERSON",label:"In-person"},{value:"VIDEO",label:"Video"}]}
+       value={mode}
+       onChange={setMode}
+       disabled={busy||uncertain}
+      />
+     </View>
+    </View>
     {input("Fee in rupees",rupees,setRupees,12)}
-    {input("Effective from (ISO date-time)",from,setFrom,36)}
-    {input("Effective until (ISO date-time, optional)",until,setUntil,36)}
-    {button("Submit proposed fee for independent review",()=>Alert.alert(
-     "Propose this original clinic fee?",
-     "The prior approved fee remains current until separate approval.",[
-      {text:"Cancel",style:"cancel"},
-      {text:"Propose",onPress:()=>void proposeFee(selected)}
-     ]),busy||uncertain||!rupees||!from)}
-   </>}
+    <View style={isTablet?styles.gridRow:styles.stack}>
+     <View style={isTablet?styles.gridCol:undefined}>{input("Effective from (ISO date-time)",from,setFrom,36)}</View>
+     <View style={isTablet?styles.gridCol:undefined}>{input("Effective until (ISO date-time, optional)",until,setUntil,36)}</View>
+    </View>
+    <HealthButton label="Submit proposed fee for independent review" variant="primary"
+     disabled={busy||uncertain||!rupees||!from}
+     icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+     onPress={()=>Alert.alert(
+      "Propose this original clinic fee?",
+      "The prior approved fee remains current until separate approval.",[
+       {text:"Cancel",style:"cancel"},
+       {text:"Propose",onPress:()=>void proposeFee(selected)}
+      ])}/>
+   </View>}
   </View>}
- </View>;
+ </HealthSectionCard>;
 }
 const styles=StyleSheet.create({
- panel:{backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
-  borderRadius:12,padding:10,gap:9},
- heading:{fontSize:15,fontWeight:"700",color:t.text},
- text:{color:t.text,fontSize:13,fontWeight:"600"},
- note:{color:t.mutedText,fontSize:12,lineHeight:18},
- input:{backgroundColor:t.surface,borderColor:t.border,borderWidth:1,
-  borderRadius:9,color:t.text,padding:10,minHeight:44},
- field:{gap:4},
- button:{borderColor:t.border,borderWidth:1,borderRadius:9,
-  padding:10,minHeight:45,justifyContent:"center"},
- disabled:{opacity:.4},error:{color:"#A52626",fontSize:13}
+ stack:{gap:10},
+ gridRow:{flexDirection:"row",gap:10},
+ gridCol:{flex:1,minWidth:0},
+ actionRow:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ subCard:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,
+  borderRadius:12,padding:12,gap:10},
+ feeSection:{gap:10,paddingTop:4},
+ rowIconTitle:{flexDirection:"row",alignItems:"center",gap:7},
+ rowBetween:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"},
+ subTitle:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT,flexShrink:1},
+ feeTitle:{fontSize:13.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT,flexShrink:1},
+ note:{fontSize:12,color:CG_HEALTH_COLORS.textMuted,lineHeight:18,fontFamily:CG_HEALTH_FONT},
+ field:{gap:4}
 });

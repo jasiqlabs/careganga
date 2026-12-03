@@ -217,7 +217,7 @@ export function NativeCustomDropdown({
 
                       {isSelected && (
                         <View style={styles.checkIcon}>
-                          <IconCheck size={14} color="#2563EB" />
+                          <IconCheck size={14} color="#0F6E38" />
                         </View>
                       )}
                     </Pressable>
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     minHeight: 46
   },
   triggerActive: {
-    borderColor: "#4F46E5",
+    borderColor: "#0F6E38",
     backgroundColor: "#FFFFFF"
   },
   triggerDisabled: {
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     gap: 8
   },
   optionItemSelected: {
-    backgroundColor: "#EEF2FF"
+    backgroundColor: "#DCFCE7"
   },
   optionItemDisabled: {
     opacity: 0.4
@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
     color: "#1E293B"
   },
   optionLabelSelected: {
-    color: "#4338CA",
+    color: "#0B3D24",
     fontWeight: "700"
   },
   optionSubtitle: {

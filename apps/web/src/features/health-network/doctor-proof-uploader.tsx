@@ -1,5 +1,6 @@
 "use client";
 import {useRef,useState} from "react";
+import {FileCheck2,Upload} from "lucide-react";
 type UploadStart={uploadRef:string;status:string;uploadUrl?:string;
   uploadHeaders?:Record<string,string>};
 type UploadStatus={uploadRef:string;status:string;fileRef:string|null;
@@ -91,28 +92,37 @@ export function DoctorProofUploader({doctorRef,version,onVerified,classification
       setNotice(e instanceof Error?e.message:"The upload outcome is uncertain. Check the original record.");
     }finally{setBusy(false);}
   }
-  return <section className="form-section">
-    <h3>{portrait?"Optional private professional portrait":"Private professional registration evidence"}</h3>
-    <p>{portrait?"A scanned portrait remains private and does not grant public image rights.":
-      "Upload the real licence only. It is not public, and uploading does not verify a doctor."}</p>
-    <label className="field">{portrait?"Professional portrait":"Professional licence or registration document"}
-      <input type="file" accept={portrait?".jpg,.jpeg,.png,.webp":".pdf,.jpg,.jpeg,.png,.webp"}
-        disabled={busy||unknown||verified} onChange={e=>choose(e.target.files?.[0]??null)}/>
-    </label>
-    <div className="toolbar">
-      <button type="button" disabled={!file||busy||unknown||verified}
+  return <div className="cg14-subbox">
+    <div className="cg14-subbox-head">
+      <div>
+        <h4>{portrait?"Optional private professional portrait":"Private professional registration evidence"}</h4>
+        <p className="muted">{portrait?"A scanned portrait remains private and does not grant public image rights.":
+          "Upload the real licence only (PDF, JPG, PNG or WebP under 10 MB). It is not public, and uploading does not verify a doctor."}</p>
+      </div>
+      {verified&&<span className="cg-hbadge cg-hbadge--verified"><FileCheck2 size={13} aria-hidden="true"/> Scanned</span>}
+    </div>
+    <div className="toolbar" style={{flexWrap:"wrap",alignItems:"center",gap:"10px"}}>
+      <label className="cg-hbtn-outline" style={{cursor:busy||unknown||verified?"not-allowed":"pointer",opacity:busy||unknown||verified?0.6:1}}>
+        <Upload size={14} aria-hidden="true"/>
+        <span>{file?"Change file":portrait?"Choose portrait file":"Choose licence file"}</span>
+        <input type="file" accept={portrait?".jpg,.jpeg,.png,.webp":".pdf,.jpg,.jpeg,.png,.webp"}
+          disabled={busy||unknown||verified} style={{display:"none"}}
+          onChange={e=>choose(e.target.files?.[0]??null)}/>
+      </label>
+      {file&&<span className="muted" style={{fontSize:"13px"}}>{file.name} ({Math.max(1,Math.round(file.size/1024))} KB)</span>}
+      <button type="button" className="cg14-btn-green" disabled={!file||busy||unknown||verified}
         onClick={()=>void upload()}>{busy?"Checking secure file…":"Upload privately"}</button>
-      {!!intentRef&&<button type="button" disabled={busy}
+      {!!intentRef&&<button type="button" className="cg-hbtn-outline" disabled={busy}
         onClick={()=>{setBusy(true);
           void refreshOriginal(intentRef).catch(e=>{
             setUnknown(true);
             setNotice(e instanceof Error?e.message:"Original file status unavailable.");
           }).finally(()=>setBusy(false));}}>Check original upload</button>}
-      {unknown&&<button type="button" disabled={busy} onClick={()=>{
+      {unknown&&<button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>{
         setUnknown(false);
         setNotice("Retry the same original file request; do not create a duplicate.");
       }}>Retry same request</button>}
     </div>
-    {!!notice&&<p className="notice" role={unknown?"alert":"status"}>{notice}</p>}
-  </section>;
+    {!!notice&&<p className="notice" style={{marginTop:"10px",marginBottom:0}} role={unknown?"alert":"status"}>{notice}</p>}
+  </div>;
 }

@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
-import {ArrowLeft,CheckCircle2,ClipboardList,Clock,RefreshCw,Search} from "lucide-react";
+import {ArrowLeft,CheckCircle2,ClipboardList,Clock,Download,RefreshCw,Search,ShieldCheck} from "lucide-react";
 import {HealthSelect} from "./health-select";
 type Case={caseRef:string;reference:string;title:string;kind:string;status:string;revision:number};
 type Detail={caseRef:string;reference:string;status:string;revision:number;
@@ -183,6 +183,7 @@ function reviewBadgeClass(status:string){
       </div>
     </div>
   </div>
+  {!detail&&<>
   <form className="cg-hcard" onSubmit={e=>{e.preventDefault();if(!busy&&!uncertain&&!detailLoading&&!pageLoading)setAppliedSearch(searchText.trim());}}>
     <div className="cg-hcard-header">
       <h2>Find registrations</h2>
@@ -250,71 +251,103 @@ function reviewBadgeClass(status:string){
      {!loading&&cases.map(c=><tr key={c.caseRef}>
       <td><strong>{c.reference}</strong></td><td>{c.title}</td>
       <td>{c.kind==="HEALTH_PROVIDER_VERIFICATION"?"Provider":c.kind==="HEALTH_DOCTOR_VERIFICATION"?"Doctor":"Center"}</td>
-      <td><span className={reviewBadgeClass(c.status)}>{statusText(c.status)}</span></td><td><button type="button"
-       disabled={busy||uncertain||detailLoading||pageLoading} aria-pressed={detail?.caseRef===c.caseRef} onClick={()=>void open(c.caseRef)}>Review</button></td>
+      <td><span className={reviewBadgeClass(c.status)}>{statusText(c.status)}</span></td><td><button type="button" className="cg-hbtn-outline"
+       disabled={busy||uncertain||detailLoading||pageLoading} onClick={()=>void open(c.caseRef)}>Review</button></td>
      </tr>)}
     </tbody></table></div>
   </div>
   {nextOffset!==null&&<div className="toolbar">
-    <button type="button" disabled={pageLoading||loading||busy||uncertain||detailLoading} onClick={()=>void loadMore()}>
+    <button type="button" className="cg-hbtn-outline" disabled={pageLoading||loading||busy||uncertain||detailLoading} onClick={()=>void loadMore()}>
       {pageLoading?"Loading more…":"Load more matching reviews"}</button>
   </div>}
-  {detailLoading&&<p role="status">Checking selected registration…</p>}
-  {detail&&!detailLoading&&<section className="form-section">
-   <h2>{detail.reference}</h2><p>{statusText(detail.kind)} · {statusText(detail.status)}</p>
-   {detail.source&&<>
-    <h3>Original submitted details</h3>
-    <dl>
-     {Object.entries(detail.source.source).map(([key,value])=><div key={key}>
-      <dt>{statusText(key)}</dt><dd>{safeText(value)}</dd>
+  </>}
+  {detailLoading&&<div className="cg-hcard"><div className="cg-hcard-body"><p role="status" className="cg-module-loading">Checking selected registration…</p></div></div>}
+  {detail&&!detailLoading&&<section className="cg-hcard">
+   <div className="cg-hcard-header">
+    <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"10px"}}>
+     <h2 style={{margin:0}}><ShieldCheck size={17} aria-hidden="true"/> {detail.reference}</h2>
+     <span className="cg-hbadge cg-hbadge--submitted" style={{background:"#FFFFFF",color:"#0B3D24"}}>{statusText(detail.status)}</span>
+    </div>
+    <div className="cg-hcard-actions">
+     <button type="button" className="cg-hpill-btn" onClick={()=>setDetail(null)}>
+      <ArrowLeft size={14} aria-hidden="true"/> Back to cases</button>
+    </div>
+   </div>
+   <div className="cg-hcard-body" style={{display:"grid",gap:"14px"}}>
+   <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"10px 14px",borderRadius:"10px",background:"#F0FDF4",border:"1px solid #BBF7D0",fontSize:".84rem",color:"#14532D"}}>
+    <span><strong>Case type:</strong> {statusText(detail.kind)}</span>
+    {detail.source&&<span><strong>Evidence:</strong> {statusText(detail.source.proofStatus)}</span>}
+   </div>
+   {detail.source&&<div className="cg14-subbox">
+    <div className="cg14-subbox-head">
+     <span><ClipboardList size={15} aria-hidden="true"/> Original submitted details</span>
+     <a className="cg-hbtn-outline" href={(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?"/api/documents/doctor-evidence/reviews/":"/api/documents/health-draft/reviews/")+
+       encodeURIComponent(detail.caseRef)+"/download"}>
+       <Download size={14} aria-hidden="true"/> Download scanned evidence</a>
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:"10px"}}>
+     {Object.entries(detail.source.source).map(([key,value])=><div key={key} style={{padding:"9px 12px",border:"1px solid #E2E8F0",borderRadius:"10px",background:"#FFFFFF"}}>
+      <div style={{fontSize:".72rem",fontWeight:600,color:"#6B7280",textTransform:"uppercase",letterSpacing:"0.03em"}}>{statusText(key)}</div>
+      <div style={{fontSize:".86rem",fontWeight:600,color:"#111827",marginTop:"2px",wordBreak:"break-word"}}>{safeText(value)}</div>
      </div>)}
-    </dl>
+    </div>
     {detail.kind==="HEALTH_CENTER_VERIFICATION"&&
      typeof detail.source.source.diagnosticLicenseValidThrough==="string"&&
-     <p className="cg-diagnostics-note">Diagnostic licence expiry is an
+     <p className="cg-diagnostics-note" style={{margin:0}}>Diagnostic licence expiry is an
       applicant declaration, not an automatic verification. Compare the
       displayed valid-through date with the original protected licence,
       center identity and date before making the independent Foundation
       decision. Return or reject mismatched or expired evidence.</p>}
-    <p>Private evidence: {statusText(detail.source.proofStatus)}</p>
-    <a href={(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?"/api/documents/doctor-evidence/reviews/":"/api/documents/health-draft/reviews/")+
-      encodeURIComponent(detail.caseRef)+"/download"}>
-      Download original scanned evidence for review</a>
-   </>}
+   </div>}
    {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?canVerifyDoctors:canVerifyProviders)&&
-    <div className="form">
-     <label className="field">Review action
-      <select value={decision} disabled={busy||uncertain}
-       onChange={e=>{setDecision(e.target.value as typeof decision);key.current="";}}>
-       <option value="APPROVE">Approve verified registration</option>
-       <option value="RETURN">Return for corrections</option>
-       <option value="REJECT">Reject application</option>
-      </select>
-     </label>
-     <label className="field">Reviewer note
-      <textarea maxLength={500} value={remarks} disabled={busy||uncertain}
+    <div className="cg14-subbox">
+     <div className="cg14-subbox-head"><span><CheckCircle2 size={15} aria-hidden="true"/> Independent Foundation decision</span></div>
+     <div className="cg14-form-grid-2">
+      <div className="cg14-field">
+       <span>Review action</span>
+       <HealthSelect ariaLabel="Review action" value={decision} disabled={busy||uncertain}
+        onChange={v=>{setDecision(v as typeof decision);key.current="";}}
+        options={[
+         {value:"APPROVE",label:"Approve verified registration"},
+         {value:"RETURN",label:"Return for corrections"},
+         {value:"REJECT",label:"Reject application"}
+        ]}/>
+      </div>
+      <label className="cg14-field"><span>Confirm with current password</span>
+       <input type="password" autoComplete="current-password"
+        placeholder="Min 8 characters"
+        value={currentPassword} disabled={busy||uncertain} minLength={8}
+        onChange={e=>{setCurrentPassword(e.target.value);key.current="";}}/>
+      </label>
+     </div>
+     <label className="cg14-field"><span>Reviewer note</span>
+      <textarea maxLength={500} rows={3} value={remarks} disabled={busy||uncertain}
+       placeholder="Optional review note or reason for return/rejection"
        onChange={e=>{setRemarks(e.target.value);key.current="";}}/>
      </label>
-     <label className="field">Confirm with current password
-      <input type="password" autoComplete="current-password"
-       value={currentPassword} disabled={busy||uncertain} minLength={8}
-       onChange={e=>{setCurrentPassword(e.target.value);key.current="";}}/>
-     </label>
-     <div className="toolbar"><button type="button" className="primary"
+     <div>
+      <button type="button" className="cg14-btn-green"
        disabled={busy||uncertain||currentPassword.length<8}
        onClick={()=>void sendDecision()}>
-       {busy?"Recording…":"Record independent review decision"}</button>
+       <CheckCircle2 size={14} aria-hidden="true"/> {busy?"Recording…":"Record independent review decision"}</button>
      </div>
     </div>}
-   {detail.status==="PENDING_OWNER"&&(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?canVerifyDoctors:canVerifyProviders)&&<button type="button" className="primary"
+   {detail.status==="PENDING_OWNER"&&(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?canVerifyDoctors:canVerifyProviders)&&
+    <div>
+     <button type="button" className="cg14-btn-green"
       disabled={busy||uncertain} onClick={()=>void apply()}>
-     Apply approved registration</button>}
-   {(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?canManageDoctors:canManageProviders)&&["RETURNED","REJECTED"].includes(detail.status)&&<button type="button"
+      <CheckCircle2 size={14} aria-hidden="true"/> Apply approved registration</button>
+    </div>}
+   {(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?canManageDoctors:canManageProviders)&&["RETURNED","REJECTED"].includes(detail.status)&&
+    <div>
+     <button type="button" className="cg-hbtn-outline"
       disabled={busy||uncertain} onClick={()=>void returnForCorrection()}>
-     Reopen for corrections</button>}
+      Reopen for corrections</button>
+    </div>}
    {!(detail.kind==="HEALTH_DOCTOR_VERIFICATION"?canManageDoctors:canManageProviders)&&["RETURNED","REJECTED"].includes(detail.status)&&
-     <p>Only an authorized Foundation registration manager can reopen this application for corrections.</p>}
-   <p>Doctor verification does not activate a center association or fee. Only separately approved centers can be published. No approval creates an appointment or payment.</p>
+     <p className="muted" style={{margin:0,fontSize:".82rem"}}>Only an authorized Foundation registration manager can reopen this application for corrections.</p>}
+   <p className="muted" style={{margin:0,fontSize:".78rem"}}>Doctor verification does not activate a center association or fee. Only separately approved centers can be published. No approval creates an appointment or payment.</p>
+   </div>
   </section>}
  </div>;
 }

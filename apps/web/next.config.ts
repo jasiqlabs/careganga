@@ -4,6 +4,13 @@ const config: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "firebasestorage.googleapis.com" },
+      { protocol: "https", hostname: "*.firebasestorage.app" },
+      { protocol: "https", hostname: "storage.googleapis.com" },
+    ],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: [

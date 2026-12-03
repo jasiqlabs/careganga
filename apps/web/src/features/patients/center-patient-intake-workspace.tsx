@@ -1,5 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {Building2,Info,ShieldCheck} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 import {CenterPatientIntakePanel} from "./center-patient-intake-panel";
 import {CenterAssistedConsultationBooking}
  from "../appointments/center-assisted-consultation-booking";
@@ -74,55 +76,77 @@ export function CenterPatientIntakeWorkspace(){
   .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
  },[]);
- return <div className="role-workspace">
-  <header className="topbar"><div>
-   <h1>Patient & Booking Management</h1>
+ return <div className="role-workspace" style={{display:"flex",flexDirection:"column",gap:"16px"}}>
+  <header className="topbar" style={{marginBottom:0}}><div>
+   <h1>Patient &amp; Booking Management</h1>
    <p>Center reception · provisional patient registration</p>
   </div></header>
-  <p>Only your assigned, currently approved healthcare centers are available.
-   Register a provisional patient, record a separately verified in-person identity
-   check, or book a consultation when the patient supplies their own one-time
-   center authorization code. These are distinct actions.</p>
-  {loading&&<p role="status">Checking authorized healthcare centers…</p>}
+  <div className="cg14-status-banner" style={{marginBottom:0}}>
+   <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+   <span>Only your assigned, currently approved healthcare centers are available.
+    Register a provisional patient, record a separately verified in-person identity
+    check, or book a consultation when the patient supplies their own one-time
+    center authorization code. These are distinct actions.</span>
+  </div>
+  {loading&&<p role="status" className="muted">Checking authorized healthcare centers…</p>}
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!loading&&!error&&centers.length===0&&
-   <p>No verified healthcare center is currently assigned for patient intake.
-    Ask a Foundation administrator to check your current center assignment.</p>}
-  {!loading&&centers.length>0&&<div className="form-section">
-   <label>Register at healthcare center
-    <select value={chosen} disabled={verificationBusy||verificationUncertain} onChange={e=>{setChosen(e.target.value);setIdentityDisplay("");setIdentityToken("");setIdentityChecked(false);setVerificationMessage("");verificationKey.current=null;}}>
-     <option value="">Select your assigned center</option>
-     {centers.map(x=><option value={x.centerRef} key={x.centerRef}>
-      {x.centerName} — {x.providerName}</option>)}
-    </select>
-   </label>
+   <div className="cg14-restricted-card" role="status">
+    <Building2 size={18} aria-hidden="true" style={{color:"#64748B",flexShrink:0,marginTop:"2px"}}/>
+    <div>
+     <strong style={{display:"block",marginBottom:"2px",color:"#102A24"}}>No verified center assigned for intake</strong>
+     <span style={{fontSize:"0.84rem"}}>No verified healthcare center is currently assigned for patient intake.
+      Ask a Foundation administrator to check your current center assignment.</span>
+    </div>
+   </div>}
+  {!loading&&centers.length>0&&<div className="cg14-settlement-card">
+   <div className="cg14-form-grid-2">
+    <div className="cg14-field">Register at healthcare center
+     <HealthSelect ariaLabel="Register at healthcare center" value={chosen}
+      disabled={verificationBusy||verificationUncertain}
+      onChange={v=>{setChosen(v);setIdentityDisplay("");setIdentityToken("");setIdentityChecked(false);setVerificationMessage("");verificationKey.current=null;}}
+      options={[{value:"",label:"Select your assigned center"},
+       ...centers.map(x=>({value:x.centerRef,label:`${x.centerName} — ${x.providerName}`}))]}/>
+    </div>
+   </div>
   </div>}
   {chosen&&centers.some(x=>x.centerRef===chosen)&&<>
-   <section className="form-section" aria-label="In-person patient identity verification">
-    <h2>Verify a signed-in patient's identity</h2>
-    <p>Ask the patient to open their own CareGanga patient profile and generate
+   <section className="cg14-settlement-card" aria-label="In-person patient identity verification">
+    <div className="cg14-settlement-head">
+     <div className="cg14-settlement-title">
+      <div className="cg14-settlement-title-icon" aria-hidden="true"><ShieldCheck size={18}/></div>
+      <h3>Verify a signed-in patient&apos;s identity</h3>
+     </div>
+    </div>
+    <p className="muted" style={{marginTop:0}}>Ask the patient to open their own CareGanga patient profile and generate
      a one-time verification code. Check their identity document in person.
      A shared family mobile number or Virtual Patient ID alone is insufficient.</p>
     <form onSubmit={e=>{e.preventDefault();void verifyPatient();}}
-     style={{display:"grid",gap:10,maxWidth:520}}>
-     <label>Patient's Virtual Patient ID
-      <input type="text" required maxLength={20} value={identityDisplay} disabled={verificationBusy||verificationUncertain}
-       onChange={e=>{setIdentityDisplay(e.target.value.trim().toUpperCase());
-        verificationKey.current=null;}} placeholder="CGP-XXXXXXXXXXXXXXXX"/>
+     style={{display:"flex",flexDirection:"column",gap:"12px"}}>
+     <div className="cg14-form-grid-2">
+      <label className="cg14-field">Patient&apos;s Virtual Patient ID
+       <input type="text" required maxLength={20} value={identityDisplay} disabled={verificationBusy||verificationUncertain}
+        onChange={e=>{setIdentityDisplay(e.target.value.trim().toUpperCase());
+         verificationKey.current=null;}} placeholder="CGP-XXXXXXXXXXXXXXXX"/>
+      </label>
+      <label className="cg14-field">Current one-time clinic code
+       <input type="text" required maxLength={28} value={identityToken} disabled={verificationBusy||verificationUncertain}
+        onChange={e=>{setIdentityToken(e.target.value.trim().toUpperCase());
+         verificationKey.current=null;}} placeholder="CGI-XXXXXXXXXXXXXXXXXXXXXXXX"/>
+      </label>
+     </div>
+     <label style={{display:"flex",alignItems:"flex-start",gap:"8px",cursor:"pointer"}}>
+      <input type="checkbox" style={{width:"auto",marginTop:"3px"}} checked={identityChecked} disabled={verificationBusy||verificationUncertain}
+       onChange={e=>setIdentityChecked(e.target.checked)}/>
+      <span>I checked the patient&apos;s identity document in person and it matches the
+       patient presenting their signed-in CareGanga profile.</span>
      </label>
-     <label>Current one-time clinic code
-      <input type="text" required maxLength={28} value={identityToken} disabled={verificationBusy||verificationUncertain}
-       onChange={e=>{setIdentityToken(e.target.value.trim().toUpperCase());
-        verificationKey.current=null;}} placeholder="CGI-XXXXXXXXXXXXXXXXXXXXXXXX"/>
-     </label>
-     <label><input type="checkbox" checked={identityChecked} disabled={verificationBusy||verificationUncertain}
-      onChange={e=>setIdentityChecked(e.target.checked)}/>
-      {" "}I checked the patient's identity document in person and it matches the
-      patient presenting their signed-in CareGanga profile.</label>
-     <button type="submit" disabled={verificationBusy||!identityChecked||
-      !/^CGP-[A-F0-9]{16}$/.test(identityDisplay)||!/^CGI-[A-F0-9]{24}$/.test(identityToken)}>
-      {verificationBusy?"Verifying…":verificationUncertain?"Retry original identity check":"Record verified identity"}</button>
-     {!!verificationMessage&&<p role="status" aria-live="polite">{verificationMessage}</p>}
+     <div className="toolbar">
+      <button type="submit" className="cg14-btn-green" disabled={verificationBusy||!identityChecked||
+       !/^CGP-[A-F0-9]{16}$/.test(identityDisplay)||!/^CGI-[A-F0-9]{24}$/.test(identityToken)}>
+       {verificationBusy?"Verifying…":verificationUncertain?"Retry original identity check":"Record verified identity"}</button>
+     </div>
+     {!!verificationMessage&&<p role="status" className="notice" aria-live="polite">{verificationMessage}</p>}
     </form>
    </section>
    <CenterPatientIntakePanel centerRef={chosen} key={chosen}/>

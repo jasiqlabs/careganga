@@ -1,6 +1,5 @@
 import {HealthcarePublicChrome} from "../../../shared/healthcare-public-chrome";
 import type {Metadata} from "next";
-import Link from "next/link";
 import {PatientProfilePanel} from "../../../features/patients/patient-profile-panel";
 export const dynamic="force-dynamic";
 export const metadata:Metadata={
@@ -17,13 +16,7 @@ function safeReturn(raw:unknown):string|null{
 }
 export default async function MyPatient({searchParams}:Props){
  const query=await searchParams,returnTo=safeReturn(query.returnTo);
- return <HealthcarePublicChrome><main id="main-content" className="cg-public-shell cg-patient-account-page">
-  <header className="cg-public-header">
-   <nav aria-label="Breadcrumb"><Link href="/">CareGanga</Link>{" / "}
-    <Link href="/health-network">Healthcare Network</Link>{" / "} My patient profile
-   </nav>
-  </header>
-  {returnTo&&<section className="cg-public-section"><h2>Continue your appointment</h2><p>Register or sign in, complete any required patient verification and consent, then return to your selected time. Availability and fee are rechecked.</p><Link className="cg-health-link-action primary" href={returnTo}>Return to selected appointment</Link></section>}
-  <PatientProfilePanel/>
+ return <HealthcarePublicChrome><main id="main-content" className="cg-public-shell" style={{maxWidth:"none",width:"100%",margin:0,padding:0}}>
+  <PatientProfilePanel returnTo={returnTo}/>
  </main></HealthcarePublicChrome>;
 }
