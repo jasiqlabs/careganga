@@ -163,7 +163,10 @@ export function NativeMemberRoster({
   >(null);
   const [chosenMember, setChosenMember] = useState<CG04RosterRow | null>(null);
   const [reviewCaseRef, setReviewCaseRef] = useState<string | null>(null);
+  const [reviewQueueOpen, setReviewQueueOpen] = useState(false);
 
+  const scrollViewRef = useRef<ScrollView>(null);
+  const listSectionY = useRef(0);
   const seq = useRef(0);
   const exporting = useRef(false);
   const foreground = useRef(true);
@@ -408,14 +411,15 @@ export function NativeMemberRoster({
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }, [page?.overview.byPlan, pendingPage?.pendingPlans]);
 
-  // If reviewing a member/application case directly
-  if (reviewCaseRef && canReview) {
+  // If reviewing a member/application case directly or opening the review queue
+  if ((reviewCaseRef || reviewQueueOpen) && canReview) {
     return (
       <View style={styles.root}>
         <Pressable
           accessibilityRole="button"
           onPress={() => {
             setReviewCaseRef(null);
+            setReviewQueueOpen(false);
             setEpoch(x => x + 1);
           }}
           style={styles.backToMembersBtn}
@@ -423,8 +427,8 @@ export function NativeMemberRoster({
           <Text style={styles.backToMembersText}>← Back to Members</Text>
         </Pressable>
         <NativeMemberReview
-          key={reviewCaseRef}
-          initialCaseRef={reviewCaseRef}
+          key={reviewCaseRef ?? "queue"}
+          initialCaseRef={reviewCaseRef ?? undefined}
           token={token}
           canConfigure={canConfigure}
           onExpired={onExpired}
@@ -581,6 +585,7 @@ export function NativeMemberRoster({
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.page}
         refreshControl={
@@ -802,7 +807,12 @@ export function NativeMemberRoster({
         </View>
 
         {/* Status Tabs + Refresh / Export Approved + Members List */}
-        <View style={styles.card}>
+        <View
+          style={styles.card}
+          onLayout={e => {
+            listSectionY.current = e.nativeEvent.layout.y;
+          }}
+        >
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -1122,10 +1132,24 @@ export function NativeMemberRoster({
             <View style={styles.quickActionsRow}>
               {canReview && (
                 <Pressable
-                  onPress={() => applyStatusPreset("PENDING")}
+                  onPress={() => {
+                    applyStatusPreset("PENDING");
+                    scrollViewRef.current?.scrollTo({
+                      y: Math.max(0, listSectionY.current - 12),
+                      animated: true
+                    });
+                  }}
                   style={styles.quickActionBtn}
                 >
                   <Text style={styles.quickActionText}>Review applications</Text>
+                </Pressable>
+              )}
+              {canReview && (
+                <Pressable
+                  onPress={() => setReviewQueueOpen(true)}
+                  style={styles.quickActionBtn}
+                >
+                  <Text style={styles.quickActionText}>Open review queue</Text>
                 </Pressable>
               )}
               {canExport && (
