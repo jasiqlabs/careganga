@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {Building2,CalendarRange,CheckCircle2,ClipboardCheck,IndianRupee,Landmark,RefreshCw,ShieldCheck,Wallet,X} from "lucide-react";
 import {VerifiedProviderPayoutPanel} from "./verified-provider-payout-panel";
 type Center={centerRef:string;name:string};
 type Summary={month:string;state:string;settlementRef?:string;revision?:number;
@@ -18,8 +19,8 @@ type Summary={month:string;state:string;settlementRef?:string;revision?:number;
 type Props={canPropose:boolean;canReview:boolean;canPay:boolean};
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const MONTH=/^20[2-9]\d-(0[1-9]|1[0-2])$/;
-const money=(v:string|undefined)=>typeof v==="string"&&/^-?\d+$/.test(v)&&Number.isSafeInteger(Number(v))?new Intl.NumberFormat("en-IN",{
- style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(v)/100):"Not available";
+const money=(v:string|undefined|null)=>typeof v==="string"&&/^-?\d{1,14}$/.test(v)&&Number.isSafeInteger(Number(v))?new Intl.NumberFormat("en-IN",{
+ style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(v)/100):"—";
 const root="/api/healthcare-assistance/provider-settlements/";
 async function api<T>(path:string,body?:object):Promise<T>{
  const reply=await fetch(root+path,{credentials:"same-origin",cache:"no-store",
@@ -134,99 +135,219 @@ export function MonthlyProviderSettlementWorkspace({canPropose,canReview,canPay}
     "Original settlement claim outcome uncertain. Refresh before retrying.");
   }finally{setBusy(false);}
  }
- return <section className="form-section" aria-label="Monthly Foundation provider settlements">
-  <h1>Healthcare Provider Settlements</h1>
-  <p>These claims use approved completed services and the original posted
-   Foundation accounting obligations. Center-collected patient money is never
-   Foundation income. A reviewed claim does not prove provider payment.</p>
-  {loading&&<p role="status">Checking original monthly sources…</p>}
-  {!!error&&<p role="alert" className="notice error">{error}</p>}
-  {!!notice&&<p role="status" className="notice">{notice}</p>}
-  <label className="field">Verified healthcare center
-   <select value={center} disabled={busy||uncertain} onChange={e=>setCenter(e.target.value)}>
-    <option value="">Select a center</option>
-    {centers.map(c=><option key={c.centerRef} value={c.centerRef}>{c.name}</option>)}
-   </select>
-  </label>
-  <label className="field">Original liability month
-   <input type="month" min="2020-01" value={month} disabled={busy||uncertain}
-    onChange={e=>setMonth(e.target.value)}/>
-  </label>
-  {data&&<section className="cg-diagnostics-card">
-   <h2>Settlement overview — {data.month}</h2>
-   <div className="cg-health-kpi-grid" aria-label="Source-backed settlement totals">
-    <div className="cg-diagnostics-card"><span>Verified patient collections</span><h3>{data.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"?money(data.patientCollectedVerifiedMinor):"Not available"}</h3></div>
-    <div className="cg-diagnostics-card"><span>Foundation claim status</span><h3>{(data.effectiveState??data.state).replaceAll("_"," ")}</h3></div>
-    <div className="cg-diagnostics-card"><span>Verified provider payout</span><h3>{money(data.actualPaidMinor)}</h3></div>
-    <div className="cg-diagnostics-card"><span>Outstanding approved claim</span><h3>{["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(data.state)?money(data.outstandingMinor):"Not yet approved"}</h3></div>
+ const claimStatusLabel=data?(data.effectiveState??data.state).replaceAll("_"," "):"—";
+ const outstandingLabel=data&&["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(data.state)?
+  money(data.outstandingMinor):"Not yet approved";
+ return <section className="cg17-policy-workspace" aria-label="Monthly Foundation provider settlements">
+  <header className="cg17-page-header">
+   <div className="cg17-page-header-left">
+    <div className="cg17-page-icon-badge" aria-hidden="true">
+     <Wallet size={22} strokeWidth={2}/>
+    </div>
+    <div>
+     <h1 className="cg17-page-title">Healthcare Provider Settlements</h1>
+     <p className="cg17-page-subtitle">These claims use approved completed services and the original posted
+      Foundation accounting obligations. Center-collected patient money is never
+      Foundation income. A reviewed claim does not prove provider payment.</p>
+    </div>
    </div>
-   {data.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"&&
-    data.centerGrossServicesMinor!==undefined&&<section
-     aria-label="Original H17 service and contribution breakdown">
-     <h3>Completed eligible services in this month</h3>
-     <dl>
-      <dt>Eligible center gross service value</dt>
-      <dd>{money(data.centerGrossServicesMinor)}</dd>
-      <dt>Patient due from eligible original charges</dt>
-      <dd>{money(data.patientPayableMinor)}</dd>
-      <dt>Center patient collections verified to date for these services</dt>
-      <dd>{money(data.patientCollectedVerifiedMinor)}</dd>
-      <dt>Partner-attested patient collections for approved pharmacy/nursing/OT</dt>
-      <dd>{money(data.partnerPatientCollectedAttestedMinor)}</dd>
-      <dt>Center patient refunds/corrections to date</dt>
-      <dd>{money(data.patientRefundedMinor)}</dd>
-      <dt>Original approved Foundation liability</dt>
-      <dd>{money(data.foundationApprovedLiabilityMinor)}</dd>
-     </dl>
-     <p>Actual center receipts are verified money received by the
-      center, not Foundation income. Collections and refunds can occur
-      after the original service month.</p>
-    </section>}
-   <dl>
-    <dt>Original monthly claim</dt><dd>{data.state.replaceAll("_"," ")}</dd>
-    {data.effectiveState&&data.effectiveState!==data.state&&<>
-     <dt>Current verified payable status</dt>
-     <dd>{data.effectiveState.replaceAll("_"," ")}</dd></>}
-    <dt>{data.state==="NOT_PREPARED"?"Eligible posted liabilities":
-     data.state==="PROPOSED"?"Prepared claim awaiting independent approval":
-     "Approved monthly Foundation claim"}</dt>
-    <dd>{money(data.state==="NOT_PREPARED"?data.eligibleAccruedMinor:
-     data.state==="PROPOSED"?data.proposedClaimMinor:
-     data.approvedFoundationMinor)}</dd>
-    {data.adjustedFoundationMinor&&BigInt(data.adjustedFoundationMinor)>0n&&<>
-     <dt>Historical original approved claim</dt>
-     <dd>{money(data.originalApprovedFoundationMinor)}</dd>
-     <dt>Verified Foundation liability corrections</dt>
-     <dd>{money(data.adjustedFoundationMinor)}</dd>
-     <dt>Original gross bank payout</dt>
-     <dd>{money(data.grossFoundationPaidMinor)}</dd>
-     <dt>Actual verified returned bank money</dt>
-     <dd>{money(data.verifiedProviderRecoveryMinor)}</dd>
-    </>}
-    <dt>Verified actual provider payout</dt>
-    <dd>{money(data.actualPaidMinor)}</dd>
-    <dt>Outstanding approved claim</dt>
-    <dd>{["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(data.state)?
-     money(data.outstandingMinor):"Not yet approved"}</dd>
-   </dl>
-   <p>Patient collection is excluded. Provider payment remains unverified
-    unless a separate verified bank reconciliation confirms it.</p>
-   {data.state==="NOT_PREPARED"&&canPropose&&
-    <button type="button" className="primary" disabled={busy||uncertain||
-     !data.postedLiabilities} onClick={()=>void execute("propose")}>
-     Prepare source-backed monthly claim</button>}
-   {data.state==="PROPOSED"&&canReview&&
-    <button type="button" className="primary" disabled={busy||uncertain}
-     onClick={()=>void execute("review")}>
-     Independently approve original claim</button>}
-   {canPay&&!uncertain&&["APPROVED","PARTIALLY_SETTLED"].includes(data.state)&&
-    <VerifiedProviderPayoutPanel key={data.settlementRef}
-     centerRef={center} month={month} onApplied={refresh}/>}
-   {uncertain&&<p role="alert">
-    The last outcome may have succeeded. Refresh the original claim before retrying
-    rather than creating a different request.</p>}
-   <button type="button" disabled={busy} onClick={()=>void refresh()}>
-    {busy?"Checking…":"Refresh original monthly status"}</button>
-  </section>}
+   {!!data&&<div className="cg17-page-actions">
+    <button type="button" className="cg17-btn-secondary" disabled={busy} onClick={()=>void refresh()}>
+     <RefreshCw size={14} aria-hidden="true"/> {busy?"Checking…":"Refresh original monthly status"}
+    </button>
+   </div>}
+  </header>
+
+  <div className="cg17-kpi-row" aria-label="Source-backed settlement totals">
+   <div className="cg17-kpi-tile cg17-kpi-tile--amber">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><IndianRupee size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Verified patient collections</span>
+     <strong className="cg17-kpi-tile-value">{data?.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"?
+      money(data.patientCollectedVerifiedMinor):"—"}</strong>
+    </div>
+   </div>
+   <div className="cg17-kpi-tile cg17-kpi-tile--mint">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><CheckCircle2 size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Foundation claim status</span>
+     <strong className="cg17-kpi-tile-value" style={{fontSize:"0.98rem"}}>{claimStatusLabel}</strong>
+    </div>
+   </div>
+   <div className="cg17-kpi-tile cg17-kpi-tile--blue">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><Landmark size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Verified provider payout</span>
+     <strong className="cg17-kpi-tile-value">{data?money(data.actualPaidMinor):"—"}</strong>
+    </div>
+   </div>
+   <div className="cg17-kpi-tile cg17-kpi-tile--lavender">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><ClipboardCheck size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Outstanding approved claim</span>
+     <strong className="cg17-kpi-tile-value" style={{fontSize:outstandingLabel==="Not yet approved"?"0.95rem":"1.22rem"}}>{outstandingLabel}</strong>
+    </div>
+   </div>
+  </div>
+
+  {!!error&&<div className="notice error cg17-alert-row" role="alert">
+   <span>{error}</span>
+   <button type="button" className="cg17-alert-dismiss" aria-label="Dismiss error" onClick={()=>setError("")}>
+    <X size={14} aria-hidden="true"/>
+   </button>
+  </div>}
+  {!!notice&&<p role="status" className="notice">{notice}</p>}
+
+  <section className="cg17-card">
+   <div className="cg17-card-header">
+    <h2 className="cg17-card-header-title">
+     <CalendarRange size={16} aria-hidden="true"/>
+     Settlement Center &amp; Month Scope
+    </h2>
+   </div>
+   <div className="cg17-card-body">
+    <div className="cg17-form-grid-2">
+     <label className="field">Verified healthcare center
+      <select value={center} disabled={busy||uncertain} onChange={e=>setCenter(e.target.value)}>
+       <option value="">Select a center</option>
+       {centers.map(c=><option key={c.centerRef} value={c.centerRef}>{c.name}</option>)}
+      </select>
+     </label>
+     <label className="field">Original liability month
+      <input type="month" min="2020-01" value={month} disabled={busy||uncertain}
+       onChange={e=>setMonth(e.target.value)}/>
+     </label>
+    </div>
+
+    {loading&&<div style={{display:"flex",flexDirection:"column",gap:"8px"}} role="status" aria-label="Loading monthly sources">
+     <div className="cg17-skeleton-line" style={{width:"40%"}}/>
+     <div className="cg17-skeleton-line" style={{width:"100%",height:"36px"}}/>
+     <span className="muted" style={{fontSize:"0.78rem"}}>Checking original monthly sources…</span>
+    </div>}
+
+    {(!center||!month)&&!loading&&<div className="cg17-empty-center-box">
+     <div className="cg17-empty-center-icon" aria-hidden="true">
+      <Building2 size={20} strokeWidth={2}/>
+     </div>
+     <h3 className="cg17-empty-center-title">Select Center and Liability Month</h3>
+     <p className="cg17-empty-center-text">Choose an approved healthcare center and calendar month above to load completed eligible service totals, Foundation monthly claims, and verified bank payouts.</p>
+    </div>}
+   </div>
+  </section>
+
+  {data&&<div className="cg17-split-grid">
+   <div className="cg17-main-col">
+    {data.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"&&
+     data.centerGrossServicesMinor!==undefined&&<section className="cg17-card"
+      aria-label="Original H17 service and contribution breakdown">
+      <div className="cg17-card-header">
+       <h2 className="cg17-card-header-title">
+        <ClipboardCheck size={16} aria-hidden="true"/>
+        Completed eligible services in {data.month}
+       </h2>
+      </div>
+      <div className="cg17-card-body">
+       <div className="cg17-table-wrap"><table className="cg17-table">
+        <thead><tr><th>Settlement metric</th><th>Verified amount</th></tr></thead>
+        <tbody>
+         <tr><td>Eligible center gross service value</td><td><strong>{money(data.centerGrossServicesMinor)}</strong></td></tr>
+         <tr><td>Patient due from eligible original charges</td><td>{money(data.patientPayableMinor)}</td></tr>
+         <tr><td>Center patient collections verified to date for these services</td><td>{money(data.patientCollectedVerifiedMinor)}</td></tr>
+         <tr><td>Partner-attested patient collections for approved pharmacy/nursing/OT</td><td>{money(data.partnerPatientCollectedAttestedMinor)}</td></tr>
+         <tr><td>Center patient refunds/corrections to date</td><td>{money(data.patientRefundedMinor)}</td></tr>
+         <tr><td><strong>Original approved Foundation liability</strong></td><td><strong style={{color:"#0A4D26"}}>{money(data.foundationApprovedLiabilityMinor)}</strong></td></tr>
+        </tbody>
+       </table></div>
+       <p style={{margin:0,fontSize:"0.78rem",color:"#4B5563"}}>Actual center receipts are verified money received by the
+        center, not Foundation income. Collections and refunds can occur
+        after the original service month.</p>
+      </div>
+     </section>}
+
+    <section className="cg17-card">
+     <div className="cg17-card-header">
+      <h2 className="cg17-card-header-title">
+       <ShieldCheck size={16} aria-hidden="true"/>
+       Settlement overview — {data.month}
+      </h2>
+      <span className={`cg17-badge ${
+       ["APPROVED","SETTLED"].includes(data.state)?"cg17-badge--green":
+       ["PROPOSED","PARTIALLY_SETTLED"].includes(data.state)?"cg17-badge--yellow":
+       "cg17-badge--muted"
+      }`}>
+       {data.state.replaceAll("_"," ")}
+      </span>
+     </div>
+     <div className="cg17-card-body">
+      <div className="cg17-table-wrap"><table className="cg17-table">
+       <tbody>
+        <tr><td>Original monthly claim</td><td><strong>{data.state.replaceAll("_"," ")}</strong></td></tr>
+        {data.effectiveState&&data.effectiveState!==data.state&&
+         <tr><td>Current verified payable status</td><td><strong>{data.effectiveState.replaceAll("_"," ")}</strong></td></tr>}
+        <tr>
+         <td>{data.state==="NOT_PREPARED"?"Eligible posted liabilities":
+          data.state==="PROPOSED"?"Prepared claim awaiting independent approval":
+          "Approved monthly Foundation claim"}</td>
+         <td><strong>{money(data.state==="NOT_PREPARED"?data.eligibleAccruedMinor:
+          data.state==="PROPOSED"?data.proposedClaimMinor:
+          data.approvedFoundationMinor)}</strong></td>
+        </tr>
+        {data.adjustedFoundationMinor&&/^-?\d+$/.test(data.adjustedFoundationMinor)&&BigInt(data.adjustedFoundationMinor)>0n&&<>
+         <tr><td>Historical original approved claim</td><td>{money(data.originalApprovedFoundationMinor)}</td></tr>
+         <tr><td>Verified Foundation liability corrections</td><td>{money(data.adjustedFoundationMinor)}</td></tr>
+         <tr><td>Original gross bank payout</td><td>{money(data.grossFoundationPaidMinor)}</td></tr>
+         <tr><td>Actual verified returned bank money</td><td>{money(data.verifiedProviderRecoveryMinor)}</td></tr>
+        </>}
+        <tr><td>Verified actual provider payout</td><td><strong>{money(data.actualPaidMinor)}</strong></td></tr>
+        <tr><td>Outstanding approved claim</td><td><strong>{outstandingLabel}</strong></td></tr>
+       </tbody>
+      </table></div>
+
+      <p style={{margin:0,fontSize:"0.78rem",color:"#4B5563"}}>Patient collection is excluded. Provider payment remains unverified
+       unless a separate verified bank reconciliation confirms it.</p>
+
+      {uncertain&&<p className="notice error" role="alert" style={{margin:0}}>
+       The last outcome may have succeeded. Refresh the original claim before retrying
+       rather than creating a different request.</p>}
+
+      <div className="toolbar" style={{flexWrap:"wrap",gap:"10px"}}>
+       {data.state==="NOT_PREPARED"&&canPropose&&
+        <button type="button" className="cg17-btn-primary" disabled={busy||uncertain||
+         !data.postedLiabilities} onClick={()=>void execute("propose")}>
+         Prepare source-backed monthly claim</button>}
+       {data.state==="PROPOSED"&&canReview&&
+        <button type="button" className="cg17-btn-primary" disabled={busy||uncertain}
+         onClick={()=>void execute("review")}>
+         Independently approve original claim</button>}
+       <button type="button" className="cg17-btn-secondary" disabled={busy} onClick={()=>void refresh()}>
+        <RefreshCw size={14} aria-hidden="true"/> {busy?"Checking…":"Refresh original monthly status"}</button>
+      </div>
+     </div>
+    </section>
+   </div>
+
+   <div className="cg17-side-col">
+    {canPay&&!uncertain&&["APPROVED","PARTIALLY_SETTLED"].includes(data.state)?
+     <VerifiedProviderPayoutPanel key={data.settlementRef}
+      centerRef={center} month={month} onApplied={refresh}/>:
+     <section className="cg17-card" aria-label="Verified CG09 provider bank payout status">
+      <div className="cg17-card-header">
+       <h2 className="cg17-card-header-title">
+        <Landmark size={16} aria-hidden="true"/>
+        Verified Bank Payout
+       </h2>
+      </div>
+      <div className="cg17-card-body">
+       <div className="cg17-empty-center-box" style={{padding:"18px 14px"}}>
+        <div className="cg17-empty-center-icon" aria-hidden="true">
+         <Landmark size={18} strokeWidth={2}/>
+        </div>
+        <h3 className="cg17-empty-center-title">Payout Allocation Not Active</h3>
+        <p className="cg17-empty-center-text">Bank payout allocation becomes available after the monthly claim is independently approved and while an unpaid balance remains.</p>
+       </div>
+      </div>
+     </section>}
+   </div>
+  </div>}
  </section>;
 }

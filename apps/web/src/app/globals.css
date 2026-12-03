@@ -20702,6 +20702,31 @@ label.cg-hbtn-outline {
   line-height: 1.45;
 }
 
+.cg17-skeleton-line {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #E5E7EB 25%, #F3F4F6 50%, #E5E7EB 75%);
+  background-size: 200% 100%;
+}
+
+.cg17-alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cg17-alert-dismiss {
+  background: transparent !important;
+  border: none !important;
+  color: inherit !important;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
 .cg17-table-wrap {
   width: 100%;
   overflow-x: auto;
