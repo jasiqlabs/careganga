@@ -11,6 +11,44 @@ import {NativeApprovedConsultationBenefits} from "./native-approved-consultation
 import {NativePublicPartnerOffers} from "./native-public-partner-offers";
 
 const base=process.env.EXPO_PUBLIC_API_URL;
+const SERVICE_BANNER_IMAGES:Record<string,number>={
+ POLYCLINIC:require("../../../assets/images/services/poly-clinic.webp"),
+ DIAGNOSTIC_CENTER:require("../../../assets/images/services/diagnostic-centre.webp"),
+ DENTAL_CLINIC:require("../../../assets/images/services/dental-clinic.webp"),
+ MEDICAL_LABORATORY:require("../../../assets/images/services/medical-laboratory.webp"),
+ HOSPITAL:require("../../../assets/images/services/hospital-nursing-home.webp"),
+ NURSING_HOME:require("../../../assets/images/services/hospital-nursing-home.webp"),
+ PHARMACY:require("../../../assets/images/services/retail-pharmacy.webp"),
+ ORTHOPEDIC_CLINIC:require("../../../assets/images/services/orthopedic-centre.webp"),
+ HOMEOPATHY_CLINIC:require("../../../assets/images/services/homoeopathy-centre.webp"),
+ AYURVEDIC_CLINIC:require("../../../assets/images/services/ayurvedic-centre.webp")
+};
+const SERVICE_CARDS:{code:string;title:string;badge:string}[]=[
+ {code:"POLYCLINIC",title:"Poly Clinic",badge:"PC"},
+ {code:"DIAGNOSTIC_CENTER",title:"Diagnostic Centre",badge:"DC"},
+ {code:"DENTAL_CLINIC",title:"Dental Clinic",badge:"DN"},
+ {code:"MEDICAL_LABORATORY",title:"Medical Laboratories",badge:"ML"},
+ {code:"HOSPITAL",title:"Hospital & Nursing Home",badge:"HN"},
+ {code:"PHARMACY",title:"Retail Pharmacy",badge:"RX"},
+ {code:"ORTHOPEDIC_CLINIC",title:"Orthopedic Centre",badge:"OR"},
+ {code:"HOMEOPATHY_CLINIC",title:"Homoeopathy Centre",badge:"HM"},
+ {code:"AYURVEDIC_CLINIC",title:"Ayurvedic Centre",badge:"AY"}
+];
+function CenterBannerImage({remoteUri,type,altText}:{remoteUri?:string|null;type:string;altText:string}){
+ const [failed,setFailed]=useState(false);
+ const fallback=SERVICE_BANNER_IMAGES[type]??SERVICE_BANNER_IMAGES.POLYCLINIC;
+ return (
+  <View style={styles.bannerWrap}>
+   <Image
+    accessibilityLabel={altText}
+    style={styles.bannerImg}
+    resizeMode="cover"
+    source={remoteUri&&!failed?{uri:remoteUri}:fallback}
+    onError={()=>setFailed(true)}
+   />
+  </View>
+ );
+}
 type Mode="centers"|"doctors";
 type Fee={currency:string;amountMinor:number;kind:string;mode:string};
 type Center={slug:string;centerName:string;providerName:string;type:string;
@@ -273,6 +311,32 @@ export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,in
       setLabCenterSlug("");setLabMenu(true);})}
     </View>
     {mode==="centers"&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>{["","POLYCLINIC","DIAGNOSTIC_CENTER","DENTAL_CLINIC","MEDICAL_LABORATORY","HOSPITAL","NURSING_HOME","PHARMACY","ORTHOPEDIC_CLINIC","HOMEOPATHY_CLINIC","AYURVEDIC_CLINIC"].map(v=><View key={v||"all"}>{label(v?nice(v):"All centers",()=>{setCategory(v);void load("",false,false,v);},category===v)}</View>)}</ScrollView>}
+    {mode==="centers"&&!reschedule&&(
+     <View style={{gap:8}}>
+      <Text style={styles.label}>Our Healthcare Services</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceCardsRow}>
+       {SERVICE_CARDS.map(svc=>{
+        const selected=category===svc.code;
+        return (
+         <View key={svc.code} style={[styles.serviceCard,selected&&styles.serviceCardSelected]}>
+          <CenterBannerImage type={svc.code} altText={svc.title}/>
+          <View style={styles.serviceBadgeCircle}>
+           <Text style={styles.serviceBadgeText}>{svc.badge}</Text>
+          </View>
+          <Text style={styles.serviceCardTitle} numberOfLines={2}>{svc.title}</Text>
+          <Pressable
+           accessibilityRole="button"
+           style={styles.serviceCardBtn}
+           onPress={()=>{setCategory(svc.code);void load("",false,false,svc.code);}}
+          >
+           <Text style={styles.serviceCardBtnText}>Find &amp; Book →</Text>
+          </Pressable>
+         </View>
+        );
+       })}
+      </ScrollView>
+     </View>
+    )}
     <Text style={styles.label}>Search name or qualification</Text>
     <TextInput accessibilityLabel="Search current verified directory" style={styles.input}
      autoComplete="off" importantForAutofill="no" textContentType="none"
@@ -363,7 +427,11 @@ export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,in
      <Text accessibilityLiveRegion="polite">No currently verified listings match the filters.</Text>}
     {state.status==="READY"&&state.items.map((item,i)=>mode==="centers"?
      <View key={"c-"+(item as Center).slug+"-"+i} style={styles.card}>
-      {!!base&&(item as Center).photo&&<Image accessibilityLabel={(item as Center).photo!.altText} style={styles.listPhoto} source={{uri:new URL("/api/documents/health-center-content/public/"+encodeURIComponent((item as Center).slug)+"/"+encodeURIComponent((item as Center).photo!.fileRef),base).toString()}}/>}
+      <CenterBannerImage
+       remoteUri={base&&(item as Center).photo?new URL("/api/documents/health-center-content/public/"+encodeURIComponent((item as Center).slug)+"/"+encodeURIComponent((item as Center).photo!.fileRef),base).toString():null}
+       type={(item as Center).type}
+       altText={(item as Center).photo?.altText||item.centerName}
+      />
        <Text accessibilityRole="header" style={styles.cardTitle}>{item.centerName}</Text>
       <Text style={styles.helper}>Verified center · {nice((item as Center).type)}</Text>
       <Text style={styles.label}>{(item as Center).providerName}</Text>
@@ -554,7 +622,17 @@ const styles=StyleSheet.create({
   borderColor:"#E2E8F0",padding:16,gap:10},
  subcard:{borderTopWidth:1,borderColor:theme.border,paddingTop:12,gap:6},
  cardTitle:{fontSize:17,fontWeight:"700",color:theme.text},
- listPhoto:{width:"100%",height:150,borderRadius:10,backgroundColor:"#EAF7EE"},
+ listPhoto:{width:"100%",aspectRatio:16/9,borderRadius:10,backgroundColor:"#F3F7F4"},
+ bannerWrap:{width:"100%",aspectRatio:16/9,borderRadius:10,overflow:"hidden",backgroundColor:"#F3F7F4"},
+ bannerImg:{width:"100%",height:"100%"},
+ serviceCardsRow:{gap:10,paddingVertical:4},
+ serviceCard:{width:196,backgroundColor:"#FFFFFF",borderRadius:12,borderWidth:1,borderColor:"#E2E8F0",overflow:"hidden",paddingBottom:12,alignItems:"center",gap:8},
+ serviceCardSelected:{borderColor:"#0A5C2B",borderWidth:2,backgroundColor:"#F4F8F5"},
+ serviceBadgeCircle:{width:36,height:36,borderRadius:18,backgroundColor:"#0A5C2B",borderWidth:2,borderColor:"#FFFFFF",alignItems:"center",justifyContent:"center",marginTop:-22},
+ serviceBadgeText:{color:"#FFFFFF",fontSize:11,fontWeight:"800"},
+ serviceCardTitle:{fontSize:13,fontWeight:"700",color:"#0F172A",textAlign:"center",paddingHorizontal:8},
+ serviceCardBtn:{backgroundColor:"#0A5C2B",borderRadius:999,paddingHorizontal:12,paddingVertical:6},
+ serviceCardBtnText:{color:"#FFFFFF",fontSize:11.5,fontWeight:"700"},
  tag:{paddingHorizontal:9,paddingVertical:5,borderRadius:8,backgroundColor:"#EAF7EE",color:"#0A4D26",fontSize:12,fontWeight:"600"},
  photo:{width:"100%",height:220,borderRadius:10},
  trustBox:{flexDirection:"row",flexWrap:"wrap",gap:8,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2E8F0",borderRadius:12,padding:12,alignItems:"center"},

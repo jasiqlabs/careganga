@@ -68,6 +68,26 @@ function resolveCategoryCode(title: string): string {
   return CATEGORY_CODE_MAP[title.trim().toLowerCase()] ?? "";
 }
 
+const SERVICE_FALLBACK_IMAGES: Record<string, string> = {
+  POLYCLINIC: "/images/services/poly-clinic.webp",
+  DIAGNOSTIC_CENTER: "/images/services/diagnostic-centre.webp",
+  DENTAL_CLINIC: "/images/services/dental-clinic.webp",
+  MEDICAL_LABORATORY: "/images/services/medical-laboratory.webp",
+  HOSPITAL: "/images/services/hospital-nursing-home.webp",
+  NURSING_HOME: "/images/services/hospital-nursing-home.webp",
+  PHARMACY: "/images/services/retail-pharmacy.webp",
+  ORTHOPEDIC_CLINIC: "/images/services/orthopedic-centre.webp",
+  HOMEOPATHY_CLINIC: "/images/services/homoeopathy-centre.webp",
+  AYURVEDIC_CLINIC: "/images/services/ayurvedic-centre.webp",
+};
+
+function getFallbackServiceImage(code: string, title: string): string {
+  if (code && SERVICE_FALLBACK_IMAGES[code]) return SERVICE_FALLBACK_IMAGES[code];
+  const resolved = resolveCategoryCode(title);
+  if (resolved && SERVICE_FALLBACK_IMAGES[resolved]) return SERVICE_FALLBACK_IMAGES[resolved];
+  return "/images/services/poly-clinic.webp";
+}
+
 function getServiceIcon(title: string) {
   const key = title.trim().toLowerCase();
   if (key.includes("poly") || key.includes("consult")) return Stethoscope;
@@ -697,16 +717,24 @@ export function CmsHealthcareView({
               <div className="cg-hc-cat-grid">
                 {categories.map((cat, idx) => {
                   const ServiceIcon = getServiceIcon(cat.title);
+                  const fallbackSrc = getFallbackServiceImage(cat.code, cat.title);
+                  const imgSrc = cat.asset?.src || fallbackSrc;
                   return (
                     <article key={cat.title + "-" + idx} className="cg-hc-cat-card">
                       <div className="cg-hc-cat-media">
-                        {cat.asset ? (
-                          <img src={cat.asset.src} alt={cat.asset.altText || cat.title} loading="lazy" />
-                        ) : (
-                          <div className="cg-hc-cat-placeholder" aria-hidden="true">
-                            <ServiceIcon size={28} />
-                          </div>
-                        )}
+                        <img
+                          src={imgSrc}
+                          alt={cat.asset?.altText || cat.title}
+                          loading="eager"
+                          decoding="async"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (!img.dataset.fallbackApplied) {
+                              img.dataset.fallbackApplied = "1";
+                              img.src = fallbackSrc;
+                            }
+                          }}
+                        />
                       </div>
 
                       <div className="cg-hc-cat-icon-badge" aria-hidden="true">
