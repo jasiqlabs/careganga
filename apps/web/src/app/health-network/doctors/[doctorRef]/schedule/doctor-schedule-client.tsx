@@ -2,28 +2,30 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowRight,
+  Award,
   BadgeCheck,
   Building2,
   Calendar,
   CalendarCheck,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Coins,
+  CreditCard,
   FileText,
   Home,
   Info,
-  Mail,
   MapPin,
   Moon,
-  ShieldCheck,
+  Search,
   Stethoscope,
   Sun,
-  Target,
-  UserCheck,
+  Sunrise,
   Zap,
 } from "lucide-react";
 import styles from "./doctor-schedule.module.css";
@@ -45,6 +47,30 @@ export interface ScheduleSlotItem {
   startLocal: string;
   endLocal: string;
   bookable: boolean;
+}
+
+export interface AutoAssignedSlotItem {
+  centerRef: string;
+  centerSlug: string;
+  centerName: string;
+  centerAddress: string;
+  timeZone: string;
+  startAt: string;
+  endAt: string;
+  startLocal: string;
+  endLocal: string;
+  bookable: boolean;
+  consultationFeeMinor: string | null;
+  consultationFeeVersion: number | null;
+}
+
+export interface DirectoryDoctorItem {
+  doctorRef: string;
+  doctorName: string;
+  specialties: string[];
+  qualifications: string[];
+  experienceYears: number;
+  centerName: string;
 }
 
 export interface TimeChoiceItem {
@@ -92,17 +118,29 @@ function formatDisplayDate(yyyyMmDd: string): string {
   }).format(dt);
 }
 
+function addDaysUTC(yyyyMmDd: string, delta: number): string {
+  const [y, m, d] = yyyyMmDd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().slice(0, 10);
+}
+
+function format12Hour(hhmm: string): string {
+  const [hStr, mStr] = hhmm.split(":");
+  const h = Number(hStr);
+  if (!Number.isFinite(h)) return hhmm;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, "0")}:${mStr} ${suffix}`;
+}
+
 export function DoctorScheduleClient({
   doctorRef,
   doctorName,
   specialties,
   qualifications,
   experienceYears,
-  bio,
   todayStr,
   selectedDate,
-  mode,
-  selectedTime,
   centerRef,
   selectedCenterName,
   selectedCenterAddress,
@@ -111,7 +149,6 @@ export function DoctorScheduleClient({
   centers,
   slots,
   timeZone,
-  timeChoices,
   validReschedule,
   rescheduleRef,
   rescheduleVersion,
@@ -125,6 +162,8 @@ export function DoctorScheduleClient({
   activeEndAt = "",
   activeFeeMinor = "",
   activeFeeVersion = 0,
+  doctorsList = [],
+  autoAssignedSlots = [],
   children,
 }: {
   doctorRef: string;
@@ -159,109 +198,181 @@ export function DoctorScheduleClient({
   activeEndAt?: string;
   activeFeeMinor?: string;
   activeFeeVersion?: number;
+  doctorsList?: DirectoryDoctorItem[];
+  autoAssignedSlots?: AutoAssignedSlotItem[];
   children: ReactNode;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<"slot" | "patient">("slot");
 
+  // Left Column: Find & Select Doctor
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchMode, setSearchMode] = useState<"specialization" | "name">(
+    "specialization"
+  );
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 5;
+
+  // Center Column: 7-Day Horizontal Date Strip anchor + Monthly Calendar Popover
+  const [weekStart, setWeekStart] = useState(() =>
+    addDaysUTC(selectedDate || todayStr, -2)
+  );
+  const [calOpen, setCalOpen] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
     const [y, m] = (selectedDate || todayStr).split("-").map(Number);
     return { year: y, month: m - 1 };
   });
+  const calRef = useRef<HTMLDivElement | null>(null);
 
-  const buildHref = (overrides: {
-    date?: string;
-    mode?: "center" | "time";
-    centerRef?: string;
-    centerSlug?: string;
-    time?: string;
-    slot?: string;
-    choice?: string;
-  }) => {
-    const p = new URLSearchParams();
-    p.set("date", overrides.date ?? selectedDate);
-    p.set("mode", overrides.mode ?? mode);
-    const nextCenterRef = overrides.centerRef !== undefined ? overrides.centerRef : centerRef;
-    if (nextCenterRef) p.set("centerRef", nextCenterRef);
-    if (overrides.centerSlug) p.set("center", overrides.centerSlug);
-    const nextTime = overrides.time !== undefined ? overrides.time : selectedTime;
-    if (nextTime) p.set("time", nextTime);
-    if (overrides.slot) p.set("slot", overrides.slot);
-    if (overrides.choice) p.set("choice", overrides.choice);
-    if (validReschedule) {
-      p.set("reschedule", rescheduleRef);
-      p.set("version", String(rescheduleVersion));
+  useEffect(() => {
+    if (!calOpen) return;
+    function onDown(e: MouseEvent) {
+      if (calRef.current && !calRef.current.contains(e.target as Node)) {
+        setCalOpen(false);
+      }
     }
-    return `/health-network/doctors/${encodeURIComponent(doctorRef)}/schedule?${p.toString()}`;
-  };
-
-  // Build monthly calendar cells
-  const calendarDays = useMemo(() => {
-    const firstDay = new Date(Date.UTC(calMonth.year, calMonth.month, 1));
-    const startWeekday = firstDay.getUTCDay();
-    const daysInMonth = new Date(Date.UTC(calMonth.year, calMonth.month + 1, 0)).getUTCDate();
-
-    const [ty, tm, td] = todayStr.split("-").map(Number);
-    const todayMs = Date.UTC(ty, tm - 1, td);
-    const maxMs = todayMs + 30 * 24 * 60 * 60 * 1000;
-
-    const cells: Array<{
-      key: string;
-      dayNum: number | null;
-      iso: string;
-      isAvailable: boolean;
-      isSelected: boolean;
-    }> = [];
-
-    for (let i = 0; i < startWeekday; i++) {
-      cells.push({ key: `pad-${i}`, dayNum: null, iso: "", isAvailable: false, isSelected: false });
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setCalOpen(false);
     }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const mm = String(calMonth.month + 1).padStart(2, "0");
-      const dd = String(d).padStart(2, "0");
-      const iso = `${calMonth.year}-${mm}-${dd}`;
-      const ms = Date.UTC(calMonth.year, calMonth.month, d);
-      const isAvailable = ms >= todayMs && ms <= maxMs;
-      cells.push({
-        key: iso,
-        dayNum: d,
-        iso,
-        isAvailable,
-        isSelected: iso === selectedDate,
-      });
-    }
-    return cells;
-  }, [calMonth, todayStr, selectedDate]);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [calOpen]);
 
-  const monthLabel = new Intl.DateTimeFormat("en-IN", {
+  const monthTitle = new Intl.DateTimeFormat("en-IN", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(calMonth.year, calMonth.month, 1)));
 
-  const shiftMonth = (delta: number) => {
-    setCalMonth((prev) => {
-      const d = new Date(Date.UTC(prev.year, prev.month + delta, 1));
-      return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
-    });
-  };
+  const monthCells = useMemo(() => {
+    const first = new Date(Date.UTC(calMonth.year, calMonth.month, 1));
+    const startWeekday = first.getUTCDay();
+    const daysInMonth = new Date(
+      Date.UTC(calMonth.year, calMonth.month + 1, 0)
+    ).getUTCDate();
+    const cells: Array<{
+      iso: string;
+      day: number;
+      inMonth: boolean;
+      isPast: boolean;
+    }> = [];
+    for (let i = 0; i < startWeekday; i += 1) {
+      cells.push({ iso: `pad-${i}`, day: 0, inMonth: false, isPast: true });
+    }
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(
+        2,
+        "0"
+      )}-${String(d).padStart(2, "0")}`;
+      cells.push({ iso, day: d, inMonth: true, isPast: iso < todayStr });
+    }
+    return cells;
+  }, [calMonth, todayStr]);
 
-  const slotGroups = useMemo(() => {
+  const filteredDoctors = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return doctorsList;
+    return doctorsList.filter((d) => {
+      const specMatch = d.specialties.some((s) => s.toLowerCase().includes(q));
+      const nameMatch = d.doctorName.toLowerCase().includes(q);
+      if (searchMode === "specialization") return specMatch || nameMatch;
+      return nameMatch || specMatch;
+    });
+  }, [doctorsList, searchQuery, searchMode]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedDoctors = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredDoctors.slice(start, start + PAGE_SIZE);
+  }, [filteredDoctors, safePage]);
+
+  const weekDates = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      const iso = addDaysUTC(weekStart, i);
+      const [y, m, d] = iso.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      const dayName = new Intl.DateTimeFormat("en-IN", {
+        weekday: "short",
+        timeZone: "UTC",
+      }).format(dt);
+      const dateLabel = new Intl.DateTimeFormat("en-IN", {
+        day: "2-digit",
+        month: "short",
+        timeZone: "UTC",
+      }).format(dt);
+      return {
+        iso,
+        dayName,
+        dateLabel,
+        isSunday: dt.getUTCDay() === 0,
+        isToday: iso === todayStr,
+      };
+    });
+  }, [weekStart, todayStr]);
+
+  // Combine autoAssignedSlots across all centers (fallback to slots for active center)
+  const displaySlots: AutoAssignedSlotItem[] = useMemo(() => {
+    if (autoAssignedSlots.length > 0) return autoAssignedSlots;
+    const fallbackCenter = centers.find((c) => c.centerRef === centerRef) ?? centers[0];
+    if (!fallbackCenter) return [];
+    return slots.map((s) => ({
+      centerRef: fallbackCenter.centerRef,
+      centerSlug: fallbackCenter.centerSlug,
+      centerName: fallbackCenter.centerName,
+      centerAddress: `${fallbackCenter.address}, ${fallbackCenter.pinCode}`,
+      timeZone,
+      startAt: s.startAt,
+      endAt: s.endAt,
+      startLocal: s.startLocal,
+      endLocal: s.endLocal,
+      bookable: s.bookable,
+      consultationFeeMinor: fallbackCenter.consultationFeeMinor,
+      consultationFeeVersion: null,
+    }));
+  }, [autoAssignedSlots, slots, centers, centerRef, timeZone]);
+
+  const periodGroups = useMemo(() => {
     const groups = [
-      { key: "morning", title: "Morning (09:00 AM – 12:00 PM)", from: 0, to: 12, icon: "sun" as const },
-      { key: "afternoon", title: "Afternoon (12:00 PM – 04:00 PM)", from: 12, to: 16, icon: "sun" as const },
-      { key: "evening", title: "Evening (04:00 PM – 08:00 PM)", from: 16, to: 24, icon: "moon" as const },
-    ];
-    return groups
-      .map((g) => ({
-        ...g,
-        items: slots.filter((s) => {
-          const hr = Number(s.startLocal.slice(0, 2));
-          return hr >= g.from && hr < g.to;
-        }),
-      }))
-      .filter((g) => g.items.length > 0);
-  }, [slots]);
+      { key: "morning", label: "Morning", range: "09:00 AM – 12:00 PM", from: 0, to: 12 },
+      { key: "afternoon", label: "Afternoon", range: "12:00 PM – 04:00 PM", from: 12, to: 16 },
+      { key: "evening", label: "Evening", range: "04:00 PM – 08:00 PM", from: 16, to: 24 },
+    ] as const;
+    return groups.map((g) => ({
+      ...g,
+      items: displaySlots.filter((s) => {
+        const hr = Number(s.startLocal.slice(0, 2));
+        return hr >= g.from && hr < g.to;
+      }),
+    }));
+  }, [displaySlots]);
+
+  function navigateSchedule(next: {
+    date?: string;
+    centerRef?: string;
+    slot?: string;
+  }) {
+    const params = new URLSearchParams();
+    params.set("mode", "center");
+    params.set("date", next.date ?? selectedDate);
+    if (next.centerRef ?? centerRef) {
+      params.set("centerRef", next.centerRef ?? centerRef);
+    }
+    if (next.slot) {
+      params.set("slot", next.slot);
+    }
+    if (validReschedule) {
+      params.set("reschedule", rescheduleRef);
+      params.set("version", String(rescheduleVersion));
+    }
+    router.push(
+      `/health-network/doctors/${encodeURIComponent(doctorRef)}/schedule?${params.toString()}`
+    );
+  }
 
   const primarySpecialty = specialties[0] ?? "Verified Specialist";
 
@@ -292,6 +403,8 @@ export function DoctorScheduleClient({
       />
     );
   }
+
+  const payableLabel = payableMinor !== null ? formatINR(payableMinor) : "—";
 
   return (
     <div className={styles.wrap}>
@@ -331,492 +444,625 @@ export function DoctorScheduleClient({
           <span>Choose Date &amp; Time</span>
         </li>
         <span className={styles.stepLineGray} aria-hidden="true" />
-        <li className={hasActiveSelection ? styles.stepActive : styles.stepUpcoming}>
-          <span className={hasActiveSelection ? styles.stepCircleGreen : styles.stepCircleGray}>3</span>
-          <span>Confirm &amp; Payment</span>
+        <li className={styles.stepUpcoming}>
+          <span className={styles.stepCircleGray}>3</span>
+          <span>Patient Details &amp; Registration</span>
         </li>
         <span className={styles.stepLineGray} aria-hidden="true" />
         <li className={styles.stepUpcoming}>
-          <span className={styles.stepCircleIcon}>
-            <CalendarCheck size={14} aria-hidden="true" />
-          </span>
-          <span>Appointment Successful</span>
+          <span className={styles.stepCircleGray}>4</span>
+          <span>Confirm &amp; Payment</span>
         </li>
       </ol>
 
-      {validReschedule && (
-        <div className={styles.rescheduleBanner} role="status">
-          You are choosing a new time for an existing appointment. Your original time is retained until the change is confirmed.
-        </div>
-      )}
-
-      {/* 2. Main 3-Column Booking Workspace (3 / 5 / 4) */}
-      <div className={styles.threeCol}>
-        {/* Left Column (3 cols): Doctor Summary, Specialization & About */}
-        <aside className={styles.leftCol} aria-label="Doctor information">
-          <div className={styles.doctorMiniCard}>
-            <div className={styles.docTopRow}>
-              <div className={styles.docAvatar} aria-hidden="true">
-                {initials(doctorName)}
-              </div>
-              <div className={styles.docMeta}>
-                <div className={styles.docNameLine}>
-                  <h2>{doctorName}</h2>
-                  <BadgeCheck size={16} className={styles.verifiedBlue} aria-hidden="true" />
-                </div>
-                <p className={styles.docSpec}>{primarySpecialty}</p>
-              </div>
-            </div>
-
-            <div className={styles.docFacts}>
-              {qualifications.length > 0 && (
-                <p>
-                  <Stethoscope size={13} className={styles.icoGreen} aria-hidden="true" />
-                  <span>{qualifications.join(", ")}</span>
-                </p>
-              )}
-              {Number.isSafeInteger(experienceYears) && experienceYears >= 0 && (
-                <p>
-                  <ShieldCheck size={13} className={styles.icoGreen} aria-hidden="true" />
-                  <span>
-                    Experience: {experienceYears}+ {experienceYears === 1 ? "Year" : "Years"}
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <Link
-              href={"/health-network/doctors/" + encodeURIComponent(doctorRef)}
-              className={styles.backProfileLink}
-            >
-              View full doctor profile
-            </Link>
+      {/* 2. Main 3-Column Workspace (3 / 6 / 3) */}
+      <div className={styles.mainGrid}>
+        {/* Left Column (3 cols): Find & Select Doctor */}
+        <aside
+          className={`${styles.card} ${styles.stickyCol}`}
+          aria-label="Find and Select Doctor"
+        >
+          <div className={styles.panelHead}>
+            <h2 className={styles.panelHeadTitle}>
+              <Stethoscope size={16} aria-hidden="true" />
+              <span>Find &amp; Select Doctor</span>
+            </h2>
           </div>
 
-          <div className={styles.sideInfoCard}>
-            <div className={styles.sideCardHead}>
-              <Target size={14} aria-hidden="true" />
-              <span>Specialization</span>
+          <div className={styles.cardBody}>
+            <div className={styles.searchBox}>
+              <Search size={15} className={styles.icoGreen} aria-hidden="true" />
+              <input
+                type="search"
+                className={styles.searchInput}
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search by Doctor Name / Specialization..."
+                aria-label="Search by Doctor Name or Specialization"
+              />
             </div>
-            <ul className={styles.specList}>
-              {(specialties.length > 0 ? specialties : ["General Consultation"]).map((s) => (
-                <li key={s}>
-                  <span className={styles.greenCheckDot} aria-hidden="true">
-                    <Check size={10} strokeWidth={3} />
-                  </span>
-                  <span>{s}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
 
-          <div className={styles.sideInfoCard}>
-            <div className={styles.sideCardHead}>
-              <UserCheck size={14} aria-hidden="true" />
-              <span>About Doctor</span>
+            <div className={styles.modeToggleRow}>
+              <button
+                type="button"
+                className={
+                  searchMode === "specialization"
+                    ? styles.modeBtnActive
+                    : styles.modeBtnInactive
+                }
+                onClick={() => setSearchMode("specialization")}
+              >
+                By Specialization
+              </button>
+              <button
+                type="button"
+                className={
+                  searchMode === "name"
+                    ? styles.modeBtnActive
+                    : styles.modeBtnInactive
+                }
+                onClick={() => setSearchMode("name")}
+              >
+                By Name
+              </button>
             </div>
-            <p className={styles.aboutText}>
-              {bio || `${doctorName} is a verified ${primarySpecialty} available for in-person consultations.`}
-            </p>
+
+            <div className={styles.docList}>
+              {pagedDoctors.length > 0 ? (
+                pagedDoctors.map((doc) => {
+                  const isCurrent = doc.doctorRef === doctorRef;
+                  return (
+                    <Link
+                      key={doc.doctorRef}
+                      href={`/health-network/doctors/${encodeURIComponent(doc.doctorRef)}/schedule`}
+                      className={
+                        isCurrent ? styles.docListItemActive : styles.docListItem
+                      }
+                    >
+                      <div className={styles.docListLeft}>
+                        <div className={styles.docThumb} aria-hidden="true">
+                          {initials(doc.doctorName)}
+                        </div>
+                        <div className={styles.docListMeta}>
+                          <strong>{doc.doctorName}</strong>
+                          <span>
+                            {doc.specialties[0] ?? "Specialist"}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight
+                        size={15}
+                        color="#334155"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  );
+                })
+              ) : (
+                <p className={styles.emptyNote}>
+                  No doctors match &ldquo;{searchQuery}&rdquo;.
+                </p>
+              )}
+            </div>
+
+            {totalPages > 1 && (
+              <div className={styles.paginationBar} aria-label="Doctor list pagination">
+                <button
+                  type="button"
+                  className={styles.pageBtn}
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={
+                      n === safePage ? styles.pageBtnActive : styles.pageBtn
+                    }
+                    onClick={() => setPage(n)}
+                  >
+                    {n}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={styles.pageBtn}
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </div>
         </aside>
 
-        {/* Center Column (5 cols): Select Center, Date & Time */}
-        <section className={styles.centerPanel} aria-label="Select Center, Date and Time">
-          <div className={styles.panelHead}>
-            <span className={styles.panelHeadTitle}>
-              <CalendarCheck size={17} aria-hidden="true" />
-              <span>Book Appointment – Select Center, Date &amp; Time</span>
-            </span>
-
-            <div className={styles.modeToggle}>
-              <Link
-                href={buildHref({ mode: "center", time: "" })}
-                className={mode === "center" ? styles.modeBtnActive : styles.modeBtn}
-              >
-                By Center
-              </Link>
-              <Link
-                href={buildHref({ mode: "time", time: selectedTime || "09:00" })}
-                className={mode === "time" ? styles.modeBtnActive : styles.modeBtn}
-              >
-                By Time
-              </Link>
+        {/* Center Column (6 cols): Doctor Header + 7-Day Date Strip + Auto-Assigned Slots */}
+        <div className={styles.centerCol}>
+          <section className={styles.docHeaderCard} aria-label="Selected Doctor">
+            <div className={styles.docHeaderLeft}>
+              <div className={styles.docAvatarLg} aria-hidden="true">
+                {initials(doctorName)}
+              </div>
+              <div>
+                <div className={styles.docTitleRow}>
+                  <h1 className={styles.docTitle}>{doctorName}</h1>
+                  <BadgeCheck
+                    size={18}
+                    className={styles.icoBlue}
+                    aria-label="Verified doctor"
+                  />
+                </div>
+                <div className={styles.docSub}>
+                  {primarySpecialty}
+                  {qualifications.length > 0
+                    ? ` (${qualifications.join(", ")})`
+                    : ""}
+                </div>
+                <div className={styles.docMetaStrip}>
+                  <span className={styles.docMetaBadge}>
+                    <Award
+                      size={14}
+                      className={styles.icoGreen}
+                      aria-hidden="true"
+                    />
+                    <span>Experience: {experienceYears}+ Years</span>
+                  </span>
+                  <span className={styles.docMetaBadge}>
+                    <Building2
+                      size={14}
+                      className={styles.icoGreen}
+                      aria-hidden="true"
+                    />
+                    <span>{centers.length} Verified Center(s)</span>
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div className={styles.centerPanelBody}>
-            {/* Step 1: Select Center */}
-            <div className={styles.stepBlock}>
-              <div className={styles.stepLabelRow}>
-                <span className={styles.numCircle}>1</span>
-                <h3>Select Center (Doctor&apos;s Consultation Locations)</h3>
+          <section
+            className={styles.card}
+            aria-label="Choose Appointment Date and Time"
+          >
+            <div className={styles.panelHead}>
+              <h2 className={styles.panelHeadTitle}>
+                <CalendarCheck size={16} aria-hidden="true" />
+                <span>
+                  Choose Appointment Date &amp; Time (Center will be selected
+                  automatically)
+                </span>
+              </h2>
+            </div>
+
+            <div className={styles.cardBody}>
+              {/* 7-Day Horizontal Date Strip + Monthly Calendar Popover */}
+              <div className={styles.dateStripTop}>
+                <span className={styles.dateStripLabel}>
+                  <Calendar
+                    size={15}
+                    className={styles.icoGreen}
+                    aria-hidden="true"
+                  />
+                  <span>Select Date</span>
+                </span>
+
+                <div ref={calRef} className={styles.calToggleWrap}>
+                  <button
+                    type="button"
+                    className={styles.calToggleBtn}
+                    aria-expanded={calOpen}
+                    onClick={() => setCalOpen((v) => !v)}
+                  >
+                    <Calendar size={13} aria-hidden="true" />
+                    <span>Calendar</span>
+                    <ChevronDown size={13} aria-hidden="true" />
+                  </button>
+
+                  {calOpen && (
+                    <div
+                      className={styles.calPopover}
+                      role="dialog"
+                      aria-label="Select appointment month and date"
+                    >
+                      <div className={styles.calPopHead}>
+                        <button
+                          type="button"
+                          className={styles.calNavBtn}
+                          aria-label="Previous month"
+                          onClick={() =>
+                            setCalMonth((prev) =>
+                              prev.month === 0
+                                ? { year: prev.year - 1, month: 11 }
+                                : { year: prev.year, month: prev.month - 1 }
+                            )
+                          }
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <span>{monthTitle}</span>
+                        <button
+                          type="button"
+                          className={styles.calNavBtn}
+                          aria-label="Next month"
+                          onClick={() =>
+                            setCalMonth((prev) =>
+                              prev.month === 11
+                                ? { year: prev.year + 1, month: 0 }
+                                : { year: prev.year, month: prev.month + 1 }
+                            )
+                          }
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+
+                      <div className={styles.calBody}>
+                        <div className={styles.calWeekdays}>
+                          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map(
+                            (w) => (
+                              <span key={w}>{w}</span>
+                            )
+                          )}
+                        </div>
+                        <div className={styles.calGrid}>
+                          {monthCells.map((cell) =>
+                            !cell.inMonth ? (
+                              <span key={cell.iso} />
+                            ) : (
+                              <button
+                                key={cell.iso}
+                                type="button"
+                                disabled={cell.isPast}
+                                className={
+                                  cell.iso === selectedDate
+                                    ? styles.calDayActive
+                                    : cell.isPast
+                                      ? styles.calDayMuted
+                                      : styles.calDay
+                                }
+                                onClick={() => {
+                                  setCalOpen(false);
+                                  setWeekStart(addDaysUTC(cell.iso, -2));
+                                  navigateSchedule({ date: cell.iso });
+                                }}
+                              >
+                                {cell.day}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {centers.length === 0 ? (
-                <p className={styles.emptyNote}>
-                  No consultation centers confirmed for this date. Try another date on the calendar.
-                </p>
-              ) : (
-                <div className={styles.centersRow}>
-                  {centers.map((c) => {
-                    const isSelected = c.centerRef === centerRef;
+              <div className={styles.dateStripRow}>
+                <button
+                  type="button"
+                  className={styles.weekArrowBtn}
+                  onClick={() => setWeekStart((w) => addDaysUTC(w, -7))}
+                  aria-label="Previous 7 days"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                <div className={styles.dateTilesGrid}>
+                  {weekDates.map((d) => {
+                    const active = d.iso === selectedDate;
                     return (
-                      <Link
-                        key={c.centerRef}
-                        href={buildHref({
-                          mode: "center",
-                          centerRef: c.centerRef,
-                          centerSlug: c.centerSlug,
-                          slot: "",
-                        })}
-                        className={isSelected ? styles.centerBoxActive : styles.centerBox}
+                      <button
+                        key={d.iso}
+                        type="button"
+                        className={active ? styles.dateTileActive : styles.dateTile}
+                        onClick={() => navigateSchedule({ date: d.iso })}
                       >
-                        <span className={isSelected ? styles.radioChecked : styles.radioEmpty} aria-hidden="true">
-                          {isSelected && <Check size={11} strokeWidth={3} />}
+                        <span
+                          className={`${styles.tileDay} ${
+                            !active && d.isSunday ? styles.tileSun : ""
+                          }`}
+                        >
+                          {d.dayName}
                         </span>
-                        <div className={styles.centerBoxThumb} aria-hidden="true">
-                          <Building2 size={18} />
-                        </div>
-                        <div className={styles.centerBoxMeta}>
-                          <strong>{c.centerName}</strong>
-                          <span>
-                            <MapPin size={11} className={styles.icoGreen} aria-hidden="true" />
-                            <span>{c.pinCode}</span>
-                          </span>
-                        </div>
-                      </Link>
+                        <span className={styles.tileDate}>{d.dateLabel}</span>
+                        {d.isToday && (
+                          <span className={styles.tileToday}>(Today)</span>
+                        )}
+                      </button>
                     );
                   })}
                 </div>
-              )}
-            </div>
 
-            {/* Step 2 & Step 3 Split Row */}
-            <div className={styles.dateSlotSplit}>
-              {/* Step 2: Calendar */}
-              <div>
-                <div className={styles.stepLabelRow}>
-                  <span className={styles.numCircle}>2</span>
-                  <h3>Select Appointment Date</h3>
-                </div>
-
-                <div className={styles.calendarBox}>
-                  <div className={styles.calHeader}>
-                    <button
-                      type="button"
-                      className={styles.calNavBtn}
-                      aria-label="Previous month"
-                      onClick={() => shiftMonth(-1)}
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <span>{monthLabel}</span>
-                    <button
-                      type="button"
-                      className={styles.calNavBtn}
-                      aria-label="Next month"
-                      onClick={() => shiftMonth(1)}
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-
-                  <div className={styles.calWeekdays}>
-                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-                      <span key={d}>{d}</span>
-                    ))}
-                  </div>
-
-                  <div className={styles.calGrid}>
-                    {calendarDays.map((cell) => {
-                      if (!cell.dayNum) {
-                        return <span key={cell.key} className={styles.calPad} />;
-                      }
-                      if (!cell.isAvailable) {
-                        return (
-                          <span key={cell.key} className={styles.calDisabled}>
-                            {cell.dayNum}
-                          </span>
-                        );
-                      }
-                      return (
-                        <button
-                          key={cell.key}
-                          type="button"
-                          className={cell.isSelected ? styles.calSelected : styles.calAvailable}
-                          onClick={() =>
-                            router.push(buildHref({ date: cell.iso, slot: "" }))
-                          }
-                        >
-                          {cell.dayNum}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className={styles.calLegend}>
-                    <span>
-                      <i className={styles.legSelected} /> Selected Date
-                    </span>
-                    <span>
-                      <i className={styles.legAvail} /> Available
-                    </span>
-                    <span>
-                      <i className={styles.legUnavail} /> Not Available
-                    </span>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  className={styles.weekArrowBtn}
+                  onClick={() => setWeekStart((w) => addDaysUTC(w, 7))}
+                  aria-label="Next 7 days"
+                >
+                  <ChevronRight size={14} />
+                </button>
               </div>
 
-              {/* Step 3: Time Slots */}
-              <div>
-                <div className={styles.stepLabelRow}>
-                  <span className={styles.numCircle}>3</span>
-                  <div>
-                    <h3>Select Time Slot</h3>
-                    <small className={styles.dateSub}>
-                      ({formatDisplayDate(selectedDate)})
-                    </small>
-                  </div>
-                </div>
+              {/* Sub-header & Auto-assigned badge */}
+              <div className={styles.slotsHeaderRow}>
+                <span className={styles.slotsHeading}>
+                  <MapPin
+                    size={15}
+                    className={styles.icoGreen}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Available Time Slots for {formatDisplayDate(selectedDate)}
+                  </span>
+                </span>
+                <span className={styles.autoBadge}>
+                  <Zap
+                    size={12}
+                    className={styles.icoAmber}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Center is auto-assigned based on doctor&apos;s schedule
+                  </span>
+                </span>
+              </div>
 
-                {mode === "time" ? (
-                  <div className={styles.timeFirstBox}>
-                    <form method="get" className={styles.timeFirstForm}>
-                      <input type="hidden" name="date" value={selectedDate} />
-                      <input type="hidden" name="mode" value="time" />
-                      {validReschedule && (
-                        <>
-                          <input type="hidden" name="reschedule" value={rescheduleRef} />
-                          <input type="hidden" name="version" value={rescheduleVersion} />
-                        </>
-                      )}
-                      <label htmlFor="tf-time">Local starting time</label>
-                      <div className={styles.timeFirstRow}>
-                        <input
-                          id="tf-time"
-                          type="time"
-                          name="time"
-                          defaultValue={selectedTime || "09:00"}
-                          step={300}
+              {/* Morning / Afternoon / Evening Rows */}
+              <div className={styles.periodGroups}>
+                {periodGroups.map((group) => (
+                  <div key={group.key} className={styles.periodRow}>
+                    <div className={styles.periodLabel}>
+                      {group.key === "morning" && (
+                        <Sun
+                          size={18}
+                          className={styles.icoAmber}
+                          aria-hidden="true"
                         />
-                        <button type="submit" className={styles.timeGoBtn}>
-                          Find Centers
-                        </button>
+                      )}
+                      {group.key === "afternoon" && (
+                        <Sunrise
+                          size={18}
+                          className={styles.icoAmber}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {group.key === "evening" && (
+                        <Moon
+                          size={18}
+                          className={styles.icoGreen}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div>
+                        <strong>{group.label}</strong>
+                        <span>({group.range})</span>
                       </div>
-                    </form>
+                    </div>
 
-                    {timeChoices.length === 0 ? (
-                      <p className={styles.emptyNote}>
-                        No verified centers available at {selectedTime || "this time"}.
-                      </p>
-                    ) : (
-                      <div className={styles.timeChoicesList}>
-                        {timeChoices.map((tc) => (
-                          <Link
-                            key={tc.centerRef + tc.startAt}
-                            href={buildHref({
-                              mode: "time",
-                              time: selectedTime,
-                              slot: tc.startAt,
-                              choice: tc.centerRef,
-                            })}
-                            className={
-                              selectedSlotStartAt === tc.startAt && centerRef === tc.centerRef
-                                ? styles.slotPillActive
-                                : styles.slotPill
-                            }
-                          >
-                            <span>{tc.centerName}</span>
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ) : !centerRef ? (
-                  <p className={styles.emptyNote}>
-                    Select a center above to view live consultation slots for {formatDisplayDate(selectedDate)}.
-                  </p>
-                ) : slotGroups.length === 0 ? (
-                  <p className={styles.emptyNote}>
-                    No scheduled consultation window is confirmed for this date ({timeZone || "local time"}).
-                  </p>
-                ) : (
-                  <div className={styles.slotGroups}>
-                    {slotGroups.map((g) => (
-                      <div key={g.key} className={styles.slotGroup}>
-                        <div className={styles.slotGroupHead}>
-                          {g.icon === "moon" ? (
-                            <Moon size={14} className={styles.icoGreen} aria-hidden="true" />
-                          ) : (
-                            <Sun size={14} className={styles.icoAmber} aria-hidden="true" />
-                          )}
-                          <span>{g.title}</span>
-                        </div>
-                        <div className={styles.slotGrid}>
-                          {g.items.map((slot) => {
-                            const active = selectedSlotStartAt === slot.startAt;
-                            if (!slot.bookable) {
-                              return (
-                                <span key={slot.startAt} className={styles.slotDisabled}>
-                                  {slot.startLocal}
+                    <div className={styles.slotGrid}>
+                      {group.items.length > 0 ? (
+                        group.items.map((slot) => {
+                          const isSelected =
+                            slot.startAt === selectedSlotStartAt &&
+                            slot.centerRef === (activeCenterRef || centerRef);
+                          return (
+                            <button
+                              key={`${slot.centerRef}-${slot.startAt}`}
+                              type="button"
+                              disabled={!slot.bookable}
+                              className={
+                                isSelected ? styles.slotBtnActive : styles.slotBtn
+                              }
+                              onClick={() =>
+                                navigateSchedule({
+                                  date: selectedDate,
+                                  centerRef: slot.centerRef,
+                                  slot: slot.startAt,
+                                })
+                              }
+                            >
+                              {isSelected && (
+                                <span className={styles.slotCheck} aria-hidden="true">
+                                  <Check size={10} />
                                 </span>
-                              );
-                            }
-                            return (
-                              <Link
-                                key={slot.startAt}
-                                href={buildHref({ slot: slot.startAt }) + "#booking-summary"}
-                                className={active ? styles.slotPillActive : styles.slotPill}
+                              )}
+                              <span className={styles.slotTime}>
+                                {format12Hour(slot.startLocal)}
+                              </span>
+                              <span
+                                className={styles.slotCenter}
+                                title={slot.centerName}
                               >
-                                <span>{slot.startLocal}</span>
-                                {active && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-                              </Link>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
+                                <Building2 size={11} aria-hidden="true" />
+                                <span className={styles.slotCenterText}>
+                                  {slot.centerName}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <p className={styles.emptyNote}>
+                          No slots published in this window.
+                        </p>
+                      )}
+                    </div>
                   </div>
-                )}
+                ))}
+              </div>
+
+              <div className={styles.infoBanner}>
+                <Info
+                  size={16}
+                  className={styles.icoAmber}
+                  aria-hidden="true"
+                />
+                <span>
+                  <strong>Note:</strong> Center will be automatically selected
+                  based on the doctor&apos;s schedule for the chosen date and
+                  time. No need to select a center manually.
+                </span>
               </div>
             </div>
+          </section>
+        </div>
 
-            {/* Bottom Policy Note */}
-            <div className={styles.policyNote}>
-              <Info size={15} className={styles.icoAmber} aria-hidden="true" />
-              <span>
-                <strong>Note:</strong> Consultation fee and contribution are as per CareGanga Foundation policy. Available times are advisory until reservation is confirmed.
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* Right Column (4 cols): Appointment Summary */}
-        <aside id="booking-summary" className={styles.rightPanel} aria-label="Appointment Summary">
+        {/* Right Column (3 cols): Booking Summary & Confirm Appointment & Pay */}
+        <aside
+          id="booking-summary"
+          className={`${styles.card} ${styles.stickyCol}`}
+          aria-label="Booking Summary"
+        >
           <div className={styles.panelHead}>
-            <span className={styles.panelHeadTitle}>
-              <FileText size={17} aria-hidden="true" />
-              <span>Appointment Summary</span>
-            </span>
+            <h2 className={styles.panelHeadTitle}>
+              <FileText size={16} aria-hidden="true" />
+              <span>Booking Summary</span>
+            </h2>
           </div>
 
-          <div className={styles.rightPanelBody}>
-            <div className={styles.summaryDocRow}>
-              <div className={styles.docAvatar} aria-hidden="true">
+          <div className={styles.cardBody}>
+            <div className={styles.summaryDocMini}>
+              <div className={styles.docThumb} aria-hidden="true">
                 {initials(doctorName)}
               </div>
-              <div className={styles.summaryDocMeta}>
+              <div className={styles.docListMeta}>
                 <strong>{doctorName}</strong>
                 <span>{primarySpecialty}</span>
               </div>
             </div>
 
-            <div className={styles.summaryRecap}>
-              <div className={styles.recapRow}>
-                <span className={styles.centerBadge}>Center</span>
-                <div className={styles.recapVal}>
-                  <strong>{selectedCenterName || "Select a center"}</strong>
-                  {selectedCenterAddress && <small>{selectedCenterAddress}</small>}
-                </div>
-              </div>
-
-              <div className={styles.recapRow}>
-                <span className={styles.recapLabel}>
-                  <Calendar size={14} className={styles.icoGreen} aria-hidden="true" />
+            <div className={styles.summaryRows}>
+              <div className={styles.summaryRow}>
+                <span className={styles.summaryLabel}>
+                  <Calendar
+                    size={13}
+                    className={styles.icoGreen}
+                    aria-hidden="true"
+                  />
                   <span>Appointment Date</span>
                 </span>
-                <strong className={styles.recapRight}>
-                  {selectedDate ? formatDisplayDate(selectedDate) : "Choose date"}
-                </strong>
+                <span className={styles.summaryVal}>
+                  {formatDisplayDate(selectedDate)}
+                  {selectedDate === todayStr ? " (Today)" : ""}
+                </span>
               </div>
 
-              <div className={styles.recapRow}>
-                <span className={styles.recapLabel}>
-                  <Clock size={14} className={styles.icoGreen} aria-hidden="true" />
-                  <span>Time Slot</span>
+              <div className={styles.summaryRow}>
+                <span className={styles.summaryLabel}>
+                  <Clock
+                    size={13}
+                    className={styles.icoGreen}
+                    aria-hidden="true"
+                  />
+                  <span>Appointment Time</span>
                 </span>
-                <strong className={styles.recapRight}>
+                <span className={styles.summaryVal}>
                   {selectedSlotLabel || "Select a slot"}
-                </strong>
+                </span>
+              </div>
+
+              <div className={styles.summaryRow}>
+                <span className={styles.summaryLabel}>
+                  <Building2
+                    size={13}
+                    className={styles.icoGreen}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Consultation Center
+                    <span className={styles.autoSelectedTag}>
+                      (Auto Selected)
+                    </span>
+                  </span>
+                </span>
+              </div>
+
+              <div className={styles.centerSummaryCard}>
+                <div className={styles.docThumb} style={{ width: 38, height: 38 }} aria-hidden="true">
+                  <Building2 size={16} />
+                </div>
+                <div className={styles.docListMeta}>
+                  <strong>{selectedCenterName || "Select a slot"}</strong>
+                  {selectedCenterAddress && (
+                    <span style={{ whiteSpace: "normal" }}>
+                      {selectedCenterAddress}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Consultation Fee & Contribution Box */}
+            {/* Consultation Fee & Contribution */}
             <div className={styles.feeBox}>
-              <div className={styles.feeBoxHead}>
-                <Coins size={15} className={styles.icoAmber} aria-hidden="true" />
+              <div className={styles.feeHead}>
+                <Coins
+                  size={15}
+                  className={styles.icoAmber}
+                  aria-hidden="true"
+                />
                 <span>Consultation Fee &amp; Contribution</span>
               </div>
 
               <div className={styles.feeRow}>
                 <span>Consultation Fee (Actual)</span>
                 <strong>
-                  {approvedFeeMinor !== null ? formatINR(approvedFeeMinor) : "Select center"}
+                  {approvedFeeMinor !== null ? formatINR(approvedFeeMinor) : "—"}
                 </strong>
               </div>
+
               <div className={styles.feeRow}>
                 <span>CareGanga Contribution</span>
                 <strong className={styles.feeGreen}>
-                  {contributionMinor > 0 ? `- ${formatINR(contributionMinor)}` : contributionText}
+                  {contributionMinor > 0
+                    ? `- ${formatINR(contributionMinor)}`
+                    : contributionText}
                 </strong>
               </div>
+
               <div className={styles.feeTotalRow}>
                 <span>Your Payable Amount</span>
-                <strong>
-                  {payableMinor !== null ? formatINR(payableMinor) : "—"}
-                </strong>
+                <strong>{payableLabel}</strong>
               </div>
             </div>
 
-            {/* Existing Live Hold / Confirm / Reschedule Action */}
-            <div className={styles.actionSlot}>
-              {hasActiveSelection && !validReschedule && (
+            {validReschedule ? (
+              <div>{children}</div>
+            ) : (
+              <>
                 <button
                   type="button"
-                  className="primary"
-                  style={{
-                    width: "100%",
-                    height: 40,
-                    minHeight: 40,
-                    borderRadius: 10,
-                    background: "linear-gradient(90deg, #0B6E31 0%, #085425 100%)",
-                    color: "#FFFFFF",
-                    fontWeight: 800,
-                    fontSize: "0.85rem",
-                    border: "none",
-                    cursor: "pointer",
-                    marginBottom: 8,
-                  }}
+                  className={styles.confirmPayCta}
+                  disabled={!hasActiveSelection}
                   onClick={() => setStep("patient")}
                 >
-                  Proceed to Patient Details &amp; Registration →
+                  <CreditCard size={16} aria-hidden="true" />
+                  <span>
+                    {hasActiveSelection
+                      ? `Confirm Appointment & Pay ${payableLabel}`
+                      : "Select a Time Slot to Continue"}
+                  </span>
+                  <ArrowRight size={15} aria-hidden="true" />
                 </button>
-              )}
-              {children}
-              {!hasActiveSelection && (
-                <p className={styles.signInHint}>
-                  <Link href={patientHref}>Sign in or register as a patient</Link> before reserving. Availability may change until the reservation is accepted.
-                </p>
-              )}
-            </div>
 
-            {/* Bottom 3 Trust Badges */}
-            <div className={styles.trustRow}>
-              <div className={styles.trustItem}>
-                <ShieldCheck size={16} className={styles.icoGreen} aria-hidden="true" />
-                <span>Verified Booking</span>
-              </div>
-              <div className={styles.trustItem}>
-                <Zap size={16} className={styles.icoGreen} aria-hidden="true" />
-                <span>Instant Confirmation</span>
-              </div>
-              <div className={styles.trustItem}>
-                <Mail size={16} className={styles.icoGreen} aria-hidden="true" />
-                <span>Reminder (SMS/Email)</span>
-              </div>
-            </div>
+                {!hasActiveSelection && (
+                  <p className={styles.signInHint}>
+                    Select an available Morning, Afternoon, or Evening slot to
+                    auto-assign the center and proceed.{" "}
+                    <Link href={patientHref}>Sign in or register</Link> anytime
+                    for faster booking.
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </aside>
       </div>

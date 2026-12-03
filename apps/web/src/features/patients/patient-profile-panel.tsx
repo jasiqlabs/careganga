@@ -1,10 +1,30 @@
 "use client";
+import Link from "next/link";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {
+ CalendarCheck,
+ Eye,
+ EyeOff,
+ FileText,
+ FlaskConical,
+ Layers,
+ Lock,
+ LogIn,
+ Monitor,
+ Phone,
+ Pill,
+ ShieldCheck,
+ ShieldPlus,
+ TrendingUp,
+ UserPlus,
+ Users,
+} from "lucide-react";
 import {MyConsultationHistory} from "../appointments/my-consultation-history";
 import {MyLabReports} from "../diagnostics/my-lab-reports";
 import {PatientPrivateFilesPanel} from "./patient-private-files-panel";
 import {PatientPartnerClaims} from "./patient-partner-claims";
 import {PatientPrivateDetailsPanel} from "./patient-private-details-panel";
+import authStyles from "./patient-portal-auth.module.css";
 
 type Profile={virtualPatientId:string;firstName:string;lastName:string;
  dateOfBirth:string|null;profileStatus:string;version:number;canLinkAnotherAccount?:boolean;
@@ -25,9 +45,12 @@ async function request<T>(path:string,method="GET",body?:Record<string,unknown>)
  }
  return data as T;
 }
-export function PatientProfilePanel(){
+export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [signedIn,setSignedIn]=useState(false);
+ const [showPassword,setShowPassword]=useState(false);
+ const [rememberMe,setRememberMe]=useState(true);
+ const [forgotNotice,setForgotNotice]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null);
  const [policy,setPolicy]=useState<Consent>({available:false,version:null,text:null});
  const [identifier,setIdentifier]=useState(""),[password,setPassword]=useState("");
@@ -244,7 +267,411 @@ export function PatientProfilePanel(){
    setMessage("Show this one-time code with a valid identity document to assigned healthcare-center staff. The code expires in 15 minutes.");
   });
  }
- return <section className="cg-public-section cg-health-patient-profile">
+ if(!loading&&!signedIn){
+  return (
+   <div className={authStyles.portalShell}>
+    {/* Left Half: Emerald Hero + Golden S-Curve Wave */}
+    <section className={authStyles.leftHero} aria-label="CareGanga Patient Health Portal">
+     <svg className={authStyles.waveSvg} viewBox="0 0 80 600" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+       <linearGradient id="cgGoldWave" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#EAB308"/>
+        <stop offset="50%" stopColor="#FDE047"/>
+        <stop offset="100%" stopColor="#CA8A04"/>
+       </linearGradient>
+      </defs>
+      <path d="M 80 0 C 30 160 65 420 12 600 L 80 600 Z" fill="#F0FDF4" opacity="0.96"/>
+      <path d="M 74 0 C 24 160 59 420 6 600" fill="none" stroke="url(#cgGoldWave)" strokeWidth="6"/>
+     </svg>
+
+     <div className={authStyles.leftTop}>
+      <div className={authStyles.brandHeader}>
+       <div className={authStyles.brandLogoWrap}>
+        <img src="/careganga-mark.png" alt="CareGanga Foundation" className={authStyles.brandMark}/>
+        <div className={authStyles.brandName}>
+         <strong>CareGanga</strong>
+         <span>FOUNDATION · Health · Service · Humanity</span>
+        </div>
+       </div>
+       <span className={authStyles.brandDivider} aria-hidden="true"/>
+       <div className={authStyles.brandTagline}>
+        <strong>Integrated Healthcare Assistance</strong>
+        <span>Book · Consult · Test · Treat · Buy · Care — All in One Platform</span>
+       </div>
+      </div>
+
+      <div>
+       <h1 className={authStyles.heroHeadline}>
+        Patient <span className={authStyles.heroGold}>Health Portal</span>
+       </h1>
+       <p className={authStyles.heroSub}>
+        Create your CareGanga Patient Account or Sign In to book verified doctors, track appointments &amp; access foundation contributions.
+       </p>
+      </div>
+
+      <div className={authStyles.featureGrid}>
+       <div className={authStyles.featureTile}>
+        <CalendarCheck size={20} aria-hidden="true"/>
+        <span>Appointments</span>
+       </div>
+       <div className={authStyles.featureTile}>
+        <Users size={20} aria-hidden="true"/>
+        <span>Verified Doctors</span>
+       </div>
+       <div className={authStyles.featureTile}>
+        <FlaskConical size={20} aria-hidden="true"/>
+        <span>Lab &amp; Diagnostics</span>
+       </div>
+       <div className={authStyles.featureTile}>
+        <Pill size={20} aria-hidden="true"/>
+        <span>Pharmacy Orders</span>
+       </div>
+       <div className={authStyles.featureTile}>
+        <TrendingUp size={20} aria-hidden="true"/>
+        <span>Foundation Support</span>
+       </div>
+       <div className={authStyles.featureTile}>
+        <FileText size={20} aria-hidden="true"/>
+        <span>Health Records</span>
+       </div>
+      </div>
+     </div>
+
+     <div className={authStyles.clinicBackdrop}>
+      <img src="/images/health-network-clinic.jpg" alt="CareGanga Partner Healthcare Center" className={authStyles.clinicImg}/>
+     </div>
+    </section>
+
+    {/* Right Half: Floating White Sign-In & Create Account Card */}
+    <section className={authStyles.rightPane} aria-label="Patient Sign In and Registration">
+     <div className={authStyles.authCard}>
+      {returnTo&&(
+       <div className={authStyles.returnBanner}>
+        <span>Continue your selected appointment</span>
+        <Link href={returnTo} className={authStyles.returnLink}>← Return</Link>
+       </div>
+      )}
+
+      <div className={authStyles.cardHeader}>
+       <div className={authStyles.cardIconBox} aria-hidden="true">
+        <ShieldPlus size={22}/>
+       </div>
+       <div>
+        <h2 className={authStyles.cardTitle}>
+         {signupMode?"Create Patient Account":"Patient Login"}
+        </h2>
+        <p className={authStyles.cardSubtitle}>CareGanga Private Patient Health Portal</p>
+       </div>
+      </div>
+
+      <div className={authStyles.modeTabs} role="tablist" aria-label="Account mode">
+       <button
+        type="button"
+        role="tab"
+        aria-selected={!signupMode}
+        className={!signupMode?authStyles.modeTabActive:authStyles.modeTabInactive}
+        onClick={()=>{setSignupMode(false);setMessage("");setForgotNotice(false);}}
+       >
+        Sign In
+       </button>
+       <button
+        type="button"
+        role="tab"
+        aria-selected={signupMode}
+        className={signupMode?authStyles.modeTabActive:authStyles.modeTabInactive}
+        onClick={()=>{setSignupMode(true);setMessage("");setForgotNotice(false);}}
+       >
+        Create Account
+       </button>
+      </div>
+
+      {!!message&&(
+       <p
+        role="alert"
+        aria-live="polite"
+        className={message.includes("created")||message.includes("requested")||message.includes("Signed")?authStyles.statusSuccess:authStyles.statusMsg}
+       >
+        {message}
+       </p>
+      )}
+
+      {signupMode?(
+       <form
+        className={authStyles.formStack}
+        onSubmit={e=>{e.preventDefault();void createAccount();}}
+       >
+        <div className={authStyles.formGrid2}>
+         <div className={authStyles.field}>
+          <label className={authStyles.fieldLabel} htmlFor="cg-signup-first">
+           <span>First Name</span><span className={authStyles.reqStar}>*</span>
+          </label>
+          <input
+           id="cg-signup-first"
+           className={authStyles.compactInput}
+           required
+           value={signupFirst}
+           maxLength={100}
+           autoComplete="given-name"
+           placeholder="Enter first name"
+           onChange={e=>setSignupFirst(e.target.value)}
+          />
+         </div>
+
+         <div className={authStyles.field}>
+          <label className={authStyles.fieldLabel} htmlFor="cg-signup-last">
+           <span>Last Name</span><span className={authStyles.reqStar}>*</span>
+          </label>
+          <input
+           id="cg-signup-last"
+           className={authStyles.compactInput}
+           required
+           value={signupLast}
+           maxLength={100}
+           autoComplete="family-name"
+           placeholder="Enter last name"
+           onChange={e=>setSignupLast(e.target.value)}
+          />
+         </div>
+        </div>
+
+        <div className={authStyles.field}>
+         <label className={authStyles.fieldLabel} htmlFor="cg-signup-mobile">
+          <Phone size={12} className={authStyles.icoGreen} aria-hidden="true"/>
+          <span>Registered Mobile Number (10 digits)</span><span className={authStyles.reqStar}>*</span>
+         </label>
+         <div className={authStyles.inputWrap}>
+          <input
+           id="cg-signup-mobile"
+           className={authStyles.compactInput}
+           required
+           inputMode="numeric"
+           pattern="[6-9][0-9]{9}"
+           value={signupMobile}
+           maxLength={10}
+           autoComplete="tel"
+           placeholder="10-digit mobile number"
+           onChange={e=>{setSignupMobile(e.target.value);setSignupRequestedMobile("");setSignupCode("");}}
+          />
+          <button
+           type="button"
+           className={authStyles.sendCodeBtn}
+           disabled={busy||!/^[6-9][0-9]{9}$/.test(signupMobile)}
+           onClick={()=>void requestSignupCode()}
+          >
+           {busy?"Sending…":signupRequestedMobile===signupMobile.trim()?"Resend":"Send Code"}
+          </button>
+         </div>
+        </div>
+
+        {!!signupRequestedMobile&&signupRequestedMobile===signupMobile.trim()&&(
+         <div className={authStyles.field}>
+          <label className={authStyles.fieldLabel} htmlFor="cg-signup-otp">
+           <span>Verification Code Received (OTP)</span><span className={authStyles.reqStar}>*</span>
+          </label>
+          <input
+           id="cg-signup-otp"
+           className={authStyles.compactInput}
+           type="text"
+           required
+           inputMode="numeric"
+           pattern="[0-9]{4,10}"
+           maxLength={10}
+           autoComplete="one-time-code"
+           placeholder="Enter OTP code"
+           value={signupCode}
+           onChange={e=>setSignupCode(e.target.value)}
+          />
+         </div>
+        )}
+
+        <div className={authStyles.formGrid2}>
+         <div className={authStyles.field}>
+          <label className={authStyles.fieldLabel} htmlFor="cg-signup-email">
+           <span>Email (optional)</span>
+          </label>
+          <input
+           id="cg-signup-email"
+           className={authStyles.compactInput}
+           type="email"
+           value={signupEmail}
+           maxLength={254}
+           autoComplete="email"
+           placeholder="Enter email"
+           onChange={e=>setSignupEmail(e.target.value)}
+          />
+         </div>
+
+         <div className={authStyles.field}>
+          <label className={authStyles.fieldLabel} htmlFor="cg-signup-pass">
+           <span>Password (min 8 chars)</span><span className={authStyles.reqStar}>*</span>
+          </label>
+          <div className={authStyles.inputWrap}>
+           <input
+            id="cg-signup-pass"
+            className={authStyles.compactInput}
+            style={{paddingRight:34}}
+            type={showPassword?"text":"password"}
+            required
+            minLength={8}
+            maxLength={1024}
+            autoComplete="new-password"
+            placeholder="Choose password"
+            value={signupPassword}
+            onChange={e=>setSignupPassword(e.target.value)}
+           />
+           <button
+            type="button"
+            className={authStyles.eyeBtn}
+            aria-label={showPassword?"Hide password":"Show password"}
+            onClick={()=>setShowPassword(v=>!v)}
+           >
+            {showPassword?<EyeOff size={15}/>:<Eye size={15}/>}
+           </button>
+          </div>
+         </div>
+        </div>
+
+        <button
+         type="submit"
+         className={authStyles.primaryCta}
+         disabled={busy||!signupFirst.trim()||!signupLast.trim()||
+          !/^[6-9][0-9]{9}$/.test(signupMobile)||signupPassword.length<8||
+          signupRequestedMobile!==signupMobile.trim()||!/^[0-9]{4,10}$/.test(signupCode)}
+        >
+         <UserPlus size={16} aria-hidden="true"/>
+         <span>{busy?"Creating Account…":"Create Patient Account"}</span>
+        </button>
+
+        <button
+         type="button"
+         className={authStyles.switchLinkBtn}
+         disabled={busy}
+         onClick={()=>{setSignupPassword("");setSignupCode("");setSignupMode(false);}}
+        >
+         Already registered? Sign in
+        </button>
+       </form>
+      ):(
+       <form
+        className={authStyles.formStack}
+        onSubmit={e=>{e.preventDefault();void login();}}
+       >
+        <div className={authStyles.field}>
+         <label className={authStyles.fieldLabel} htmlFor="cg-login-id">
+          <Phone size={12} className={authStyles.icoGreen} aria-hidden="true"/>
+          <span>Registered Mobile Number or Email</span><span className={authStyles.reqStar}>*</span>
+         </label>
+         <input
+          id="cg-login-id"
+          className={authStyles.compactInput}
+          type="text"
+          autoComplete="username"
+          required
+          value={identifier}
+          placeholder="Enter 10-digit mobile number or email"
+          onChange={e=>setIdentifier(e.target.value)}
+          maxLength={254}
+         />
+        </div>
+
+        <div className={authStyles.field}>
+         <label className={authStyles.fieldLabel} htmlFor="cg-login-pass">
+          <Lock size={12} className={authStyles.icoGreen} aria-hidden="true"/>
+          <span>Password</span><span className={authStyles.reqStar}>*</span>
+         </label>
+         <div className={authStyles.inputWrap}>
+          <input
+           id="cg-login-pass"
+           className={authStyles.compactInput}
+           style={{paddingRight:34}}
+           type={showPassword?"text":"password"}
+           autoComplete="current-password"
+           required
+           placeholder="Enter password"
+           value={password}
+           onChange={e=>setPassword(e.target.value)}
+          />
+          <button
+           type="button"
+           className={authStyles.eyeBtn}
+           aria-label={showPassword?"Hide password":"Show password"}
+           onClick={()=>setShowPassword(v=>!v)}
+          >
+           {showPassword?<EyeOff size={15}/>:<Eye size={15}/>}
+          </button>
+         </div>
+        </div>
+
+        <div className={authStyles.optionsRow}>
+         <label className={authStyles.rememberLabel}>
+          <input
+           type="checkbox"
+           checked={rememberMe}
+           onChange={e=>setRememberMe(e.target.checked)}
+          />
+          <span>Remember Me</span>
+         </label>
+         <button
+          type="button"
+          className={authStyles.forgotBtn}
+          onClick={()=>setForgotNotice(v=>!v)}
+         >
+          Forgot Password?
+         </button>
+        </div>
+
+        {forgotNotice&&(
+         <p className={authStyles.statusSuccess} role="status">
+          Password reset is managed by CareGanga Support or center reception. Please{" "}
+          <Link href="/contact" style={{color:"#0B6E31",fontWeight:700}}>contact support</Link>{" "}
+          if you cannot sign in.
+         </p>
+        )}
+
+        <button
+         disabled={busy||!identifier.trim()||!password}
+         type="submit"
+         className={authStyles.primaryCta}
+        >
+         <LogIn size={16} aria-hidden="true"/>
+         <span>{busy?"Signing In…":"Sign In & Continue"}</span>
+        </button>
+
+        <button
+         type="button"
+         className={authStyles.switchLinkBtn}
+         disabled={busy}
+         onClick={()=>{setPassword("");setSignupMode(true);}}
+        >
+         New patient? Create a CareGanga account
+        </button>
+       </form>
+      )}
+
+      <div className={authStyles.trustStrip}>
+       <div className={authStyles.trustItem}>
+        <ShieldCheck size={16} className={authStyles.icoGreen} aria-hidden="true"/>
+        <span>Secure Login</span>
+       </div>
+       <div className={authStyles.trustItem}>
+        <Layers size={16} className={authStyles.icoGreen} aria-hidden="true"/>
+        <span>Private Virtual ID</span>
+       </div>
+       <div className={authStyles.trustItem}>
+        <Monitor size={16} className={authStyles.icoGreen} aria-hidden="true"/>
+        <span>Patient Dashboard</span>
+       </div>
+      </div>
+     </div>
+    </section>
+   </div>
+  );
+ }
+ return <section className="cg-public-section cg-health-patient-profile" style={{maxWidth:960,margin:"0 auto",padding:"18px 16px"}}>
+  {returnTo&&<div style={{background:"#ECFDF5",border:"1px solid #A7F3D0",borderRadius:12,padding:"12px 16px",marginBottom:16,display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:10}}>
+   <div><strong>Continue your appointment</strong><p style={{margin:"2px 0 0",fontSize:"0.85rem"}}>Return to your selected doctor &amp; time slot to complete your booking.</p></div>
+   <Link className="cg-health-link-action primary" href={returnTo}>Return to selected appointment</Link>
+  </div>}
   <p className="cg-eyebrow">CareGanga · Private patient information</p>
   <h1>My patient profile</h1>
   <p>Create a patient account or use your registered CareGanga password account. Your Virtual Patient ID is

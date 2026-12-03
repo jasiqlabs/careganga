@@ -991,7 +991,7 @@ export function PatientRegistrationStep(p: PatientRegistrationStepProps) {
             )}
           </div>
 
-          <div className={styles.cardBody}>
+          <div className={styles.centerScrollBody}>
             {!loadingProfile && !signedIn && (
               <div className={styles.authBanner} role="status">
                 <span>

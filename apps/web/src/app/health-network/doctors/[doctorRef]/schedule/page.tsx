@@ -1,7 +1,11 @@
 import { HealthcarePublicChrome } from "../../../../../shared/healthcare-public-chrome";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { publicDoctor } from "../../../../../features/health-network/public-directory-source";
+import {
+  directory,
+  publicDoctor,
+  type PublicDoctor,
+} from "../../../../../features/health-network/public-directory-source";
 import { currentConsultationBenefits } from "../../../../../features/healthcare-assistance/public-consultation-benefits";
 import { PatientBookingAction } from "../../../../../features/appointments/patient-booking-action";
 import { PatientRescheduleAction } from "../../../../../features/appointments/patient-reschedule-action";
@@ -183,12 +187,13 @@ export default async function DoctorSchedulePreview({ params, searchParams }: Pr
       ? query.date
       : todayStr;
 
-  const [doctor, benefits, rawOptions] = await Promise.all([
+  const [doctor, benefits, rawOptions, doctorsDir] = await Promise.all([
     publicDoctor(doctorRef),
     currentConsultationBenefits({ doctorRef }),
     source<Options>(
       "doctor/" + encodeURIComponent(doctorRef) + "/center-options?date=" + encodeURIComponent(date)
     ),
+    directory<PublicDoctor>("doctors", new URLSearchParams()),
   ]);
 
   if (!doctor) notFound();
@@ -265,6 +270,74 @@ export default async function DoctorSchedulePreview({ params, searchParams }: Pr
     )
       ? rawSelected
       : null;
+
+  const allCenterDailyResults = options
+    ? await Promise.all(
+        options.centers.map(async (c) => {
+          const d = await source<Daily>(
+            "center-first?doctorRef=" +
+              encodeURIComponent(doctorRef) +
+              "&centerRef=" +
+              encodeURIComponent(c.centerRef) +
+              "&date=" +
+              encodeURIComponent(date)
+          );
+          if (!d || d.day !== date || !Array.isArray(d.slots)) return [];
+          return d.slots.map((s) => ({
+            centerRef: c.centerRef,
+            centerSlug: c.centerSlug,
+            centerName: c.centerName,
+            centerAddress: `${c.address}, ${c.pinCode}`,
+            timeZone: d.timeZone || c.timeZone || "Asia/Kolkata",
+            startAt: s.startAt,
+            endAt: s.endAt,
+            startLocal: s.startLocal,
+            endLocal: s.endLocal,
+            bookable: s.bookable,
+            consultationFeeMinor: d.consultationFeeMinor ?? c.consultationFeeMinor,
+            consultationFeeVersion: d.consultationFeeVersion ?? null,
+          }));
+        })
+      )
+    : [];
+
+  const autoAssignedSlots = allCenterDailyResults
+    .flat()
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+
+  const seenDocs = new Set<string>();
+  const doctorsList: Array<{
+    doctorRef: string;
+    doctorName: string;
+    specialties: string[];
+    qualifications: string[];
+    experienceYears: number;
+    centerName: string;
+  }> = [];
+  if (doctorsDir.state === "READY") {
+    for (const item of doctorsDir.items as PublicDoctor[]) {
+      if (seenDocs.has(item.doctorRef)) continue;
+      seenDocs.add(item.doctorRef);
+      doctorsList.push({
+        doctorRef: item.doctorRef,
+        doctorName: item.doctorName,
+        specialties: item.specialties,
+        qualifications: item.qualifications,
+        experienceYears: item.experienceYears,
+        centerName: item.centerName,
+      });
+    }
+  }
+  if (!seenDocs.has(doctorRef)) {
+    doctorsList.unshift({
+      doctorRef,
+      doctorName: doctor.doctorName,
+      specialties: doctor.specialties,
+      qualifications: doctor.qualifications,
+      experienceYears: doctor.experienceYears,
+      centerName: options?.centers[0]?.centerName ?? "",
+    });
+  }
 
   const rawAlternatives =
     mode === "time" && date && time
@@ -478,6 +551,8 @@ export default async function DoctorSchedulePreview({ params, searchParams }: Pr
           activeEndAt={active?.endAt ?? ""}
           activeFeeMinor={active?.feeMinor ?? ""}
           activeFeeVersion={active?.feeVersion ?? 0}
+          doctorsList={doctorsList}
+          autoAssignedSlots={autoAssignedSlots}
         >
           {active ? (
             validReschedule ? (

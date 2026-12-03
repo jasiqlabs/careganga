@@ -169,14 +169,54 @@
 /* 3-Column Grid */
 .grid3 {
   display: grid;
-  grid-template-columns: minmax(250px, 3fr) minmax(380px, 5.5fr) minmax(270px, 3.5fr);
+  grid-template-columns: minmax(250px, 3fr) minmax(0, 6fr) minmax(260px, 3fr);
   gap: 14px;
   align-items: start;
+}
+
+@media (min-width: 1121px) {
+  .grid3 {
+    height: calc(100vh - 11.5rem);
+    min-height: 460px;
+    overflow: hidden;
+    align-items: stretch;
+  }
+
+  .card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cardBody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow-y: auto;
+  }
+
+  .centerScrollBody {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: grid;
+    gap: 10px;
+    align-content: start;
+  }
 }
 
 @media (max-width: 1120px) {
   .grid3 {
     grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
+  }
+
+  .centerScrollBody {
+    padding: 14px;
+    display: grid;
+    gap: 12px;
   }
 }
 
@@ -494,11 +534,11 @@
 
 .formGrid3 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(195px, 1.45fr) minmax(130px, 1fr) minmax(135px, 1fr);
   gap: 10px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .formGrid2,
   .formGrid3 {
     grid-template-columns: 1fr;
@@ -522,10 +562,10 @@
 }
 
 .compactInput {
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 34px !important;
+  min-height: 34px !important;
   padding: 0 10px !important;
-  font-size: 0.8rem !important;
+  font-size: 0.78rem !important;
   border-radius: 8px !important;
   border: 1px solid #cbd5e1 !important;
   background: #ffffff !important;
@@ -546,9 +586,9 @@
 }
 
 .compactTextarea {
-  min-height: 68px !important;
-  padding: 8px 10px !important;
-  font-size: 0.8rem !important;
+  min-height: 62px !important;
+  padding: 7px 10px !important;
+  font-size: 0.78rem !important;
   border-radius: 8px !important;
   border: 1px solid #cbd5e1 !important;
   background: #ffffff !important;
@@ -559,10 +599,10 @@
 }
 
 .compactSelectWrap :global(.cg-hselect-trigger) {
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 34px !important;
+  min-height: 34px !important;
   padding: 0 10px !important;
-  font-size: 0.8rem !important;
+  font-size: 0.78rem !important;
   border-radius: 8px !important;
   border: 1px solid #cbd5e1 !important;
   background: #ffffff !important;
@@ -570,7 +610,7 @@
 
 .mobileRow {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr);
+  grid-template-columns: 70px minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -678,19 +718,21 @@
 /* Right Column CTAs */
 .primaryCta {
   width: 100%;
-  height: 42px !important;
-  min-height: 42px !important;
-  border-radius: 10px !important;
-  background: linear-gradient(90deg, #0b6e31 0%, #085425 100%) !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, #0b6e31 0%, #074721 100%) !important;
   color: #ffffff !important;
   border: none !important;
-  font-size: 0.85rem !important;
+  font-size: 0.84rem !important;
   font-weight: 800 !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   cursor: pointer;
+  text-decoration: none;
+  box-shadow: 0 3px 8px rgba(11, 110, 49, 0.22);
 }
 
 .primaryCta:hover:not(:disabled) {
