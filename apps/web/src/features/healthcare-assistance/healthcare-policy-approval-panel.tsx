@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {CheckCircle2,Eye,Inbox,Lock,RefreshCw,ShieldCheck,XCircle} from "lucide-react";
 type ReviewCase={caseRef:string;reference:string;title:string;
  status:string;revision:number};
 type Detail={caseRef:string;reference:string;title:string;status:string;
@@ -28,7 +29,8 @@ async function api<T>(path:string,method:"GET"|"POST"="GET",body?:object){
 const cash=(minor:string)=>/^\d{1,11}$/.test(minor)?
  "₹"+(Number(minor)/100).toLocaleString("en-IN",{
   minimumFractionDigits:2,maximumFractionDigits:2}):"Amount unavailable";
-export function HealthcarePolicyApprovalPanel({canReview,canManage,
+
+export function useHealthcarePolicyApproval({canReview,canManage,
  pendingPolicies,onChanged}:Props){
  const [cases,setCases]=useState<ReviewCase[]>([]);
  const [selected,setSelected]=useState<Detail|null>(null);
@@ -98,46 +100,104 @@ export function HealthcarePolicyApprovalPanel({canReview,canManage,
  }
  const ready=pendingPolicies.filter(p=>p.status==="PENDING_APPROVAL"&&
   p.reviewStatus==="PENDING_OWNER"&&p.reviewCaseRef!==null);
- if(!canReview&&!canManage)return null;
- return <section className="form-section" aria-label="Independent protected healthcare contribution approval">
-  <h2>Protected healthcare contribution approval</h2>
-  <p>Full consultation coverage and all pharmacy, nursing and OT benefit
-   policies require a genuine independent protected CG03 reviewer decision
-   followed by separate Foundation owner finalization.
-   A scanner check, ordinary role or a pending request is never approval.</p>
-  {!!error&&<p className="notice error" role="alert">{error}</p>}
-  {!!message&&<p className="notice" role="status">{message}</p>}
-  <label className="field">Current account password for protected action
-   <input autoComplete="current-password" type="password" maxLength={1024}
-    value={password} disabled={busy||unknown}
-    onChange={e=>setPassword(e.target.value)}/>
-  </label>
-  {unknown&&<div className="cg-diagnostics-card" role="alert">
-   <p>Approval action outcome uncertain. Do not create another decision.</p>
-   <button type="button" disabled={busy||!last.current} onClick={()=>{
-    if(last.current)void submit(last.current,true);
-   }}>Retry exact original approval action</button>
-   <button type="button" disabled={busy} onClick={()=>void load().catch(e=>
-    setError(e instanceof Error?e.message:"Review refresh failed."))}>
-    Check current original case history</button>
-  </div>}
-  {canReview&&<div className="cg-diagnostics-card">
-   <h3>Protected reviewer inbox</h3>
-   <button type="button" disabled={busy||unknown} onClick={()=>void load().catch(e=>
-    setError(e instanceof Error?e.message:"Review inbox unavailable."))}>
-    Refresh reviews</button>
-   {cases.length===0?<p>No protected contribution reviews currently visible.</p>:
-    <div className="table-wrap"><table className="role-table">
+ return {
+  canReview,canManage,cases,selected,password,setPassword,remarks,setRemarks,
+  busy,error,setError,message,unknown,last,ready,load,inspect,submit,decide,activate
+ };
+}
+
+export type ApprovalState=ReturnType<typeof useHealthcarePolicyApproval>;
+
+export function HealthcarePolicyReviewerInboxCard({state}:{state:ApprovalState}){
+ const {canReview,cases,busy,unknown,load,inspect,setError}=state;
+ if(!canReview)return null;
+ return <section className="cg17-card" aria-label="Protected reviewer inbox">
+  <div className="cg17-card-header">
+   <h2 className="cg17-card-header-title">
+    <Inbox size={16} aria-hidden="true"/>
+    Protected reviewer inbox
+   </h2>
+   <button type="button" className="cg17-btn-header-ghost" disabled={busy||unknown}
+    onClick={()=>void load().catch(e=>
+     setError(e instanceof Error?e.message:"Review inbox unavailable."))}>
+    <RefreshCw size={13} aria-hidden="true"/> Refresh reviews
+   </button>
+  </div>
+  <div className="cg17-card-body">
+   {cases.length===0?<p className="cg-module-empty" style={{margin:0}}>
+    No protected contribution reviews currently visible.</p>:
+    <div className="cg17-table-wrap"><table className="cg17-table">
      <thead><tr><th>Original reference</th><th>Review state</th><th>Details</th></tr></thead>
      <tbody>{cases.map(c=><tr key={c.caseRef}>
-      <td>{c.reference} · {c.title}</td><td>{c.status.replaceAll("_"," ")}</td>
-      <td><button type="button" disabled={busy||unknown}
-       onClick={()=>void inspect(c.caseRef)}>Inspect original</button></td>
+      <td>{c.reference} · {c.title}</td>
+      <td>
+       <span className={`cg17-badge ${
+        c.status==="APPROVED"||c.status==="COMPLETED"?"cg17-badge--green":
+        ["SUBMITTED","IN_REVIEW","PENDING_OWNER"].includes(c.status)?"cg17-badge--yellow":
+        "cg17-badge--muted"
+       }`}>
+        {c.status.replaceAll("_"," ")}
+       </span>
+      </td>
+      <td><button type="button" className="cg17-btn-secondary" disabled={busy||unknown}
+       onClick={()=>void inspect(c.caseRef)}>
+       <Eye size={13} aria-hidden="true"/> Inspect original</button></td>
      </tr>)}</tbody>
     </table></div>}
-   {selected&&<form onSubmit={event=>decide("APPROVE",event)}>
-    <h3>Review {selected.reference}</h3>
-    <p>{selected.title}. {selected.source.service} contribution:
+  </div>
+ </section>;
+}
+
+export function HealthcarePolicyApprovalCard({state}:{state:ApprovalState}){
+ const {
+  canReview,canManage,cases,selected,password,setPassword,remarks,setRemarks,
+  busy,error,setError,message,unknown,last,ready,load,submit,decide,activate
+ }=state;
+ if(!canReview&&!canManage)return null;
+ return <section className="cg17-card" aria-label="Independent protected healthcare contribution approval">
+  <div className="cg17-card-header">
+   <h2 className="cg17-card-header-title">
+    <ShieldCheck size={16} aria-hidden="true"/>
+    Protected healthcare contribution approval
+   </h2>
+  </div>
+  <div className="cg17-card-body">
+   <div className="cg17-tint-box">
+    <p style={{margin:0}}>Full consultation coverage and all pharmacy, nursing and OT benefit
+     policies require a genuine independent protected CG03 reviewer decision
+     followed by separate Foundation owner finalization.
+     A scanner check, ordinary role or a pending request is never approval.</p>
+    <div style={{display:"flex",justifyContent:"space-between",fontSize:"0.75rem",fontWeight:600,color:"#0A4D26"}}>
+     <span>Pending review cases: {cases.length}</span>
+     <span>Ready for finalization: {ready.length}</span>
+    </div>
+   </div>
+
+   {!!error&&<p className="notice error" role="alert">{error}</p>}
+   {!!message&&<p className="notice" role="status">{message}</p>}
+
+   <label className="field">
+    <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}>
+     <Lock size={13} aria-hidden="true"/> Current account password for protected action
+    </span>
+    <input autoComplete="new-password" type="password" maxLength={1024}
+     value={password} disabled={busy||unknown}
+     onChange={e=>setPassword(e.target.value)}/>
+   </label>
+
+   {unknown&&<div className="cg17-tint-box" role="alert">
+    <p style={{margin:0}}>Approval action outcome uncertain. Do not create another decision.</p>
+    <button type="button" className="cg17-btn-primary" disabled={busy||!last.current} onClick={()=>{
+     if(last.current)void submit(last.current,true);
+    }}>Retry exact original approval action</button>
+    <button type="button" className="cg17-btn-secondary" disabled={busy} onClick={()=>void load().catch(e=>
+     setError(e instanceof Error?e.message:"Review refresh failed."))}>
+     Check current original case history</button>
+   </div>}
+
+   {canReview&&selected&&<form className="cg17-tint-box" onSubmit={event=>decide("APPROVE",event)}>
+    <strong style={{color:"#0A4D26"}}>Review {selected.reference}</strong>
+    <p style={{margin:0}}>{selected.title}. {selected.source.service} contribution:
      {" "}{selected.source.mode==="PERCENT"&&
        selected.source.percentBasisPoints!==null?
        (selected.source.percentBasisPoints/100).toFixed(2)+"%":
@@ -145,31 +205,41 @@ export function HealthcarePolicyApprovalPanel({canReview,canManage,
      Cap: {cash(selected.source.capMinor)}.
      Period: {new Date(selected.source.validFrom).toLocaleString("en-IN")} –
      {" "+new Date(selected.source.validUntil).toLocaleString("en-IN")}.</p>
-    <p>Current case: {selected.status}. A protected reviewer may not
+    <p style={{margin:0,fontSize:"0.75rem"}}>Current case: {selected.status}. A protected reviewer may not
      approve their own submission.</p>
     {["SUBMITTED","IN_REVIEW"].includes(selected.status)&&<>
      <label className="field">Review remarks (optional)
       <textarea maxLength={500} value={remarks} disabled={busy||unknown}
        onChange={e=>setRemarks(e.target.value)}/>
      </label>
-     <div className="toolbar">
-      <button type="submit" disabled={busy||unknown||password.length<8}>
-       Approve for finalization</button>
-      <button type="button" disabled={busy||unknown||password.length<8}
-       onClick={event=>decide("REJECT",event)}>Reject original policy</button>
+     <div style={{display:"flex",flexDirection:"column",gap:"8px"}}>
+      <button type="submit" className="cg17-full-btn" disabled={busy||unknown||password.length<8}>
+       <CheckCircle2 size={15} aria-hidden="true"/> Approve for finalization</button>
+      <button type="button" className="cg17-btn-secondary" style={{width:"100%"}} disabled={busy||unknown||password.length<8}
+       onClick={event=>decide("REJECT",event)}>
+       <XCircle size={15} aria-hidden="true"/> Reject original policy</button>
      </div>
     </>}
    </form>}
-  </div>}
-  {canManage&&ready.length>0&&<div className="cg-diagnostics-card">
-   <h3>Owner finalization ready</h3>
-   {ready.map(p=><div key={p.revisionRef} className="toolbar">
-    <span>{p.serviceKind} · {p.percentBasisPoints===null?"—":
-     (p.percentBasisPoints/100)+"%"} · cap {cash(p.capMinor)}</span>
-    <button type="button" disabled={busy||unknown||password.length<8}
-     onClick={()=>{if(p.reviewCaseRef)activate(p.reviewCaseRef)}}>
-     Finalize protected approval</button>
-   </div>)}
-  </div>}
+
+   {canManage&&ready.length>0&&<div className="cg17-tint-box">
+    <strong style={{color:"#0A4D26"}}>Owner finalization ready</strong>
+    {ready.map(p=><div key={p.revisionRef} style={{display:"flex",flexDirection:"column",gap:"8px"}}>
+     <span>{p.serviceKind} · {p.percentBasisPoints===null?"—":
+      (p.percentBasisPoints/100)+"%"} · cap {cash(p.capMinor)}</span>
+     <button type="button" className="cg17-full-btn" disabled={busy||unknown||password.length<8}
+      onClick={()=>{if(p.reviewCaseRef)activate(p.reviewCaseRef)}}>
+      <ShieldCheck size={15} aria-hidden="true"/> Finalize protected approval</button>
+    </div>)}
+   </div>}
+  </div>
  </section>;
+}
+
+export function HealthcarePolicyApprovalPanel(props:Props){
+ const state=useHealthcarePolicyApproval(props);
+ return <>
+  <HealthcarePolicyReviewerInboxCard state={state}/>
+  <HealthcarePolicyApprovalCard state={state}/>
+ </>;
 }

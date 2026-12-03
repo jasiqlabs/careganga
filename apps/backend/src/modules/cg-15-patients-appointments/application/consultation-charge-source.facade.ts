@@ -30,6 +30,7 @@ export class ConsultationChargeSourceFacade{
   private readonly directory:HealthPublicDirectoryService){}
  private async patient(c:PoolClient,a:VerifiedFoundationActor,
   patientRef:string,center:string,staff:boolean){
+  const phoneRequired=process.env.CG01_PHONE_VERIFICATION_ENABLED==="1";
   if(staff){
    await this.scope.assertCurrent(c,a,center,"health.patients.intake");
    const current=await c.query(
@@ -38,7 +39,7 @@ export class ConsultationChargeSourceFacade{
     "AND owner.realm_id=l.root_realm_id "+
     "WHERE l.root_realm_id=$1 AND l.patient_id=$2 "+
     "AND l.revoked_at IS NULL AND owner.status='ACTIVE' "+
-    "AND owner.contact_phone_verified_at IS NOT NULL "+
+    (phoneRequired?"AND owner.contact_phone_verified_at IS NOT NULL ":"")+
     "LIMIT 1 FOR SHARE OF l,owner",
     [a.realmId,patientRef]);
    if(!current.rowCount)
@@ -50,7 +51,8 @@ export class ConsultationChargeSourceFacade{
     "JOIN account owner ON owner.id=l.account_id AND owner.realm_id=l.root_realm_id "+
     "WHERE l.root_realm_id=$1 AND l.account_id=$2 AND l.patient_id=$3 "+
     "AND l.revoked_at IS NULL AND owner.status='ACTIVE' "+
-    "AND owner.contact_phone_verified_at IS NOT NULL FOR SHARE OF p,l,owner",
+    (phoneRequired?"AND owner.contact_phone_verified_at IS NOT NULL ":"")+
+    "FOR SHARE OF p,l,owner",
     [a.realmId,a.accountId,patientRef]);
    if(!owned.rowCount)throw new NotFoundException({code:"CONSULTATION_SOURCE_UNAVAILABLE"});
   }
