@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {Building2,CheckCircle2,Clock,HeartHandshake,RefreshCw,RotateCcw,SlidersHorizontal,Stethoscope,Table2} from "lucide-react";
 import {HealthcarePolicyApprovalPanel} from "./healthcare-policy-approval-panel";
 
 type Center={centerRef:string;name:string};
@@ -214,173 +215,267 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
   last.current=null;
   void commit(p.policyRef+"/withdraw",body,"Policy withdrawn.");
  }
- return <section className="form-section" aria-label="Foundation healthcare support policies">
-  <h1>Foundation Contribution Policies</h1>
-  <p>Configure assistance for a genuine approved center, and optionally a
-   currently verified doctor. A displayed 50% value is only an editable
-   starting point; no patient receives support until an effective policy and
-   individual eligibility are verified. No money is collected here.</p>
+ const activePoliciesCount=policies.filter(p=>p.status==="ACTIVE"&&p.current).length;
+ const pendingPoliciesCount=policies.filter(p=>p.status==="PENDING_APPROVAL").length;
+ return <section className="cg17-policy-workspace" aria-label="Foundation healthcare support policies">
+  <header className="cg17-page-header">
+   <div className="cg17-page-header-left">
+    <div className="cg17-page-icon-badge" aria-hidden="true">
+     <HeartHandshake size={22} strokeWidth={2}/>
+    </div>
+    <div>
+     <h1 className="cg17-page-title">Foundation Contribution Policies</h1>
+     <p className="cg17-page-subtitle">Configure assistance for a genuine approved center, and optionally a
+      currently verified doctor. A displayed 50% value is only an editable
+      starting point; no patient receives support until an effective policy and
+      individual eligibility are verified. No money is collected here.</p>
+    </div>
+   </div>
+   <div className="cg17-page-actions">
+    {canView&&!!center&&<button type="button" className="cg17-btn-secondary" disabled={busy||uncertain||loading}
+     onClick={()=>void refresh(center).catch(e=>setError(e instanceof Error?e.message:
+      "Original policy history is unavailable."))}>
+     <RefreshCw size={14} aria-hidden="true"/> Refresh history
+    </button>}
+    {canManage&&<button type="button" className="cg17-btn-primary" disabled={busy||uncertain} onClick={clear}>
+     <RotateCcw size={14} aria-hidden="true"/> Reset form
+    </button>}
+   </div>
+  </header>
+
+  <div className="cg17-kpi-row" aria-label="Policy summary metrics">
+   <div className="cg17-kpi-tile cg17-kpi-tile--amber">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><Building2 size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Approved Centers</span>
+     <strong className="cg17-kpi-tile-value">{centers.length}</strong>
+    </div>
+   </div>
+   <div className="cg17-kpi-tile cg17-kpi-tile--mint">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><CheckCircle2 size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Effective Policies</span>
+     <strong className="cg17-kpi-tile-value">{activePoliciesCount}</strong>
+    </div>
+   </div>
+   <div className="cg17-kpi-tile cg17-kpi-tile--blue">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><Clock size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Pending Approvals</span>
+     <strong className="cg17-kpi-tile-value">{pendingPoliciesCount}</strong>
+    </div>
+   </div>
+   <div className="cg17-kpi-tile cg17-kpi-tile--lavender">
+    <div className="cg17-kpi-tile-icon" aria-hidden="true"><Stethoscope size={20} strokeWidth={2}/></div>
+    <div>
+     <span className="cg17-kpi-tile-label">Verified Doctors</span>
+     <strong className="cg17-kpi-tile-value">{doctors.length}</strong>
+    </div>
+   </div>
+  </div>
+
   {!!message&&<p className="notice" role="status">{message}</p>}
   {!!error&&<p className="notice error" role="alert">{error}</p>}
-  {canView&&<label className="field">Verified healthcare center
-   <select value={center} disabled={busy||uncertain} onChange={e=>setCenter(e.target.value)}>
-    <option value="">Select an approved center</option>
-    {centers.map(v=><option key={v.centerRef} value={v.centerRef}>{v.name}</option>)}
-   </select>
-  </label>}
-  {loading&&<p role="status">Checking original center and policy source…</p>}
-  {canView&&!loading&&centers.length===0&&<p className="cg-module-empty">
-   No eligible approved healthcare centers are available.</p>}
-  {uncertain&&<section className="cg-diagnostics-card" role="alert">
-   <p>Last policy command may already have been committed. Do not submit a
-    new request with different details.</p>
-   <div className="toolbar">
-    <button type="button" disabled={busy||!last.current} onClick={()=>{
-     const v=last.current;if(v)void commit(v.parts,v.body,v.label,true);
-    }}>Retry the exact original request</button>
-    <button type="button" disabled={busy||!center} onClick={()=>
-     void refresh(center).catch(e=>setError(e instanceof Error?e.message:
-      "Cannot check original policy state."))}>Check existing policy history</button>
-   </div>
-  </section>}
-  {canManage&&canView&&!!center&&!uncertain&&!loading&&<form className="cg-diagnostics-card"
-   onSubmit={submit} aria-label="Original assistance policy">
-   <h2>{revision?"Revise approved policy":"Configure healthcare support"}</h2>
-   <h3>1. Service &amp; eligibility scope</h3>
-   <div className="form-grid">
-    <label className="field">Service type
-     <select value={service} disabled={busy||!!revision}
-      onChange={e=>{const kind=e.target.value as Kind;
-       setService(kind);if(kind!=="CONSULTATION")setDoctor("");}}>
-      {kinds.map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
-     </select>
-    </label>
-    {service==="CONSULTATION"&&<label className="field">Verified doctor (optional center-wide rule)
-     <select value={doctor} disabled={busy||!!revision}
-      onChange={e=>setDoctor(e.target.value)}>
-      <option value="">All eligible doctors at this center</option>
-      {doctors.map(v=><option key={v.doctorRef} value={v.doctorRef}>{v.name}</option>)}
-     </select>
-    </label>}
-    {!!doctor&&<div className="cg-diagnostics-card">
-     <h3>Current verified fee estimate</h3>
-     <p>Read-only illustration from the actual CG-14 fee and current approved
-      support policy; never an accepted patient charge.</p>
-     <button type="button" disabled={busy||uncertain}
-      onClick={()=>void preview()}>Check current fee and cap</button>
-     {estimate&&<p role="status">
-      {estimate.state==="POLICY_ESTIMATE_ONLY"?
-       "Actual gross "+money(estimate.grossMinor??null)+
-       " · capped support "+money(estimate.estimatedSupportMinor??null)+
-       " · estimated patient due "+money(estimate.estimatedPatientDueMinor??null)+
-       ". Patient eligibility has NOT been verified.":
-       estimate.state==="NO_EFFECTIVE_POLICY"?
-       "Current approved fee exists, but no effective assistance policy applies.":
-       "No currently approved consultation fee is available."}
-     </p>}
-    </div>}
-    {service!=="CONSULTATION"&&<section className="cg-diagnostics-card">
-     <h3>Estimated partner service contribution</h3>
-     <p>Enter the partner's quoted gross total for an illustrative calculation.
-      No retail invoice, patient consent, performed care, patient payment
-      or Foundation liability has been verified by this estimate.</p>
-     <label className="field">Partner-quoted gross amount (₹)
-      <input inputMode="decimal" value={quotedGross} disabled={busy}
-       onChange={e=>setQuotedGross(e.target.value)} placeholder="1000.00"/>
-     </label>
-     <button type="button" disabled={busy||uncertain||!quotedGross}
-      onClick={()=>void previewPartnerService()}>
-      Calculate provisional Foundation share</button>
-     {serviceEstimate&&<p role="status">
-      {serviceEstimate.state==="POLICY_ESTIMATE_ONLY"?
-       "Quoted gross "+money(serviceEstimate.grossMinor)+
-       " · estimated Foundation contribution "+money(serviceEstimate.estimatedSupportMinor)+
-       " · estimated patient payable "+money(serviceEstimate.estimatedPatientDueMinor):
-       "No current approved contribution; patient-quoted total "+
-        money(serviceEstimate.grossMinor)}.
-      {" "}{serviceEstimate.caution}
-     </p>}
+
+  <div className="cg17-split-grid">
+   <div className="cg17-main-col">
+    <div className="cg17-card">
+     <div className="cg17-card-header">
+      <h2 className="cg17-card-header-title">
+       <SlidersHorizontal size={16} aria-hidden="true"/>
+       {revision?"Revise Approved Contribution Policy":"Policy Configuration & Center Scope"}
+      </h2>
+     </div>
+     <div className="cg17-card-body">
+      {canView&&<label className="field">Verified healthcare center
+       <select value={center} disabled={busy||uncertain} onChange={e=>setCenter(e.target.value)}>
+        <option value="">Select an approved center</option>
+        {centers.map(v=><option key={v.centerRef} value={v.centerRef}>{v.name}</option>)}
+       </select>
+      </label>}
+      {loading&&<p role="status">Checking original center and policy source…</p>}
+      {canView&&!loading&&centers.length===0&&<p className="cg-module-empty">
+       No eligible approved healthcare centers are available.</p>}
+      {uncertain&&<section className="cg17-tint-box" role="alert">
+       <p>Last policy command may already have been committed. Do not submit a
+        new request with different details.</p>
+       <div className="toolbar">
+        <button type="button" className="cg17-btn-primary" disabled={busy||!last.current} onClick={()=>{
+         const v=last.current;if(v)void commit(v.parts,v.body,v.label,true);
+        }}>Retry the exact original request</button>
+        <button type="button" className="cg17-btn-secondary" disabled={busy||!center} onClick={()=>
+         void refresh(center).catch(e=>setError(e instanceof Error?e.message:
+          "Cannot check original policy state."))}>Check existing policy history</button>
+       </div>
+      </section>}
+      {canManage&&canView&&!!center&&!uncertain&&!loading&&<form
+       onSubmit={submit} aria-label="Original assistance policy" style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+       <h3 className="cg17-subsection-title">1. Service &amp; eligibility scope</h3>
+       <div className="cg17-form-grid-2">
+        <label className="field">Service type
+         <select value={service} disabled={busy||!!revision}
+          onChange={e=>{const kind=e.target.value as Kind;
+           setService(kind);if(kind!=="CONSULTATION")setDoctor("");}}>
+          {kinds.map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
+         </select>
+        </label>
+        {service==="CONSULTATION"&&<label className="field">Verified doctor (optional center-wide rule)
+         <select value={doctor} disabled={busy||!!revision}
+          onChange={e=>setDoctor(e.target.value)}>
+          <option value="">All eligible doctors at this center</option>
+          {doctors.map(v=><option key={v.doctorRef} value={v.doctorRef}>{v.name}</option>)}
+         </select>
+        </label>}
+       </div>
+       {!!doctor&&<div className="cg17-tint-box">
+        <strong>Current verified fee estimate</strong>
+        <p style={{margin:0}}>Read-only illustration from the actual CG-14 fee and current approved
+         support policy; never an accepted patient charge.</p>
+        <div>
+         <button type="button" className="cg17-btn-secondary" disabled={busy||uncertain}
+          onClick={()=>void preview()}>Check current fee and cap</button>
+        </div>
+        {estimate&&<p role="status" style={{margin:0,fontWeight:600}}>
+         {estimate.state==="POLICY_ESTIMATE_ONLY"?
+          "Actual gross "+money(estimate.grossMinor??null)+
+          " · capped support "+money(estimate.estimatedSupportMinor??null)+
+          " · estimated patient due "+money(estimate.estimatedPatientDueMinor??null)+
+          ". Patient eligibility has NOT been verified.":
+          estimate.state==="NO_EFFECTIVE_POLICY"?
+          "Current approved fee exists, but no effective assistance policy applies.":
+          "No currently approved consultation fee is available."}
+        </p>}
+       </div>}
+       {service!=="CONSULTATION"&&<section className="cg17-tint-box">
+        <strong>Estimated partner service contribution</strong>
+        <p style={{margin:0}}>Enter the partner&apos;s quoted gross total for an illustrative calculation.
+         No retail invoice, patient consent, performed care, patient payment
+         or Foundation liability has been verified by this estimate.</p>
+        <div className="cg17-form-grid-2" style={{alignItems:"end"}}>
+         <label className="field">Partner-quoted gross amount (₹)
+          <input inputMode="decimal" value={quotedGross} disabled={busy}
+           onChange={e=>setQuotedGross(e.target.value)} placeholder="1000.00"/>
+         </label>
+         <div>
+          <button type="button" className="cg17-btn-secondary" disabled={busy||uncertain||!quotedGross}
+           onClick={()=>void previewPartnerService()}>
+           Calculate provisional Foundation share</button>
+         </div>
+        </div>
+        {serviceEstimate&&<p role="status" style={{margin:0,fontWeight:600}}>
+         {serviceEstimate.state==="POLICY_ESTIMATE_ONLY"?
+          "Quoted gross "+money(serviceEstimate.grossMinor)+
+          " · estimated Foundation contribution "+money(serviceEstimate.estimatedSupportMinor)+
+          " · estimated patient payable "+money(serviceEstimate.estimatedPatientDueMinor):
+          "No current approved contribution; patient-quoted total "+
+           money(serviceEstimate.grossMinor)}.
+         {" "}{serviceEstimate.caution}
+        </p>}
+       </section>}
+       <h3 className="cg17-subsection-title">2. Contribution &amp; maximum support</h3>
+       <div className="cg17-form-grid-3">
+        <label className="field">Assistance type
+         <select value={mode} disabled={busy} onChange={e=>
+          setMode(e.target.value as "PERCENT"|"FIXED")}>
+          <option value="PERCENT">Percentage</option>
+          <option value="FIXED">Fixed rupee amount</option>
+         </select>
+        </label>
+        {mode==="PERCENT"?<label className="field">Foundation support percentage
+         <input value={percent} disabled={busy} required inputMode="decimal"
+          onChange={e=>setPercent(e.target.value)} placeholder="50.00"/>
+        </label>:<label className="field">Fixed support amount (₹)
+         <input value={fixed} disabled={busy} required inputMode="decimal"
+          onChange={e=>setFixed(e.target.value)}/>
+        </label>}
+        <label className="field">Maximum Foundation contribution (₹)
+         <input required inputMode="decimal" disabled={busy} value={cap}
+          onChange={e=>setCap(e.target.value)}/>
+        </label>
+       </div>
+       <h3 className="cg17-subsection-title">3. Effective dates</h3>
+       <div className="cg17-form-grid-2">
+        <label className="field">Valid from (your local time)
+         <input type="datetime-local" required disabled={busy} value={from}
+          onChange={e=>setFrom(e.target.value)}/>
+        </label>
+        <label className="field">Valid until (your local time)
+         <input type="datetime-local" required disabled={busy} value={until}
+          onChange={e=>setUntil(e.target.value)}/>
+        </label>
+       </div>
+       <p style={{margin:0,fontSize:"0.78rem",color:"#4B5563"}}>Eligibility: patient identity and consent must be verified by the
+        original CG-15 source when a real appointment is charged. All non-consultation policies and 100% consultation
+        support require separate genuine CG-03 protected approval and owner finalization.
+        No medicine, nursing or OT amount is payable without real completed service proof.
+        Unavailable laboratory, pharmacy, nursing and OT integrations remain
+        pending, not a published offer.</p>
+       <div className="toolbar">
+        <button className="cg17-btn-primary" type="submit" disabled={busy}>
+         {busy?"Checking original policy…":revision?"Save policy revision":"Create policy"}</button>
+        {revision&&<button type="button" className="cg17-btn-secondary" disabled={busy} onClick={clear}>
+         Cancel revision</button>}
+       </div>
+      </form>}
+     </div>
+    </div>
+
+    {canView&&!!center&&<section className="cg17-card">
+     <div className="cg17-card-header">
+      <h2 className="cg17-card-header-title">
+       <Table2 size={16} aria-hidden="true"/>
+       Actual policy revisions
+      </h2>
+      <button type="button" className="cg17-btn-header-ghost" disabled={busy||uncertain||loading} onClick={()=>
+       void refresh(center).catch(e=>setError(e instanceof Error?e.message:
+        "Original policy history is unavailable."))}>
+       <RefreshCw size={13} aria-hidden="true"/> Refresh history
+      </button>
+     </div>
+     <div className="cg17-card-body">
+      {policies.length===0&&!loading?<p className="cg-module-empty">
+       No assistance policy has been recorded for this center.</p>:
+      <div className="cg17-table-wrap"><table className="cg17-table">
+       <thead><tr><th>Service / scope</th><th>Support</th><th>Cap</th>
+        <th>Effective period</th><th>Source status</th><th>Action</th></tr></thead>
+       <tbody>{policies.map(p=><tr key={p.revisionRef}>
+        <td>{p.serviceKind} · {p.doctorRef?
+         doctors.find(d=>d.doctorRef===p.doctorRef)?.name??"Verified doctor":"Center-wide"}</td>
+        <td>{p.mode==="PERCENT"?(p.percentBasisPoints??0)/100+"%":
+         money(p.fixedMinor)}</td>
+        <td>{money(p.capMinor)}</td>
+        <td>{new Date(p.validFrom).toLocaleDateString("en-IN")} to
+         {" "+new Date(p.validUntil).toLocaleDateString("en-IN")}</td>
+        <td>
+         <span className={`cg17-badge ${
+          p.status==="ACTIVE"&&p.current?"cg17-badge--green":
+          p.status==="PENDING_APPROVAL"?"cg17-badge--yellow":
+          "cg17-badge--muted"
+         }`}>
+          {p.status==="ACTIVE"&&p.current?"Effective":
+           p.status==="ACTIVE"?"Approved, outside active dates":
+           p.status==="PENDING_APPROVAL"?"Pending approval":
+           p.status.toLowerCase().replaceAll("_"," ")}
+         </span>
+        </td>
+        <td>{canManage&&p.status==="ACTIVE"&&<div style={{display:"flex",gap:"6px"}}>
+         <button type="button" className="cg17-btn-secondary" disabled={busy||uncertain} onClick={()=>edit(p)}>
+          Revise</button>
+         <button type="button" className="cg17-btn-secondary" disabled={busy||uncertain} onClick={()=>withdraw(p)}>
+          Withdraw</button>
+        </div>}</td>
+       </tr>)}</tbody>
+      </table></div>}
+     </div>
     </section>}
    </div>
-   <h3>2. Contribution &amp; maximum support</h3>
-   <div className="form-grid">
-    <label className="field">Assistance type
-     <select value={mode} disabled={busy} onChange={e=>
-      setMode(e.target.value as "PERCENT"|"FIXED")}>
-      <option value="PERCENT">Percentage</option>
-      <option value="FIXED">Fixed rupee amount</option>
-     </select>
-    </label>
-    {mode==="PERCENT"?<label className="field">Foundation support percentage
-     <input value={percent} disabled={busy} required inputMode="decimal"
-      onChange={e=>setPercent(e.target.value)} placeholder="50.00"/>
-    </label>:<label className="field">Fixed support amount (₹)
-     <input value={fixed} disabled={busy} required inputMode="decimal"
-      onChange={e=>setFixed(e.target.value)}/>
-    </label>}
-    <label className="field">Maximum Foundation contribution (₹)
-     <input required inputMode="decimal" disabled={busy} value={cap}
-      onChange={e=>setCap(e.target.value)}/>
-    </label>
+
+   <div className="cg17-side-col">
+    <HealthcarePolicyApprovalPanel canReview={canReview} canManage={canManage}
+     pendingPolicies={policies} onChanged={async()=>{
+      if(center)await refresh(center);
+     }}/>
    </div>
-   <h3>3. Effective dates</h3>
-   <div className="form-grid">
-    <label className="field">Valid from (your local time)
-     <input type="datetime-local" required disabled={busy} value={from}
-      onChange={e=>setFrom(e.target.value)}/>
-    </label>
-    <label className="field">Valid until (your local time)
-     <input type="datetime-local" required disabled={busy} value={until}
-      onChange={e=>setUntil(e.target.value)}/>
-    </label>
-   </div>
-   <p>Eligibility: patient identity and consent must be verified by the
-    original CG-15 source when a real appointment is charged. All non-consultation policies and 100% consultation
-    support require separate genuine CG-03 protected approval and owner finalization.
-    No medicine, nursing or OT amount is payable without real completed service proof.
-    Unavailable laboratory, pharmacy, nursing and OT integrations remain
-    pending, not a published offer.</p>
-   <div className="toolbar">
-    <button className="primary" type="submit" disabled={busy}>
-     {busy?"Checking original policy…":revision?"Save policy revision":"Create policy"}</button>
-    {revision&&<button type="button" disabled={busy} onClick={clear}>
-     Cancel revision</button>}
-   </div>
-  </form>}
-  {canView&&!!center&&<section className="form-section">
-   <h2>Actual policy revisions</h2>
-   <button type="button" disabled={busy||uncertain||loading} onClick={()=>
-    void refresh(center).catch(e=>setError(e instanceof Error?e.message:
-     "Original policy history is unavailable."))}>Refresh history</button>
-   {policies.length===0&&!loading?<p className="cg-module-empty">
-    No assistance policy has been recorded for this center.</p>:
-   <div className="table-wrap"><table className="role-table">
-    <thead><tr><th>Service / scope</th><th>Support</th><th>Cap</th>
-     <th>Effective period</th><th>Source status</th><th>Action</th></tr></thead>
-    <tbody>{policies.map(p=><tr key={p.revisionRef}>
-     <td>{p.serviceKind} · {p.doctorRef?
-      doctors.find(d=>d.doctorRef===p.doctorRef)?.name??"Verified doctor":"Center-wide"}</td>
-     <td>{p.mode==="PERCENT"?(p.percentBasisPoints??0)/100+"%":
-      money(p.fixedMinor)}</td>
-     <td>{money(p.capMinor)}</td>
-     <td>{new Date(p.validFrom).toLocaleDateString("en-IN")} to
-      {" "+new Date(p.validUntil).toLocaleDateString("en-IN")}</td>
-     <td>{p.status==="ACTIVE"&&p.current?"Effective":
-      p.status==="ACTIVE"?"Approved, outside active dates":
-      p.status==="PENDING_APPROVAL"?"Not effective — independent approval pending":
-      p.status.toLowerCase().replaceAll("_"," ")}</td>
-     <td>{canManage&&p.status==="ACTIVE"&&<>
-      <button type="button" disabled={busy||uncertain} onClick={()=>edit(p)}>
-       Revise</button>
-      <button type="button" disabled={busy||uncertain} onClick={()=>withdraw(p)}>
-       Withdraw</button>
-     </>}</td>
-    </tr>)}</tbody>
-   </table></div>}
-  </section>}
-  <HealthcarePolicyApprovalPanel canReview={canReview} canManage={canManage}
-   pendingPolicies={policies} onChanged={async()=>{
-    if(center)await refresh(center);
-   }}/>
+  </div>
  </section>;
 }
