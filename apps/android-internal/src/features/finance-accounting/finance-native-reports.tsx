@@ -121,7 +121,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     if(from&&view!=="trial-balance")params.set("from",from);
     if(to&&view!=="trial-balance")params.set("to",to);
    if(view==="general-ledger"){if(ledgerSearch.trim())params.set("q",ledgerSearch.trim());if(ledgerSide)params.set("side",ledgerSide);}
-   if(view==="summary"||view==="general-ledger"){if(projectRef)params.set("projectRef",projectRef);if(paymentMode)params.set("paymentMode",paymentMode);}
+   if(view==="general-ledger"){if(projectRef)params.set("projectRef",projectRef);if(paymentMode)params.set("paymentMode",paymentMode);}
     if(view!=="trial-balance")params.set("offset",String(offset));
     const response=await request<{lines?:Ledger[];accounts?:Ledger[];items?:Ledger[];
      totalDebitMinor?:string;totalCreditMinor?:string;balanced?:boolean;totals?:LedgerTotals|null;
