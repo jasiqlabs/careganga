@@ -268,6 +268,9 @@ export function NavigationDrawer({
                 onChangeText={setDrawerSearchQuery}
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="off"
+                importantForAutofill="no"
+                textContentType="none"
               />
               {drawerSearchQuery.length > 0 && (
                 <Pressable

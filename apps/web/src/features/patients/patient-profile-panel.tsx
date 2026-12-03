@@ -4,12 +4,16 @@ import { HistoryNavButtons } from "../health-network/history-nav-buttons";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {
+ Building2,
  CalendarCheck,
+ CheckCircle2,
  Eye,
  EyeOff,
  FileText,
  FlaskConical,
+ IdCard,
  Layers,
+ Link2,
  Lock,
  LogIn,
  Monitor,
@@ -18,6 +22,7 @@ import {
  ShieldCheck,
  ShieldPlus,
  TrendingUp,
+ User,
  UserPlus,
  Users,
 } from "lucide-react";
@@ -27,6 +32,7 @@ import {PatientPrivateFilesPanel} from "./patient-private-files-panel";
 import {PatientPartnerClaims} from "./patient-partner-claims";
 import {PatientPrivateDetailsPanel} from "./patient-private-details-panel";
 import authStyles from "./patient-portal-auth.module.css";
+import dashStyles from "./patient-dashboard.module.css";
 
 type Profile={virtualPatientId:string;firstName:string;lastName:string;
  dateOfBirth:string|null;profileStatus:string;version:number;canLinkAnotherAccount?:boolean;
@@ -160,6 +166,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    try{
     const signed=await request<{signedIn:boolean}>("login","POST",{identifier:loginId,password:loginPwd});
     if(signed?.signedIn===true&&await refresh()){
+     window.dispatchEvent(new Event("cg-patient-auth-changed"));
      if(redirectIfReturning())return;
      setMessage("Your CareGanga patient account was created and signed in.");
      return;
@@ -173,6 +180,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    const result=await request<{signedIn:boolean}>("login","POST",{identifier,password});
    setPassword("");pendingRegistration.current=null;
    if(result?.signedIn!==true||!await refresh())throw Error("Sign-in could not be confirmed. Please try again.");
+   window.dispatchEvent(new Event("cg-patient-auth-changed"));
    if(redirectIfReturning())return;
    setMessage("Signed in. Your private patient information is available.");
   });
@@ -182,7 +190,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    try{
     const result=await request<{signedOut:boolean}>("logout","POST");
     if(result?.signedOut!==true)throw Error("Sign-out could not be confirmed. Close this page if using a shared device.");
-   }finally{clearPrivate();}
+   }finally{clearPrivate();window.dispatchEvent(new Event("cg-patient-auth-changed"));}
    setMessage("Signed out of your patient profile.");
   });
  }
@@ -221,7 +229,9 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    const result=await request<Profile>("registration","POST",{
     requestKey:pendingRegistration.current.key,...payload
    });
-   pendingRegistration.current=null;setProfile(result);setMessage("Your CareGanga patient profile has been created.");
+   pendingRegistration.current=null;setProfile(result);
+   window.dispatchEvent(new Event("cg-patient-auth-changed"));
+   setMessage("Your CareGanga patient profile has been created.");
   });
  }
  async function save(){
@@ -231,7 +241,9 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
     expectedVersion:profile.version,firstName:first,lastName:last,
     dateOfBirth:dob||null
    });
-   setProfile(result);setMessage("Your patient profile was updated.");
+   setProfile(result);
+   window.dispatchEvent(new Event("cg-patient-auth-changed"));
+   setMessage("Your patient profile was updated.");
   });
  }
  async function changeConsent(granted:boolean){
@@ -247,13 +259,15 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
  }
  async function claimClinicIntake(){
   await act(async()=>{
-   if(!policy.available||!claimAgree||!contact?.verified)
-    throw Error("Verify your account contact and accept the patient-care consent.");
+   const contactReady=Boolean(contact?.verified||!contact?.providerConfigured);
+   if(!policy.available||!claimAgree||!contactReady)
+    throw Error("Accept the patient-care consent to claim your patient record.");
    const current=await request<Profile>("me/claim-intake","POST",{
     virtualPatientId:claimDisplay,claimCode,
     consentAccepted:claimAgree,consentVersion:policy.version});
    setProfile(current);setFirst(current.firstName);setLast(current.lastName);
    setDob(current.dateOfBirth??"");setClaimCode("");setClaimAgree(false);
+   window.dispatchEvent(new Event("cg-patient-auth-changed"));
    setMessage("Your clinic-created patient record is now linked to your own verified account.");
   });
  }
@@ -270,13 +284,15 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
  }
  async function acceptSecondLoginLink(){
   await act(async()=>{
-   if(!secondConfirmed||!contact?.verified)
-    throw Error("Verify your own account contact and confirm this is your patient identity.");
+   const contactReady=Boolean(contact?.verified||!contact?.providerConfigured);
+   if(!secondConfirmed||!contactReady)
+    throw Error("Confirm this is your patient identity before linking.");
    const linked=await request<Profile>("me/accept-second-account","POST",{
     authorizationCode:secondAcceptCode.trim().toUpperCase(),
     personallyConfirmed:secondConfirmed});
    setProfile(linked);setFirst(linked.firstName);setLast(linked.lastName);
    setDob(linked.dateOfBirth??"");setSecondAcceptCode("");setSecondConfirmed(false);
+   window.dispatchEvent(new Event("cg-patient-auth-changed"));
    setMessage("Your other personal login was linked to your existing verified patient profile. Staff permissions have not changed.");
   });
  }
@@ -695,161 +711,320 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    <p>Checking your current account…</p>
   </section>;
  }
+ const contactReady=Boolean(contact?.verified||!contact?.providerConfigured);
  const identitySection=(
   <div style={{display:"grid",gap:16}}>
-   {profile&&<aside style={{border:"1px solid #d7dfdb",borderRadius:12,padding:16}}>
-    <strong>Your Virtual Patient ID: {profile.virtualPatientId}</strong>
-    <p>Profile: {profile.profileStatus==="PROVISIONAL"?"Contact-verified; identity verification pending":profile.profileStatus} · Patient-care consent:
-     {profile.consentGranted?" Granted":" Withdrawn"}</p>
-   </aside>}
-   {profile?.profileStatus==="PROVISIONAL"&&<section
-    aria-label="Verify your patient identity at a healthcare center"
-    style={{border:"1px solid #d7dfdb",borderRadius:12,padding:16}}>
-    <h2>Verify patient identity</h2>
-    <p>Your mobile number verifies your account, not a patient's clinical identity.
-     Visit an approved CareGanga healthcare center with an identity document.
-     Show an authorized receptionist your Virtual Patient ID and one-time code.</p>
-    <button type="button" disabled={busy||!profile.consentGranted}
-     onClick={()=>void issueIdentityProof()}>
-     {busy?"Checking…":"Get in-person verification code"}</button>
-    {identityProof&&<p role="status">
-     Your code: <strong style={{fontFamily:"monospace",letterSpacing:1}}>
-      {identityProof.verificationCode}</strong>
-     <span> · Expires {new Date(identityProof.expiresAt).toLocaleTimeString("en-IN")}</span>
-    </p>}
-    <button type="button" disabled={busy}
-     onClick={()=>void act(async()=>{if(!await refresh())throw Error("Sign in again to check your patient profile.");setMessage("Current identity status refreshed.");})}>
-     Check current verification status</button>
-   </section>}
-   {!profile&&<p>You do not yet have a CareGanga patient profile.
-    Verified contact and approved patient-care consent are required to create one.</p>}
-   {!profile&&<section aria-label="Claim your clinic-created patient record"
-    style={{padding:16,border:"1px solid #d7dfdb",borderRadius:12}}>
-    <h2>Already registered at a healthcare center?</h2>
-    <p>If clinic staff created your provisional patient record, ask them for
-     the private one-time claim code after they check your identity document.
-     This does not use or merge records based on a shared family mobile number.</p>
-    <form onSubmit={e=>{e.preventDefault();void claimClinicIntake();}}
-     style={{display:"grid",gap:10}}>
-     <label>CareGanga Virtual Patient ID
-      <input type="text" required maxLength={20} value={claimDisplay}
-       onChange={e=>setClaimDisplay(e.target.value.trim().toUpperCase())}
-       placeholder="CGP-XXXXXXXXXXXXXXXX"/></label>
-     <label>One-time code from your healthcare center
-      <input type="text" required maxLength={28} value={claimCode}
-       onChange={e=>setClaimCode(e.target.value.trim().toUpperCase())}
-       placeholder="CGC-XXXXXXXXXXXXXXXXXXXXXXXX"/></label>
-     {policy.available?<><h3>Patient-care consent</h3>
-      <p style={{whiteSpace:"pre-wrap"}}>{policy.text}</p>
-      <label><input type="checkbox" checked={claimAgree}
-       onChange={e=>setClaimAgree(e.target.checked)}/>
-       {" "}I accept the current patient-care consent and am the person verified at the center.</label>
-     </>:<p role="alert">Approved patient-care consent is not configured.</p>}
-     <button type="submit" disabled={busy||!policy.available||!claimAgree||
-      !contact?.verified||!/^CGP-[A-F0-9]{16}$/.test(claimDisplay)||
-      !/^CGC-[A-F0-9]{24}$/.test(claimCode)}>Claim my patient record</button>
-    </form>
-   </section>}
-   {!profile&&<section aria-label="Use approved second account for same verified patient"
-    style={{padding:16,border:"1px solid #d7dfdb",borderRadius:12}}>
-    <h2>Already have a patient profile under another personal login?</h2>
-    <p>Sign in to your original verified patient account first and create a
-     recipient-specific one-time link code for this account's email or mobile login.
-     Sharing a family phone never links two different people automatically.</p>
-    <label>One-time code from your original patient login
-     <input type="text" value={secondAcceptCode} maxLength={36}
-      onChange={e=>setSecondAcceptCode(e.target.value.trim().toUpperCase())}
-      placeholder="CGL-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"/></label>
-    <label><input type="checkbox" checked={secondConfirmed}
-     onChange={e=>setSecondConfirmed(e.target.checked)}/>
-     {" "}This second login belongs to me, the same individually verified patient;
-     I understand this links my existing private patient records.</label>
-    <button type="button" disabled={busy||!contact?.verified||!secondConfirmed||
-     !/^CGL-[A-F0-9]{32}$/.test(secondAcceptCode)}
-     onClick={()=>void acceptSecondLoginLink()}>
-     Link this second personal account</button>
-   </section>}
-   {!profile&&<section aria-label="Verify registered account contact"
-    style={{border:"1px solid #d7dfdb",borderRadius:12,padding:16}}>
-    <h2>Verify your account mobile contact</h2>
-    {contact?.verified?<p>Your existing CareGanga contact is verified.</p>:
-     !contact?.hasNumber?<p>Your existing account does not have a verification contact recorded.
-      Ask CareGanga Foundation to update your registered contact before creating a patient profile.</p>:
-     !contact?.providerConfigured?<p>Mobile verification is not configured yet.
-      Patient registration is unavailable until the Foundation enables verification.</p>:
-     <div style={{display:"grid",gap:12}}>
-      <p>A code will be sent to your account's saved contact
-       {contact.maskedContact?" ending "+contact.maskedContact:""}.
-       This does not grant access to another family member's patient profile.</p>
-      <button type="button" disabled={busy} onClick={()=>void startVerification()}>
-       Request verification code</button>
-      <label>One-time code
-       <input inputMode="numeric" autoComplete="one-time-code" value={verificationCode}
-        onChange={e=>setVerificationCode(e.target.value)} maxLength={10}/></label>
-      <button type="button" disabled={busy||!/^\d{4,10}$/.test(verificationCode)}
-       onClick={()=>void confirmVerification()}>Verify code</button>
-     </div>}
-   </section>}
+   {profile?(
+    <div className={dashStyles.fgIdCard}>
+     <div className={dashStyles.fgIdTop}>
+      <div className={dashStyles.fgIdBrand}>
+       <strong>CareGanga Foundation</strong>
+       <span>Digital Virtual Patient ID Card</span>
+      </div>
+      <span className={dashStyles.fgIdStatusBadge}>
+       <CheckCircle2 size={14} aria-hidden="true"/>
+       <span>{profile.profileStatus==="PROVISIONAL"?"Contact Verified · Center ID Pending":"Verified Patient"}</span>
+      </span>
+     </div>
+     <div className={dashStyles.fgIdBody}>
+      <div className={dashStyles.fgIdMeta}>
+       <h2 className={dashStyles.fgIdName}>{profile.firstName} {profile.lastName}</h2>
+       <span className={dashStyles.fgIdVid}>{profile.virtualPatientId}</span>
+       <p className={dashStyles.fgIdSub}>
+        {contact?.maskedContact?`Registered Mobile: ${contact.maskedContact} · `:""}
+        Patient-Care Consent: {profile.consentGranted?"Granted":"Withdrawn"}
+       </p>
+      </div>
+      <div className={dashStyles.fgIdQrWrap} aria-label="Virtual Patient ID Badge">
+       <IdCard size={56} color="#0A4D26" aria-hidden="true"/>
+      </div>
+     </div>
+    </div>
+   ):(
+    <div className={dashStyles.fgEmptyBox}>
+     <IdCard size={28} color="#0A5C2B" aria-hidden="true"/>
+     <h3>No CareGanga Patient ID Card Yet</h3>
+     <p>
+      Create your CareGanga patient profile in the <strong>My Profile</strong> tab to generate your Virtual Patient ID (CGP-...), or claim an existing center-issued record below.
+     </p>
+    </div>
+   )}
+
+   {profile?.profileStatus==="PROVISIONAL"&&(
+    <section aria-label="Verify your patient identity at a healthcare center" className={dashStyles.fgCard}>
+     <div className={dashStyles.fgCardHead}>
+      <h2 className={dashStyles.fgCardHeadTitle}>
+       <ShieldCheck size={16} aria-hidden="true"/>
+       <span>Verify Patient Identity at a Healthcare Center</span>
+      </h2>
+     </div>
+     <div className={dashStyles.fgCardBody}>
+      <p style={{margin:0,fontSize:"0.84rem",color:"#334155"}}>
+       Visit an approved CareGanga healthcare center with an identity document and show an authorized receptionist your Virtual Patient ID and one-time code.
+      </p>
+      <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center"}}>
+       <button type="button" className={dashStyles.fgPrimaryBtn} disabled={busy||!profile.consentGranted}
+        onClick={()=>void issueIdentityProof()}>
+        {busy?"Checking…":"Get In-Person Verification Code"}
+       </button>
+       <button type="button" className={dashStyles.fgSecondaryBtn} disabled={busy}
+        onClick={()=>void act(async()=>{if(!await refresh())throw Error("Sign in again to check your patient profile.");setMessage("Current identity status refreshed.");})}>
+        Refresh Verification Status
+       </button>
+      </div>
+      {identityProof&&(
+       <div className={dashStyles.fgConsentBox} role="status">
+        <p style={{margin:0,fontSize:"0.84rem"}}>
+         Your one-time code: <strong style={{fontFamily:"monospace",letterSpacing:1,color:"#0A4D26"}}>{identityProof.verificationCode}</strong>
+         <span> · Expires {new Date(identityProof.expiresAt).toLocaleTimeString("en-IN")}</span>
+        </p>
+       </div>
+      )}
+     </div>
+    </section>
+   )}
+
+   {!profile&&(
+    <div className={dashStyles.fgCards2Col}>
+     <section aria-label="Claim your clinic-created patient record" className={dashStyles.fgCard}>
+      <div className={dashStyles.fgCardHead}>
+       <h2 className={dashStyles.fgCardHeadTitle}>
+        <Building2 size={16} aria-hidden="true"/>
+        <span>Already registered at a healthcare center?</span>
+       </h2>
+      </div>
+      <div className={dashStyles.fgCardBody}>
+       <p style={{margin:0,fontSize:"0.82rem",color:"#475569",lineHeight:1.45}}>
+        If clinic staff created your provisional patient record, enter your Virtual Patient ID and the private one-time claim code they provided.
+       </p>
+       <form onSubmit={e=>{e.preventDefault();void claimClinicIntake();}} style={{display:"grid",gap:12}}>
+        <div className={dashStyles.fgField}>
+         <label className={dashStyles.fgLabel} htmlFor="cg-claim-vid">CareGanga Virtual Patient ID</label>
+         <input id="cg-claim-vid" className={dashStyles.fgInput} type="text" required maxLength={20} value={claimDisplay}
+          onChange={e=>setClaimDisplay(e.target.value.trim().toUpperCase())}
+          placeholder="CGP-XXXXXXXXXXXXXXXX"/>
+        </div>
+        <div className={dashStyles.fgField}>
+         <label className={dashStyles.fgLabel} htmlFor="cg-claim-code">One-time code from your healthcare center</label>
+         <input id="cg-claim-code" className={dashStyles.fgInput} type="text" required maxLength={28} value={claimCode}
+          onChange={e=>setClaimCode(e.target.value.trim().toUpperCase())}
+          placeholder="CGC-XXXXXXXXXXXXXXXXXXXXXXXX"/>
+        </div>
+        {policy.available?(
+         <div className={dashStyles.fgConsentBox}>
+          <h3 className={dashStyles.fgConsentTitle}>
+           <ShieldCheck size={15} aria-hidden="true"/>
+           <span>Patient-care consent</span>
+          </h3>
+          <p className={dashStyles.fgConsentText}>{policy.text}</p>
+          <label className={dashStyles.fgCheckboxLabel}>
+           <input type="checkbox" checked={claimAgree} onChange={e=>setClaimAgree(e.target.checked)}/>
+           <span>I accept the current patient-care consent and am the person verified at the center.</span>
+          </label>
+         </div>
+        ):<p role="alert" style={{margin:0,fontSize:"0.82rem",color:"#b91c1c"}}>Approved patient-care consent is not configured.</p>}
+        <button type="submit" className={dashStyles.fgPrimaryBtn} disabled={busy||!policy.available||!claimAgree||
+         !contactReady||!/^CGP-[A-F0-9]{16}$/.test(claimDisplay)||
+         !/^CGC-[A-F0-9]{24}$/.test(claimCode)}>
+         Claim My Patient Record
+        </button>
+       </form>
+      </div>
+     </section>
+
+     <section aria-label="Use approved second account for same verified patient" className={dashStyles.fgCard}>
+      <div className={dashStyles.fgCardHead}>
+       <h2 className={dashStyles.fgCardHeadTitle}>
+        <Link2 size={16} aria-hidden="true"/>
+        <span>Already have a profile under another login?</span>
+       </h2>
+      </div>
+      <div className={dashStyles.fgCardBody}>
+       <p style={{margin:0,fontSize:"0.82rem",color:"#475569",lineHeight:1.45}}>
+        Sign in to your original verified patient account first and generate a recipient-specific one-time link code for this login.
+       </p>
+       <div className={dashStyles.fgField}>
+        <label className={dashStyles.fgLabel} htmlFor="cg-second-code">One-time code from your original patient login</label>
+        <input id="cg-second-code" className={dashStyles.fgInput} type="text" value={secondAcceptCode} maxLength={36}
+         onChange={e=>setSecondAcceptCode(e.target.value.trim().toUpperCase())}
+         placeholder="CGL-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"/>
+       </div>
+       <label className={dashStyles.fgCheckboxLabel}>
+        <input type="checkbox" checked={secondConfirmed} onChange={e=>setSecondConfirmed(e.target.checked)}/>
+        <span>This second login belongs to me, the same individually verified patient; I understand this links my existing private patient records.</span>
+       </label>
+       <button type="button" className={dashStyles.fgPrimaryBtn} disabled={busy||!contactReady||!secondConfirmed||
+        !/^CGL-[A-F0-9]{32}$/.test(secondAcceptCode)}
+        onClick={()=>void acceptSecondLoginLink()}>
+        Link This Second Personal Account
+       </button>
+      </div>
+     </section>
+    </div>
+   )}
+
+   {!profile&&contact?.providerConfigured&&!contact?.verified&&(
+    <section aria-label="Verify registered account contact" className={dashStyles.fgCard}>
+     <div className={dashStyles.fgCardHead}>
+      <h2 className={dashStyles.fgCardHeadTitle}>
+       <Phone size={16} aria-hidden="true"/>
+       <span>Verify Your Account Mobile Contact</span>
+      </h2>
+     </div>
+     <div className={dashStyles.fgCardBody}>
+      <p style={{margin:0,fontSize:"0.82rem",color:"#475569"}}>
+       A verification code will be sent to your account&apos;s saved contact{contact.maskedContact?" ending "+contact.maskedContact:""}.
+      </p>
+      <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"flex-end"}}>
+       <button type="button" className={dashStyles.fgSecondaryBtn} disabled={busy} onClick={()=>void startVerification()}>
+        Request Verification Code
+       </button>
+       <div className={dashStyles.fgField} style={{flex:"1 1 180px"}}>
+        <label className={dashStyles.fgLabel} htmlFor="cg-verify-otp">One-time code</label>
+        <input id="cg-verify-otp" className={dashStyles.fgInput} inputMode="numeric" autoComplete="one-time-code" value={verificationCode}
+         onChange={e=>setVerificationCode(e.target.value)} maxLength={10} placeholder="Enter OTP"/>
+       </div>
+       <button type="button" className={dashStyles.fgPrimaryBtn} disabled={busy||!/^\d{4,10}$/.test(verificationCode)}
+        onClick={()=>void confirmVerification()}>
+        Verify Code
+       </button>
+      </div>
+     </div>
+    </section>
+   )}
+
    {profile?.profileStatus==="VERIFIED"&&profile.consentGranted&&
-    profile.canLinkAnotherAccount&&<section aria-label="Link another personal account"
-     style={{padding:16,border:"1px solid #d7dfdb",borderRadius:12}}>
-     <h2>Use this patient profile from another account you own</h2>
-     <p>Only link a second CareGanga login belonging to you, the same verified
-      person. Enter its unique login email or mobile number. Other family
-      members must have their own patient identity; no staff role or membership
-      permission is copied.</p>
-     <label>Other personal account's login
-      <input type="text" maxLength={254} value={secondLogin}
-       autoComplete="off" onChange={e=>{setSecondLogin(e.target.value);setSecondCode(null);}}
-       placeholder="Second account's email or mobile"/></label>
-     <button type="button" disabled={busy||secondLogin.trim().length<6}
-      onClick={()=>void issueSecondLoginLink()}>Issue private one-time link code</button>
-     {secondCode&&<p role="status">Only enter this code when signed in to that
-      exact second account: <strong style={{fontFamily:"monospace"}}>
-      {secondCode.authorizationCode}</strong>.
-      Expires {new Date(secondCode.expiresAt).toLocaleTimeString("en-IN")}.
-      This is not permission for another person or a family member.</p>}
-    </section>}
+    profile.canLinkAnotherAccount&&(
+    <section aria-label="Link another personal account" className={dashStyles.fgCard}>
+     <div className={dashStyles.fgCardHead}>
+      <h2 className={dashStyles.fgCardHeadTitle}>
+       <Link2 size={16} aria-hidden="true"/>
+       <span>Use This Patient Profile from Another Account You Own</span>
+      </h2>
+     </div>
+     <div className={dashStyles.fgCardBody}>
+      <p style={{margin:0,fontSize:"0.82rem",color:"#475569"}}>
+       Only link a second CareGanga login belonging to you, the same verified person. Enter its unique login email or mobile number.
+      </p>
+      <div className={dashStyles.fgField}>
+       <label className={dashStyles.fgLabel} htmlFor="cg-second-login">Other personal account&apos;s login</label>
+       <input id="cg-second-login" className={dashStyles.fgInput} type="text" maxLength={254} value={secondLogin}
+        autoComplete="off" onChange={e=>{setSecondLogin(e.target.value);setSecondCode(null);}}
+        placeholder="Second account's email or mobile"/>
+      </div>
+      <button type="button" className={dashStyles.fgPrimaryBtn} disabled={busy||secondLogin.trim().length<6}
+       onClick={()=>void issueSecondLoginLink()}>
+       Issue Private One-Time Link Code
+      </button>
+      {secondCode&&(
+       <div className={dashStyles.fgConsentBox} role="status">
+        <p style={{margin:0,fontSize:"0.82rem"}}>
+         Only enter this code when signed in to that exact second account:{" "}
+         <strong style={{fontFamily:"monospace",color:"#0A4D26"}}>{secondCode.authorizationCode}</strong>.
+         Expires {new Date(secondCode.expiresAt).toLocaleTimeString("en-IN")}.
+        </p>
+       </div>
+      )}
+     </div>
+    </section>
+   )}
   </div>
  );
  const profileSection=(
   <div style={{display:"grid",gap:16}}>
-   <form onSubmit={e=>{e.preventDefault();void (profile?save():register());}}
-    style={{display:"grid",gap:12}}>
-    <h2>Personal information</h2>
-    <label>First name
-     <input required value={first} maxLength={100}
-      onChange={e=>setFirst(e.target.value)}/></label>
-    <label>Last name
-     <input required value={last} maxLength={100}
-      onChange={e=>setLast(e.target.value)}/></label>
-    <label>Date of birth (optional)
-     <input type="date" value={dob} onChange={e=>setDob(e.target.value)}
-      max={new Date().toISOString().slice(0,10)}/></label>
-    {!profile&&<div style={{border:"1px solid #d7dfdb",padding:16,borderRadius:12}}>
-     <h2>Patient-care consent</h2>
-     {policy.available?<><p style={{whiteSpace:"pre-wrap"}}>{policy.text}</p>
-      <label><input type="checkbox" checked={agree}
-       onChange={e=>setAgree(e.target.checked)}/>
-       {" "}I have read and agree to the patient-care consent above.</label>
-      </>:<p role="alert">Approved patient-consent text is not configured.
-       Registration is temporarily unavailable.</p>}
-    </div>}
-    <button type="submit" disabled={busy||(!profile&&(!policy.available||!agree||!contact?.verified))}>
-     {busy?"Saving…":profile?"Save patient details":"Create my patient profile"}
-    </button>
-   </form>
-   {profile&&<section aria-label="Manage patient-care consent">
-    <h2>My consent</h2>
-    <p>You can withdraw your permission for new patient-care information sharing.
-     Past legally retained records remain protected.</p>
-    {!profile.consentGranted&&policy.available&&
-     <p style={{whiteSpace:"pre-wrap"}}>{policy.text}</p>}
-    <button type="button" disabled={busy||(!policy.available&&!profile.consentGranted)}
-     onClick={()=>void changeConsent(!profile.consentGranted)}>
-     {profile.consentGranted?"Withdraw patient-care consent":"Grant patient-care consent"}
-    </button>
-   </section>}
+   <section className={dashStyles.fgCard} aria-label="Personal information">
+    <div className={dashStyles.fgCardHead}>
+     <h2 className={dashStyles.fgCardHeadTitle}>
+      <User size={16} aria-hidden="true"/>
+      <span>Personal Information</span>
+     </h2>
+     {profile&&(
+      <span style={{fontSize:"0.74rem",fontWeight:700,background:"rgba(255,255,255,0.16)",padding:"3px 10px",borderRadius:999}}>
+       {profile.virtualPatientId}
+      </span>
+     )}
+    </div>
+    <form className={dashStyles.fgCardBody} onSubmit={e=>{e.preventDefault();void (profile?save():register());}}>
+     <div className={dashStyles.fgFormGrid2}>
+      <div className={dashStyles.fgField}>
+       <label className={dashStyles.fgLabel} htmlFor="cg-prof-first">First Name *</label>
+       <input id="cg-prof-first" className={dashStyles.fgInput} required value={first} maxLength={100}
+        placeholder="Enter first name" onChange={e=>setFirst(e.target.value)}/>
+      </div>
+      <div className={dashStyles.fgField}>
+       <label className={dashStyles.fgLabel} htmlFor="cg-prof-last">Last Name *</label>
+       <input id="cg-prof-last" className={dashStyles.fgInput} required value={last} maxLength={100}
+        placeholder="Enter last name" onChange={e=>setLast(e.target.value)}/>
+      </div>
+      <div className={dashStyles.fgField}>
+       <label className={dashStyles.fgLabel} htmlFor="cg-prof-dob">Date of Birth (Optional)</label>
+       <input id="cg-prof-dob" className={dashStyles.fgInput} type="date" value={dob}
+        onChange={e=>setDob(e.target.value)} max={new Date().toISOString().slice(0,10)}/>
+      </div>
+      {contact?.maskedContact&&(
+       <div className={dashStyles.fgField}>
+        <label className={dashStyles.fgLabel} htmlFor="cg-prof-mobile">Registered Mobile</label>
+        <input id="cg-prof-mobile" className={dashStyles.fgInput} type="text" value={contact.maskedContact} disabled
+         style={{background:"#f8fafc",color:"#475569"}}/>
+       </div>
+      )}
+     </div>
+     {!profile&&(
+      <div className={dashStyles.fgConsentBox}>
+       <h3 className={dashStyles.fgConsentTitle}>
+        <ShieldCheck size={15} aria-hidden="true"/>
+        <span>Patient-care consent</span>
+       </h3>
+       {policy.available?(
+        <>
+         <p className={dashStyles.fgConsentText}>{policy.text}</p>
+         <label className={dashStyles.fgCheckboxLabel}>
+          <input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)}/>
+          <span>I have read and agree to the patient-care consent above.</span>
+         </label>
+        </>
+       ):(
+        <p role="alert" style={{margin:0,fontSize:"0.82rem",color:"#b91c1c"}}>
+         Approved patient-consent text is not configured. Registration is temporarily unavailable.
+        </p>
+       )}
+      </div>
+     )}
+     <div>
+      <button type="submit" className={dashStyles.fgPrimaryBtn}
+       disabled={busy||(!profile&&(!policy.available||!agree||!contactReady))}>
+       {busy?"Saving…":profile?"Save Patient Details":"Create My Patient Profile"}
+      </button>
+     </div>
+    </form>
+   </section>
+   {profile&&(
+    <section aria-label="Manage patient-care consent" className={dashStyles.fgCard}>
+     <div className={dashStyles.fgCardHead}>
+      <h2 className={dashStyles.fgCardHeadTitle}>
+       <ShieldCheck size={16} aria-hidden="true"/>
+       <span>Patient-Care Consent</span>
+      </h2>
+     </div>
+     <div className={dashStyles.fgCardBody}>
+      <div className={dashStyles.fgConsentBox}>
+       <p style={{margin:0,fontSize:"0.82rem",color:"#334155"}}>
+        You can withdraw your permission for new patient-care information sharing at any time. Past legally retained records remain protected.
+       </p>
+       {!profile.consentGranted&&policy.available&&(
+        <p className={dashStyles.fgConsentText}>{policy.text}</p>
+       )}
+      </div>
+      <div>
+       <button type="button" className={profile.consentGranted?dashStyles.fgSecondaryBtn:dashStyles.fgPrimaryBtn}
+        disabled={busy||(!policy.available&&!profile.consentGranted)}
+        onClick={()=>void changeConsent(!profile.consentGranted)}>
+        {profile.consentGranted?"Withdraw Patient-Care Consent":"Grant Patient-Care Consent"}
+       </button>
+      </div>
+     </div>
+    </section>
+   )}
   </div>
  );
  return <PatientDashboard

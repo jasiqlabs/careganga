@@ -1,8 +1,9 @@
 import {useEffect,useRef,useState} from "react";
-import {BackHandler,Pressable,StyleSheet,Text,TextInput,View} from "react-native";
+import {BackHandler,Pressable,StyleSheet,Text,TextInput,View,useWindowDimensions} from "react-native";
 import * as SecureStore from "expo-secure-store";
 import * as Crypto from "expo-crypto";
 import {NativeConsultationContribution} from "./native-consultation-contribution";
+import {NativeAppointmentDocuments} from "./native-appointment-documents";
 import {careGangaPublicTheme as theme} from "../../../../../packages/design-tokens/src/index";
 const base=process.env.EXPO_PUBLIC_API_URL;
 const KEY="cg_public_patient_only_session";
@@ -43,6 +44,18 @@ async function original<T>(path:string,token:string):Promise<T|null>{
  return response.json() as Promise<T>;
 }
 export function NativeConsultationAction(p:Props){
+ const {width}=useWindowDimensions();
+ const isTiny=width<360;
+ const [hasToken,setHasToken]=useState<boolean|null>(null);
+ const [authMode,setAuthMode]=useState<"signin"|"signup">("signin");
+ const [authId,setAuthId]=useState(""),[authPwd,setAuthPwd]=useState("");
+ const [sFirst,setSFirst]=useState(""),[sLast,setSLast]=useState("");
+ const [sMobile,setSMobile]=useState(""),[sEmail,setSEmail]=useState("");
+ const [sPwd,setSPwd]=useState(""),[sCode,setSCode]=useState("");
+ const [sRequestedMobile,setSRequestedMobile]=useState("");
+ const [sConsent,setSConsent]=useState(true);
+ const [authBusy,setAuthBusy]=useState(false);
+ const signupCmd=useRef<{digest:string;key:string}|null>(null);
  const [hold,setHold]=useState<Hold|null>(null);
  const [review,setReview]=useState(false);
  const [booking,setBooking]=useState<Booking|null>(null);
@@ -56,6 +69,9 @@ export function NativeConsultationAction(p:Props){
  const [staffMessage,setStaffMessage]=useState("");
  const holdKey=useRef<string|null>(null),confirmKey=useRef<string|null>(null);
  const slipKey=useRef<string|null>(null);
+ useEffect(()=>{
+  void SecureStore.getItemAsync(KEY).then(v=>setHasToken(Boolean(v))).catch(()=>setHasToken(false));
+ },[]);
  useEffect(()=>{p.onSelectionLock?.(busy||uncertain||!!hold&&!booking);},[busy,uncertain,hold,booking,p.onSelectionLock]);
  // Hardware Back follows the same review-to-edit path as Public Web.
  // While a remote write is pending or uncertain, never silently leave and
@@ -76,8 +92,106 @@ export function NativeConsultationAction(p:Props){
  );
  async function token(){
   const t=await SecureStore.getItemAsync(KEY);
-  if(!t)throw Object.assign(new Error("Sign in using My Patient Profile on CareGanga before booking."),{status:401});
+  if(!t){
+   setHasToken(false);
+   throw Object.assign(new Error("Sign in or create a patient account below to reserve this appointment."),{status:401});
+  }
   return t;
+ }
+ async function ensurePatientProfile(patientToken:string,fallbackFirst?:string,fallbackLast?:string){
+  if(!base)return;
+  const me=await fetch(new URL("/api/v1/patients/me",base),{
+   cache:"no-store",signal:AbortSignal.timeout(10000),
+   headers:{Authorization:"Bearer "+patientToken}
+  });
+  if(me.ok)return;
+  if(me.status!==404)return;
+  const polRes=await fetch(new URL("/api/v1/patients/consent-policy",base),{
+   cache:"no-store",signal:AbortSignal.timeout(10000)
+  });
+  if(!polRes.ok)return;
+  const pol=(await polRes.json().catch(()=>null)) as {available?:boolean;version?:string|null}|null;
+  if(!pol?.available||!pol.version)return;
+  const first=(fallbackFirst||sFirst||"CareGanga").trim();
+  const last=(fallbackLast||sLast||"Patient").trim();
+  await fetch(new URL("/api/v1/patients/registration",base),{
+   method:"POST",cache:"no-store",signal:AbortSignal.timeout(10000),
+   headers:{Authorization:"Bearer "+patientToken,"Content-Type":"application/json"},
+   body:JSON.stringify({
+    requestKey:Crypto.randomUUID(),
+    firstName:first,lastName:last,dateOfBirth:null,
+    consentVersion:pol.version,consentAccepted:true
+   })
+  });
+ }
+ async function inlineSignIn(){
+  if(authBusy||!base)return;
+  setAuthBusy(true);setMessage("");
+  try{
+   const r=await fetch(new URL("/api/identity/login",base),{
+    method:"POST",cache:"no-store",signal:AbortSignal.timeout(10000),
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({identifier:authId.trim(),password:authPwd})
+   });
+   const d=(await r.json().catch(()=>null)) as {accessToken?:string;message?:string}|null;
+   if(!r.ok||!d?.accessToken)throw Error(d?.message||"Sign-in failed. Check your mobile/email and password.");
+   await SecureStore.setItemAsync(KEY,d.accessToken);
+   await ensurePatientProfile(d.accessToken);
+   setAuthPwd("");setHasToken(true);
+   setMessage("Signed in. Tap Reserve consultation time to continue your booking.");
+  }catch(e){setMessage(e instanceof Error?e.message:"Sign-in failed.");}
+  finally{setAuthBusy(false);}
+ }
+ async function inlineRequestCode(){
+  if(authBusy||!base)return;
+  const m=sMobile.trim();
+  if(!/^[6-9][0-9]{9}$/.test(m)){setMessage("Enter a valid 10-digit Indian mobile number.");return;}
+  setAuthBusy(true);setMessage("");
+  try{
+   const r=await fetch(new URL("/api/identity/public/patient-signup/start",base),{
+    method:"POST",cache:"no-store",signal:AbortSignal.timeout(10000),
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({mobile:m})
+   });
+   const d=(await r.json().catch(()=>null)) as {status?:string;devOtpHint?:string;message?:string}|null;
+   if(!r.ok||d?.status!=="CODE_REQUESTED_UNCONFIRMED_DELIVERY")
+    throw Error(d?.message||"Could not request verification code.");
+   setSRequestedMobile(m);
+   setMessage(d.devOtpHint?`Verification code ready (Dev OTP: ${d.devOtpHint}). Enter it below.`:"Verification code sent to your mobile.");
+  }catch(e){setMessage(e instanceof Error?e.message:"Could not request code.");}
+  finally{setAuthBusy(false);}
+ }
+ async function inlineSignup(){
+  if(authBusy||!base)return;
+  if(!sConsent){setMessage("Please accept the CareGanga Patient-Care Consent.");return;}
+  setAuthBusy(true);setMessage("");
+  try{
+   const payload={firstName:sFirst.trim(),lastName:sLast.trim(),mobile:sMobile.trim(),email:sEmail.trim()||null,password:sPwd,code:sCode.trim()};
+   const sig=JSON.stringify(payload);
+   if(signupCmd.current?.digest!==sig)signupCmd.current={digest:sig,key:Crypto.randomUUID()};
+   const reg=await fetch(new URL("/api/identity/public/patient-signup",base),{
+    method:"POST",cache:"no-store",signal:AbortSignal.timeout(10000),
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({requestKey:signupCmd.current.key,...payload})
+   });
+   const regData=(await reg.json().catch(()=>null)) as {status?:string;message?:string}|null;
+   if(!reg.ok||regData?.status!=="ACCOUNT_CREATED")
+    throw Error(regData?.message||"Account could not be created.");
+   const loginId=payload.email||payload.mobile;
+   const loginRes=await fetch(new URL("/api/identity/login",base),{
+    method:"POST",cache:"no-store",signal:AbortSignal.timeout(10000),
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({identifier:loginId,password:payload.password})
+   });
+   const loginData=(await loginRes.json().catch(()=>null)) as {accessToken?:string}|null;
+   if(!loginRes.ok||!loginData?.accessToken)
+    throw Error("Account created. Please sign in with your mobile/email and password.");
+   await SecureStore.setItemAsync(KEY,loginData.accessToken);
+   await ensurePatientProfile(loginData.accessToken,payload.firstName,payload.lastName);
+   signupCmd.current=null;setSPwd("");setSCode("");setHasToken(true);
+   setMessage("Account & patient profile created! Tap Reserve consultation time to confirm your booking.");
+  }catch(e){setMessage(e instanceof Error?e.message:"Signup could not be completed.");}
+  finally{setAuthBusy(false);}
  }
  /** Best-effort CG19 issue after true CG15 booking commit only.
   * Never expose document bytes or call a patient PDF a payment receipt.
@@ -276,9 +390,13 @@ export function NativeConsultationAction(p:Props){
     not printed on the appointment slip or sent in notifications.</Text>
   </View>}
   {booking?<View style={{gap:10}}>
-   <Text accessibilityRole="header" style={style.heading}>
-    Confirmed booking: {booking.bookingId}. Payment due at center.</Text>
+   <View style={style.confirmedBox}>
+    <Text accessibilityRole="header" style={style.confirmedTitle}>
+     Confirmed booking: {booking.bookingId}</Text>
+    <Text style={style.text}>Payment due at center. Your consultation slip is ready below.</Text>
+   </View>
    <NativeConsultationContribution bookingRef={booking.bookingRef}/>
+   <NativeAppointmentDocuments bookingRef={booking.bookingRef} bookingStatus={booking.bookingStatus}/>
   </View>:
    uncertain?<View style={{gap:8}}>
     <Text style={style.text}>
@@ -309,6 +427,68 @@ export function NativeConsultationAction(p:Props){
     {label("Back to edit the reason",()=>setReview(false))}
 
    </View>:label("Review appointment & fee",()=>setReview(true))):
+   hasToken===false?(
+    <View style={style.inlineAuthBox}>
+     <View style={style.authTabRow}>
+      <Pressable accessibilityRole="tab" accessibilityState={{selected:authMode==="signin"}}
+       style={[style.authTab,authMode==="signin"&&style.authTabActive]}
+       onPress={()=>setAuthMode("signin")}>
+       <Text style={[style.authTabText,authMode==="signin"&&style.authTabTextActive]}>Sign In</Text>
+      </Pressable>
+      <Pressable accessibilityRole="tab" accessibilityState={{selected:authMode==="signup"}}
+       style={[style.authTab,authMode==="signup"&&style.authTabActive]}
+       onPress={()=>setAuthMode("signup")}>
+       <Text style={[style.authTabText,authMode==="signup"&&style.authTabTextActive]}>New Patient Signup</Text>
+      </Pressable>
+     </View>
+     {authMode==="signin"?(
+      <View style={{gap:8}}>
+       <TextInput style={style.authInput} placeholder="Mobile number or email" placeholderTextColor="#94A3B8"
+        autoCapitalize="none" value={authId} onChangeText={setAuthId}/>
+       <TextInput style={style.authInput} placeholder="Password" placeholderTextColor="#94A3B8"
+        secureTextEntry autoCapitalize="none" value={authPwd} onChangeText={setAuthPwd}/>
+       <Pressable accessibilityRole="button" disabled={authBusy||!authId.trim()||!authPwd}
+        style={[style.button,(authBusy||!authId.trim()||!authPwd)&&{opacity:0.5}]}
+        onPress={()=>void inlineSignIn()}>
+        <Text style={style.buttonText}>{authBusy?"Signing in…":"Sign In & Continue Booking"}</Text>
+       </Pressable>
+      </View>
+     ):(
+      <View style={{gap:8}}>
+       <View style={[style.nameRow,isTiny&&{flexDirection:"column"}]}>
+        <TextInput style={[style.authInput,{flex:1}]} placeholder="First name *" placeholderTextColor="#94A3B8" value={sFirst} onChangeText={setSFirst}/>
+        <TextInput style={[style.authInput,{flex:1}]} placeholder="Last name *" placeholderTextColor="#94A3B8" value={sLast} onChangeText={setSLast}/>
+       </View>
+       <TextInput style={style.authInput} placeholder="10-digit mobile *" placeholderTextColor="#94A3B8"
+        keyboardType="number-pad" maxLength={10} value={sMobile}
+        onChangeText={v=>{setSMobile(v);setSRequestedMobile("");setSCode("");}}/>
+       <TextInput style={style.authInput} placeholder="Email (optional)" placeholderTextColor="#94A3B8"
+        autoCapitalize="none" value={sEmail} onChangeText={setSEmail}/>
+       <TextInput style={style.authInput} placeholder="Password (min 8 chars) *" placeholderTextColor="#94A3B8"
+        secureTextEntry autoCapitalize="none" value={sPwd} onChangeText={setSPwd}/>
+       <Pressable accessibilityRole="button" disabled={authBusy||!/^[6-9][0-9]{9}$/.test(sMobile.trim())}
+        style={[style.outlineBtn,(authBusy||!/^[6-9][0-9]{9}$/.test(sMobile.trim()))&&{opacity:0.5}]}
+        onPress={()=>void inlineRequestCode()}>
+        <Text style={style.outlineBtnText}>Send Verification Code</Text>
+       </Pressable>
+       {sRequestedMobile===sMobile.trim()&&(
+        <TextInput style={style.authInput} placeholder="Enter verification code *" placeholderTextColor="#94A3B8"
+         keyboardType="number-pad" maxLength={10} value={sCode} onChangeText={setSCode}/>
+       )}
+       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:sConsent}}
+        onPress={()=>setSConsent(v=>!v)} style={style.consentToggle}>
+        <Text style={style.text}>{sConsent?"☑":"☐"} I accept CareGanga Patient-Care Consent</Text>
+       </Pressable>
+       <Pressable accessibilityRole="button"
+        disabled={authBusy||sFirst.trim().length<2||!sLast.trim()||!/^[6-9][0-9]{9}$/.test(sMobile.trim())||sPwd.length<8||sRequestedMobile!==sMobile.trim()||!/^\d{4,10}$/.test(sCode)||!sConsent}
+        style={[style.button,(authBusy||sFirst.trim().length<2||!sLast.trim()||!/^[6-9][0-9]{9}$/.test(sMobile.trim())||sPwd.length<8||sRequestedMobile!==sMobile.trim()||!/^\d{4,10}$/.test(sCode)||!sConsent)&&{opacity:0.5}]}
+        onPress={()=>void inlineSignup()}>
+        <Text style={style.buttonText}>{authBusy?"Creating account…":"Create Account & Continue"}</Text>
+       </Pressable>
+      </View>
+     )}
+    </View>
+   ):
    label(busy?"Checking…":"Reserve consultation time",()=>void reserve())}
   {hold&&!booking&&!uncertain&&label("Check current reservation status",()=>void recover())}
   {!booking&&!uncertain&&!hold&&!p.reschedule&&<> 
@@ -335,14 +515,27 @@ export function NativeConsultationAction(p:Props){
  </View>;
 }
 const style=StyleSheet.create({
- box:{padding:12,gap:8,borderWidth:1,borderColor:theme.border,borderRadius:10,
- backgroundColor:theme.surface},
- text:{fontSize:13,color:theme.text},
- heading:{fontSize:15,fontWeight:"700",color:theme.text},
+ box:{padding:12,gap:8,borderWidth:1,borderColor:"#E2E8F0",borderRadius:12,
+ backgroundColor:"#FFFFFF"},
+ text:{fontSize:13,color:"#1E293B",lineHeight:18},
+ heading:{fontSize:15,fontWeight:"700",color:"#0A4D26"},
+ confirmedBox:{backgroundColor:"#EAF7EE",borderWidth:1,borderColor:"#C3E6CB",borderRadius:10,padding:12,gap:4},
+ confirmedTitle:{fontSize:15,fontWeight:"800",color:"#0A4D26"},
+ inlineAuthBox:{backgroundColor:"#F4F8F5",borderWidth:1,borderColor:"#C3E6CB",borderRadius:10,padding:12,gap:10},
+ authTabRow:{flexDirection:"row",gap:8},
+ authTab:{flex:1,minHeight:40,borderRadius:8,borderWidth:1,borderColor:"#CBD5E1",backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center",paddingHorizontal:8},
+ authTabActive:{backgroundColor:"#0A5C2B",borderColor:"#0A5C2B"},
+ authTabText:{fontSize:12.5,fontWeight:"700",color:"#334155",textAlign:"center"},
+ authTabTextActive:{color:"#FFFFFF"},
+ nameRow:{flexDirection:"row",gap:8},
+ authInput:{minHeight:44,borderWidth:1,borderColor:"#CBD5E1",borderRadius:8,backgroundColor:"#FFFFFF",paddingHorizontal:12,color:"#0F172A",fontSize:13.5},
+ outlineBtn:{minHeight:42,borderRadius:8,borderWidth:1,borderColor:"#0A5C2B",backgroundColor:"#FFFFFF",alignItems:"center",justifyContent:"center",paddingHorizontal:12},
+ outlineBtnText:{fontSize:13,fontWeight:"700",color:"#0A5C2B",textAlign:"center"},
+ consentToggle:{paddingVertical:4},
  secondary:{minHeight:44,justifyContent:"center",padding:8},
  reasonInput:{minHeight:64,padding:10,borderRadius:8,borderWidth:1,
-  borderColor:theme.border,color:theme.text,textAlignVertical:"top"},
- button:{minHeight:44,backgroundColor:theme.primary,padding:12,borderRadius:8,
+  borderColor:"#CBD5E1",color:"#0F172A",textAlignVertical:"top",backgroundColor:"#FFFFFF"},
+ button:{minHeight:44,backgroundColor:"#0A5C2B",padding:12,borderRadius:8,
  alignItems:"center",justifyContent:"center"},
- buttonText:{fontSize:13,fontWeight:"700",color:theme.primaryText}
+ buttonText:{fontSize:13,fontWeight:"700",color:"#FFFFFF",textAlign:"center"}
 });

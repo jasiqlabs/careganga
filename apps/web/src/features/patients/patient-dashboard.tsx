@@ -345,7 +345,7 @@ export function PatientDashboard({
   profileSection: ReactNode;
   identitySection: ReactNode;
 }) {
-  const [activeTab, setActiveTab] = useState<TabId>("appointments");
+  const [activeTab, setActiveTab] = useState<TabId>(profile ? "appointments" : "profile");
   const [bookings, setBookings] = useState<DashboardBooking[]>([]);
   const [selectedRef, setSelectedRef] = useState<string>("");
   const [verifyMode, setVerifyMode] = useState<"booking" | "vid">("booking");
@@ -1029,7 +1029,7 @@ export function PatientDashboard({
               ) : null}
 
               <div id="all-consultations" className={styles.noPrint}>
-                {profile && (
+                {profile ? (
                   <MyConsultationHistory
                     key={profile.virtualPatientId}
                     onSelectBooking={(bookingRef) => {
@@ -1038,6 +1038,21 @@ export function PatientDashboard({
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                   />
+                ) : (
+                  <div className={styles.fgEmptyBox}>
+                    <CalendarCheck size={28} color="#0A5C2B" aria-hidden="true" />
+                    <h3>Complete Your Patient Profile to View Appointments</h3>
+                    <p>
+                      Create your CareGanga patient profile once to access all past and upcoming appointments, consultation slips, and booking verification.
+                    </p>
+                    <button
+                      type="button"
+                      className={styles.fgPrimaryBtn}
+                      onClick={() => setActiveTab("profile")}
+                    >
+                      Complete My Profile
+                    </button>
+                  </div>
                 )}
               </div>
             </>
@@ -1081,19 +1096,49 @@ export function PatientDashboard({
 
           {activeTab === "reports" && (
             <div style={{ display: "grid", gap: 14 }}>
-              {profile && (
+              {profile ? (
                 <>
                   <PatientPrivateFilesPanel consentGranted={profile.consentGranted} />
                   <MyLabReports />
                 </>
+              ) : (
+                <div className={styles.fgEmptyBox}>
+                  <FlaskConical size={28} color="#0A5C2B" aria-hidden="true" />
+                  <h3>Complete Your Patient Profile to View Reports</h3>
+                  <p>
+                    Create your CareGanga patient profile to upload private medical files and view lab reports.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.fgPrimaryBtn}
+                    onClick={() => setActiveTab("profile")}
+                  >
+                    Complete My Profile
+                  </button>
+                </div>
               )}
             </div>
           )}
 
           {activeTab === "invoices" && (
             <div style={{ display: "grid", gap: 14 }}>
-              {profile && (
+              {profile ? (
                 <PatientPartnerClaims consentGranted={profile.consentGranted} />
+              ) : (
+                <div className={styles.fgEmptyBox}>
+                  <Receipt size={28} color="#0A5C2B" aria-hidden="true" />
+                  <h3>Complete Your Patient Profile to View Invoices &amp; Receipts</h3>
+                  <p>
+                    Create your CareGanga patient profile to access your consultation payment receipts and Foundation assistance claims.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.fgPrimaryBtn}
+                    onClick={() => setActiveTab("profile")}
+                  >
+                    Complete My Profile
+                  </button>
+                </div>
               )}
             </div>
           )}

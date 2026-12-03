@@ -180,7 +180,7 @@ export function HealthcarePolicyApprovalCard({state}:{state:ApprovalState}){
     <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}>
      <Lock size={13} aria-hidden="true"/> Current account password for protected action
     </span>
-    <input autoComplete="current-password" type="password" maxLength={1024}
+    <input autoComplete="new-password" type="password" maxLength={1024}
      value={password} disabled={busy||unknown}
      onChange={e=>setPassword(e.target.value)}/>
    </label>

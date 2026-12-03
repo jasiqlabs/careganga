@@ -71,6 +71,9 @@ export class PatientProfileService{
   return {available:p.available,version:p.available?p.version:null,
    text:p.available?p.text:null};
  }
+ private phoneVerificationRequired(){
+  return process.env.CG01_PHONE_VERIFICATION_ENABLED==="1";
+ }
  private async activeAccount(c:PoolClient,actor:VerifiedFoundationActor,proof:boolean){
   const r=await c.query<AccountRow>(
    "SELECT a.status,a.contact_phone_verified_at FROM account a "+
@@ -78,7 +81,7 @@ export class PatientProfileService{
    "WHERE a.id=$1 AND a.realm_id=$2 FOR UPDATE OF a",
    [actor.accountId,actor.realmId]);
   if(r.rows[0]?.status!=="ACTIVE")throw new ForbiddenException({code:"CG15_PATIENT_FORBIDDEN"});
-  if(proof&&!r.rows[0].contact_phone_verified_at)
+  if(proof&&this.phoneVerificationRequired()&&!r.rows[0].contact_phone_verified_at)
    throw new ForbiddenException({code:"CG15_PATIENT_CONTACT_UNVERIFIED"});
  }
  private async owned(c:PoolClient,actor:VerifiedFoundationActor,lock=false){
@@ -465,7 +468,7 @@ export class PatientProfileService{
     throw new ForbiddenException({code:"CG15_PATIENT_IDENTITY_NOT_READY"});
    const destination=await c.query<{id:string}>(
     "SELECT id FROM account WHERE realm_id=$1 AND status='ACTIVE' "+
-    "AND contact_phone_verified_at IS NOT NULL "+
+    (this.phoneVerificationRequired()?"AND contact_phone_verified_at IS NOT NULL ":"")+
     "AND (normalized_mobile=$2 OR normalized_email=$2) LIMIT 1",
     [actor.realmId,recipient]);
    const account=destination.rows[0]?.id;

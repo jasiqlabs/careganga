@@ -21,18 +21,18 @@ export const CG_HEALTH_COLORS = {
   canvas: "#F4F7F6",
   surface: "#FFFFFF",
   border: "#E2E8F0",
-  borderMint: "#BBF7D0",
-  greenStart: "#0D5C2E",
-  greenEnd: "#0A4623",
-  greenPrimary: "#0F6E38",
-  greenDark: "#0B3D24",
-  mintBg: "#DCFCE7",
-  mintSoft: "#F0FDF4",
+  borderMint: "#C3E6CB",
+  greenStart: "#0A4D26",
+  greenEnd: "#0A4D26",
+  greenPrimary: "#0A5C2B",
+  greenDark: "#0A4D26",
+  mintBg: "#EAF7EE",
+  mintSoft: "#F4F8F5",
   text: "#111827",
   textMuted: "#4B5563",
   textLight: "#6B7280",
   verified: "#16A34A",
-  submitted: "#0284C7",
+  submitted: "#FACC15",
   pending: "#D97706",
   danger: "#DC2626",
   dangerBg: "#FEF2F2",
@@ -42,10 +42,10 @@ export const CG_HEALTH_COLORS = {
 export type KpiTone = "emerald" | "blue" | "purple" | "amber" | "red";
 
 const KPI_TONE_STYLES: Record<KpiTone, { bg: string; border: string; accent: string }> = {
-  emerald: { bg: "#F0FDF4", border: "#BBF7D0", accent: "#16A34A" },
-  blue: { bg: "#EFF6FF", border: "#BFDBFE", accent: "#2563EB" },
-  purple: { bg: "#F5F3FF", border: "#DDD6FE", accent: "#7C3AED" },
-  amber: { bg: "#FFFBEB", border: "#FDE68A", accent: "#D97706" },
+  emerald: { bg: "#EAF7EE", border: "#C3E6CB", accent: "#0A5C2B" },
+  blue: { bg: "#EBF5FB", border: "#AED6F1", accent: "#2563EB" },
+  purple: { bg: "#F4ECF7", border: "#D7BDE2", accent: "#7C3AED" },
+  amber: { bg: "#FEF9E7", border: "#F9E79F", accent: "#D97706" },
   red: { bg: "#FEF2F2", border: "#FECACA", accent: "#DC2626" }
 };
 
@@ -172,16 +172,20 @@ export function HealthSectionCard({
 
 export function HealthStatusBadge({ status }: { status: string }) {
   const s = status.toUpperCase();
-  const bg = ["VERIFIED", "ENABLED", "PUBLISHED", "ACTIVE", "APPROVED", "LINKED", "OWNER_COMPLETED"].includes(s)
+  const isVerified = ["VERIFIED", "ENABLED", "PUBLISHED", "ACTIVE", "APPROVED", "LINKED", "OWNER_COMPLETED", "SETTLED", "PAID"].includes(s);
+  const isSubmitted = ["SUBMITTED", "IN_REVIEW", "PENDING", "PROVISIONAL"].includes(s);
+  const isDanger = ["SUSPENDED", "REJECTED", "DISABLED", "DECLINED", "WITHDRAWN"].includes(s);
+  const bg = isVerified
     ? CG_HEALTH_COLORS.verified
-    : ["SUBMITTED", "IN_REVIEW"].includes(s)
+    : isSubmitted
     ? CG_HEALTH_COLORS.submitted
-    : ["SUSPENDED", "REJECTED", "DISABLED", "DECLINED", "WITHDRAWN"].includes(s)
+    : isDanger
     ? CG_HEALTH_COLORS.danger
     : CG_HEALTH_COLORS.pending;
+  const textColor = isSubmitted ? "#111827" : "#FFFFFF";
   return (
     <View style={[styles.badge, { backgroundColor: bg }]}>
-      <Text style={styles.badgeText}>{status.replaceAll("_", " ")}</Text>
+      <Text style={[styles.badgeText, { color: textColor }]}>{status.replaceAll("_", " ")}</Text>
     </View>
   );
 }
@@ -351,6 +355,30 @@ export const cgHealthSharedStyles = StyleSheet.create({
   pillTabTextActive: {
     color: "#FFFFFF",
     fontWeight: "700"
+  },
+  emptyBox: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#CBD5E1",
+    backgroundColor: "#F8FAF9",
+    borderRadius: 10,
+    padding: 18,
+    alignItems: "center",
+    gap: 6
+  },
+  emptyTitle: {
+    fontFamily: CG_HEALTH_FONT,
+    fontSize: 14,
+    fontWeight: "700",
+    color: CG_HEALTH_COLORS.text,
+    textAlign: "center"
+  },
+  emptySub: {
+    fontFamily: CG_HEALTH_FONT,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: CG_HEALTH_COLORS.textMuted,
+    textAlign: "center"
   }
 });
 
@@ -500,12 +528,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    minHeight: 38
+    minHeight: 38,
+    maxWidth: "100%",
+    flexShrink: 1
   },
   btnText: {
     fontFamily: CG_HEALTH_FONT,
     fontSize: 12.5,
-    fontWeight: "600"
+    fontWeight: "600",
+    flexShrink: 1,
+    textAlign: "center"
   },
   notice: {
     padding: 10,
