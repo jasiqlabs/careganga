@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,AppState,BackHandler,Image,Linking,Modal,Pressable,
+import {ActivityIndicator,AppState,BackHandler,Image,Linking,Modal,Platform,Pressable,
  ScrollView,StyleSheet,Text,TextInput,View} from "react-native";
 import {careGangaPublicTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {CmsPublicExtendedSection} from "./cms-extended-native-screen";
@@ -314,6 +314,7 @@ export function PublicCmsContent({onContact,onPartnerApplication,onMembershipApp
   return()=>{latestFooterRequest.current++;sub.remove();};
  },[slug,load,refreshNavigation,refreshFooter]);
  useEffect(()=>{
+  if(Platform.OS==="web")return;
   const sub=BackHandler.addEventListener("hardwareBackPress",()=>{
    if(slug==="80g"&&ngoScope!=="80g"){setNgoScope("80g");return true;}
    if(slug!=="home"){
