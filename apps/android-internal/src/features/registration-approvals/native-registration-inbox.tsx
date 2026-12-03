@@ -380,6 +380,16 @@ export function NativeRegistrationInbox({
     return () => sub.remove();
   }, []);
 
+  const visible = useMemo(() => {
+    return rows.filter(r => {
+      if (filters.kind !== "ALL" && filters.kind !== r.kind) return false;
+      if (!matchesStatusFilter(r.status, filters.status)) return false;
+      if (filters.category !== "ALL" && r.category !== filters.category) return false;
+      if (filters.payment !== "ALL" && r.paymentStatus !== filters.payment) return false;
+      return true;
+    });
+  }, [rows, filters]);
+
   const back = () => {
     setCaseRef(undefined);
     setScreen("inbox");
@@ -454,16 +464,6 @@ export function NativeRegistrationInbox({
   const expectedSources = allowed.filter(s => filters.kind === "ALL" || filters.kind === s.kind);
   const complete = expectedSources.every(s => summary[s.kind] !== undefined);
   const showMetric = (n: number) => (complete ? String(n) : "—");
-
-  const visible = useMemo(() => {
-    return rows.filter(r => {
-      if (filters.kind !== "ALL" && filters.kind !== r.kind) return false;
-      if (!matchesStatusFilter(r.status, filters.status)) return false;
-      if (filters.category !== "ALL" && r.category !== filters.category) return false;
-      if (filters.payment !== "ALL" && r.paymentStatus !== filters.payment) return false;
-      return true;
-    });
-  }, [rows, filters]);
 
   const rowKey = (r: Row) => `${r.kind}:${r.caseRef}`;
   const allVisibleSelected =

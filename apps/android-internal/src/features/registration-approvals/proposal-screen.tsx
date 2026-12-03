@@ -205,6 +205,7 @@ export function ProposalScreen({
   // Hardware Back Handler
   // -------------------------------------------------------------
   useEffect(() => {
+    if (Platform.OS === "web") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (busy) return true;
       if (feedbackModal.type) {
