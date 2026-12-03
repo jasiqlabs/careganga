@@ -280,7 +280,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
         <stop offset="100%" stopColor="#CA8A04"/>
        </linearGradient>
       </defs>
-      <path d="M 80 0 C 30 160 65 420 12 600 L 80 600 Z" fill="#F0FDF4" opacity="0.96"/>
+      <path d="M 80 0 C 30 160 65 420 12 600 L 80 600 Z" fill="#E6F4EA"/>
       <path d="M 74 0 C 24 160 59 420 6 600" fill="none" stroke="url(#cgGoldWave)" strokeWidth="6"/>
      </svg>
 

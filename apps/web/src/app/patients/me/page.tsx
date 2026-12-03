@@ -16,7 +16,7 @@ function safeReturn(raw:unknown):string|null{
 }
 export default async function MyPatient({searchParams}:Props){
  const query=await searchParams,returnTo=safeReturn(query.returnTo);
- return <HealthcarePublicChrome><main id="main-content" className="cg-public-shell">
+ return <HealthcarePublicChrome><main id="main-content" className="cg-public-shell" style={{maxWidth:"none",width:"100%",margin:0,padding:0}}>
   <PatientProfilePanel returnTo={returnTo}/>
  </main></HealthcarePublicChrome>;
 }
