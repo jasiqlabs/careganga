@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView } from "react-native";
 import type { PermissionManagerTab } from "./roles-permissions-types";
 
 export interface PermissionManagerTabsProps {
@@ -8,66 +8,94 @@ export interface PermissionManagerTabsProps {
 }
 
 export function PermissionManagerTabs({ activeTab, onSelectTab }: PermissionManagerTabsProps) {
-  const tabs: { key: PermissionManagerTab; label: string }[] = [
-    { key: "matrix", label: "Matrix" },
-    { key: "module", label: "Module" },
-    { key: "set", label: "Set" }
+  const tabs: { key: PermissionManagerTab; step: string; label: string }[] = [
+    { key: "matrix", step: "1", label: "Permission Matrix" },
+    { key: "module", step: "2", label: "Module Permissions" },
+    { key: "set", step: "3", label: "Set Permission" }
   ];
 
   return (
-    <View style={styles.tabsContainer} accessibilityRole="tablist">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.tabsContainer}
+      accessibilityRole="tablist"
+    >
       {tabs.map(t => {
         const isActive = activeTab === t.key;
         return (
           <Pressable
             key={t.key}
             accessibilityRole="tab"
-            accessibilityLabel={`${t.label} view`}
+            accessibilityLabel={`${t.step} ${t.label}`}
             accessibilityState={{ selected: isActive }}
             onPress={() => onSelectTab(t.key)}
             style={[styles.tabButton, isActive && styles.tabButtonActive]}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
           >
-            <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+            <View style={[styles.stepBadge, isActive && styles.stepBadgeActive]}>
+              <Text style={[styles.stepText, isActive && styles.stepTextActive]}>{t.step}</Text>
+            </View>
+            <Text style={[styles.tabText, isActive && styles.tabTextActive]} numberOfLines={1}>
               {t.label}
             </Text>
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   tabsContainer: {
     flexDirection: "row",
-    backgroundColor: "#F1F5F9",
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 14
+    alignItems: "center",
+    gap: 6,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
+    marginBottom: 12
   },
   tabButton: {
-    flex: 1,
-    paddingVertical: 9,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 8
+    gap: 7,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "transparent"
   },
   tabButtonActive: {
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2
+    backgroundColor: "#EFF6FF",
+    borderColor: "#BFDBFE"
+  },
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  stepBadgeActive: {
+    backgroundColor: "#1D4ED8"
+  },
+  stepText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: "#475569"
+  },
+  stepTextActive: {
+    color: "#FFFFFF"
   },
   tabText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: "600",
-    color: "#64748B"
+    color: "#475569"
   },
   tabTextActive: {
     color: "#1D4ED8",
-    fontWeight: "800"
+    fontWeight: "700"
   }
 });

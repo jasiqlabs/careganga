@@ -1,430 +1,325 @@
-import React, { useState } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
+  Pressable,
   ScrollView,
-  Pressable
+  Modal
 } from "react-native";
-import { useBottomNavPadding } from "../../dashboard/authenticated-bottom-navigation";
-import { PermissionManagerTabs } from "./permission-manager-tabs";
 import {
-  IconInfo,
   IconChevronDown,
-  IconChevronUp,
+  IconCheck,
+  IconClose,
   IconRadioChecked,
-  IconRadioUnchecked
+  IconRadioUnchecked,
+  IconShieldAlert,
+  IconLock
 } from "./roles-permissions-icons";
-import type {
-  Role,
-  Group,
-  PermissionManagerTab
-} from "./roles-permissions-types";
+import type { Role, Group } from "./roles-permissions-types";
 
 export interface ScreenSetPermissionProps {
   roles: Role[];
   selectedRole: Role | null;
   groups: Group[];
-  canEdit: boolean;
-  onSelectRole: (role: Role) => void;
-  onSelectTab: (tab: PermissionManagerTab) => void;
-  onToggleAction: (role: Role, actionKey: string, grant: boolean) => void;
+  hasUnsavedChanges: boolean;
+  canManage: boolean;
+  saving: boolean;
+  onSelectRole: (roleRef: string) => void;
+  onApplySinglePermission: (role: Role, nextKeys: string[]) => void;
 }
 
 export function ScreenSetPermission({
   roles,
   selectedRole,
   groups,
-  canEdit,
+  hasUnsavedChanges,
+  canManage,
+  saving,
   onSelectRole,
-  onSelectTab,
-  onToggleAction
+  onApplySinglePermission
 }: ScreenSetPermissionProps) {
-  const bottomPadding = useBottomNavPadding(28);
-  const activeRole = selectedRole || roles[0] || null;
+  const [selectedGroup, setSelectedGroup] = useState<string>(groups[0]?.group ?? "");
+  const [selectedCapKey, setSelectedCapKey] = useState<string>(groups[0]?.actions[0]?.key ?? "");
+  const [grantMode, setGrantMode] = useState<"grant" | "revoke">("grant");
 
-  // Dropdown states
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [selectedGroupName, setSelectedGroupName] = useState<string>(groups[0]?.group ?? "");
-  const [moduleMenuOpen, setModuleMenuOpen] = useState(false);
+  const [rolePickerOpen, setRolePickerOpen] = useState(false);
+  const [groupPickerOpen, setGroupPickerOpen] = useState(false);
+  const [capPickerOpen, setCapPickerOpen] = useState(false);
 
-  const selectedGroup = groups.find(g => g.group === selectedGroupName) || groups[0];
+  useEffect(() => {
+    if (groups.length > 0 && !groups.some(g => g.group === selectedGroup)) {
+      setSelectedGroup(groups[0].group);
+    }
+  }, [groups, selectedGroup]);
 
-  const [selectedActionKey, setSelectedActionKey] = useState<string>(
-    selectedGroup?.actions[0]?.key ?? ""
+  const activeGroupObj = useMemo(
+    () => groups.find(g => g.group === selectedGroup) ?? groups[0] ?? null,
+    [groups, selectedGroup]
   );
-  const [permissionMenuOpen, setPermissionMenuOpen] = useState(false);
 
-  // Permission State radio (Grant vs Revoke)
-  const [permissionState, setPermissionState] = useState<"grant" | "revoke">("grant");
-  const [feedbackMessage, setFeedbackMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const capabilities = useMemo(() => activeGroupObj?.actions ?? [], [activeGroupObj]);
 
-  const selectedAction = selectedGroup?.actions.find(a => a.key === selectedActionKey) || selectedGroup?.actions[0];
+  useEffect(() => {
+    if (capabilities.length > 0 && !capabilities.some(c => c.key === selectedCapKey)) {
+      setSelectedCapKey(capabilities[0].key);
+    }
+  }, [capabilities, selectedCapKey]);
+
+  const activeCap = useMemo(
+    () => capabilities.find(c => c.key === selectedCapKey) ?? capabilities[0] ?? null,
+    [capabilities, selectedCapKey]
+  );
+
+  const isProtected = Boolean(selectedRole?.protected);
+  const isRetired = Boolean(selectedRole && !selectedRole.active);
+  const isCurrentlyGranted = Boolean(
+    selectedRole && activeCap && (isProtected || selectedRole.actionKeys.includes(activeCap.key))
+  );
+  const locked = Boolean(activeCap && !activeCap.assignable && activeCap.key !== "roles.manage");
+
+  useEffect(() => {
+    setGrantMode(isCurrentlyGranted ? "revoke" : "grant");
+  }, [isCurrentlyGranted, activeCap?.key, selectedRole?.roleRef]);
+
+  const canSubmit =
+    Boolean(selectedRole && activeCap && canManage && !isProtected && !isRetired && !locked && !saving) &&
+    !hasUnsavedChanges;
 
   const handleApply = () => {
-    if (!activeRole) {
-      setFeedbackMessage({ text: "Please select a role.", error: true });
-      return;
-    }
-    if (activeRole.protected || !activeRole.active) {
-      setFeedbackMessage({ text: "Protected or retired roles cannot be modified.", error: true });
-      return;
-    }
-    if (!canEdit) {
-      setFeedbackMessage({ text: "You do not have permission to modify roles.", error: true });
-      return;
-    }
-    if (!selectedAction || (!selectedAction.assignable && selectedAction.key!=="roles.manage")) {
-      setFeedbackMessage({ text: "Please select a capability.", error: true });
-      return;
-    }
-
-    const grant = permissionState === "grant";
-    if(activeRole.actionKeys.includes(selectedAction.key)===grant){
-      setFeedbackMessage({text:"The selected permission already has this setting."});return;
-    }
-    setFeedbackMessage(null);
-    onToggleAction(activeRole, selectedAction.key, grant);
+    if (!selectedRole || !activeCap || !canSubmit) return;
+    const base = selectedRole.actionKeys ?? [];
+    const next =
+      grantMode === "grant"
+        ? Array.from(new Set([...base, activeCap.key]))
+        : base.filter(k => k !== activeCap.key);
+    onApplySinglePermission(selectedRole, next);
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.contentContainer, { paddingBottom: bottomPadding }]}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Header Section */}
-      <View style={styles.headerSection}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Permission Manager
-        </Text>
-        <Text style={styles.subtitle}>Manage role permissions</Text>
+    <View style={styles.container}>
+      <View style={styles.formCard}>
+        <Text style={styles.label}>TARGET ROLE</Text>
+        <Pressable onPress={() => setRolePickerOpen(true)} style={styles.dropdownBtn}>
+          <Text style={styles.dropdownText} numberOfLines={1}>
+            {selectedRole ? selectedRole.name : "Select Role"}
+          </Text>
+          <IconChevronDown size={16} color="#64748B" />
+        </Pressable>
+
+        <Text style={styles.label}>SELECT MODULE GROUP</Text>
+        <Pressable onPress={() => setGroupPickerOpen(true)} style={styles.dropdownBtn}>
+          <Text style={styles.dropdownText} numberOfLines={1}>
+            {activeGroupObj?.group ?? "Select Module"}
+          </Text>
+          <IconChevronDown size={16} color="#64748B" />
+        </Pressable>
+
+        <Text style={styles.label}>SELECT PERMISSION ACTION</Text>
+        <Pressable onPress={() => setCapPickerOpen(true)} style={styles.dropdownBtn}>
+          <Text style={styles.dropdownText} numberOfLines={1}>
+            {activeCap ? activeCap.businessLabel : "Select Action"}
+          </Text>
+          <IconChevronDown size={16} color="#64748B" />
+        </Pressable>
       </View>
 
-      {/* Tabs: Matrix | Module | Set */}
-      <PermissionManagerTabs activeTab="set" onSelectTab={onSelectTab} />
+      {/* Current Status Box */}
+      {activeCap && (
+        <View style={styles.statusBox}>
+          <View style={styles.statusTopRow}>
+            <Text style={styles.statusTitle}>{activeCap.businessLabel}</Text>
+            <View
+              style={[
+                styles.statusBadge,
+                isCurrentlyGranted ? styles.badgeGranted : styles.badgeRevoked
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  isCurrentlyGranted ? styles.textGranted : styles.textRevoked
+                ]}
+              >
+                {isCurrentlyGranted ? "Currently Granted" : "Currently Revoked / Not Granted"}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.capKeyText}>{activeCap.key}</Text>
 
-      {/* Info Banner */}
-      <View style={styles.infoBanner}>
-        <IconInfo size={18} color="#1D4ED8" />
-        <Text style={styles.infoBannerText}>
-          Grant or revoke a specific permission action for a role and module.
-        </Text>
-      </View>
+          {locked ? (
+            <View style={styles.lockRow}>
+              <IconLock size={14} color="#64748B" />
+              <Text style={styles.lockText}>System-managed capability cannot be toggled.</Text>
+            </View>
+          ) : (
+            <View style={styles.radioGroup}>
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: grantMode === "grant" }}
+                disabled={isProtected || isRetired}
+                onPress={() => setGrantMode("grant")}
+                style={[styles.radioBtn, grantMode === "grant" && styles.radioBtnActive]}
+              >
+                {grantMode === "grant" ? (
+                  <IconRadioChecked size={18} />
+                ) : (
+                  <IconRadioUnchecked size={18} />
+                )}
+                <Text style={styles.radioLabel}>Grant Permission</Text>
+              </Pressable>
 
-      {/* Feedback banner */}
-      {feedbackMessage && (
-        <View style={[styles.feedbackBox, feedbackMessage.error ? styles.feedbackBoxError : styles.feedbackBoxSuccess]}>
-          <Text style={[styles.feedbackText, feedbackMessage.error ? styles.feedbackTextError : styles.feedbackTextSuccess]}>
-            {feedbackMessage.text}
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: grantMode === "revoke" }}
+                disabled={isProtected || isRetired}
+                onPress={() => setGrantMode("revoke")}
+                style={[styles.radioBtn, grantMode === "revoke" && styles.radioBtnActive]}
+              >
+                {grantMode === "revoke" ? (
+                  <IconRadioChecked size={18} />
+                ) : (
+                  <IconRadioUnchecked size={18} />
+                )}
+                <Text style={styles.radioLabel}>Revoke Permission</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      )}
+
+      {hasUnsavedChanges && (
+        <View style={styles.warnBanner}>
+          <IconShieldAlert size={16} color="#92400E" />
+          <Text style={styles.warnText}>
+            Save or discard your matrix changes before applying a single permission.
           </Text>
         </View>
       )}
 
-      {/* Form Field 1: Select Role */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>Select Role</Text>
-        <Pressable
-          accessibilityRole="combobox"
-          accessibilityLabel={`Select role: currently ${activeRole?.name ?? "None"}`}
-          onPress={() => setRoleMenuOpen(prev => !prev)}
-          style={styles.dropdownBtn}
-        >
-          <View style={styles.dropdownValueRow}>
-            <Text style={styles.dropdownValueText} numberOfLines={1}>
-              {activeRole?.name ?? "Select Role"}
-            </Text>
-            {activeRole && (
-              <View style={styles.statusDotRow}>
-                <View style={[styles.statusDot, { backgroundColor: activeRole.active ? "#16A34A" : "#DC2626" }]} />
-                <Text style={styles.statusDotText}>
-                  {activeRole.active ? "Active" : "Retired"}
-                </Text>
-              </View>
-            )}
-          </View>
-          {roleMenuOpen ? (
-            <IconChevronUp size={18} color="#64748B" />
-          ) : (
-            <IconChevronDown size={18} color="#64748B" />
-          )}
-        </Pressable>
-
-        {roleMenuOpen && (
-          <View style={styles.dropdownMenu}>
-            {roles.map(r => (
-              <Pressable
-                key={r.roleRef}
-                accessibilityRole="button"
-                onPress={() => {
-                  onSelectRole(r);
-                  setRoleMenuOpen(false);
-                  setFeedbackMessage(null);
-                }}
-                style={[
-                  styles.dropdownMenuItem,
-                  activeRole?.roleRef === r.roleRef && styles.dropdownMenuItemActive
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dropdownMenuText,
-                    activeRole?.roleRef === r.roleRef && styles.dropdownMenuTextActive
-                  ]}
-                >
-                  {r.name}
-                </Text>
-                <Text style={styles.dropdownMenuMeta}>
-                  {r.protected ? "System" : "Custom"} · {r.actionKeys.length} actions
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* Form Field 2: Select Module */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>Select Module</Text>
-        <Pressable
-          accessibilityRole="combobox"
-          accessibilityLabel={`Select module: currently ${selectedGroup?.group ?? "None"}`}
-          onPress={() => setModuleMenuOpen(prev => !prev)}
-          style={styles.dropdownBtn}
-        >
-          <Text style={styles.dropdownValueText} numberOfLines={1}>
-            {selectedGroup?.group ?? "Select Module"}
-          </Text>
-          {moduleMenuOpen ? (
-            <IconChevronUp size={18} color="#64748B" />
-          ) : (
-            <IconChevronDown size={18} color="#64748B" />
-          )}
-        </Pressable>
-
-        {moduleMenuOpen && (
-          <View style={styles.dropdownMenu}>
-            {groups.map(g => (
-              <Pressable
-                key={g.group}
-                accessibilityRole="button"
-                onPress={() => {
-                  setSelectedGroupName(g.group);
-                  setSelectedActionKey(g.actions[0]?.key ?? "");
-                  setModuleMenuOpen(false);
-                  setFeedbackMessage(null);
-                }}
-                style={[
-                  styles.dropdownMenuItem,
-                  selectedGroupName === g.group && styles.dropdownMenuItemActive
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dropdownMenuText,
-                    selectedGroupName === g.group && styles.dropdownMenuTextActive
-                  ]}
-                >
-                  {g.group}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* Form Field 3: Select Permission */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>Select Permission</Text>
-        <Pressable
-          accessibilityRole="combobox"
-          accessibilityLabel={`Select permission: currently ${selectedAction?.businessLabel ?? "None"}`}
-          onPress={() => setPermissionMenuOpen(prev => !prev)}
-          style={styles.dropdownBtn}
-        >
-          <Text style={styles.dropdownValueText} numberOfLines={1}>
-            {selectedAction?.businessLabel ?? "Select Permission"}
-          </Text>
-          {permissionMenuOpen ? (
-            <IconChevronUp size={18} color="#64748B" />
-          ) : (
-            <IconChevronDown size={18} color="#64748B" />
-          )}
-        </Pressable>
-
-        {permissionMenuOpen && (
-          <View style={styles.dropdownMenu}>
-            {selectedGroup?.actions.map(a => (
-              <Pressable
-                key={a.key}
-                accessibilityRole="button"
-                onPress={() => {
-                  setSelectedActionKey(a.key);
-                  setPermissionMenuOpen(false);
-                  setFeedbackMessage(null);
-                }}
-                style={[
-                  styles.dropdownMenuItem,
-                  selectedActionKey === a.key && styles.dropdownMenuItemActive
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dropdownMenuText,
-                    selectedActionKey === a.key && styles.dropdownMenuTextActive
-                  ]}
-                >
-                  {a.businessLabel}
-                </Text>
-                <Text style={styles.dropdownMenuMeta}>{a.key}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* Form Field 4: Select Action (Read-only / action type representation) */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>Select Action</Text>
-        <View style={styles.dropdownBtn}>
-          <Text style={styles.dropdownValueText}>
-            {selectedAction ? selectedAction.key.split(".").pop()?.toUpperCase() ?? "VIEW" : "VIEW"}
-          </Text>
-        </View>
-      </View>
-
-      {/* Form Field 5: Permission State Radios */}
-      <View style={styles.fieldSection}>
-        <Text style={styles.fieldLabel}>Permission State</Text>
-        <View style={styles.radiosGroup}>
-          {/* Radio 1: Grant Permission */}
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityLabel="Grant Permission"
-            accessibilityState={{ checked: permissionState === "grant" }}
-            onPress={() => setPermissionState("grant")}
-            style={styles.radioOption}
-          >
-            {permissionState === "grant" ? (
-              <IconRadioChecked size={20} />
-            ) : (
-              <IconRadioUnchecked size={20} />
-            )}
-            <Text style={styles.radioLabel}>Grant Permission</Text>
-          </Pressable>
-
-          {/* Radio 2: Revoke Permission */}
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityLabel="Revoke Permission"
-            accessibilityState={{ checked: permissionState === "revoke" }}
-            onPress={() => setPermissionState("revoke")}
-            style={styles.radioOption}
-          >
-            {permissionState === "revoke" ? (
-              <IconRadioChecked size={20} />
-            ) : (
-              <IconRadioUnchecked size={20} />
-            )}
-            <Text style={styles.radioLabel}>Revoke Permission</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Apply Button */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Apply permission changes"
-        disabled={!canEdit || !activeRole?.active || activeRole.protected}
+        disabled={!canSubmit}
         onPress={handleApply}
-        style={[
-          styles.applyButton,
-          (!canEdit || !activeRole?.active || activeRole.protected) && styles.applyButtonDisabled
-        ]}
+        style={[styles.applyBtn, !canSubmit && styles.applyBtnDisabled]}
       >
-        <Text style={styles.applyButtonText}>Apply</Text>
+        <Text style={styles.applyBtnText}>
+          {saving ? "Applying…" : "Apply Permission Change"}
+        </Text>
       </Pressable>
-    </ScrollView>
+
+      {/* Modals for Role, Group, Capability */}
+      <Modal visible={rolePickerOpen} transparent animationType="slide" onRequestClose={() => setRolePickerOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRolePickerOpen(false)} />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Target Role</Text>
+              <Pressable onPress={() => setRolePickerOpen(false)} style={styles.modalClose}>
+                <IconClose size={18} color="#475569" />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {roles.map(r => (
+                <Pressable
+                  key={r.roleRef}
+                  onPress={() => {
+                    setRolePickerOpen(false);
+                    onSelectRole(r.roleRef);
+                  }}
+                  style={[styles.pickerRow, selectedRole?.roleRef === r.roleRef && styles.pickerRowSelected]}
+                >
+                  <Text style={styles.pickerText}>{r.name}</Text>
+                  {selectedRole?.roleRef === r.roleRef && <IconCheck size={16} color="#1D4ED8" />}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={groupPickerOpen} transparent animationType="slide" onRequestClose={() => setGroupPickerOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setGroupPickerOpen(false)} />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Module Group</Text>
+              <Pressable onPress={() => setGroupPickerOpen(false)} style={styles.modalClose}>
+                <IconClose size={18} color="#475569" />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {groups.map(g => (
+                <Pressable
+                  key={g.group}
+                  onPress={() => {
+                    setSelectedGroup(g.group);
+                    setGroupPickerOpen(false);
+                  }}
+                  style={[styles.pickerRow, activeGroupObj?.group === g.group && styles.pickerRowSelected]}
+                >
+                  <Text style={styles.pickerText}>{g.group}</Text>
+                  {activeGroupObj?.group === g.group && <IconCheck size={16} color="#1D4ED8" />}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={capPickerOpen} transparent animationType="slide" onRequestClose={() => setCapPickerOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCapPickerOpen(false)} />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Permission Action</Text>
+              <Pressable onPress={() => setCapPickerOpen(false)} style={styles.modalClose}>
+                <IconClose size={18} color="#475569" />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {capabilities.map(c => (
+                <Pressable
+                  key={c.key}
+                  onPress={() => {
+                    setSelectedCapKey(c.key);
+                    setCapPickerOpen(false);
+                  }}
+                  style={[styles.pickerRow, activeCap?.key === c.key && styles.pickerRowSelected]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pickerText}>{c.businessLabel}</Text>
+                    <Text style={styles.pickerSub}>{c.key}</Text>
+                  </View>
+                  {activeCap?.key === c.key && <IconCheck size={16} color="#1D4ED8" />}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC"
+    gap: 12
   },
-  contentContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 110
-  },
-  headerSection: {
-    marginBottom: 12
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.3
-  },
-  subtitle: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: "#64748B",
-    marginTop: 1
-  },
-  infoBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#EFF6FF",
+  formCard: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 8,
-    marginBottom: 14
-  },
-  infoBannerText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: "500",
-    color: "#1E40AF",
-    lineHeight: 17
-  },
-  feedbackBox: {
+    borderColor: "#E2E8F0",
     padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 14
+    gap: 8
   },
-  feedbackBoxSuccess: {
-    backgroundColor: "#F0FDF4",
-    borderColor: "#BBF7D0"
-  },
-  feedbackBoxError: {
-    backgroundColor: "#FEF2F2",
-    borderColor: "#FECACA"
-  },
-  feedbackText: {
-    fontSize: 13,
-    fontWeight: "600"
-  },
-  feedbackTextSuccess: {
-    color: "#15803D"
-  },
-  feedbackTextError: {
-    color: "#B91C1C"
-  },
-  fieldSection: {
-    marginBottom: 14
-  },
-  fieldLabel: {
-    fontSize: 12.5,
+  label: {
+    fontSize: 10.5,
     fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 6
+    color: "#64748B",
+    letterSpacing: 0.5,
+    marginTop: 4
   },
   dropdownBtn: {
     flexDirection: "row",
@@ -432,117 +327,184 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#CBD5E1",
     borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1
+    paddingHorizontal: 12,
+    minHeight: 46,
+    gap: 8
   },
-  dropdownValueRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1
-  },
-  dropdownValueText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#0F172A"
-  },
-  statusDotRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5
-  },
-  statusDotText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#64748B"
-  },
-  dropdownMenu: {
-    marginTop: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 3,
-    overflow: "hidden"
-  },
-  dropdownMenuItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9"
-  },
-  dropdownMenuItemActive: {
-    backgroundColor: "#EFF6FF"
-  },
-  dropdownMenuText: {
+  dropdownText: {
+    flex: 1,
     fontSize: 13.5,
     fontWeight: "600",
     color: "#0F172A"
   },
-  dropdownMenuTextActive: {
-    color: "#1D4ED8",
+  statusBox: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    gap: 8
+  },
+  statusTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8
+  },
+  statusTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A"
+  },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8
+  },
+  badgeGranted: {
+    backgroundColor: "#DCFCE7"
+  },
+  badgeRevoked: {
+    backgroundColor: "#FEF2F2"
+  },
+  statusBadgeText: {
+    fontSize: 11,
     fontWeight: "700"
   },
-  dropdownMenuMeta: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 1
+  textGranted: {
+    color: "#166534"
   },
-  radiosGroup: {
+  textRevoked: {
+    color: "#991B1B"
+  },
+  capKeyText: {
+    fontSize: 11.5,
+    color: "#64748B",
+    fontFamily: "monospace"
+  },
+  lockRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingTop: 4
+  },
+  lockText: {
+    fontSize: 12,
+    color: "#64748B"
+  },
+  radioGroup: {
+    flexDirection: "row",
     gap: 10,
     marginTop: 4
   },
-  radioOption: {
+  radioBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 8,
+    paddingHorizontal: 12,
+    minHeight: 46,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#E2E8F0"
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC"
+  },
+  radioBtnActive: {
+    borderColor: "#2563EB",
+    backgroundColor: "#EFF6FF"
   },
   radioLabel: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#0F172A"
+  },
+  warnBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1,
+    borderColor: "#F59E0B",
+    borderRadius: 10,
+    padding: 10
+  },
+  warnText: {
+    flex: 1,
+    fontSize: 12,
+    color: "#92400E"
+  },
+  applyBtn: {
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: "#1D4ED8",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  applyBtnDisabled: {
+    backgroundColor: "#93C5FD"
+  },
+  applyBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#FFFFFF"
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "flex-end"
+  },
+  modalSheet: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 18,
+    gap: 8
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0"
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A"
+  },
+  modalClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  pickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    minHeight: 48
+  },
+  pickerRowSelected: {
+    backgroundColor: "#EFF6FF"
+  },
+  pickerText: {
     fontSize: 14,
     fontWeight: "600",
     color: "#0F172A"
   },
-  applyButton: {
-    backgroundColor: "#1D4ED8",
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 10,
-    shadowColor: "#1D4ED8",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2
-  },
-  applyButtonDisabled: {
-    backgroundColor: "#94A3B8"
-  },
-  applyButtonText: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#FFFFFF"
+  pickerSub: {
+    fontSize: 11,
+    color: "#64748B",
+    fontFamily: "monospace",
+    marginTop: 2
   }
 });

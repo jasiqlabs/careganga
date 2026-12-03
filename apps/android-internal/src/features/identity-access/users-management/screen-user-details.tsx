@@ -102,8 +102,18 @@ export function ScreenUserDetails({
     }
   }, [canAudit, history, account.accountRef, onLoadHistory]);
 
-  const handleCopyContact = () => {
+  const handleCopyContact = async () => {
     const text = account.phone || account.email || account.displayName;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const { Share } = await import("react-native");
+        await Share.share({ message: text });
+      }
+    } catch {
+      // Ignore user cancellation
+    }
     setCopiedContact(true);
     setTimeout(() => setCopiedContact(false), 2000);
   };
@@ -422,6 +432,48 @@ export function ScreenUserDetails({
                   <Text style={[styles.keyVal, styles.textMuted]}>•••••••• (Secured)</Text>
                 </View>
                 <View style={styles.keyValRow}>
+                  <Text style={styles.keyLabel}>Account Status</Text>
+                  <View
+                    style={[
+                      styles.inlineStatusPill,
+                      account.status === "ACTIVE"
+                        ? styles.statusPillActive
+                        : account.status === "SUSPENDED"
+                        ? styles.statusPillSuspended
+                        : styles.statusPillDeactivated
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.inlineStatusDot,
+                        {
+                          backgroundColor:
+                            account.status === "ACTIVE"
+                              ? "#16A34A"
+                              : account.status === "SUSPENDED"
+                              ? "#D97706"
+                              : "#DC2626"
+                        }
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.inlineStatusText,
+                        {
+                          color:
+                            account.status === "ACTIVE"
+                              ? "#166534"
+                              : account.status === "SUSPENDED"
+                              ? "#92400E"
+                              : "#991B1B"
+                        }
+                      ]}
+                    >
+                      {accountStatusLabel(account.status)}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.keyValRow}>
                   <Text style={styles.keyLabel}>Last Login</Text>
                   <Text style={styles.keyVal}>{lastLoginTime}</Text>
                 </View>
@@ -579,6 +631,111 @@ export function ScreenUserDetails({
               </View>
             </View>
 
+            {/* Role & Access Policy Card */}
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionCardHeader}>
+                <Text style={styles.sectionCardTitle}>Role &amp; Access Policy</Text>
+                {!isProtected && canAssign && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit assigned role"
+                    onPress={() => onAssignRole(account)}
+                    style={styles.editLinkBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <IconEdit size={13} color="#2563EB" />
+                    <Text style={styles.editLinkText}>Edit</Text>
+                  </Pressable>
+                )}
+              </View>
+
+              <View style={styles.keyValGrid}>
+                <View style={styles.keyValRow}>
+                  <Text style={styles.keyLabel}>Assigned Role</Text>
+                  <View
+                    style={[
+                      styles.roleBadge,
+                      isProtected ? styles.roleBadgeProtected : styles.roleBadgePrimary
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.roleBadgeText,
+                        isProtected ? styles.roleBadgeTextProtected : styles.roleBadgeTextPrimary
+                      ]}
+                    >
+                      {account.roleName || "Unassigned"}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.keyValRow}>
+                  <Text style={styles.keyLabel}>Role Reference</Text>
+                  <Text style={[styles.keyVal, styles.fontMono]}>
+                    {account.roleRef || "Not assigned"}
+                  </Text>
+                </View>
+                <View style={styles.keyValRow}>
+                  <Text style={styles.keyLabel}>Access Model</Text>
+                  <Text style={styles.keyVal}>
+                    {isProtected ? "Foundation Root (Protected)" : "Assigned Role Policy"}
+                  </Text>
+                </View>
+                <View style={styles.keyValRow}>
+                  <Text style={styles.keyLabel}>Enforcement</Text>
+                  <Text style={[styles.keyVal, styles.textMuted]}>Server-side RBAC</Text>
+                </View>
+              </View>
+
+              <View style={styles.permInfoBox}>
+                <Text style={styles.permInfoText}>
+                  Granular module permissions are governed by the assigned role in the CareGanga
+                  RBAC catalog and verified by the server on each transaction.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setActiveTab("roles")}
+                  style={styles.permInfoLink}
+                >
+                  <Text style={styles.permInfoLinkText}>View Role Details &amp; Architecture</Text>
+                  <IconArrowRight size={13} color="#2563EB" />
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Important Dates Card */}
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionCardHeader}>
+                <Text style={styles.sectionCardTitle}>Important Dates</Text>
+              </View>
+              <View style={styles.keyValGrid}>
+                <View style={styles.keyValRow}>
+                  <View style={styles.keyWithIcon}>
+                    <IconCalendar size={14} color="#64748B" />
+                    <Text style={styles.keyLabel}>Registered On</Text>
+                  </View>
+                  <Text style={styles.keyVal}>
+                    {formatDisplayDateTime(account.createdAt ?? account.assignedAt, "Not recorded")}
+                  </Text>
+                </View>
+                <View style={styles.keyValRow}>
+                  <View style={styles.keyWithIcon}>
+                    <IconClock size={14} color="#64748B" />
+                    <Text style={styles.keyLabel}>Last Login</Text>
+                  </View>
+                  <Text style={styles.keyVal}>{lastLoginTime}</Text>
+                </View>
+                <View style={styles.keyValRow}>
+                  <View style={styles.keyWithIcon}>
+                    <IconRefreshCw size={14} color="#64748B" />
+                    <Text style={styles.keyLabel}>Last Activity</Text>
+                  </View>
+                  <Text style={styles.keyVal}>
+                    {latestAudit ? formatDisplayDateTime(latestAudit.occurredAt) : "Not recorded"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
             {/* Recent Activity Card */}
             <View style={styles.sectionCard}>
               <View style={styles.sectionCardHeader}>
@@ -705,7 +862,7 @@ export function ScreenUserDetails({
                 <View style={styles.keyValRow}>
                   <Text style={styles.keyLabel}>Registration Date</Text>
                   <Text style={styles.keyVal}>
-                    {formatDisplayDateTime(account.assignedAt, "Not recorded")}
+                    {formatDisplayDateTime(account.createdAt ?? account.assignedAt, "Not recorded")}
                   </Text>
                 </View>
                 <View style={styles.keyValRow}>
@@ -1677,5 +1834,52 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#334155"
+  },
+  inlineStatusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12
+  },
+  inlineStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3
+  },
+  inlineStatusText: {
+    fontSize: 11.5,
+    fontWeight: "700"
+  },
+  keyWithIcon: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6
+  },
+  permInfoBox: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    gap: 8
+  },
+  permInfoText: {
+    fontSize: 12,
+    color: "#64748B",
+    lineHeight: 17
+  },
+  permInfoLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    alignSelf: "flex-start"
+  },
+  permInfoLinkText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#2563EB"
   }
 });

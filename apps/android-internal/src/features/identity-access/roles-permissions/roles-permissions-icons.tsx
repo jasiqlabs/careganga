@@ -439,6 +439,91 @@ export function IconCategoryVolunteers({ size = 18, color = "#EC4899" }: IconPro
   );
 }
 
+export function IconVerifiedBadge({ size = 17, color = "#2563EB" }: IconProps) {
+  return (
+    <View
+      style={[
+        styles.box,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: "#EFF6FF",
+          borderWidth: 1.4,
+          borderColor: color
+        }
+      ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+    >
+      <View
+        style={{
+          width: size * 0.28,
+          height: size * 0.46,
+          borderBottomWidth: 1.8,
+          borderRightWidth: 1.8,
+          borderColor: color,
+          transform: [{ rotate: "45deg" }],
+          marginTop: -1.5
+        }}
+      />
+    </View>
+  );
+}
+
+export function IconHelpCircle({ size = 18, color = "#475569" }: IconProps) {
+  return (
+    <View style={[styles.box, { width: size, height: size }]} accessibilityElementsHidden importantForAccessibility="no">
+      <View
+        style={{
+          width: size * 0.88,
+          height: size * 0.88,
+          borderRadius: size * 0.44,
+          borderWidth: 1.6,
+          borderColor: color,
+          alignItems: "center",
+          justifyContent: "center"
+        }}
+      >
+        <Text style={{ fontSize: Math.round(size * 0.56), fontWeight: "800", color, lineHeight: Math.round(size * 0.65) }}>
+          ?
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+export function IconRefreshCw({ size = 16, color = "#475569" }: IconProps) {
+  const r = Math.round(size * 0.36);
+  return (
+    <View style={[styles.box, { width: size, height: size }]} accessibilityElementsHidden importantForAccessibility="no">
+      <View
+        style={{
+          width: r * 2,
+          height: r * 2,
+          borderRadius: r,
+          borderWidth: 1.8,
+          borderColor: color,
+          borderTopColor: "transparent"
+        }}
+      />
+    </View>
+  );
+}
+
+export function getGroupIcon(groupName: string) {
+  const g = groupName.toLowerCase();
+  if (g.includes("account") || g.includes("user")) return <IconCategoryAccounts size={17} />;
+  if (g.includes("role") || g.includes("access")) return <IconCategoryRoles size={17} />;
+  if (g.includes("security") || g.includes("audit")) return <IconCategorySecurity size={17} />;
+  if (g.includes("finance") || g.includes("payroll")) return <IconCategoryFinance size={17} />;
+  if (g.includes("website") || g.includes("cms") || g.includes("campaign")) return <IconCategoryWebsite size={17} />;
+  if (g.includes("approval") || g.includes("registration")) return <IconCategoryApprovals size={17} />;
+  if (g.includes("member")) return <IconCategoryMembers size={17} />;
+  if (g.includes("volunteer")) return <IconCategoryVolunteers size={17} />;
+  return <IconSystemShield size={17} color="#1D4ED8" />;
+}
+
 const styles = StyleSheet.create({
   box: {
     alignItems: "center",

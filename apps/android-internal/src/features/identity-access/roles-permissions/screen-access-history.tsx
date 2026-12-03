@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -6,8 +6,12 @@ import {
   ScrollView,
   Pressable,
   TextInput,
-  ActivityIndicator
+  ActivityIndicator,
+  Modal,
+  Platform
 } from "react-native";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { AuthenticatedScreenHeader } from "../../dashboard/authenticated-screen-header";
 import { useBottomNavPadding } from "../../dashboard/authenticated-bottom-navigation";
 import { AuditRecordItem } from "./audit-record-item";
@@ -17,16 +21,17 @@ import {
   IconFilter,
   IconCalendar,
   IconClose,
-  IconSystemShield
+  IconSystemShield,
+  IconDownload
 } from "./roles-permissions-icons";
-import type { AuditEvent } from "./roles-permissions-types";
+import { formatRoleDateTime, roleCsvCell, type AuditEvent } from "./roles-permissions-types";
 
 export interface ScreenAccessHistoryProps {
   history: AuditEvent[] | null;
   historyCursor: string | null;
   busy: boolean;
   error?: string;
-  roleName?:string;
+  roleName?: string;
   onClose: () => void;
   onLoadMore: () => void;
 }
@@ -35,38 +40,103 @@ export function ScreenAccessHistory({
   history,
   historyCursor,
   busy,
-  error,roleName,
+  error,
+  roleName,
   onClose,
   onLoadMore
 }: ScreenAccessHistoryProps) {
   const bottomPadding = useBottomNavPadding(28);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterAction, setFilterAction] = useState<string>("all");
+  const [filterOutcome, setFilterOutcome] = useState<string>("all");
+  const [dateFilter, setDateFilter] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const [showDateInput, setShowDateInput] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<AuditEvent | null>(null);
 
-  // Filter audit records locally by search query and action
-  const filteredEvents = (history ?? []).filter(e => {
-    const matchesSearch =
-      !searchQuery.trim() ||
-      e.actionLabel.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.actorDisplay.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.targetDisplay.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredEvents = useMemo(() => {
+    return (history ?? []).filter(e => {
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        e.actionLabel.toLowerCase().includes(q) ||
+        e.actorDisplay.toLowerCase().includes(q) ||
+        e.targetDisplay.toLowerCase().includes(q);
 
-    const matchesAction =
-      filterAction === "all" ||
-      (filterAction === "sign_in" && e.actionLabel.toLowerCase().includes("sign")) ||
-      (filterAction === "security" && e.actionLabel.toLowerCase().includes("security")) ||
-      (filterAction === "role" && e.actionLabel.toLowerCase().includes("role"));
+      const act = e.actionLabel.toLowerCase();
+      const matchesAction =
+        filterAction === "all" ||
+        (filterAction === "sign_in" && act.includes("sign")) ||
+        (filterAction === "security" && act.includes("security")) ||
+        (filterAction === "role" && act.includes("role")) ||
+        (filterAction === "status" && act.includes("status")) ||
+        (filterAction === "permission" && act.includes("permission"));
 
-    return matchesSearch && matchesAction;
-  });
+      const out = e.outcome.toLowerCase();
+      const matchesOutcome =
+        filterOutcome === "all" ||
+        (filterOutcome === "confirmed" && (out.includes("confirm") || out.includes("success"))) ||
+        (filterOutcome === "verified" && out.includes("verif")) ||
+        (filterOutcome === "rejected" && (out.includes("reject") || out.includes("denied") || out.includes("fail")));
+
+      const matchesDate =
+        !dateFilter.trim() ||
+        (e.occurredAt && e.occurredAt.slice(0, 10).includes(dateFilter.trim()));
+
+      return matchesSearch && matchesAction && matchesOutcome && matchesDate;
+    });
+  }, [history, searchQuery, filterAction, filterOutcome, dateFilter]);
+
+  const handleExportCsv = async () => {
+    const header = ["Event Type", "Actor", "Target", "Timestamp", "Status"]
+      .map(roleCsvCell)
+      .join(",");
+    const rows = filteredEvents.map(ev =>
+      [
+        ev.actionLabel,
+        ev.actorDisplay,
+        ev.targetDisplay,
+        formatRoleDateTime(ev.occurredAt),
+        ev.outcome
+      ]
+        .map(roleCsvCell)
+        .join(",")
+    );
+    const csv = [header, ...rows].join("\n");
+    const filename = `careganga-access-history-loaded-${new Date().toISOString().slice(0, 10)}.csv`;
+
+    try {
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const file = new File(Paths.cache, filename);
+        file.write(csv);
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(file.uri, { mimeType: "text/csv", dialogTitle: filename });
+        }
+      }
+    } catch {
+      // Ignore user share cancellation
+    }
+  };
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    filterAction !== "all" ||
+    filterOutcome !== "all" ||
+    Boolean(dateFilter.trim());
 
   return (
     <View style={styles.container}>
-      {/* Workflow Navigation Header */}
       <AuthenticatedScreenHeader
         variant="workflow"
-        title={roleName?"Role Activity":"Access History"}
+        title={roleName ? "Role Activity" : "Access History"}
         onBack={onClose}
         onClose={onClose}
       />
@@ -77,17 +147,19 @@ export function ScreenAccessHistory({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Foundation Access History Title Card */}
+        {/* Title Card */}
         <View style={styles.titleCard}>
           <View style={styles.titleIconBox}>
             <IconSystemShield size={22} color="#1D4ED8" />
           </View>
           <View style={styles.titleTextWrap}>
             <Text accessibilityRole="header" style={styles.cardTitle}>
-              {roleName?`Activity: ${roleName}`:'Foundation Access History'}
+              {roleName ? `Activity: ${roleName}` : "Foundation Access History"}
             </Text>
             <Text style={styles.cardSubtitle}>
-              {roleName?'Recorded activity linked to this role. Older unlinked events are not included.':'Audit trail of role, permission and access related activities.'}
+              {roleName
+                ? "Recorded activity linked to this role. Older unlinked events are not included."
+                : "Audit trail of role, permission and access related activities."}
             </Text>
           </View>
         </View>
@@ -98,7 +170,7 @@ export function ScreenAccessHistory({
             <IconSearch size={16} color="#64748B" />
             <TextInput
               accessibilityLabel="Search access history"
-              placeholder="Search history…"
+              placeholder="Search actor, event, target…"
               placeholderTextColor="#94A3B8"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -116,99 +188,215 @@ export function ScreenAccessHistory({
             )}
           </View>
 
-          {/* Filter button */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Filter history by event type"
+            accessibilityLabel="Filter history by event type and status"
             onPress={() => setShowFilters(prev => !prev)}
-            style={[styles.iconActionBtn, (showFilters || filterAction !== "all") && styles.iconActionBtnActive]}
+            style={[
+              styles.iconActionBtn,
+              (showFilters || filterAction !== "all" || filterOutcome !== "all") &&
+                styles.iconActionBtnActive
+            ]}
           >
-            <IconFilter size={18} color={filterAction !== "all" ? "#1D4ED8" : "#0F172A"} />
+            <IconFilter
+              size={18}
+              color={
+                filterAction !== "all" || filterOutcome !== "all" ? "#1D4ED8" : "#0F172A"
+              }
+            />
           </Pressable>
 
-          {/* Calendar button */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Filter history by date"
+            onPress={() => setShowDateInput(prev => !prev)}
+            style={[
+              styles.iconActionBtn,
+              (showDateInput || Boolean(dateFilter.trim())) && styles.iconActionBtnActive
+            ]}
+          >
+            <IconCalendar size={18} color={dateFilter.trim() ? "#1D4ED8" : "#0F172A"} />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Export access history CSV"
+            onPress={() => void handleExportCsv()}
             style={styles.iconActionBtn}
           >
-            <IconCalendar size={18} color="#0F172A" />
+            <IconDownload size={18} color="#0F172A" />
           </Pressable>
         </View>
 
+        {/* Date Filter Input */}
+        {showDateInput && (
+          <View style={styles.dateFilterBox}>
+            <Text style={styles.filterGroupLabel}>FILTER BY DATE (YYYY-MM-DD)</Text>
+            <TextInput
+              value={dateFilter}
+              onChangeText={setDateFilter}
+              placeholder="e.g. 2026-12-03"
+              placeholderTextColor="#94A3B8"
+              style={styles.dateInput}
+            />
+          </View>
+        )}
+
         {/* Filter Chips */}
         {showFilters && (
-          <View style={styles.filterChipsRow}>
-            {[
-              { key: "all", label: "All Events" },
-              { key: "sign_in", label: "Sign In" },
-              { key: "security", label: "Security" },
-              { key: "role", label: "Role Changes" }
-            ].map(f => {
-              const isSelected = filterAction === f.key;
-              return (
-                <Pressable
-                  key={f.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => setFilterAction(f.key)}
-                  style={[styles.filterChip, isSelected && styles.filterChipActive]}
-                >
-                  <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
-                    {f.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          <View style={styles.filterPanel}>
+            <Text style={styles.filterGroupLabel}>EVENT TYPE</Text>
+            <View style={styles.filterChipsRow}>
+              {[
+                { key: "all", label: "All Events" },
+                { key: "sign_in", label: "Sign In" },
+                { key: "security", label: "Security" },
+                { key: "role", label: "Role" },
+                { key: "status", label: "Status" },
+                { key: "permission", label: "Permission" }
+              ].map(chip => {
+                const isActive = filterAction === chip.key;
+                return (
+                  <Pressable
+                    key={chip.key}
+                    onPress={() => setFilterAction(chip.key)}
+                    style={[styles.filterChip, isActive && styles.filterChipActive]}
+                  >
+                    <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
+                      {chip.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.filterGroupLabel, { marginTop: 8 }]}>OUTCOME STATUS</Text>
+            <View style={styles.filterChipsRow}>
+              {[
+                { key: "all", label: "All" },
+                { key: "confirmed", label: "Confirmed" },
+                { key: "verified", label: "Verified" },
+                { key: "rejected", label: "Rejected" }
+              ].map(chip => {
+                const isActive = filterOutcome === chip.key;
+                return (
+                  <Pressable
+                    key={chip.key}
+                    onPress={() => setFilterOutcome(chip.key)}
+                    style={[styles.filterChip, isActive && styles.filterChipActive]}
+                  >
+                    <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
+                      {chip.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {hasActiveFilters && (
+              <Pressable
+                onPress={() => {
+                  setSearchQuery("");
+                  setFilterAction("all");
+                  setFilterOutcome("all");
+                  setDateFilter("");
+                }}
+                style={styles.clearAllBtn}
+              >
+                <Text style={styles.clearAllBtnText}>Clear All Filters</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
-        {/* Error Notice */}
-        {!!error && (
-          <View style={styles.errorBox}>
-            <Text accessibilityRole="alert" style={styles.errorText}>
-              {error}
-            </Text>
+        {/* Audit Events List */}
+        {error ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{error}</Text>
           </View>
-        )}
+        ) : null}
 
-        {/* Loading Indicator / Skeleton */}
-        {busy && (!history || history.length === 0) && (
+        {history === null ? (
           <AccessHistorySkeleton />
-        )}
-
-        {/* Empty State */}
-        {!busy && filteredEvents.length === 0 && (
-          <View style={styles.emptyWrap}>
-            <Text style={styles.emptyTitle}>No access history records</Text>
-            <Text style={styles.emptySubtitle}>
-              {searchQuery ? `No events matched "${searchQuery}".` : "No audit records found."}
+        ) : filteredEvents.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle}>No access history found</Text>
+            <Text style={styles.emptyDesc}>
+              {hasActiveFilters
+                ? "Try clearing your search or filter selections."
+                : "No recorded role or permission audit events yet."}
             </Text>
+          </View>
+        ) : (
+          <View style={styles.eventsList}>
+            {filteredEvents.map((ev, index) => (
+              <AuditRecordItem
+                key={`${ev.occurredAt}-${ev.actionLabel}-${index}`}
+                event={ev}
+                onPress={() => setSelectedEvent(ev)}
+              />
+            ))}
           </View>
         )}
 
-        {/* Audit Record Items List */}
-        {filteredEvents.map((event, index) => (
-          <AuditRecordItem key={`${event.occurredAt}-${index}`} event={event} />
-        ))}
-
-        {/* Load More Button */}
+        {/* Load More Pagination */}
         {historyCursor && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Load more audit history"
-            disabled={busy}
             onPress={onLoadMore}
-            style={styles.loadMoreBtn}
+            disabled={busy}
+            style={[styles.loadMoreBtn, busy && { opacity: 0.6 }]}
           >
             {busy ? (
               <ActivityIndicator size="small" color="#1D4ED8" />
             ) : (
-              <Text style={styles.loadMoreBtnText}>Load more history</Text>
+              <Text style={styles.loadMoreText}>Fetch More from Server</Text>
             )}
           </Pressable>
         )}
       </ScrollView>
+
+      {/* Security Event Details Modal */}
+      <Modal
+        visible={Boolean(selectedEvent)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedEvent(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedEvent(null)} />
+          {selectedEvent && (
+            <View style={styles.detailModalCard}>
+              <View style={styles.detailModalHeader}>
+                <Text style={styles.detailModalTitle}>Security Event Details</Text>
+                <Pressable onPress={() => setSelectedEvent(null)} style={styles.detailCloseBtn}>
+                  <IconClose size={18} color="#475569" />
+                </Pressable>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Event Type</Text>
+                <Text style={styles.detailVal}>{selectedEvent.actionLabel}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Actor</Text>
+                <Text style={styles.detailVal}>{selectedEvent.actorDisplay || "System"}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Target</Text>
+                <Text style={styles.detailVal}>{selectedEvent.targetDisplay || "—"}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Timestamp</Text>
+                <Text style={styles.detailVal}>{formatRoleDateTime(selectedEvent.occurredAt)}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailKey}>Outcome</Text>
+                <Text style={styles.detailVal}>{selectedEvent.outcome}</Text>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -222,30 +410,23 @@ const styles = StyleSheet.create({
     flex: 1
   },
   contentContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40
+    padding: 16,
+    gap: 12
   },
   titleCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    padding: 14,
     gap: 12,
-    marginBottom: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#E2E8F0"
   },
   titleIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 10,
+    borderRadius: 12,
     backgroundColor: "#EFF6FF",
     alignItems: "center",
     justifyContent: "center"
@@ -256,46 +437,42 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.2
+    color: "#0F172A"
   },
   cardSubtitle: {
     fontSize: 12,
-    fontWeight: "500",
     color: "#64748B",
     marginTop: 2
   },
   controlsBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 12
+    gap: 8
   },
   searchWrap: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 42,
-    gap: 8
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 10,
+    minHeight: 48,
+    gap: 6
   },
   searchInput: {
     flex: 1,
     fontSize: 13.5,
-    color: "#0F172A",
-    padding: 0
+    color: "#0F172A"
   },
   clearBtn: {
-    padding: 2
+    padding: 4
   },
   iconActionBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
+    width: 46,
+    height: 48,
+    borderRadius: 12,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
@@ -303,90 +480,168 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   iconActionBtnActive: {
-    backgroundColor: "#EFF6FF",
-    borderColor: "#BFDBFE"
+    borderColor: "#2563EB",
+    backgroundColor: "#EFF6FF"
   },
-  filterChipsRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 12
-  },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0"
-  },
-  filterChipActive: {
-    backgroundColor: "#1D4ED8",
-    borderColor: "#1D4ED8"
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#64748B"
-  },
-  filterChipTextActive: {
-    color: "#FFFFFF",
-    fontWeight: "700"
-  },
-  errorBox: {
-    backgroundColor: "#FEF2F2",
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12
-  },
-  errorText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#B91C1C"
-  },
-  loadingWrap: {
-    paddingVertical: 24,
-    alignItems: "center",
-    gap: 8
-  },
-  loadingText: {
-    fontSize: 13,
-    color: "#64748B"
-  },
-  emptyWrap: {
+  dateFilterBox: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 24,
+    padding: 12,
+    gap: 6
+  },
+  dateInput: {
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    fontSize: 13.5,
+    color: "#0F172A",
+    backgroundColor: "#F8FAFC"
+  },
+  filterPanel: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    gap: 8
+  },
+  filterGroupLabel: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: "#64748B",
+    letterSpacing: 0.5
+  },
+  filterChipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0"
+  },
+  filterChipActive: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#2563EB"
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#475569"
+  },
+  filterChipTextActive: {
+    color: "#1D4ED8",
+    fontWeight: "700"
+  },
+  clearAllBtn: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "#F1F5F9",
+    marginTop: 4
+  },
+  clearAllBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#475569"
+  },
+  errorBanner: {
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 10,
+    padding: 12
+  },
+  errorText: {
+    fontSize: 12.5,
+    color: "#991B1B",
+    fontWeight: "600"
+  },
+  eventsList: {
+    gap: 8
+  },
+  emptyBox: {
     alignItems: "center",
-    marginVertical: 10
+    paddingVertical: 36,
+    gap: 6
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 4
+    color: "#0F172A"
   },
-  emptySubtitle: {
-    fontSize: 13,
+  emptyDesc: {
+    fontSize: 12.5,
     color: "#64748B",
     textAlign: "center"
   },
   loadMoreBtn: {
+    minHeight: 48,
+    borderRadius: 12,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#CBD5E1",
-    borderRadius: 10,
-    paddingVertical: 12,
     alignItems: "center",
-    justifyContent: "center",
-    marginTop: 10
+    justifyContent: "center"
   },
-  loadMoreBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
+  loadMoreText: {
+    fontSize: 13.5,
+    fontWeight: "700",
     color: "#1D4ED8"
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "center",
+    padding: 20
+  },
+  detailModalCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 18,
+    gap: 10
+  },
+  detailModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0"
+  },
+  detailModalTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A"
+  },
+  detailCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  detailRow: {
+    gap: 2
+  },
+  detailKey: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#64748B"
+  },
+  detailVal: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: "#0F172A"
   }
 });

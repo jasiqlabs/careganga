@@ -21,6 +21,8 @@ export type PendingUserAction = {
 
 export type UserTab = "users" | "create" | "history";
 export type DetailTab = "overview" | "personal" | "employment" | "roles" | "documents" | "activity";
+export type ViewDensity = "comfortable" | "compact" | "card";
+export type KpiFilterKey = "all" | "ACTIVE" | "ASSIGNED" | "SUSPENDED" | "DEACTIVATED" | "NEW_THIS_MONTH";
 
 export interface UserInternalNote {
   id: string;
@@ -177,4 +179,57 @@ export function getAvatarColor(name?: string | null): { bg: string; text: string
 
 export function requiredAreaLabel(role:RoleOption|undefined):string|null {
  switch(role?.areaLevel){case "STATE":return "State";case "DISTRICT":return "District";case "SUBDIVISION":return "Sub-Division";case "BLOCK":return "Block";default:return null;}
+}
+
+/**
+ * Safely extract optional directory metadata from CG01AccountView when present.
+ */
+export type ExtendedAccountMetadata = {
+  employeeId?: string | null;
+  staffId?: string | null;
+  department?: string | null;
+  designation?: string | null;
+  employmentType?: string | null;
+  joiningDate?: string | null;
+  currentLevel?: string | number | null;
+};
+
+export function getAccountMetadata(account: CG01AccountView): ExtendedAccountMetadata {
+  return account as unknown as ExtendedAccountMetadata;
+}
+
+export function formatDepartmentDesignation(account: CG01AccountView): string {
+  const meta = getAccountMetadata(account);
+  const dept = typeof meta.department === "string" ? meta.department.trim() : "";
+  const desig = typeof meta.designation === "string" ? meta.designation.trim() : "";
+  if (dept && desig) return `${dept} • ${desig}`;
+  if (dept) return dept;
+  if (desig) return desig;
+  return "—";
+}
+
+export function formatEmploymentType(account: CG01AccountView): string {
+  const meta = getAccountMetadata(account);
+  return typeof meta.employmentType === "string" && meta.employmentType.trim()
+    ? meta.employmentType.trim()
+    : "—";
+}
+
+export function formatJoiningAndLevel(account: CG01AccountView): string {
+  const meta = getAccountMetadata(account);
+  const join = meta.joiningDate ? formatDisplayDate(meta.joiningDate, "") : "";
+  const lvl =
+    meta.currentLevel !== undefined && meta.currentLevel !== null && String(meta.currentLevel).trim() !== ""
+      ? String(meta.currentLevel).trim()
+      : "";
+  if (join && lvl) return `${join} • ${lvl}`;
+  if (join) return join;
+  if (lvl) return lvl;
+  return "—";
+}
+
+export function directoryCsvCell(value: unknown): string {
+  const str = value == null ? "" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }

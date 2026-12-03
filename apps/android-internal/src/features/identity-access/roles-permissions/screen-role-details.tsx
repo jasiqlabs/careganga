@@ -16,11 +16,12 @@ import {
   IconBan,
   IconClock
 } from "./roles-permissions-icons";
-import type { Role } from "./roles-permissions-types";
+import { formatRoleDateTime, roleAreaDisplay, type Role } from "./roles-permissions-types";
 import type {CG01AccountList} from '@careganga/api-contracts';
 
 export interface ScreenRoleDetailsProps {
   role: Role;
+  totalActions?: number;
   canEdit: boolean;
   canAudit: boolean;
   canViewAssigned:boolean;
@@ -35,6 +36,7 @@ export interface ScreenRoleDetailsProps {
 
 export function ScreenRoleDetails({
   role,
+  totalActions = 0,
   canEdit,
   canAudit,canViewAssigned,assignedUsers,
   onClose,
@@ -119,7 +121,19 @@ export function ScreenRoleDetails({
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Scope</Text>
-            <Text style={styles.infoValue}>{({ORGANISATION:"Organisation-wide",STATE:"State",DISTRICT:"District",SUBDIVISION:"Subdivision",BLOCK:"Block"} as Record<string,string>)[role.areaLevel??""]??"Not recorded"}</Text>
+            <Text style={styles.infoValue}>{roleAreaDisplay(role.areaLevel)}</Text>
+          </View>
+          <View style={styles.divider} />
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Created by</Text>
+            <Text style={styles.infoValue}>{role.creatorDisplay ?? "Not recorded"}</Text>
+          </View>
+          <View style={styles.divider} />
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Created on</Text>
+            <Text style={styles.infoValue}>{formatRoleDateTime(role.createdAt, "Not recorded")}</Text>
           </View>
           <View style={styles.divider} />
 
@@ -132,7 +146,11 @@ export function ScreenRoleDetails({
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Allowed actions</Text>
             <Text style={styles.infoValue}>
-              {isSystem ? "Protected authority" : `${role.actionKeys.length}`}
+              {isSystem
+                ? "Protected administrator"
+                : totalActions > 0
+                ? `${role.actionKeys.length} of ${totalActions} granted`
+                : `${role.actionKeys.length} granted`}
             </Text>
           </View>
           <View style={styles.divider} />
@@ -140,14 +158,14 @@ export function ScreenRoleDetails({
           <View style={styles.infoCol}>
             <Text style={styles.infoLabel}>Description</Text>
             <Text style={styles.descriptionValue}>
-              {role.description || "No description recorded"}
+              {role.description || "No description provided."}
             </Text>
           </View>
         </View>
 
         <View style={styles.usersSection}>
           <Text style={styles.usersSectionTitle}>Assigned Users ({role.assignedCount})</Text>
-          {!canViewAssigned?<Text style={styles.noUsersText}>Account details require account-view permission.</Text>:!assignedUsers?<Text style={styles.noUsersText}>Loading assigned users…</Text>:assignedUsers.error?<Text style={styles.noUsersText}>Assigned users could not be loaded.</Text>:assignedUsers.accounts.length===0?<Text style={styles.noUsersText}>No accounts currently assigned to this role.</Text>:assignedUsers.accounts.map(account=><View key={account.accountRef} style={styles.userPreviewCard}><View style={styles.userTextWrap}><Text style={styles.userNameText}>{account.displayName}</Text><Text style={styles.userRoleSubtitle}>{account.status==="ACTIVE"?"Active":account.status==="SUSPENDED"?"Suspended":"Deactivated"}</Text></View></View>)}
+          {!canViewAssigned?<Text style={styles.noUsersText}>Account details require account-view permission.</Text>:!assignedUsers?<Text style={styles.noUsersText}>Loading assigned users…</Text>:assignedUsers.error?<Text style={styles.noUsersText}>Assigned users could not be loaded.</Text>:assignedUsers.accounts.length===0?<Text style={styles.noUsersText}>No accounts currently assigned to this role.</Text>:assignedUsers.accounts.map(account=><View key={account.accountRef} style={styles.userPreviewCard}><View style={styles.userTextWrap}><Text style={styles.userNameText}>{account.displayName}</Text><Text style={styles.userRoleSubtitle}>{account.email || account.phone || (account.status==="ACTIVE"?"Active":account.status==="SUSPENDED"?"Suspended":"Deactivated")}</Text></View></View>)}
           {canViewAssigned&&assignedUsers&&!assignedUsers.error&&role.assignedCount>assignedUsers.accounts.length&&<Text style={styles.noUsersText}>Showing the first {assignedUsers.accounts.length} accounts. Use Users Management for the full directory.</Text>}
         </View>
 

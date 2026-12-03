@@ -59,18 +59,34 @@ export function ScreenAddStaffModal({
   const [formError, setFormError] = useState("");
   const [currentPassword,setCurrentPassword]=useState("");
   const protectedRole=roles.some(r=>r.value===roleRef&&r.protected);
+
+  // Reset form state cleanly whenever the modal opens/closes
+  useEffect(() => {
+    if (!isOpen) {
+      setName("");
+      setPhone("");
+      setEmail("");
+      setPassword("");
+      setShowPassword(false);
+      setRoleRef("");
+      setRoleQuery("");
+      setFormError("");
+      setCurrentPassword("");
+    }
+  }, [isOpen]);
+
   useEffect(()=>{setCurrentPassword("");},[isOpen,roleRef]);
 
   if (!isOpen) return null;
 
   const handleSubmit = () => {
     setFormError("");
-    if (!name.trim()) {
-      setFormError("Full name is required.");
+    if (name.trim().length < 2) {
+      setFormError("Full name must be at least 2 characters.");
       return;
     }
-    if (phone.length !== 10) {
-      setFormError("A valid 10-digit mobile number is required.");
+    if (!/^[6-9][0-9]{9}$/.test(phone)) {
+      setFormError("A valid 10-digit Indian mobile number (starting with 6–9) is required.");
       return;
     }
     if (password.length < 8) {
@@ -99,8 +115,8 @@ export function ScreenAddStaffModal({
   };
 
   const canSubmit =
-    Boolean(name.trim()) &&
-    phone.length === 10 &&
+    name.trim().length >= 2 &&
+    /^[6-9][0-9]{9}$/.test(phone) &&
     password.length >= 8 &&
     roles.some(r=>r.value===roleRef) && !rolesLoading && (!protectedRole||currentPassword.length>=8) &&
     !busy &&

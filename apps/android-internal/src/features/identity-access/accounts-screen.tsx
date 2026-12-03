@@ -7,11 +7,15 @@ import {
   Pressable,
   BackHandler,
   Modal,
-  ActivityIndicator
+  ActivityIndicator,
+  RefreshControl,
+  Platform,
+  Alert
 } from "react-native";
 import * as Crypto from "expo-crypto";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import type { CG01AccountList, CG01AccountView, CG01SessionView } from "@careganga/api-contracts";
-import { careGangaTheme } from "../../../../../packages/design-tokens/src/index";
 import { identityRequest } from "./http-client";
 import { AuthenticatedScreenHeader } from "../dashboard/authenticated-screen-header";
 import {
@@ -25,10 +29,15 @@ import { getAuthorizedModules, type ModuleActionHandlers } from "../dashboard/da
 import {
   accountStatusLabel,
   auditOutcomeLabel,
+  directoryCsvCell,
+  formatDisplayDateTime,
+  formatEmployeeId,
+  getInitials,
   type RoleOption,
   type UserNotice,
-  type PendingUserAction,
-  type UserTab
+  type UserTab,
+  type ViewDensity,
+  type KpiFilterKey
 } from "./users-management/users-management-types";
 import {
   IconUsers,
@@ -37,12 +46,16 @@ import {
   IconRefreshCw,
   IconChevronLeft,
   IconChevronRight,
-  IconAlertTriangle
+  IconVerifiedBadge,
+  IconHelpCircle,
+  IconList,
+  IconGrid,
+  IconCheck,
+  IconX
 } from "./users-management/users-management-icons";
 import {
   StatsCardsSkeleton,
-  UserCardsSkeleton,
-  UserDetailsSkeleton
+  UserCardsSkeleton
 } from "./users-management/users-management-skeletons";
 import { UsersSummaryStats } from "./users-management/users-management-stats";
 import { UsersSearchFilter } from "./users-management/users-management-search-filter";
@@ -63,6 +76,14 @@ export interface AccountsScreenProps {
   handlers?: ModuleActionHandlers;
   onSignOut?: () => void;
 }
+
+type AuditEventItem = {
+  eventRef: string;
+  occurredAt: string;
+  actionLabel: string;
+  outcome: string;
+  actorDisplay?: string;
+};
 
 async function call(token: string, path: string, method = "GET", body?: object): Promise<unknown> {
   let response: Response;
@@ -107,30 +128,34 @@ export function AccountsScreen({
   // App Shell Navigation
   const [activeNavTab, setActiveNavTab] = useState<UserTab>(createOnly ? "create" : "users");
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   // Directory Data States
   const [list, setList] = useState<CG01AccountList | null>(null);
   const [actions, setActions] = useState<string[]>(roleActions);
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
-  const [history, setHistory] = useState<Array<{
-    eventRef: string;
-    occurredAt: string;
-    actionLabel: string;
-    outcome: string;
-    actorDisplay?: string;
-  }> | null>(null);
+  const [history, setHistory] = useState<AuditEventItem[] | null>(null);
+  const [userAuditHistory, setUserAuditHistory] = useState<AuditEventItem[] | null>(null);
 
-  // Filters & Pagination State
+  // Filters, View Density & Pagination State
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
-  const [roleFilter,setRoleFilter]=useState("all");
-  const appliedRole=useRef("all");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [activeKpi, setActiveKpi] = useState<KpiFilterKey>("all");
+  const appliedRole = useRef("all");
   const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useState<10 | 20 | 50>(10);
+  const [density, setDensity] = useState<ViewDensity>("comfortable");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<UserNotice | null>(null);
   const [unknown, setUnknown] = useState(false);
+
+  // Multi-select State
+  const [selectedRefs, setSelectedRefs] = useState<Set<string>>(() => new Set());
 
   // Active Modals and Selections
   const [selectedUser, setSelectedUser] = useState<CG01AccountView | null>(null);
@@ -138,7 +163,6 @@ export function AccountsScreen({
   const [assignRoleUser, setAssignRoleUser] = useState<CG01AccountView | null>(null);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<CG01AccountView | null>(null);
   const [isAddStaffOpen, setIsAddStaffOpen] = useState(createOnly);
-  const [pendingAction, setPendingAction] = useState<PendingUserAction | null>(null);
 
   // Edit / Form helper values
   const [selectedRoleRef, setSelectedRoleRef] = useState("");
@@ -148,6 +172,7 @@ export function AccountsScreen({
   const listGeneration = useRef(0);
   const optionsGeneration = useRef(0);
   const historyGeneration = useRef(0);
+  const userHistoryGeneration = useRef(0);
 
   // Effective Permissions
   const canCreate = actions.includes("accounts.create") && actions.includes("roles.assign");
@@ -161,6 +186,7 @@ export function AccountsScreen({
       ++listGeneration.current;
       ++optionsGeneration.current;
       ++historyGeneration.current;
+      ++userHistoryGeneration.current;
       setList(null);
       setActions([]);
       setRoles([]);
@@ -168,9 +194,10 @@ export function AccountsScreen({
       setEditUser(null);
       setAssignRoleUser(null);
       setDeleteConfirmUser(null);
-      setPendingAction(null);
       setBusy(false);
       setHistory(null);
+      setUserAuditHistory(null);
+      setSelectedRefs(new Set());
       setNotice({
         kind: "error",
         text: "Your account access cannot be verified. Restricted information was cleared."
@@ -182,7 +209,13 @@ export function AccountsScreen({
 
   // Load account directory
   const load = useCallback(
-    async (q = "", skip = 0, statusFilter = "all",selectedRoleFilter=appliedRole.current) => {
+    async (
+      q = "",
+      skip = 0,
+      statusFilter = "all",
+      selectedRoleFilter = appliedRole.current,
+      limitOverride = pageSize
+    ) => {
       const generation = ++listGeneration.current;
       setLoading(true);
       setNotice(null);
@@ -206,7 +239,13 @@ export function AccountsScreen({
           return true;
         }
 
-        const params = new URLSearchParams({ search: q, limit: "20", offset: String(skip), status: statusFilter,...(selectedRoleFilter!=="all"?{roleRef:selectedRoleFilter}:{}) });
+        const params = new URLSearchParams({
+          search: q.trim(),
+          limit: String(limitOverride),
+          offset: String(skip),
+          status: statusFilter,
+          ...(selectedRoleFilter !== "all" ? { roleRef: selectedRoleFilter } : {})
+        });
         const [listData, access] = await Promise.all([
           call(token, "accounts?" + params.toString()),
           call(token, "effective")
@@ -220,7 +259,14 @@ export function AccountsScreen({
         ) {
           throw new Error("UNAVAILABLE");
         }
-        if (!access || typeof access !== "object" || !("actions" in access) || !Array.isArray(access.actions)||!access.actions.every(a=>a&&typeof a.key==="string")||!access.actions.some(a=>a.key==="accounts.view")) {
+        if (
+          !access ||
+          typeof access !== "object" ||
+          !("actions" in access) ||
+          !Array.isArray(access.actions) ||
+          !access.actions.every(a => a && typeof a.key === "string") ||
+          !access.actions.some(a => a.key === "accounts.view")
+        ) {
           throw new Error("UNAVAILABLE");
         }
         if (generation !== listGeneration.current) return false;
@@ -230,8 +276,12 @@ export function AccountsScreen({
         setActions(access.actions.map((a: { key: string }) => a.key));
         setOffset(skip);
         setFilter(statusFilter);
-        appliedRole.current=selectedRoleFilter;setRoleFilter(selectedRoleFilter);
-        setSelectedUser(prev => (prev ? typedList.accounts.find(x => x.accountRef === prev.accountRef) ?? null : null));
+        appliedRole.current = selectedRoleFilter;
+        setRoleFilter(selectedRoleFilter);
+        setSelectedRefs(new Set());
+        setSelectedUser(prev =>
+          prev ? typedList.accounts.find(x => x.accountRef === prev.accountRef) ?? null : null
+        );
         return true;
       } catch (e) {
         if (generation !== listGeneration.current) return false;
@@ -242,28 +292,40 @@ export function AccountsScreen({
         }
         return false;
       } finally {
-        if (generation === listGeneration.current) setLoading(false);
+        if (generation === listGeneration.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [token, deny, createOnly]
+    [token, deny, createOnly, pageSize]
   );
 
   useEffect(() => {
-    void load("", 0, "all","all");
-    return()=>{++listGeneration.current;};
-  }, [load]);
+    void load("", 0, "all", "all", pageSize);
+    return () => {
+      ++listGeneration.current;
+    };
+  }, [load, pageSize]);
 
   // Search roles from backend
   const searchRoles = useCallback(
-    async (q = "",create=false) => {
+    async (q = "", create = false) => {
       const generation = ++optionsGeneration.current;
       setRolesLoading(true);
       try {
-        const query = new URLSearchParams({ search: q,...(create?{purpose:"create-account"}:{}) });
-        const result = (await call(token, "roles/options?" + query.toString())) as { options: RoleOption[] };
+        const query = new URLSearchParams({
+          search: q,
+          ...(create ? { purpose: "create-account" } : {})
+        });
+        const result = (await call(token, "roles/options?" + query.toString())) as {
+          options: RoleOption[];
+        };
         if (generation !== optionsGeneration.current) return;
         if (!Array.isArray(result.options)) throw new Error("UNAVAILABLE");
-        const filtered = result.options.filter(x => !x.context || x.context.toLowerCase() === "foundation");
+        const filtered = result.options.filter(
+          x => !x.context || x.context.toLowerCase() === "foundation"
+        );
         const unique = Array.from(new Map(filtered.map(r => [r.value, r])).values());
         setRoles(unique);
       } catch (e) {
@@ -281,26 +343,49 @@ export function AccountsScreen({
     [token, deny]
   );
 
-  useEffect(()=>{if(createOnly)void searchRoles("",true);},[createOnly,searchRoles]);
+  useEffect(() => {
+    if (createOnly) void searchRoles("", true);
+  }, [createOnly, searchRoles]);
 
-  // Load audit history
-  const loadHistory = useCallback(
-    async (targetRef?: string) => {
-      const generation = ++historyGeneration.current;
+  // Load global audit history
+  const loadHistory = useCallback(async () => {
+    const generation = ++historyGeneration.current;
+    try {
+      const params = new URLSearchParams({ limit: "30" });
+      const result = (await call(token, "audit?" + params.toString())) as {
+        events: AuditEventItem[];
+      };
+      if (generation !== historyGeneration.current) return;
+      if (!Array.isArray(result.events)) throw new Error("UNAVAILABLE");
+      setHistory(result.events);
+    } catch (e) {
+      if (generation !== historyGeneration.current) return;
+      if (e instanceof Error && (e.message === "SESSION_EXPIRED" || e.message === "PERMISSION_DENIED")) {
+        deny(e.message);
+      } else {
+        setNotice({ kind: "error", text: "Security history could not be verified." });
+      }
+    }
+  }, [token, deny]);
+
+  // Load per-user audit history (isolated from global history tab)
+  const loadUserHistory = useCallback(
+    async (targetRef: string) => {
+      const generation = ++userHistoryGeneration.current;
       try {
-        const params = new URLSearchParams({ limit: "20", ...(targetRef ? { targetRef } : {}) });
+        const params = new URLSearchParams({ limit: "30", targetRef });
         const result = (await call(token, "audit?" + params.toString())) as {
-          events: Array<{ eventRef: string; occurredAt: string; actionLabel: string; outcome: string; actorDisplay?: string }>;
+          events: AuditEventItem[];
         };
-        if (generation !== historyGeneration.current) return;
+        if (generation !== userHistoryGeneration.current) return;
         if (!Array.isArray(result.events)) throw new Error("UNAVAILABLE");
-        setHistory(result.events);
+        setUserAuditHistory(result.events);
       } catch (e) {
-        if (generation !== historyGeneration.current) return;
+        if (generation !== userHistoryGeneration.current) return;
         if (e instanceof Error && (e.message === "SESSION_EXPIRED" || e.message === "PERMISSION_DENIED")) {
           deny(e.message);
         } else {
-          setNotice({ kind: "error", text: "Security history could not be verified." });
+          setUserAuditHistory([]);
         }
       }
     },
@@ -310,6 +395,10 @@ export function AccountsScreen({
   // Hardware Back Handler
   useEffect(() => {
     const onBackPress = () => {
+      if (helpOpen) {
+        setHelpOpen(false);
+        return true;
+      }
       if (isDrawerOpen) {
         setIsDrawerOpen(false);
         return true;
@@ -336,6 +425,7 @@ export function AccountsScreen({
       }
       if (selectedUser) {
         setSelectedUser(null);
+        setUserAuditHistory(null);
         return true;
       }
       if (activeNavTab !== "users") {
@@ -349,6 +439,7 @@ export function AccountsScreen({
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => sub.remove();
   }, [
+    helpOpen,
     isDrawerOpen,
     deleteConfirmUser,
     assignRoleUser,
@@ -359,6 +450,118 @@ export function AccountsScreen({
     createOnly,
     onExit
   ]);
+
+  // KPI Tap-to-Filter handler
+  const handleSelectKpi = (kpi: KpiFilterKey) => {
+    setActiveKpi(kpi);
+    if (kpi === "all") {
+      void load(search, 0, "all", roleFilter);
+    } else if (kpi === "ACTIVE" || kpi === "SUSPENDED" || kpi === "DEACTIVATED") {
+      void load(search, 0, kpi, roleFilter);
+    } else {
+      // ASSIGNED or NEW_THIS_MONTH: reset status filter to "all" so matching accounts are visible
+      if (filter !== "all") {
+        void load(search, 0, "all", roleFilter);
+      }
+    }
+  };
+
+  // Reset all search & filters
+  const handleResetAll = () => {
+    setSearch("");
+    setActiveKpi("all");
+    void load("", 0, "all", "all");
+  };
+
+  // Export CSV (matches Web's CareGanga_Staff_Accounts_YYYY-MM-DD.csv)
+  const handleExportCsv = async () => {
+    if (exporting || loading) return;
+    setExporting(true);
+    setNotice(null);
+    try {
+      const allRows: CG01AccountView[] = [];
+      let pageOffset = 0;
+      let expectedTotal: number | null = null;
+      while (pageOffset < 10050) {
+        const params = new URLSearchParams({
+          search: search.trim(),
+          status: filter,
+          offset: String(pageOffset),
+          limit: "50",
+          ...(roleFilter !== "all" ? { roleRef: roleFilter } : {})
+        });
+        const page = (await call(token, "accounts?" + params.toString())) as CG01AccountList;
+        if (expectedTotal === null) expectedTotal = page.total;
+        else if (page.total !== expectedTotal) throw new Error("CONFLICT");
+        if (!page.accounts.length) break;
+        allRows.push(...page.accounts);
+        pageOffset += page.accounts.length;
+        if (allRows.length >= page.total) break;
+      }
+
+      const header = [
+        "Employee ID",
+        "Full Name",
+        "Email",
+        "Phone",
+        "Role",
+        "Status",
+        "Account registered",
+        "Role assigned"
+      ]
+        .map(directoryCsvCell)
+        .join(",");
+
+      const lines = allRows.map(row =>
+        [
+          formatEmployeeId(row),
+          row.displayName,
+          row.email || "",
+          row.phone || "",
+          row.roleName || "Unassigned",
+          accountStatusLabel(row.status),
+          formatDisplayDateTime(row.createdAt),
+          formatDisplayDateTime(row.assignedAt)
+        ]
+          .map(directoryCsvCell)
+          .join(",")
+      );
+
+      const csvContent = [header, ...lines].join("\n");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `CareGanga_Staff_Accounts_${dateStr}.csv`;
+
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const csvFile = new File(Paths.cache, filename);
+        csvFile.write(csvContent);
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(csvFile.uri, { mimeType: "text/csv", dialogTitle: filename });
+        }
+      }
+      setNotice({ kind: "success", text: `Exported ${allRows.length} staff accounts to CSV.` });
+    } catch {
+      setNotice({ kind: "error", text: "Could not export staff directory CSV." });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // Action: Open User Details
+  const handleViewDetails = (account: CG01AccountView) => {
+    setUserAuditHistory(null);
+    setSelectedUser(account);
+    if (canAudit) {
+      void loadUserHistory(account.accountRef);
+    }
+  };
 
   // Action: Open Edit Profile Modal
   const handleOpenEdit = (account: CG01AccountView) => {
@@ -379,17 +582,22 @@ export function AccountsScreen({
 
   // Action: Save Profile Changes
   const handleSaveProfile = async () => {
-    if (!editUser || busy || unknown || editUser.roleProtected || editUser.status==="DEACTIVATED") return;
-    const roleChanged=canAssign&&Boolean(selectedRoleRef)&&selectedRoleRef!==editUser.roleRef;
-    const statusChanged=canStatus&&editStatus!==editUser.status;
-    if(roleChanged&&statusChanged){setNotice({kind:"error",text:"Save the role and account status separately."});return;}
-    if(!roleChanged&&!statusChanged){setEditUser(null);return;}
+    if (!editUser || busy || unknown || editUser.roleProtected || editUser.status === "DEACTIVATED") return;
+    const roleChanged = canAssign && Boolean(selectedRoleRef) && selectedRoleRef !== editUser.roleRef;
+    const statusChanged = canStatus && editStatus !== editUser.status;
+    if (roleChanged && statusChanged) {
+      setNotice({ kind: "error", text: "Save the role and account status separately." });
+      return;
+    }
+    if (!roleChanged && !statusChanged) {
+      setEditUser(null);
+      return;
+    }
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
     try {
       const root = "accounts/" + editUser.accountRef;
-      // 1. If role was changed
       if (roleChanged) {
         await call(token, root + "/role", "PUT", {
           roleRef: selectedRoleRef,
@@ -397,7 +605,6 @@ export function AccountsScreen({
           requestKey
         });
       }
-      // 2. If status was changed
       if (statusChanged) {
         await call(token, root + "/status", "PATCH", {
           status: editStatus,
@@ -426,7 +633,16 @@ export function AccountsScreen({
 
   // Action: Confirm Role Assignment
   const handleConfirmRoleAssignment = async () => {
-    if (!assignRoleUser || !selectedRoleRef || busy || unknown || !canAssign || assignRoleUser.roleProtected || assignRoleUser.status==="DEACTIVATED") return;
+    if (
+      !assignRoleUser ||
+      !selectedRoleRef ||
+      busy ||
+      unknown ||
+      !canAssign ||
+      assignRoleUser.roleProtected ||
+      assignRoleUser.status === "DEACTIVATED"
+    )
+      return;
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
@@ -458,7 +674,15 @@ export function AccountsScreen({
     account: CG01AccountView,
     newStatus: "ACTIVE" | "SUSPENDED" | "DEACTIVATED"
   ) => {
-    if (!canStatus || account.roleProtected || account.status==="DEACTIVATED" || account.status===newStatus || busy || unknown) return;
+    if (
+      !canStatus ||
+      account.roleProtected ||
+      account.status === "DEACTIVATED" ||
+      account.status === newStatus ||
+      busy ||
+      unknown
+    )
+      return;
     if (newStatus === "DEACTIVATED") {
       setDeleteConfirmUser(account);
       return;
@@ -491,9 +715,75 @@ export function AccountsScreen({
     }
   };
 
+  // Action: Bulk Status Update for Selected Accounts
+  const handleBulkStatus = (targetStatus: "ACTIVE" | "SUSPENDED") => {
+    if (!canStatus || busy || unknown || selectedRefs.size === 0) return;
+    const eligible = accounts.filter(
+      a =>
+        selectedRefs.has(a.accountRef) &&
+        !a.roleProtected &&
+        a.status !== "DEACTIVATED" &&
+        a.status !== targetStatus
+    );
+    if (eligible.length === 0) {
+      setNotice({
+        kind: "error",
+        text: "No eligible non-protected accounts selected for this status change."
+      });
+      return;
+    }
+    const label = targetStatus === "ACTIVE" ? "Reactivate" : "Suspend";
+    Alert.alert(
+      `${label} ${eligible.length} Account(s)?`,
+      `This will update ${eligible.length} selected staff account(s) to ${accountStatusLabel(targetStatus)}.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: label,
+          style: targetStatus === "SUSPENDED" ? "destructive" : "default",
+          onPress: async () => {
+            setBusy(true);
+            setNotice(null);
+            let updated = 0;
+            for (const acc of eligible) {
+              try {
+                await call(token, `accounts/${acc.accountRef}/status`, "PATCH", {
+                  status: targetStatus,
+                  expectedRevision: acc.revision,
+                  requestKey: Crypto.randomUUID()
+                });
+                updated += 1;
+              } catch {
+                // Continue remaining eligible accounts
+              }
+            }
+            setSelectedRefs(new Set());
+            setBusy(false);
+            setNotice({
+              kind: updated > 0 ? "success" : "error",
+              text:
+                updated > 0
+                  ? `Updated ${updated} of ${eligible.length} account(s) to ${accountStatusLabel(targetStatus)}.`
+                  : "Bulk status update could not be completed."
+            });
+            await load(search, offset, filter);
+          }
+        }
+      ]
+    );
+  };
+
   // Action: Deactivate Account
   const handleConfirmDeactivation = async () => {
-    if (!deleteConfirmUser || busy || unknown || !canStatus || deleteConfirmUser.roleProtected || deleteConfirmUser.status==="DEACTIVATED") return;
+    if (
+      !deleteConfirmUser ||
+      busy ||
+      unknown ||
+      !canStatus ||
+      deleteConfirmUser.roleProtected ||
+      deleteConfirmUser.status === "DEACTIVATED"
+    )
+      return;
     setBusy(true);
     setNotice(null);
     const requestKey = Crypto.randomUUID();
@@ -507,6 +797,7 @@ export function AccountsScreen({
       setDeleteConfirmUser(null);
       if (selectedUser?.accountRef === deleteConfirmUser.accountRef) {
         setSelectedUser(null);
+        setUserAuditHistory(null);
       }
       setNotice({ kind: "success", text: "User account deactivated." });
       await load(search, offset, filter);
@@ -530,7 +821,7 @@ export function AccountsScreen({
     email?: string;
     password: string;
     roleRef: string;
-    currentPassword?:string;
+    currentPassword?: string;
   }) => {
     if (busy || unknown) return;
     setBusy(true);
@@ -543,17 +834,21 @@ export function AccountsScreen({
         mobile: data.phone,
         password: data.password,
         roleRef: data.roleRef,
-        ...(data.currentPassword?{currentPassword:data.currentPassword}:{}),
+        ...(data.currentPassword ? { currentPassword: data.currentPassword } : {}),
         requestKey
       });
       setIsAddStaffOpen(false);
+      if (activeNavTab === "create" && !createOnly) setActiveNavTab("users");
       setNotice({ kind: "success", text: "Staff account created and active." });
       await load(search, 0, filter);
     } catch (e) {
       const reason = e instanceof Error ? e.message : "UNAVAILABLE";
       if (reason === "SESSION_EXPIRED" || (reason === "PERMISSION_DENIED" && !data.currentPassword)) deny(reason);
       else if (reason === "PERMISSION_DENIED") {
-        setNotice({ kind: "error", text: "Verify your current Super Admin password and permission before creating a protected account." });
+        setNotice({
+          kind: "error",
+          text: "Verify your current Super Admin password and permission before creating a protected account."
+        });
       } else if (reason === "UNKNOWN") {
         setUnknown(true);
         setNotice({
@@ -604,15 +899,62 @@ export function AccountsScreen({
     return items;
   }, [canCreate, canAudit]);
 
+  // Apply client-side KPI slice when ASSIGNED or NEW_THIS_MONTH is selected
+  const rawAccounts = useMemo(() => list?.accounts ?? [], [list]);
+  const accounts = useMemo(() => {
+    if (activeKpi === "ASSIGNED") {
+      return rawAccounts.filter(a => Boolean(a.roleRef));
+    }
+    if (activeKpi === "NEW_THIS_MONTH") {
+      const now = new Date();
+      return rawAccounts.filter(a => {
+        if (!a.createdAt) return false;
+        const d = new Date(a.createdAt);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      });
+    }
+    return rawAccounts;
+  }, [rawAccounts, activeKpi]);
+
+  // Selection helpers
+  const allOnPageSelected =
+    accounts.length > 0 && accounts.every(a => selectedRefs.has(a.accountRef));
+
+  const toggleSelectAccount = (accountRef: string) => {
+    setSelectedRefs(prev => {
+      const next = new Set(prev);
+      if (next.has(accountRef)) next.delete(accountRef);
+      else next.add(accountRef);
+      return next;
+    });
+  };
+
+  const toggleSelectAllOnPage = () => {
+    setSelectedRefs(prev => {
+      if (allOnPageSelected) return new Set();
+      const next = new Set(prev);
+      accounts.forEach(a => next.add(a.accountRef));
+      return next;
+    });
+  };
+
+  const cycleDensity = () => {
+    setDensity(prev => (prev === "comfortable" ? "compact" : prev === "compact" ? "card" : "comfortable"));
+  };
+
+  const densityLabel =
+    density === "comfortable" ? "Comfortable" : density === "compact" ? "Compact" : "Card View";
+
   // Pagination details
   const total = list?.total ?? 0;
-  const accounts = list?.accounts ?? [];
   const startItem = total > 0 ? offset + 1 : 0;
-  const endItem = Math.min(offset + 20, total);
+  const endItem = Math.min(offset + pageSize, total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.floor(offset / pageSize) + 1;
 
   return (
     <View style={styles.rootContainer}>
-      {/* Reusable Authenticated Screen Header */}
+      {/* Reusable Dark Navy App Header */}
       <AuthenticatedScreenHeader
         variant="standard"
         title="Users Management"
@@ -621,97 +963,229 @@ export function AccountsScreen({
         onOpenNotifications={() => handlers?.openNotifications?.()}
       />
 
-      {/* Main Content Area */}
+      {/* Sticky Command Center Page Header */}
+      <View style={styles.commandBar}>
+        <View style={styles.commandTitleCol}>
+          <View style={styles.titleWithBadge}>
+            <Text accessibilityRole="header" style={styles.pageTitle} numberOfLines={1}>
+              Users Management
+            </Text>
+            <IconVerifiedBadge size={18} color="#2563EB" />
+          </View>
+          <Text style={styles.pageSubtitle} numberOfLines={1}>
+            Complete Command Center &amp; Control Panel
+          </Text>
+        </View>
+
+        <View style={styles.commandActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Users Management Help"
+            onPress={() => setHelpOpen(true)}
+            style={styles.headerIconBtn}
+          >
+            <IconHelpCircle size={18} color="#475569" />
+          </Pressable>
+
+          <View style={styles.adminAvatarPill}>
+            <Text style={styles.adminAvatarText}>{getInitials(actor?.displayName ?? "Admin")}</Text>
+          </View>
+
+          {canCreate && !createOnly && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add new staff account"
+              onPress={() => {
+                void searchRoles("", true);
+                setIsAddStaffOpen(true);
+              }}
+              style={styles.addPrimaryBtn}
+            >
+              <IconPlus size={15} color="#FFFFFF" />
+              <Text style={styles.addPrimaryBtnText}>Add</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {/* Main Scrollable Content */}
       <ScrollView
         contentContainerStyle={[styles.mainScroll, { paddingBottom: bottomPadding }]}
         showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={activeNavTab === "users" ? [1] : undefined}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load(search, offset, filter, roleFilter);
+            }}
+            colors={["#1D4ED8"]}
+            tintColor="#1D4ED8"
+          />
+        }
       >
-        {/* Page Subtitle Row */}
-        <View style={styles.pageHeaderRow}>
-          <View>
-            <Text accessibilityRole="header" style={styles.pageTitle}>Users Management</Text>
-            <Text style={styles.pageSubtitle}>
-              Foundation staff directory, assigned roles, and access controls
-            </Text>
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh directory"
-            onPress={() => void load(search, offset, filter)}
-            disabled={loading || busy}
-            style={styles.refreshBtn}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <IconRefreshCw size={15} color="#475569" />
-          </Pressable>
-        </View>
-
-        {/* Global Notice Banner */}
-        {notice && (
-          <View
-            style={[
-              styles.noticeBanner,
-              notice.kind === "success"
-                ? styles.noticeBannerSuccess
-                : notice.kind === "uncertain"
-                ? styles.noticeBannerUncertain
-                : styles.noticeBannerError
-            ]}
-          >
-            <Text
+        {/* Notice Banner */}
+        <View>
+          {notice && (
+            <View
               style={[
-                styles.noticeBannerText,
+                styles.noticeBanner,
                 notice.kind === "success"
-                  ? styles.noticeBannerTextSuccess
+                  ? styles.noticeBannerSuccess
                   : notice.kind === "uncertain"
-                  ? styles.noticeBannerTextUncertain
-                  : styles.noticeBannerTextError
+                  ? styles.noticeBannerUncertain
+                  : styles.noticeBannerError
               ]}
             >
-              {notice.text}
-            </Text>
-          </View>
-        )}
+              <Text
+                style={[
+                  styles.noticeBannerText,
+                  notice.kind === "success"
+                    ? styles.noticeBannerTextSuccess
+                    : notice.kind === "uncertain"
+                    ? styles.noticeBannerTextUncertain
+                    : styles.noticeBannerTextError
+                ]}
+              >
+                {notice.text}
+              </Text>
+            </View>
+          )}
+        </View>
 
         {/* TAB 1: USERS DIRECTORY VIEW */}
         {activeNavTab === "users" && (
-          <>
-            {/* Summary Statistics */}
-            {loading && !list ? (
-              <StatsCardsSkeleton />
-            ) : (
-              <UsersSummaryStats summary={list?.summary} />
-            )}
-
-            {/* Search and Filters */}
+          <View style={styles.stickySearchContainer}>
             <UsersSearchFilter
               search={search}
               onSearchChange={setSearch}
-              onSubmitSearch={keyword => void load(keyword, 0, filter)}
+              onSubmitSearch={keyword => void load(keyword, 0, filter, roleFilter)}
               filter={filter}
-              roleFilter={roleFilter} roles={list?.filterRoles??[]} rolesTruncated={list?.filterRolesTruncated===true}
-              onFilterChange={(newStatus,newRole) => void load(search, 0, newStatus,newRole)}
+              roleFilter={roleFilter}
+              roles={list?.filterRoles ?? []}
+              rolesTruncated={list?.filterRolesTruncated === true}
+              activeKpi={activeKpi}
+              onClearKpi={() => handleSelectKpi("all")}
+              onFilterChange={(newStatus, newRole) => {
+                if (newStatus === "ACTIVE" || newStatus === "SUSPENDED" || newStatus === "DEACTIVATED") {
+                  setActiveKpi(newStatus);
+                } else {
+                  setActiveKpi("all");
+                }
+                void load(search, 0, newStatus, newRole);
+              }}
+              onResetAll={handleResetAll}
+              onExportCsv={() => void handleExportCsv()}
+              exporting={exporting}
               loading={loading}
             />
+          </View>
+        )}
 
-            {/* Pagination / Summary Status Bar */}
-            <View style={styles.listToolbar}>
-              <Text style={styles.entriesInfo}>
-                Showing {startItem}–{endItem} of {total} entries
-              </Text>
-              {canCreate && (
+        {activeNavTab === "users" && (
+          <>
+            {/* 6 KPI Summary Cards (2x3 Grid with Tap-to-Filter) */}
+            {loading && !list ? (
+              <StatsCardsSkeleton />
+            ) : (
+              <UsersSummaryStats
+                summary={list?.summary}
+                loading={loading}
+                activeKpi={activeKpi}
+                onSelectKpi={handleSelectKpi}
+              />
+            )}
+
+            {/* Staff Account List Section Header & Controls */}
+            <View style={styles.listHeaderCard}>
+              <View style={styles.listTitleRow}>
+                <View style={styles.listTitleLeft}>
+                  <Text style={styles.listSectionTitle}>Staff Account List</Text>
+                  <View style={styles.totalCountBadge}>
+                    <Text style={styles.totalCountText}>{total}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.listControlsRight}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Switch view density, currently ${densityLabel}`}
+                    onPress={cycleDensity}
+                    style={styles.densityBtn}
+                  >
+                    {density === "card" ? (
+                      <IconGrid size={14} color="#475569" />
+                    ) : (
+                      <IconList size={14} color="#475569" />
+                    )}
+                    <Text style={styles.densityBtnText}>{densityLabel}</Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Refresh directory"
+                    onPress={() => void load(search, offset, filter, roleFilter)}
+                    disabled={loading || busy}
+                    style={styles.refreshBtn}
+                  >
+                    {loading ? (
+                      <ActivityIndicator size="small" color="#2563EB" />
+                    ) : (
+                      <IconRefreshCw size={15} color="#475569" />
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.listSubRow}>
                 <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    void searchRoles("",true);
-                    setIsAddStaffOpen(true);
-                  }}
-                  style={styles.addStaffHeaderBtn}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: allOnPageSelected }}
+                  onPress={toggleSelectAllOnPage}
+                  style={styles.selectAllBtn}
                 >
-                  <IconPlus size={14} color="#FFFFFF" />
-                  <Text style={styles.addStaffHeaderBtnText}>Add Staff</Text>
+                  <View style={[styles.checkboxBox, allOnPageSelected && styles.checkboxBoxChecked]}>
+                    {allOnPageSelected && <IconCheck size={11} color="#FFFFFF" />}
+                  </View>
+                  <Text style={styles.entriesInfo}>
+                    Showing {startItem} to {endItem} of {total} entries
+                  </Text>
                 </Pressable>
+              </View>
+
+              {/* Multi-Select Bulk Actions Bar */}
+              {selectedRefs.size > 0 && (
+                <View style={styles.bulkBar}>
+                  <Text style={styles.bulkCountText}>{selectedRefs.size} selected</Text>
+                  <View style={styles.bulkActionsRow}>
+                    {canStatus && (
+                      <>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => handleBulkStatus("ACTIVE")}
+                          style={styles.bulkActionBtn}
+                        >
+                          <Text style={styles.bulkActionText}>Activate</Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => handleBulkStatus("SUSPENDED")}
+                          style={[styles.bulkActionBtn, styles.bulkActionWarn]}
+                        >
+                          <Text style={styles.bulkActionWarnText}>Suspend</Text>
+                        </Pressable>
+                      </>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setSelectedRefs(new Set())}
+                      style={styles.bulkClearBtn}
+                    >
+                      <Text style={styles.bulkClearText}>Clear</Text>
+                    </Pressable>
+                  </View>
+                </View>
               )}
             </View>
 
@@ -723,14 +1197,11 @@ export function AccountsScreen({
                 <IconUsers size={40} color="#CBD5E1" />
                 <Text style={styles.emptyStateTitle}>No staff accounts found</Text>
                 <Text style={styles.emptyStateDesc}>
-                  No accounts matched your search keyword or selected status filter.
+                  No accounts matched your search keyword or selected filters.
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => {
-                    setSearch("");
-                    void load("", 0, "all","all");
-                  }}
+                  onPress={handleResetAll}
                   style={styles.resetFiltersBtn}
                 >
                   <Text style={styles.resetFiltersText}>Reset Search &amp; Filters</Text>
@@ -742,9 +1213,12 @@ export function AccountsScreen({
                   <UserCardItem
                     key={account.accountRef}
                     account={account}
+                    density={density}
+                    selected={selectedRefs.has(account.accountRef)}
+                    onToggleSelect={toggleSelectAccount}
                     canAssign={canAssign}
                     canStatus={canStatus}
-                    onViewDetails={acc => setSelectedUser(acc)}
+                    onViewDetails={handleViewDetails}
                     onEditAccount={handleOpenEdit}
                     onAssignRole={handleOpenAssignRole}
                     onStatusChange={handleStatusChange}
@@ -754,55 +1228,80 @@ export function AccountsScreen({
               </View>
             )}
 
-            {/* Pagination Controls */}
-            {total > 20 && (
-              <View style={styles.paginationRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={offset === 0 || loading || busy}
-                  onPress={() => void load(search, Math.max(0, offset - 20), filter)}
-                  style={[
-                    styles.pageBtn,
-                    (offset === 0 || loading || busy) && styles.pageBtnDisabled
-                  ]}
-                >
-                  <IconChevronLeft size={16} color={offset === 0 ? "#94A3B8" : "#2563EB"} />
-                  <Text
-                    style={[
-                      styles.pageBtnText,
-                      offset === 0 && styles.pageBtnTextDisabled
-                    ]}
-                  >
-                    Previous
-                  </Text>
-                </Pressable>
+            {/* Pagination Controls & Page Size Selector */}
+            {total > 0 && (
+              <View style={styles.paginationFooter}>
+                <View style={styles.pageSizeRow}>
+                  <Text style={styles.pageSizeLabel}>Rows per page:</Text>
+                  {([10, 20, 50] as const).map(size => (
+                    <Pressable
+                      key={size}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setPageSize(size);
+                        void load(search, 0, filter, roleFilter, size);
+                      }}
+                      style={[styles.sizeChip, pageSize === size && styles.sizeChipActive]}
+                    >
+                      <Text style={[styles.sizeChipText, pageSize === size && styles.sizeChipTextActive]}>
+                        {size}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
 
-                <Text style={styles.pageCountText}>
-                  Page {Math.floor(offset / 20) + 1} of {Math.max(1, Math.ceil(total / 20))}
-                </Text>
+                {total > pageSize && (
+                  <View style={styles.paginationRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={offset === 0 || loading || busy}
+                      onPress={() =>
+                        void load(search, Math.max(0, offset - pageSize), filter, roleFilter)
+                      }
+                      style={[
+                        styles.pageBtn,
+                        (offset === 0 || loading || busy) && styles.pageBtnDisabled
+                      ]}
+                    >
+                      <IconChevronLeft size={16} color={offset === 0 ? "#94A3B8" : "#1D4ED8"} />
+                      <Text
+                        style={[
+                          styles.pageBtnText,
+                          offset === 0 && styles.pageBtnTextDisabled
+                        ]}
+                      >
+                        Prev
+                      </Text>
+                    </Pressable>
 
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={offset + 20 >= total || loading || busy}
-                  onPress={() => void load(search, offset + 20, filter)}
-                  style={[
-                    styles.pageBtn,
-                    (offset + 20 >= total || loading || busy) && styles.pageBtnDisabled
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.pageBtnText,
-                      offset + 20 >= total && styles.pageBtnTextDisabled
-                    ]}
-                  >
-                    Next
-                  </Text>
-                  <IconChevronRight
-                    size={16}
-                    color={offset + 20 >= total ? "#94A3B8" : "#2563EB"}
-                  />
-                </Pressable>
+                    <Text style={styles.pageCountText}>
+                      Page {currentPage} of {totalPages}
+                    </Text>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={offset + pageSize >= total || loading || busy}
+                      onPress={() => void load(search, offset + pageSize, filter, roleFilter)}
+                      style={[
+                        styles.pageBtn,
+                        (offset + pageSize >= total || loading || busy) && styles.pageBtnDisabled
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.pageBtnText,
+                          offset + pageSize >= total && styles.pageBtnTextDisabled
+                        ]}
+                      >
+                        Next
+                      </Text>
+                      <IconChevronRight
+                        size={16}
+                        color={offset + pageSize >= total ? "#94A3B8" : "#1D4ED8"}
+                      />
+                    </Pressable>
+                  </View>
+                )}
               </View>
             )}
           </>
@@ -819,7 +1318,7 @@ export function AccountsScreen({
               }}
               roles={roles}
               rolesLoading={rolesLoading}
-              onSearchRoles={q=>void searchRoles(q,true)}
+              onSearchRoles={q => void searchRoles(q, true)}
               busy={busy}
               uncertain={unknown}
               notice={notice}
@@ -843,7 +1342,7 @@ export function AccountsScreen({
                 onPress={() => void loadHistory()}
                 style={styles.refreshBtn}
               >
-                <IconRefreshCw size={14} color="#475569" />
+                <IconRefreshCw size={15} color="#475569" />
               </Pressable>
             </View>
 
@@ -910,7 +1409,7 @@ export function AccountsScreen({
         onSelectTab={tab => {
           setActiveNavTab(tab as UserTab);
           if (tab === "history" && !history) void loadHistory();
-          if (tab === "create") void searchRoles("",true);
+          if (tab === "create") void searchRoles("", true);
         }}
         customTabs={bottomTabs}
       />
@@ -919,8 +1418,8 @@ export function AccountsScreen({
       <NavigationDrawer
         visible={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        displayName={actor?.displayName ?? "Foundation Admin"}
-        roleName={actor?.roleName ?? "Staff"}
+        displayName={actor?.displayName ?? "Admin User"}
+        roleName={actor?.roleName ?? "Super Admin"}
         scope={actor?.scope ?? "Foundation"}
         authorizedModules={authorizedModules}
         activeKey="accounts"
@@ -928,24 +1427,50 @@ export function AccountsScreen({
         onSignOut={() => onSignOut?.()}
       />
 
+      {/* Quick Help Modal */}
+      <Modal visible={helpOpen} transparent animationType="fade" onRequestClose={() => setHelpOpen(false)}>
+        <View style={styles.helpBackdrop}>
+          <View style={styles.helpCard}>
+            <View style={styles.helpHeader}>
+              <Text style={styles.helpTitle}>Users Management Guide</Text>
+              <Pressable onPress={() => setHelpOpen(false)} style={styles.helpCloseBtn}>
+                <IconX size={18} color="#475569" />
+              </Pressable>
+            </View>
+            <Text style={styles.helpBody}>
+              • Tap any KPI card above to filter the Staff Account List.{"\n"}
+              • Use the search bar for instant name, email, or mobile filtering.{"\n"}
+              • Tap any account card to inspect full profile, role, and audit history.{"\n"}
+              • Use checkboxes to select multiple accounts for bulk status updates.
+            </Text>
+          </View>
+        </View>
+      </Modal>
+
       {/* User Details Full Screen Modal */}
       <Modal
         visible={Boolean(selectedUser)}
         animationType="slide"
         transparent={false}
-        onRequestClose={() => setSelectedUser(null)}
+        onRequestClose={() => {
+          setSelectedUser(null);
+          setUserAuditHistory(null);
+        }}
       >
         {selectedUser && (
           <ScreenUserDetails
             account={selectedUser}
             actions={actions}
-            history={history}
-            onLoadHistory={loadHistory}
+            history={userAuditHistory}
+            onLoadHistory={ref => void loadUserHistory(ref)}
             onEditProfile={handleOpenEdit}
             onAssignRole={handleOpenAssignRole}
             onStatusChange={handleStatusChange}
             onDeleteAccount={acc => setDeleteConfirmUser(acc)}
-            onClose={() => setSelectedUser(null)}
+            onClose={() => {
+              setSelectedUser(null);
+              setUserAuditHistory(null);
+            }}
             busy={busy}
           />
         )}
@@ -953,11 +1478,12 @@ export function AccountsScreen({
 
       {/* Edit Profile Modal */}
       <EditProfileModal
-        canAssign={canAssign} canStatus={canStatus}
+        canAssign={canAssign}
+        canStatus={canStatus}
         isOpen={Boolean(editUser)}
         onClose={() => setEditUser(null)}
         account={editUser}
-        roles={roles.filter(r=>!r.protected)}
+        roles={roles.filter(r => !r.protected)}
         rolesLoading={rolesLoading}
         roleRef={selectedRoleRef}
         onRoleRefChange={setSelectedRoleRef}
@@ -974,7 +1500,7 @@ export function AccountsScreen({
         isOpen={Boolean(assignRoleUser)}
         onClose={() => setAssignRoleUser(null)}
         account={assignRoleUser}
-        roles={roles.filter(r=>!r.protected)}
+        roles={roles.filter(r => !r.protected)}
         rolesLoading={rolesLoading}
         selectedRoleRef={selectedRoleRef}
         onSelectRoleRef={setSelectedRoleRef}
@@ -995,13 +1521,13 @@ export function AccountsScreen({
         onConfirm={handleConfirmDeactivation}
       />
 
-      {/* Add Staff Modal (when opened from button on list view) */}
+      {/* Add Staff Modal */}
       <ScreenAddStaffModal
         isOpen={isAddStaffOpen && !createOnly}
         onClose={() => setIsAddStaffOpen(false)}
         roles={roles}
         rolesLoading={rolesLoading}
-        onSearchRoles={q=>void searchRoles(q,true)}
+        onSearchRoles={q => void searchRoles(q, true)}
         busy={busy}
         uncertain={unknown}
         notice={notice}
@@ -1016,45 +1542,91 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#F8FAFC"
   },
-  mainScroll: {
-    paddingTop: 12,
-    gap: 12
-  },
-  pageHeaderRow: {
+  commandBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    backgroundColor: "#FFFFFF",
     paddingHorizontal: 16,
-    paddingBottom: 4
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
+    gap: 10
+  },
+  commandTitleCol: {
+    flex: 1,
+    minWidth: 0
+  },
+  titleWithBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6
   },
   pageTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "800",
     color: "#0F172A",
-    letterSpacing: -0.3
+    letterSpacing: -0.3,
+    flexShrink: 1
   },
   pageSubtitle: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: "#64748B",
-    marginTop: 2
+    marginTop: 1
   },
-  refreshBtn: {
-    width: 36,
-    height: 36,
+  commandActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0
+  },
+  headerIconBtn: {
+    width: 38,
+    height: 38,
     borderRadius: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#F8FAFC",
     borderWidth: 1,
     borderColor: "#E2E8F0",
     alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1
+    justifyContent: "center"
+  },
+  adminAvatarPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#16A34A",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  adminAvatarText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#FFFFFF"
+  },
+  addPrimaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    minHeight: 40,
+    borderRadius: 10,
+    backgroundColor: "#1D4ED8"
+  },
+  addPrimaryBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#FFFFFF"
+  },
+  mainScroll: {
+    paddingTop: 6,
+    gap: 8
+  },
+  stickySearchContainer: {
+    backgroundColor: "#F8FAFC"
   },
   noticeBanner: {
     marginHorizontal: 16,
+    marginTop: 4,
     padding: 12,
     borderRadius: 10,
     borderWidth: 1
@@ -1084,34 +1656,159 @@ const styles = StyleSheet.create({
   noticeBannerTextError: {
     color: "#E11D48"
   },
-  listToolbar: {
+  listHeaderCard: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    gap: 10
+  },
+  listTitleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 4
+    gap: 8
+  },
+  listTitleLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1
+  },
+  listSectionTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#0F172A"
+  },
+  totalCountBadge: {
+    backgroundColor: "#F1F5F9",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12
+  },
+  totalCountText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#334155"
+  },
+  listControlsRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6
+  },
+  densityBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    minHeight: 36,
+    borderRadius: 9,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0"
+  },
+  densityBtnText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: "#334155"
+  },
+  refreshBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  listSubRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between"
+  },
+  selectAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 32
+  },
+  checkboxBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  checkboxBoxChecked: {
+    backgroundColor: "#2563EB",
+    borderColor: "#2563EB"
   },
   entriesInfo: {
     fontSize: 12,
     fontWeight: "600",
     color: "#64748B"
   },
-  addStaffHeaderBtn: {
+  bulkBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: "#2563EB"
+    justifyContent: "space-between",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "#BFDBFE"
   },
-  addStaffHeaderBtnText: {
-    fontSize: 12,
+  bulkCountText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#1D4ED8"
+  },
+  bulkActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6
+  },
+  bulkActionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "#1D4ED8"
+  },
+  bulkActionText: {
+    fontSize: 11.5,
     fontWeight: "700",
     color: "#FFFFFF"
   },
+  bulkActionWarn: {
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1,
+    borderColor: "#FDE68A"
+  },
+  bulkActionWarnText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#92400E"
+  },
+  bulkClearBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6
+  },
+  bulkClearText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: "#475569"
+  },
   cardsWrap: {
-    marginTop: 4
+    paddingHorizontal: 16,
+    gap: 10
   },
   emptyStateContainer: {
     alignItems: "center",
@@ -1122,45 +1819,77 @@ const styles = StyleSheet.create({
   emptyStateTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#0F172A",
-    marginTop: 4
+    color: "#0F172A"
   },
   emptyStateDesc: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: "#64748B",
-    textAlign: "center",
-    lineHeight: 18,
-    maxWidth: 280
+    textAlign: "center"
   },
   resetFiltersBtn: {
-    marginTop: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
+    marginTop: 6,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    borderRadius: 10,
     backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE"
+    alignItems: "center",
+    justifyContent: "center"
   },
   resetFiltersText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "700",
     color: "#1D4ED8"
+  },
+  paginationFooter: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    gap: 10
+  },
+  pageSizeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 6
+  },
+  pageSizeLabel: {
+    fontSize: 12,
+    color: "#64748B",
+    fontWeight: "600"
+  },
+  sizeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0"
+  },
+  sizeChipActive: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#2563EB"
+  },
+  sizeChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#475569"
+  },
+  sizeChipTextActive: {
+    color: "#1D4ED8",
+    fontWeight: "700"
   },
   paginationRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginTop: 4
+    gap: 8
   },
   pageBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    borderRadius: 12,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#E2E8F0"
@@ -1169,20 +1898,21 @@ const styles = StyleSheet.create({
     opacity: 0.5
   },
   pageBtnText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "700",
-    color: "#2563EB"
+    color: "#1D4ED8"
   },
   pageBtnTextDisabled: {
     color: "#94A3B8"
   },
   pageCountText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "600",
-    color: "#64748B"
+    color: "#475569"
   },
   fullTabWrap: {
-    flex: 1
+    flex: 1,
+    minHeight: 400
   },
   auditTabWrap: {
     paddingHorizontal: 16,
@@ -1195,7 +1925,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: "700",
+    fontWeight: "800",
     color: "#0F172A"
   },
   sectionSubtitle: {
@@ -1204,10 +1934,9 @@ const styles = StyleSheet.create({
     marginTop: 2
   },
   loadingBox: {
-    flexDirection: "row",
+    paddingVertical: 32,
     alignItems: "center",
-    gap: 8,
-    paddingVertical: 20
+    gap: 8
   },
   loadingText: {
     fontSize: 13,
@@ -1216,70 +1945,106 @@ const styles = StyleSheet.create({
   historyListCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 14,
-    padding: 16,
+    padding: 14,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    gap: 14
+    gap: 12
   },
   historyItemRow: {
     flexDirection: "row",
-    gap: 12
+    gap: 10
   },
   historyMarker: {
     width: 8,
     height: 8,
     borderRadius: 4,
     backgroundColor: "#2563EB",
-    marginTop: 5
+    marginTop: 6
   },
   historyItemContent: {
     flex: 1,
     gap: 4
   },
   historyActionTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "700",
     color: "#0F172A"
   },
   historyMetaRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap"
+    gap: 8
   },
   outcomePill: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 4
+    borderRadius: 8
   },
   outcomeSuccess: {
-    backgroundColor: "#ECFDF5"
+    backgroundColor: "#DCFCE7"
   },
   outcomeDenied: {
-    backgroundColor: "#FFF1F2"
+    backgroundColor: "#FEE2E2"
   },
   outcomePending: {
-    backgroundColor: "#FFFBEB"
+    backgroundColor: "#FEF3C7"
   },
   outcomePillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700"
   },
   outcomeTextSuccess: {
-    color: "#059669"
+    color: "#166534"
   },
   outcomeTextDenied: {
-    color: "#DC2626"
+    color: "#991B1B"
   },
   outcomeTextPending: {
-    color: "#D97706"
+    color: "#92400E"
   },
   historyActor: {
-    fontSize: 11,
-    color: "#64748B"
+    fontSize: 11.5,
+    color: "#475569",
+    fontWeight: "600"
   },
   historyDate: {
     fontSize: 11,
     color: "#94A3B8"
+  },
+  helpBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "center",
+    padding: 20
+  },
+  helpCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 18,
+    gap: 12
+  },
+  helpHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between"
+  },
+  helpTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A"
+  },
+  helpCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  helpBody: {
+    fontSize: 13.5,
+    color: "#334155",
+    lineHeight: 22
   }
 });

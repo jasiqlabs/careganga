@@ -1,704 +1,806 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   Pressable,
-  ActivityIndicator
+  ScrollView,
+  Modal
 } from "react-native";
-import { PermissionManagerTabs } from "./permission-manager-tabs";
-import { PermissionMatrixSkeleton } from "./roles-permissions-skeletons";
-import { useBottomNavPadding } from "../../dashboard/authenticated-bottom-navigation";
 import {
+  IconInfo,
   IconChevronDown,
-  IconChevronUp,
-  IconCollapseAll,
+  IconChevronRight,
   IconCheck,
+  IconCheckCircle,
+  IconLock,
+  IconShieldAlert,
+  IconCollapseAll,
+  IconClose,
   IconCheckboxChecked,
-  IconCheckboxUnchecked
+  IconCheckboxUnchecked,
+  getGroupIcon
 } from "./roles-permissions-icons";
-import type {
-  Role,
-  Group,
-  PermissionManagerTab,
-  MatrixActionColumn
+import {
+  getActionColumn,
+  type Role,
+  type Group,
+  type Capability,
+  type MatrixActionColumn
 } from "./roles-permissions-types";
 
 export interface ScreenPermissionMatrixProps {
   roles: Role[];
   selectedRole: Role | null;
   groups: Group[];
-  busy: boolean;
-  canEdit: boolean;
-  onSelectRole: (role: Role) => void;
-  onSelectTab: (tab: PermissionManagerTab) => void;
-  onToggleAction: (role: Role, actionKey: string, grant: boolean) => void;
-  onQuickActionApply?: (role: Role, actionType: string) => void;
+  localActionKeys: string[];
+  hasUnsavedChanges: boolean;
+  canManage: boolean;
+  saving: boolean;
+  onSelectRole: (roleRef: string) => void;
+  onChangeLocalActionKeys: (nextKeys: string[]) => void;
+  onResetLocalChanges: () => void;
+  onSaveRolePermissions: () => void;
 }
+
+const COLUMNS: { key: MatrixActionColumn; label: string }[] = [
+  { key: "view", label: "View" },
+  { key: "add", label: "Add" },
+  { key: "edit", label: "Edit" },
+  { key: "delete", label: "Delete" },
+  { key: "approve", label: "Approve" },
+  { key: "export", label: "Export" }
+];
 
 export function ScreenPermissionMatrix({
   roles,
   selectedRole,
   groups,
-  busy,
-  canEdit,
+  localActionKeys,
+  hasUnsavedChanges,
+  canManage,
+  saving,
   onSelectRole,
-  onSelectTab,
-  onToggleAction,
-  onQuickActionApply
+  onChangeLocalActionKeys,
+  onResetLocalChanges,
+  onSaveRolePermissions
 }: ScreenPermissionMatrixProps) {
-  const bottomPadding = useBottomNavPadding(28);
-  const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
-    // Expand the first group by default
+  const [rolePickerOpen, setRolePickerOpen] = useState(false);
+  const [quickActionOpen, setQuickActionOpen] = useState(false);
+  const [quickAction, setQuickAction] = useState<"" | "grant_all" | "revoke_all" | "view_only">("");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
     const initial: Record<string, boolean> = {};
-    if (groups[0]) initial[groups[0].group] = true;
-    return initial;
-  });
-  const [selectedQuickAction, setSelectedQuickAction] = useState<string>("grant_view");
-  const [quickActionDropdownOpen, setQuickActionDropdownOpen] = useState(false);
-
-  // Fallback to first role if none explicitly selected
-  const activeRole = selectedRole || roles[0] || null;
-
-  // Compute total and granted capabilities for the active role
-  const { totalActions, grantedActions } = useMemo(() => {
-    const allActions = groups.flatMap(g => g.actions);
-    const total = allActions.length;
-    const granted = allActions.filter(a => (activeRole?.protected||activeRole?.actionKeys.includes(a.key))).length;
-    return { totalActions: total, grantedActions: granted };
-  }, [groups, activeRole]);
-
-  // Toggle all groups expand/collapse
-  const allExpanded = useMemo(() => {
-    return groups.length > 0 && groups.every(g => expandedGroups[g.group]);
-  }, [groups, expandedGroups]);
-
-  const handleToggleCollapseAll = () => {
-    const nextState = !allExpanded;
-    const updated: Record<string, boolean> = {};
-    groups.forEach(g => {
-      updated[g.group] = nextState;
+    groups.forEach((g, idx) => {
+      initial[g.group] = idx < 2;
     });
-    setExpandedGroups(updated);
+    setExpandedGroups(initial);
+  }, [groups]);
+
+  const allCapabilities = useMemo(() => groups.flatMap(g => g.actions), [groups]);
+  const totalActionsCount = allCapabilities.length;
+
+  const isProtected = Boolean(selectedRole?.protected);
+  const isRetired = Boolean(selectedRole && !selectedRole.active);
+  const isEditable = Boolean(selectedRole && canManage && !isProtected && !isRetired && !saving);
+
+  const displayedKeys = useMemo(() => {
+    if (isProtected) return allCapabilities.map(c => c.key);
+    return localActionKeys;
+  }, [isProtected, allCapabilities, localActionKeys]);
+
+  const grantedCount = useMemo(
+    () => displayedKeys.filter(k => allCapabilities.some(c => c.key === k)).length,
+    [displayedKeys, allCapabilities]
+  );
+
+  const allExpanded = groups.length > 0 && groups.every(g => expandedGroups[g.group]);
+
+  const toggleExpandAll = () => {
+    const target = !allExpanded;
+    const next: Record<string, boolean> = {};
+    groups.forEach(g => {
+      next[g.group] = target;
+    });
+    setExpandedGroups(next);
   };
 
   const toggleGroup = (groupName: string) => {
-    setExpandedGroups(prev => ({
-      ...prev,
-      [groupName]: !prev[groupName]
-    }));
+    setExpandedGroups(prev => ({ ...prev, [groupName]: !prev[groupName] }));
   };
 
-  // Standard column actions from wireframe
-  const actionColumns: MatrixActionColumn[] = ["view", "add", "edit", "delete", "approve", "export"];
+  const toggleCapability = (cap: Capability) => {
+    if (!isEditable) return;
+    if (!cap.assignable && cap.key !== "roles.manage") return;
+    const exists = localActionKeys.includes(cap.key);
+    const next = exists
+      ? localActionKeys.filter(k => k !== cap.key)
+      : [...localActionKeys, cap.key];
+    onChangeLocalActionKeys(next);
+  };
 
-  // Quick action options
-  const quickActions = [
-    { key: "grant_view", label: "Grant Read-Only View" },
-    { key: "grant_all", label: "Grant All In Module" },
-    { key: "revoke_all", label: "Revoke All Actions" }
-  ];
+  const handleApplyQuickAction = () => {
+    if (!isEditable) return;
+    if (quickAction === "grant_all") {
+      const next = allCapabilities
+        .filter(c => c.assignable || c.key === "roles.manage" || localActionKeys.includes(c.key))
+        .map(c => c.key);
+      onChangeLocalActionKeys(Array.from(new Set(next)));
+      setQuickAction("");
+    } else if (quickAction === "revoke_all") {
+      const locked = allCapabilities
+        .filter(c => !c.assignable && c.key !== "roles.manage" && localActionKeys.includes(c.key))
+        .map(c => c.key);
+      onChangeLocalActionKeys(locked);
+      setQuickAction("");
+    } else if (quickAction === "view_only") {
+      const viewKeys = allCapabilities
+        .filter(
+          c =>
+            (c.assignable && /\.(view|read)$/i.test(c.key)) ||
+            (!c.assignable && c.key !== "roles.manage" && localActionKeys.includes(c.key))
+        )
+        .map(c => c.key);
+      onChangeLocalActionKeys(Array.from(new Set(viewKeys)));
+      setQuickAction("");
+    } else if (hasUnsavedChanges) {
+      onSaveRolePermissions();
+    }
+  };
+
+  const quickActionLabel =
+    quickAction === "grant_all"
+      ? "Grant All Assignable"
+      : quickAction === "revoke_all"
+      ? "Revoke All"
+      : quickAction === "view_only"
+      ? "View Only"
+      : "Select Action";
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.contentContainer, { paddingBottom: bottomPadding }]}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Title & Subtitle */}
-      <View style={styles.headerSection}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Permission Manager
+    <View style={styles.container}>
+      {/* Info Callout Banner */}
+      <View style={styles.infoBanner}>
+        <IconInfo size={16} color="#1D4ED8" />
+        <Text style={styles.infoBannerText}>
+          Permission Matrix lets you view and manage all module permissions for a selected role in a
+          single grid (View, Add, Edit, Delete, Approve, Export).
         </Text>
-        <Text style={styles.subtitle}>Manage role permissions</Text>
       </View>
 
-      {/* Tabs: Matrix | Module | Set */}
-      <PermissionManagerTabs activeTab="matrix" onSelectTab={onSelectTab} />
-
-      {/* Select Role Section */}
-      <View style={styles.selectRoleSection}>
-        <Text style={styles.fieldLabel}>Select Role</Text>
+      {/* Role & Quick Action Controls */}
+      <View style={styles.controlsCard}>
+        <Text style={styles.controlLabel}>SELECT ROLE</Text>
         <Pressable
-          accessibilityRole="combobox"
-          accessibilityLabel={`Select role: currently ${activeRole?.name ?? "None"}`}
-          onPress={() => setRoleDropdownOpen(prev => !prev)}
-          style={styles.roleDropdownBtn}
+          accessibilityRole="button"
+          onPress={() => setRolePickerOpen(true)}
+          style={styles.dropdownBtn}
         >
-          <View style={styles.roleDropdownTextWrap}>
-            <Text style={styles.roleDropdownName} numberOfLines={1}>
-              {activeRole?.name ?? "Select Role"}
-            </Text>
-            {activeRole && (
-              <View style={styles.roleStatusDotRow}>
-                <View style={[styles.statusDot, { backgroundColor: activeRole.active ? "#16A34A" : "#DC2626" }]} />
-                <Text style={styles.roleStatusText}>
-                  {activeRole.active ? "Active" : "Retired"}
-                </Text>
-              </View>
-            )}
-          </View>
-          {roleDropdownOpen ? (
-            <IconChevronUp size={18} color="#64748B" />
-          ) : (
-            <IconChevronDown size={18} color="#64748B" />
-          )}
+          <Text style={styles.dropdownText} numberOfLines={1}>
+            {selectedRole
+              ? `${selectedRole.name} (${selectedRole.active ? "Active" : "Retired"})`
+              : "Select a role..."}
+          </Text>
+          <IconChevronDown size={16} color="#64748B" />
         </Pressable>
 
-        {/* Role Dropdown List */}
-        {roleDropdownOpen && (
-          <View style={styles.dropdownMenu}>
-            {roles.map(r => (
-              <Pressable
-                key={r.roleRef}
-                accessibilityRole="button"
-                accessibilityLabel={r.name}
-                onPress={() => {
-                  onSelectRole(r);
-                  setRoleDropdownOpen(false);
-                }}
-                style={[
-                  styles.dropdownMenuItem,
-                  activeRole?.roleRef === r.roleRef && styles.dropdownMenuItemActive
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dropdownMenuText,
-                    activeRole?.roleRef === r.roleRef && styles.dropdownMenuTextActive
-                  ]}
-                >
-                  {r.name}
-                </Text>
-                <Text style={styles.dropdownMenuMeta}>
-                  {r.protected ? "System" : "Custom"} · {r.actionKeys.length} actions
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* Quick Action Row */}
-      <View style={styles.quickActionSection}>
-        <Text style={styles.fieldLabel}>Quick Action</Text>
+        <Text style={[styles.controlLabel, { marginTop: 8 }]}>QUICK ACTION</Text>
         <View style={styles.quickActionRow}>
-          {/* Action Selector */}
           <Pressable
-            accessibilityRole="combobox"
-            accessibilityLabel="Select quick action"
-            onPress={() => setQuickActionDropdownOpen(prev => !prev)}
-            style={styles.quickActionSelectBtn}
+            accessibilityRole="button"
+            disabled={!isEditable}
+            onPress={() => setQuickActionOpen(true)}
+            style={[styles.dropdownBtn, { flex: 1 }, !isEditable && styles.dropdownDisabled]}
           >
-            <Text style={styles.quickActionSelectText} numberOfLines={1}>
-              {quickActions.find(q => q.key === selectedQuickAction)?.label ?? "Select Action"}
+            <Text style={styles.dropdownText} numberOfLines={1}>
+              {quickActionLabel}
             </Text>
             <IconChevronDown size={16} color="#64748B" />
           </Pressable>
-
-          {/* Apply Button */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Apply quick action"
-            disabled={!canEdit || !activeRole?.active || activeRole.protected}
-            onPress={() => {
-              if (activeRole && onQuickActionApply) {
-                onQuickActionApply(activeRole, selectedQuickAction);
-              }
-            }}
+            disabled={!isEditable || (!quickAction && !hasUnsavedChanges)}
+            onPress={handleApplyQuickAction}
             style={[
               styles.applyBtn,
-              (!canEdit || !activeRole?.active || activeRole.protected) && styles.applyBtnDisabled
+              (!isEditable || (!quickAction && !hasUnsavedChanges)) && styles.applyBtnDisabled
             ]}
           >
             <Text style={styles.applyBtnText}>Apply</Text>
           </Pressable>
         </View>
-
-        {/* Quick Action Dropdown Menu */}
-        {quickActionDropdownOpen && (
-          <View style={styles.dropdownMenu}>
-            {quickActions.map(q => (
-              <Pressable
-                key={q.key}
-                accessibilityRole="button"
-                onPress={() => {
-                  setSelectedQuickAction(q.key);
-                  setQuickActionDropdownOpen(false);
-                }}
-                style={styles.dropdownMenuItem}
-              >
-                <Text style={styles.dropdownMenuText}>{q.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
       </View>
 
-      {/* Matrix Controls Row: Collapse All + Granted Badge */}
-      <View style={styles.matrixControlsRow}>
+      {/* Sub-bar: Collapse/Expand All & Granted Counter */}
+      <View style={styles.subBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={allExpanded ? "Collapse all modules" : "Expand all modules"}
-          onPress={handleToggleCollapseAll}
+          onPress={toggleExpandAll}
           style={styles.collapseAllBtn}
         >
-          <IconCollapseAll size={16} color="#0F172A" />
+          <IconCollapseAll size={14} color="#475569" />
           <Text style={styles.collapseAllText}>
             {allExpanded ? "Collapse All" : "Expand All"}
           </Text>
         </Pressable>
 
-        <View style={styles.grantedBadge}>
-          <IconCheck size={13} color="#15803D" />
-          <Text style={styles.grantedBadgeText}>
-            {grantedActions} of {totalActions} granted
+        <View style={styles.grantedCounter}>
+          <IconCheckCircle size={15} color="#16A34A" />
+          <Text style={styles.grantedCounterText}>
+            {grantedCount} of {totalActionsCount} actions granted
           </Text>
         </View>
       </View>
 
-      {/* System Role Protection Notice */}
-      {activeRole?.protected && (
-        <View style={styles.protectedNoticeBox}>
-          <Text style={styles.protectedNoticeText}>
-            Protected Foundation System Role: authorities are fixed and managed by the platform.
+      {/* Protected Role Amber Warning Banner */}
+      {isProtected && (
+        <View style={styles.protectedBanner}>
+          <IconShieldAlert size={18} color="#92400E" />
+          <Text style={styles.protectedBannerText}>
+            This protected Foundation system role has policy-defined authority across the
+            implemented catalog. Actual availability also depends on enabled modules and access
+            scope. It cannot be altered here.
           </Text>
         </View>
       )}
 
-      {/* Loading Skeleton */}
-      {busy && groups.length === 0 && (
-        <PermissionMatrixSkeleton />
-      )}
-      {busy && groups.length > 0 && (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="small" color="#1D4ED8" />
+      {isRetired && !isProtected && (
+        <View style={styles.protectedBanner}>
+          <IconLock size={16} color="#92400E" />
+          <Text style={styles.protectedBannerText}>
+            This role is retired and read-only. Permissions cannot be modified for retired roles.
+          </Text>
         </View>
       )}
 
-      {/* Expandable Module Groups */}
-      {!busy && groups.map(group => {
-        const isExpanded = !!expandedGroups[group.group];
-        const groupActions = group.actions;
-        const groupGranted = groupActions.filter(a => (activeRole?.protected||activeRole?.actionKeys.includes(a.key))).length;
+      {/* Module Accordions */}
+      <View style={styles.groupsList}>
+        {groups.map(group => {
+          const isExpanded = Boolean(expandedGroups[group.group]);
+          const groupGranted = group.actions.filter(a => displayedKeys.includes(a.key)).length;
 
-        return (
-          <View key={group.group} style={styles.moduleCard}>
-            {/* Module Accordion Header */}
+          return (
+            <View key={group.group} style={styles.groupCard}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => toggleGroup(group.group)}
+                style={styles.groupHeader}
+              >
+                <View style={styles.groupHeaderLeft}>
+                  {getGroupIcon(group.group)}
+                  <Text style={styles.groupTitle} numberOfLines={1}>
+                    {group.group}
+                  </Text>
+                </View>
+                <View style={styles.groupHeaderRight}>
+                  <View style={styles.groupCountBadge}>
+                    <Text style={styles.groupCountText}>
+                      {groupGranted}/{group.actions.length}
+                    </Text>
+                  </View>
+                  {isExpanded ? (
+                    <IconChevronDown size={16} color="#64748B" />
+                  ) : (
+                    <IconChevronRight size={16} color="#64748B" />
+                  )}
+                </View>
+              </Pressable>
+
+              {isExpanded && (
+                <View style={styles.groupBody}>
+                  {group.actions.map(cap => {
+                    const col = getActionColumn(cap.key);
+                    const checked = displayedKeys.includes(cap.key);
+                    const locked = !cap.assignable && cap.key !== "roles.manage";
+                    const canToggle = isEditable && !locked;
+
+                    return (
+                      <View key={cap.key} style={styles.capRow}>
+                        <View style={styles.capInfo}>
+                          <Text style={styles.capLabel}>{cap.businessLabel}</Text>
+                          <View style={styles.capMetaRow}>
+                            <Text style={styles.capKey} numberOfLines={1}>
+                              {cap.key}
+                            </Text>
+                            <View style={styles.colBadge}>
+                              <Text style={styles.colBadgeText}>
+                                {COLUMNS.find(c => c.key === col)?.label ?? "Edit"}
+                              </Text>
+                            </View>
+                            {cap.sensitive && (
+                              <View style={styles.sensitiveBadge}>
+                                <Text style={styles.sensitiveBadgeText}>Sensitive</Text>
+                              </View>
+                            )}
+                          </View>
+                        </View>
+
+                        <Pressable
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked, disabled: !canToggle }}
+                          disabled={!canToggle}
+                          onPress={() => toggleCapability(cap)}
+                          style={styles.capToggleHit}
+                        >
+                          {locked ? (
+                            <IconLock size={16} color="#94A3B8" />
+                          ) : checked ? (
+                            <IconCheckboxChecked size={22} />
+                          ) : (
+                            <IconCheckboxUnchecked size={22} />
+                          )}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Unsaved Changes Save Bar */}
+      {hasUnsavedChanges && isEditable && (
+        <View style={styles.unsavedBar}>
+          <Text style={styles.unsavedText}>You have unsaved permission changes</Text>
+          <View style={styles.unsavedActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${group.group}: ${groupGranted} of ${groupActions.length} granted. Tap to ${isExpanded ? "collapse" : "expand"}`}
-              onPress={() => toggleGroup(group.group)}
-              style={styles.moduleHeader}
+              onPress={onResetLocalChanges}
+              style={styles.resetBtn}
             >
-              <View style={styles.moduleHeaderLeft}>
-                {isExpanded ? (
-                  <IconChevronDown size={17} color="#0F172A" />
-                ) : (
-                  <IconChevronUp size={17} color="#0F172A" />
-                )}
-                <Text style={styles.moduleTitle}>
-                  {group.group}
-                </Text>
-                <Text style={styles.moduleCount}>
-                  ({groupGranted}/{groupActions.length})
-                </Text>
-              </View>
+              <Text style={styles.resetBtnText}>Reset</Text>
             </Pressable>
-
-            {/* Expanded Content: Matrix Table */}
-            {isExpanded && (
-              <View style={styles.moduleTableWrap}>
-                {/* Horizontal Action Headers */}
-                <View style={styles.actionColumnsHeaderRow}>
-                  <Text style={styles.capabilityNameColHeader}>Capability</Text>
-                  {actionColumns.map(col => (
-                    <Text key={col} style={styles.actionColHeader}>
-                      {col.charAt(0).toUpperCase() + col.slice(1)}
-                    </Text>
-                  ))}
-                </View>
-
-                {/* Individual Capability Rows */}
-                {groupActions.map(action => {
-                  const isGranted = Boolean(activeRole?.protected||activeRole?.actionKeys.includes(action.key));
-                  const isAssignable = action.assignable || action.key === "roles.manage";
-                  const canModify = canEdit && Boolean(activeRole?.active && !activeRole.protected) && isAssignable;
-
-                  // Determine which column matches this action
-                  const keyLower = action.key.toLowerCase();
-                  const isView = keyLower.includes("view") || keyLower.includes("read");
-                  const isAdd = keyLower.includes("create") || keyLower.includes("add") || keyLower.includes("new");
-                  const isEdit = keyLower.includes("manage") || keyLower.includes("edit") || keyLower.includes("update");
-                  const isDelete = keyLower.includes("delete") || keyLower.includes("remove") || keyLower.includes("retire");
-                  const isApprove = keyLower.includes("approve") || keyLower.includes("review");
-                  const isExport = keyLower.includes("export") || keyLower.includes("report");
-
-                  return (
-                    <View key={action.key} style={styles.capabilityRow}>
-                      <Text style={styles.capabilityLabel} numberOfLines={2}>
-                        {action.businessLabel}
-                      </Text>
-
-                      {/* 6 Action Checkbox Columns */}
-                      <View style={styles.checkboxColsRow}>
-                        {actionColumns.map(col => {
-                          // Check if this action corresponds to this column or default check
-                          let applies = false;
-                          if (col === "view" && isView) applies = true;
-                          else if (col === "add" && isAdd) applies = true;
-                          else if (col === "edit" && isEdit) applies = true;
-                          else if (col === "delete" && isDelete) applies = true;
-                          else if (col === "approve" && isApprove) applies = true;
-                          else if (col === "export" && isExport) applies = true;
-                          else if (!isView && !isAdd && !isEdit && !isDelete && !isApprove && !isExport && col === "view") {
-                            applies = true;
-                          }
-
-                          const checked = applies && isGranted;
-
-                          return (
-                            <Pressable
-                              key={col}
-                              accessibilityRole="checkbox"
-                              accessibilityLabel={`${action.businessLabel} ${col}`}
-                              accessibilityState={{ checked }}
-                              disabled={!canModify || !applies}
-                              onPress={() => {
-                                if (activeRole && canModify) {
-                                  onToggleAction(activeRole, action.key, !isGranted);
-                                }
-                              }}
-                              style={styles.checkboxCell}
-                              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                            >
-                              {applies ? (
-                                checked ? (
-                                  <IconCheckboxChecked size={18} />
-                                ) : (
-                                  <IconCheckboxUnchecked size={18} />
-                                )
-                              ) : (
-                                <View style={styles.emptyCheckboxPlaceholder} />
-                              )}
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={onSaveRolePermissions}
+              disabled={saving}
+              style={styles.saveBtn}
+            >
+              <Text style={styles.saveBtnText}>
+                {saving ? "Saving…" : "Save Permission Changes"}
+              </Text>
+            </Pressable>
           </View>
-        );
-      })}
-    </ScrollView>
+        </View>
+      )}
+
+      {/* Role Picker Modal */}
+      <Modal
+        visible={rolePickerOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setRolePickerOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRolePickerOpen(false)} />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Role</Text>
+              <Pressable onPress={() => setRolePickerOpen(false)} style={styles.modalClose}>
+                <IconClose size={18} color="#475569" />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {roles.map(r => {
+                const isSelected = selectedRole?.roleRef === r.roleRef;
+                return (
+                  <Pressable
+                    key={r.roleRef}
+                    onPress={() => {
+                      setRolePickerOpen(false);
+                      onSelectRole(r.roleRef);
+                    }}
+                    style={[styles.pickerRow, isSelected && styles.pickerRowSelected]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.pickerText, isSelected && styles.pickerTextSelected]}>
+                        {r.name}
+                      </Text>
+                      <Text style={styles.pickerSub}>
+                        {r.active ? "Active" : "Retired"} • {r.protected ? "System" : "Custom"}
+                      </Text>
+                    </View>
+                    {isSelected && <IconCheck size={16} color="#1D4ED8" />}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Quick Action Picker Modal */}
+      <Modal
+        visible={quickActionOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQuickActionOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setQuickActionOpen(false)} />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Quick Action</Text>
+              <Pressable onPress={() => setQuickActionOpen(false)} style={styles.modalClose}>
+                <IconClose size={18} color="#475569" />
+              </Pressable>
+            </View>
+            {(
+              [
+                { id: "", label: "Select Action" },
+                { id: "grant_all", label: "Grant All Assignable" },
+                { id: "revoke_all", label: "Revoke All" },
+                { id: "view_only", label: "View Only" }
+              ] as const
+            ).map(opt => (
+              <Pressable
+                key={opt.id || "none"}
+                onPress={() => {
+                  setQuickAction(opt.id);
+                  setQuickActionOpen(false);
+                }}
+                style={[styles.pickerRow, quickAction === opt.id && styles.pickerRowSelected]}
+              >
+                <Text
+                  style={[
+                    styles.pickerText,
+                    quickAction === opt.id && styles.pickerTextSelected
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+                {quickAction === opt.id && <IconCheck size={16} color="#1D4ED8" />}
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    gap: 12
+  },
+  infoBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 10,
+    padding: 10
+  },
+  infoBannerText: {
     flex: 1,
-    backgroundColor: "#F8FAFC"
+    fontSize: 12,
+    color: "#1E40AF",
+    lineHeight: 17
   },
-  contentContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 110
+  controlsCard: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    padding: 12,
+    gap: 6
   },
-  headerSection: {
-    marginBottom: 12
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.3
-  },
-  subtitle: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: "#64748B",
-    marginTop: 1
-  },
-  selectRoleSection: {
-    marginBottom: 12
-  },
-  fieldLabel: {
-    fontSize: 12.5,
+  controlLabel: {
+    fontSize: 10.5,
     fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 6
+    color: "#64748B",
+    letterSpacing: 0.5
   },
-  roleDropdownBtn: {
+  dropdownBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#CBD5E1",
     borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1
+    paddingHorizontal: 12,
+    minHeight: 46,
+    gap: 8
   },
-  roleDropdownTextWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10
+  dropdownDisabled: {
+    opacity: 0.55
   },
-  roleDropdownName: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#0F172A"
-  },
-  roleStatusDotRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5
-  },
-  roleStatusText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#64748B"
-  },
-  dropdownMenu: {
-    marginTop: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 3,
-    overflow: "hidden"
-  },
-  dropdownMenuItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9"
-  },
-  dropdownMenuItemActive: {
-    backgroundColor: "#EFF6FF"
-  },
-  dropdownMenuText: {
+  dropdownText: {
+    flex: 1,
     fontSize: 13.5,
     fontWeight: "600",
     color: "#0F172A"
   },
-  dropdownMenuTextActive: {
-    color: "#1D4ED8",
-    fontWeight: "700"
-  },
-  dropdownMenuMeta: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 1
-  },
-  quickActionSection: {
-    marginBottom: 14
-  },
   quickActionRow: {
     flexDirection: "row",
-    gap: 8,
-    alignItems: "center"
-  },
-  quickActionSelectBtn: {
-    flex: 1,
-    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10
-  },
-  quickActionSelectText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#0F172A"
+    gap: 8
   },
   applyBtn: {
-    backgroundColor: "#1D4ED8",
+    minHeight: 46,
+    paddingHorizontal: 16,
     borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    backgroundColor: "#1D4ED8",
     alignItems: "center",
     justifyContent: "center"
   },
   applyBtnDisabled: {
-    backgroundColor: "#94A3B8"
+    backgroundColor: "#93C5FD"
   },
   applyBtnText: {
     fontSize: 13,
     fontWeight: "700",
     color: "#FFFFFF"
   },
-  matrixControlsRow: {
+  subBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12
+    flexWrap: "wrap",
+    gap: 8
   },
   collapseAllBtn: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    minHeight: 38,
+    borderRadius: 8,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 6
+    borderColor: "#CBD5E1"
   },
   collapseAllText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#0F172A"
+    color: "#334155"
   },
-  grantedBadge: {
+  grantedCounter: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#DCFCE7",
-    borderWidth: 1,
-    borderColor: "#BBF7D0",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
     gap: 5
   },
-  grantedBadgeText: {
+  grantedCounterText: {
     fontSize: 12,
     fontWeight: "700",
     color: "#15803D"
   },
-  protectedNoticeBox: {
-    backgroundColor: "#EFF6FF",
+  protectedBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#FEF3C7",
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12
+    borderColor: "#F59E0B",
+    borderRadius: 10,
+    padding: 12
   },
-  protectedNoticeText: {
+  protectedBannerText: {
+    flex: 1,
     fontSize: 12,
-    fontWeight: "600",
-    color: "#1E40AF"
+    color: "#92400E",
+    lineHeight: 17,
+    fontWeight: "500"
   },
-  loadingWrap: {
-    paddingVertical: 20,
-    alignItems: "center"
+  groupsList: {
+    gap: 8
   },
-  moduleCard: {
+  groupCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    marginBottom: 10,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1
+    overflow: "hidden"
   },
-  moduleHeader: {
+  groupHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: "#F8FAFC",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0"
+    paddingHorizontal: 12,
+    minHeight: 48,
+    backgroundColor: "#F8FAFC"
   },
-  moduleHeaderLeft: {
+  groupHeaderLeft: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    flex: 1
+    minWidth: 0
   },
-  moduleTitle: {
-    fontSize: 14,
+  groupTitle: {
+    fontSize: 13.5,
     fontWeight: "700",
-    color: "#0F172A"
+    color: "#0F172A",
+    flexShrink: 1
   },
-  moduleCount: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#64748B"
-  },
-  moduleTableWrap: {
-    paddingVertical: 8
-  },
-  actionColumnsHeaderRow: {
+  groupHeaderRight: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9"
+    gap: 8
   },
-  capabilityNameColHeader: {
-    flex: 1.2,
+  groupCountBadge: {
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10
+  },
+  groupCountText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748B",
-    textTransform: "uppercase"
+    color: "#1D4ED8"
   },
-  actionColHeader: {
-    width: 32,
-    fontSize: 9.5,
-    fontWeight: "700",
-    color: "#64748B",
-    textAlign: "center"
+  groupBody: {
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0"
   },
-  capabilityRow: {
+  capRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9"
+    borderBottomColor: "#F1F5F9",
+    gap: 10
   },
-  capabilityLabel: {
-    flex: 1.2,
-    fontSize: 12,
+  capInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4
+  },
+  capLabel: {
+    fontSize: 13,
     fontWeight: "600",
-    color: "#1E293B",
-    paddingRight: 6
+    color: "#0F172A"
   },
-  checkboxColsRow: {
+  capMetaRow: {
     flexDirection: "row",
-    alignItems: "center"
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6
   },
-  checkboxCell: {
-    width: 32,
+  capKey: {
+    fontSize: 11,
+    color: "#64748B",
+    fontFamily: "monospace"
+  },
+  colBadge: {
+    backgroundColor: "#F1F5F9",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6
+  },
+  colBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#475569"
+  },
+  sensitiveBadge: {
+    backgroundColor: "#FEF2F2",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6
+  },
+  sensitiveBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#DC2626"
+  },
+  capToggleHit: {
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center"
   },
-  emptyCheckboxPlaceholder: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    backgroundColor: "#F1F5F9"
+  unsavedBar: {
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#93C5FD",
+    borderRadius: 12,
+    padding: 12,
+    gap: 10
+  },
+  unsavedText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#1E40AF"
+  },
+  unsavedActions: {
+    flexDirection: "row",
+    gap: 8
+  },
+  resetBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  resetBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#475569"
+  },
+  saveBtn: {
+    flex: 2,
+    minHeight: 44,
+    borderRadius: 10,
+    backgroundColor: "#1D4ED8",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12
+  },
+  saveBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#FFFFFF"
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "flex-end"
+  },
+  modalSheet: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 18,
+    gap: 8
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0"
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A"
+  },
+  modalClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  pickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    minHeight: 48
+  },
+  pickerRowSelected: {
+    backgroundColor: "#EFF6FF"
+  },
+  pickerText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#0F172A"
+  },
+  pickerTextSelected: {
+    color: "#1D4ED8",
+    fontWeight: "700"
+  },
+  pickerSub: {
+    fontSize: 11.5,
+    color: "#64748B",
+    marginTop: 2
   }
 });

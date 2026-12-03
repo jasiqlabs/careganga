@@ -1,47 +1,50 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Modal
-} from "react-native";
+import { View, Text, Pressable, StyleSheet, Modal } from "react-native";
 import type { CG01AccountView } from "@careganga/api-contracts";
+import {
+  accountStatusLabel,
+  formatEmployeeId,
+  formatDisplayDate,
+  formatDepartmentDesignation,
+  formatEmploymentType,
+  formatJoiningAndLevel,
+  getInitials,
+  getAvatarColor,
+  type ViewDensity
+} from "./users-management-types";
 import {
   IconMail,
   IconPhone,
-  IconCalendar,
   IconEye,
   IconEdit,
   IconMoreVertical,
   IconShield,
-  IconClock,
+  IconUserX,
   IconUserCheck,
   IconTrash2,
-  IconClose,
-  IconVerifiedBadge
+  IconCheck,
+  IconX
 } from "./users-management-icons";
-import {
-  formatEmployeeId,
-  formatDisplayDate,
-  accountStatusLabel,
-  getInitials,
-  getAvatarColor
-} from "./users-management-types";
 
 export interface UserCardItemProps {
   account: CG01AccountView;
+  density?: ViewDensity;
+  selected?: boolean;
+  onToggleSelect?: (accountRef: string) => void;
   canAssign: boolean;
   canStatus: boolean;
   onViewDetails: (account: CG01AccountView) => void;
   onEditAccount: (account: CG01AccountView) => void;
   onAssignRole: (account: CG01AccountView) => void;
-  onStatusChange: (account: CG01AccountView, status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED") => void;
+  onStatusChange: (account: CG01AccountView, newStatus: "ACTIVE" | "SUSPENDED" | "DEACTIVATED") => void;
   onDeleteAccount: (account: CG01AccountView) => void;
 }
 
 export function UserCardItem({
   account,
+  density = "comfortable",
+  selected = false,
+  onToggleSelect,
   canAssign,
   canStatus,
   onViewDetails,
@@ -50,515 +53,563 @@ export function UserCardItem({
   onStatusChange,
   onDeleteAccount
 }: UserCardItemProps) {
-  const [actionMenuOpen, setActionMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
+  const initials = getInitials(account.displayName);
+  const avatarColor = getAvatarColor(account.displayName);
   const empId = formatEmployeeId(account);
-  const avatarTheme = getAvatarColor(account.displayName);
-  const isProtected = Boolean(account.roleProtected);
+  const isProtected = account.roleProtected === true;
+  const isDeactivated = account.status === "DEACTIVATED";
+  const isSuspended = account.status === "SUSPENDED";
+  const isCompact = density === "compact";
 
-  const statusStyleKey = account.status.toLowerCase();
+  const statusColors =
+    account.status === "ACTIVE"
+      ? { bg: "#DCFCE7", text: "#166534", dot: "#16A34A" }
+      : account.status === "SUSPENDED"
+      ? { bg: "#FEF3C7", text: "#92400E", dot: "#D97706" }
+      : { bg: "#FEE2E2", text: "#991B1B", dot: "#DC2626" };
+
+  const deptDesig = formatDepartmentDesignation(account);
+  const empType = formatEmploymentType(account);
+  const joinAndLevel = formatJoiningAndLevel(account);
 
   return (
-    <View style={styles.cardContainer}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`View details for ${account.displayName}`}
-        onPress={() => onViewDetails(account)}
-        style={styles.cardMainPressable}
-      >
-        {/* Header: Avatar, Name, IDs */}
-        <View style={styles.cardHeader}>
-          <View
-            style={[
-              styles.avatarWrap,
-              { backgroundColor: avatarTheme.bg }
-            ]}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View details for ${account.displayName}`}
+      onPress={() => onViewDetails(account)}
+      style={({ pressed }) => [
+        styles.card,
+        isCompact && styles.cardCompact,
+        selected && styles.cardSelected,
+        pressed && styles.cardPressed
+      ]}
+    >
+      {/* Top Row: Checkbox + Avatar + Full Name + Status Pill + 3-Dot Menu */}
+      <View style={styles.topRow}>
+        {onToggleSelect && (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={`Select ${account.displayName}`}
+            onPress={e => {
+              e.stopPropagation?.();
+              onToggleSelect(account.accountRef);
+            }}
+            style={styles.checkboxHitTarget}
           >
-            <Text style={[styles.avatarText, { color: avatarTheme.text }]}>
-              {getInitials(account.displayName)}
-            </Text>
-          </View>
-
-          <View style={styles.cardTitlesWrap}>
-            <View style={styles.nameRow}>
-              <Text style={styles.displayName} numberOfLines={1}>
-                {account.displayName}
-              </Text>
-              <IconVerifiedBadge size={14} color="#2563EB" />
+            <View style={[styles.checkboxBox, selected && styles.checkboxBoxChecked]}>
+              {selected && <IconCheck size={12} color="#FFFFFF" />}
             </View>
+          </Pressable>
+        )}
 
-            <View style={styles.idRow}>
-              <Text style={styles.accountRefText} numberOfLines={1}>
-                {account.accountRef}
+        <View style={[styles.avatar, isCompact && styles.avatarCompact, { backgroundColor: avatarColor.bg }]}>
+          <Text style={[styles.avatarText, isCompact && styles.avatarTextCompact, { color: avatarColor.text }]}>
+            {initials}
+          </Text>
+        </View>
+
+        <View style={styles.nameBlock}>
+          <Text style={styles.displayName} numberOfLines={1}>
+            {account.displayName}
+          </Text>
+          <View style={styles.inlineStatusRow}>
+            <View style={[styles.statusPill, { backgroundColor: statusColors.bg }]}>
+              <View style={[styles.statusDot, { backgroundColor: statusColors.dot }]} />
+              <Text style={[styles.statusText, { color: statusColors.text }]}>
+                {accountStatusLabel(account.status)}
               </Text>
-              {empId !== "Not assigned" && (
-                <Text style={styles.empIdText}>ID: {empId}</Text>
-              )}
+            </View>
+            <View style={styles.empIdPill}>
+              <Text style={styles.empIdText} numberOfLines={1}>
+                {empId}
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Body: Contact items */}
-        <View style={styles.cardBody}>
-          <View style={styles.infoRow}>
-            <IconMail size={13} color="#64748B" />
-            <Text style={styles.infoText} numberOfLines={1}>
-              {account.email || account.phone || "Mobile login"}
-            </Text>
-          </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${account.displayName}`}
+          onPress={e => {
+            e.stopPropagation?.();
+            setMenuOpen(true);
+          }}
+          style={styles.moreMenuBtn}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+          <IconMoreVertical size={18} color="#475569" />
+        </Pressable>
+      </View>
 
-          {!!account.phone && (
-            <View style={styles.infoRow}>
-              <IconPhone size={13} color="#64748B" />
-              <Text style={styles.infoText}>{account.phone}</Text>
-            </View>
-          )}
-
-          <View style={styles.infoRow}>
-            <IconCalendar size={13} color="#64748B" />
-            <Text style={styles.infoText}>
-              Registered {formatDisplayDate(account.createdAt)}
-            </Text>
-          </View>
+      {/* Contact Row */}
+      <View style={styles.contactRow}>
+        <View style={styles.contactItem}>
+          <IconMail size={13} color="#64748B" />
+          <Text style={styles.contactText} numberOfLines={1}>
+            {account.email || account.phone || "Mobile login"}
+          </Text>
         </View>
-      </Pressable>
+        {!!account.phone && !!account.email && (
+          <View style={styles.contactItem}>
+            <IconPhone size={13} color="#64748B" />
+            <Text style={styles.contactText} numberOfLines={1}>
+              {account.phone}
+            </Text>
+          </View>
+        )}
+      </View>
 
-      {/* Footer: Role & Status Badges, Quick Actions */}
-      <View style={styles.cardFooter}>
-        <View style={styles.badgesWrap}>
-          <View
-            style={[
-              styles.roleChip,
-              isProtected ? styles.roleChipProtected : styles.roleChipPrimary
-            ]}
-          >
-            <Text
-              style={[
-                styles.roleChipText,
-                isProtected ? styles.roleChipTextProtected : styles.roleChipTextPrimary
-              ]}
-              numberOfLines={1}
-            >
+      {/* Metadata 2-Column Grid (Always visible in Comfortable/Card; condensed in Compact) */}
+      {isCompact ? (
+        <View style={styles.compactMetaRow}>
+          <View style={[styles.roleBadge, isProtected && styles.roleBadgeProtected]}>
+            <Text style={[styles.roleBadgeText, isProtected && styles.roleBadgeTextProtected]} numberOfLines={1}>
               {account.roleName || "Unassigned"}
             </Text>
           </View>
+          <Text style={styles.compactDateText} numberOfLines={1}>
+            Reg. {formatDisplayDate(account.createdAt)}
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.metaGrid}>
+          <View style={styles.metaCell}>
+            <Text style={styles.metaLabel}>ROLE</Text>
+            <View style={[styles.roleBadge, isProtected && styles.roleBadgeProtected]}>
+              <Text style={[styles.roleBadgeText, isProtected && styles.roleBadgeTextProtected]} numberOfLines={1}>
+                {account.roleName || "Unassigned"}
+              </Text>
+            </View>
+          </View>
 
-          <View
-            style={[
-              styles.statusPill,
-              statusStyleKey === "active"
-                ? styles.statusPillActive
-                : statusStyleKey === "suspended"
-                ? styles.statusPillSuspended
-                : styles.statusPillDeactivated
-            ]}
-          >
-            <View
-              style={[
-                styles.statusDot,
-                statusStyleKey === "active"
-                  ? styles.statusDotActive
-                  : statusStyleKey === "suspended"
-                  ? styles.statusDotSuspended
-                  : styles.statusDotDeactivated
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                statusStyleKey === "active"
-                  ? styles.statusTextActive
-                  : statusStyleKey === "suspended"
-                  ? styles.statusTextSuspended
-                  : styles.statusTextDeactivated
-              ]}
-            >
-              {accountStatusLabel(account.status)}
+          <View style={styles.metaCell}>
+            <Text style={styles.metaLabel}>DEPT &amp; DESIGNATION</Text>
+            <Text style={styles.metaValue} numberOfLines={1}>
+              {deptDesig}
+            </Text>
+          </View>
+
+          <View style={styles.metaCell}>
+            <Text style={styles.metaLabel}>EMPLOYMENT TYPE</Text>
+            <Text style={styles.metaValue} numberOfLines={1}>
+              {empType}
+            </Text>
+          </View>
+
+          <View style={styles.metaCell}>
+            <Text style={styles.metaLabel}>JOINING &amp; LEVEL</Text>
+            <Text style={styles.metaValue} numberOfLines={1}>
+              {joinAndLevel !== "—" ? joinAndLevel : `Reg. ${formatDisplayDate(account.createdAt)}`}
             </Text>
           </View>
         </View>
+      )}
 
-        <View style={styles.actionsWrap}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`View ${account.displayName}`}
-            onPress={() => onViewDetails(account)}
-            style={styles.actionBtn}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-          >
-            <IconEye size={15} color="#2563EB" />
-          </Pressable>
-
-          {!isProtected && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Edit ${account.displayName}`}
-              onPress={() => onEditAccount(account)}
-              style={styles.actionBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            >
-              <IconEdit size={15} color="#475569" />
-            </Pressable>
-          )}
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`More actions for ${account.displayName}`}
-            onPress={() => setActionMenuOpen(true)}
-            style={styles.actionBtn}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-          >
-            <IconMoreVertical size={15} color="#475569" />
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Action Menu Modal Sheet */}
+      {/* Row Action Bottom Sheet Modal */}
       <Modal
-        visible={actionMenuOpen}
-        animationType="fade"
+        visible={menuOpen}
         transparent
-        onRequestClose={() => setActionMenuOpen(false)}
+        animationType="slide"
+        onRequestClose={() => setMenuOpen(false)}
       >
-        <Pressable
-          style={styles.menuBackdrop}
-          onPress={() => setActionMenuOpen(false)}
-        >
-          <View style={styles.menuContainer}>
-            <View style={styles.menuHeader}>
-              <Text style={styles.menuTitle} numberOfLines={1}>
-                {account.displayName}
-              </Text>
+        <View style={styles.sheetBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <View style={styles.sheetCard}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetHeaderInfo}>
+                <Text style={styles.sheetTitle} numberOfLines={1}>
+                  {account.displayName}
+                </Text>
+                <Text style={styles.sheetSub} numberOfLines={1}>
+                  {account.roleName || "Unassigned"} • {empId}
+                </Text>
+              </View>
               <Pressable
-                onPress={() => setActionMenuOpen(false)}
-                style={styles.menuCloseBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close action menu"
+                onPress={() => setMenuOpen(false)}
+                style={styles.sheetCloseBtn}
               >
-                <IconClose size={16} color="#64748B" />
+                <IconX size={18} color="#475569" />
               </Pressable>
             </View>
 
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                setActionMenuOpen(false);
+                setMenuOpen(false);
                 onViewDetails(account);
               }}
-              style={styles.menuItem}
+              style={styles.sheetActionRow}
             >
-              <IconEye size={16} color="#2563EB" />
-              <Text style={styles.menuItemText}>View Full Details</Text>
+              <IconEye size={18} color="#2563EB" />
+              <Text style={styles.sheetActionText}>View Full Profile &amp; Details</Text>
             </Pressable>
 
-            {!isProtected && canAssign && (
+            {!isProtected && (canAssign || canStatus) && !isDeactivated && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  setActionMenuOpen(false);
-                  onAssignRole(account);
+                  setMenuOpen(false);
+                  onEditAccount(account);
                 }}
-                style={styles.menuItem}
+                style={styles.sheetActionRow}
               >
-                <IconShield size={16} color="#475569" />
-                <Text style={styles.menuItemText}>Assign Role</Text>
+                <IconEdit size={18} color="#1D4ED8" />
+                <Text style={styles.sheetActionText}>Edit User &amp; Status</Text>
               </Pressable>
             )}
 
-            {!isProtected && canStatus && (
-              <>
-                {account.status === "ACTIVE" ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setActionMenuOpen(false);
-                      onStatusChange(account, "SUSPENDED");
-                    }}
-                    style={styles.menuItem}
-                  >
-                    <IconClock size={16} color="#D97706" />
-                    <Text style={[styles.menuItemText, { color: "#D97706" }]}>
-                      Suspend Account
-                    </Text>
-                  </Pressable>
-                ) : account.status === "SUSPENDED" ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setActionMenuOpen(false);
-                      onStatusChange(account, "ACTIVE");
-                    }}
-                    style={styles.menuItem}
-                  >
-                    <IconUserCheck size={16} color="#16A34A" />
-                    <Text style={[styles.menuItemText, { color: "#16A34A" }]}>
+            {!isProtected && canAssign && !isDeactivated && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  onAssignRole(account);
+                }}
+                style={styles.sheetActionRow}
+              >
+                <IconShield size={18} color="#4F46E5" />
+                <Text style={styles.sheetActionText}>Assign / Change Role</Text>
+              </Pressable>
+            )}
+
+            {!isProtected && canStatus && !isDeactivated && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  onStatusChange(account, isSuspended ? "ACTIVE" : "SUSPENDED");
+                }}
+                style={styles.sheetActionRow}
+              >
+                {isSuspended ? (
+                  <>
+                    <IconUserCheck size={18} color="#059669" />
+                    <Text style={[styles.sheetActionText, { color: "#059669" }]}>
                       Reactivate Account
                     </Text>
-                  </Pressable>
-                ) : null}
-
-                {account.status !== "DEACTIVATED" && (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setActionMenuOpen(false);
-                      onDeleteAccount(account);
-                    }}
-                    style={[styles.menuItem, styles.menuItemDanger]}
-                  >
-                    <IconTrash2 size={16} color="#DC2626" />
-                    <Text style={[styles.menuItemText, { color: "#DC2626" }]}>
-                      Deactivate User
+                  </>
+                ) : (
+                  <>
+                    <IconUserX size={18} color="#D97706" />
+                    <Text style={[styles.sheetActionText, { color: "#D97706" }]}>
+                      Suspend Account
                     </Text>
-                  </Pressable>
+                  </>
                 )}
-              </>
+              </Pressable>
+            )}
+
+            {!isProtected && canStatus && !isDeactivated && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  onDeleteAccount(account);
+                }}
+                style={[styles.sheetActionRow, styles.sheetActionDanger]}
+              >
+                <IconTrash2 size={18} color="#DC2626" />
+                <Text style={[styles.sheetActionText, { color: "#DC2626" }]}>
+                  Deactivate / Delete Account
+                </Text>
+              </Pressable>
+            )}
+
+            {isProtected && (
+              <View style={styles.protectedNote}>
+                <Text style={styles.protectedNoteText}>
+                  Protected Super Admin account — role and status modifications are restricted.
+                </Text>
+              </View>
             )}
           </View>
-        </Pressable>
+        </View>
       </Modal>
-    </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  cardContainer: {
+  card: {
     backgroundColor: "#FFFFFF",
     borderRadius: 14,
+    padding: 14,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-    marginHorizontal: 16,
-    marginBottom: 10,
-    overflow: "hidden"
-  },
-  cardMainPressable: {
-    padding: 14,
+    shadowRadius: 3,
+    elevation: 1,
     gap: 10
   },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12
+  cardCompact: {
+    padding: 11,
+    gap: 7
   },
-  avatarWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center"
+  cardSelected: {
+    borderColor: "#2563EB",
+    backgroundColor: "#F8FAFF"
   },
-  avatarText: {
-    fontSize: 15,
-    fontWeight: "800",
-    letterSpacing: -0.2
+  cardPressed: {
+    opacity: 0.96
   },
-  cardTitlesWrap: {
-    flex: 1,
-    gap: 2
-  },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6
-  },
-  displayName: {
-    fontSize: 14.5,
-    fontWeight: "700",
-    color: "#0F172A",
-    letterSpacing: -0.2,
-    flexShrink: 1
-  },
-  idRow: {
+  topRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8
   },
-  accountRefText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
-    fontFamily: "monospace"
-  },
-  empIdText: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: "#94A3B8"
-  },
-  cardBody: {
-    gap: 5,
-    paddingTop: 2
-  },
-  infoRow: {
-    flexDirection: "row",
+  checkboxHitTarget: {
+    width: 36,
+    height: 40,
     alignItems: "center",
-    gap: 7
+    justifyContent: "center"
   },
-  infoText: {
-    fontSize: 12.5,
-    color: "#475569",
-    flex: 1
-  },
-  cardFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "#F8FAFC",
-    borderTopWidth: 1,
-    borderTopColor: "#F1F5F9"
-  },
-  badgesWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "wrap",
-    flex: 1
-  },
-  roleChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  checkboxBox: {
+    width: 20,
+    height: 20,
     borderRadius: 6,
-    borderWidth: 1
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center"
   },
-  roleChipPrimary: {
-    backgroundColor: "#EFF6FF",
-    borderColor: "#BFDBFE"
+  checkboxBoxChecked: {
+    backgroundColor: "#2563EB",
+    borderColor: "#2563EB"
   },
-  roleChipProtected: {
-    backgroundColor: "#FEF3C7",
-    borderColor: "#FDE68A"
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0
   },
-  roleChipText: {
-    fontSize: 11,
-    fontWeight: "700"
+  avatarCompact: {
+    width: 34,
+    height: 34,
+    borderRadius: 17
   },
-  roleChipTextPrimary: {
-    color: "#1D4ED8"
+  avatarText: {
+    fontSize: 14,
+    fontWeight: "800"
   },
-  roleChipTextProtected: {
-    color: "#B45309"
+  avatarTextCompact: {
+    fontSize: 12
+  },
+  nameBlock: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4
+  },
+  displayName: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0F172A"
+  },
+  inlineStatusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6
   },
   statusPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: 1
-  },
-  statusPillActive: {
-    backgroundColor: "#ECFDF5",
-    borderColor: "#A7F3D0"
-  },
-  statusPillSuspended: {
-    backgroundColor: "#FFFBEB",
-    borderColor: "#FDE68A"
-  },
-  statusPillDeactivated: {
-    backgroundColor: "#FFF1F2",
-    borderColor: "#FECDD3"
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12
   },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3
   },
-  statusDotActive: {
-    backgroundColor: "#059669"
-  },
-  statusDotSuspended: {
-    backgroundColor: "#D97706"
-  },
-  statusDotDeactivated: {
-    backgroundColor: "#E11D48"
-  },
   statusText: {
     fontSize: 11,
     fontWeight: "700"
   },
-  statusTextActive: {
-    color: "#059669"
+  empIdPill: {
+    backgroundColor: "#F1F5F9",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8
   },
-  statusTextSuspended: {
-    color: "#B45309"
+  empIdText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#475569"
   },
-  statusTextDeactivated: {
-    color: "#E11D48"
-  },
-  actionsWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4
-  },
-  actionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+  moreMenuBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center"
   },
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.4)",
-    justifyContent: "center",
+  contactRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    padding: 20
+    gap: 12,
+    paddingLeft: 2
   },
-  menuContainer: {
-    width: "100%",
-    maxWidth: 320,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 16,
-    gap: 6,
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8
+  contactItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    maxWidth: "100%"
   },
-  menuHeader: {
+  contactText: {
+    fontSize: 12.5,
+    color: "#475569",
+    fontWeight: "500",
+    flexShrink: 1
+  },
+  metaGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    backgroundColor: "#F8FAFC",
+    borderRadius: 10,
+    padding: 10,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: "#F1F5F9"
+  },
+  metaCell: {
+    width: "47%",
+    minWidth: 0,
+    gap: 3
+  },
+  metaLabel: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    color: "#94A3B8",
+    letterSpacing: 0.4
+  },
+  metaValue: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#334155"
+  },
+  roleBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    maxWidth: "100%"
+  },
+  roleBadgeProtected: {
+    backgroundColor: "#FEF3C7"
+  },
+  roleBadgeText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#1D4ED8"
+  },
+  roleBadgeTextProtected: {
+    color: "#92400E"
+  },
+  compactMetaRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 10,
+    gap: 8
+  },
+  compactDateText: {
+    fontSize: 11.5,
+    color: "#64748B",
+    fontWeight: "500"
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "flex-end"
+  },
+  sheetCard: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 26,
+    gap: 4
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#CBD5E1",
+    alignSelf: "center",
+    marginBottom: 10
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 12,
+    marginBottom: 4,
     borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9"
+    borderBottomColor: "#E2E8F0"
   },
-  menuTitle: {
-    fontSize: 14.5,
-    fontWeight: "700",
-    color: "#0F172A",
-    flex: 1
+  sheetHeaderInfo: {
+    flex: 1,
+    minWidth: 0
   },
-  menuCloseBtn: {
-    padding: 4
+  sheetTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A"
   },
-  menuItem: {
+  sheetSub: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 2
+  },
+  sheetCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  sheetActionRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    borderRadius: 8
+    minHeight: 50,
+    paddingHorizontal: 10,
+    borderRadius: 12
   },
-  menuItemDanger: {
+  sheetActionDanger: {
     marginTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: "#F1F5F9"
+    backgroundColor: "#FEF2F2"
   },
-  menuItemText: {
-    fontSize: 13.5,
+  sheetActionText: {
+    fontSize: 14.5,
     fontWeight: "600",
-    color: "#334155"
+    color: "#0F172A"
+  },
+  protectedNote: {
+    marginTop: 6,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: "#FFFBEB"
+  },
+  protectedNoteText: {
+    fontSize: 12,
+    color: "#92400E",
+    lineHeight: 17
   }
 });

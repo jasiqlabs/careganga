@@ -771,3 +771,86 @@ export function IconSend({ size = 14, color = "#FFFFFF" }: IconProps) {
     </View>
   );
 }
+
+export function IconDownload({ size = 16, color = "#475569" }: IconProps) {
+  return (
+    <View style={[styles.box, { width: size, height: size }]} accessibilityElementsHidden importantForAccessibility="no">
+      <View style={{ width: 2, height: size * 0.45, backgroundColor: color, borderRadius: 1 }} />
+      <View
+        style={{
+          width: 6,
+          height: 6,
+          borderRightWidth: 1.8,
+          borderBottomWidth: 1.8,
+          borderColor: color,
+          transform: [{ rotate: "45deg" }],
+          marginTop: -4
+        }}
+      />
+      <View
+        style={{
+          width: size * 0.72,
+          height: 3,
+          borderLeftWidth: 1.8,
+          borderRightWidth: 1.8,
+          borderBottomWidth: 1.8,
+          borderColor: color,
+          borderBottomLeftRadius: 2,
+          borderBottomRightRadius: 2,
+          marginTop: 2
+        }}
+      />
+    </View>
+  );
+}
+
+export function IconList({ size = 16, color = "#475569" }: IconProps) {
+  return (
+    <View style={[styles.box, { width: size, height: size, gap: 2.5 }]} accessibilityElementsHidden importantForAccessibility="no">
+      <View style={{ width: size * 0.75, height: 1.8, backgroundColor: color, borderRadius: 1 }} />
+      <View style={{ width: size * 0.75, height: 1.8, backgroundColor: color, borderRadius: 1 }} />
+      <View style={{ width: size * 0.75, height: 1.8, backgroundColor: color, borderRadius: 1 }} />
+    </View>
+  );
+}
+
+export function IconGrid({ size = 16, color = "#475569" }: IconProps) {
+  const cell = Math.max(4, Math.round(size * 0.3));
+  return (
+    <View
+      style={[
+        styles.box,
+        { width: size, height: size, flexDirection: "row", flexWrap: "wrap", gap: 2, padding: 2 }
+      ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+    >
+      <View style={{ width: cell, height: cell, borderWidth: 1.5, borderColor: color, borderRadius: 1.5 }} />
+      <View style={{ width: cell, height: cell, borderWidth: 1.5, borderColor: color, borderRadius: 1.5 }} />
+      <View style={{ width: cell, height: cell, borderWidth: 1.5, borderColor: color, borderRadius: 1.5 }} />
+      <View style={{ width: cell, height: cell, borderWidth: 1.5, borderColor: color, borderRadius: 1.5 }} />
+    </View>
+  );
+}
+
+export function IconHelpCircle({ size = 18, color = "#475569" }: IconProps) {
+  return (
+    <View style={[styles.box, { width: size, height: size }]} accessibilityElementsHidden importantForAccessibility="no">
+      <View
+        style={{
+          width: size * 0.88,
+          height: size * 0.88,
+          borderRadius: size * 0.44,
+          borderWidth: 1.6,
+          borderColor: color,
+          alignItems: "center",
+          justifyContent: "center"
+        }}
+      >
+        <Text style={{ fontSize: Math.round(size * 0.56), fontWeight: "800", color, lineHeight: Math.round(size * 0.65) }}>
+          ?
+        </Text>
+      </View>
+    </View>
+  );
+}
