@@ -60,6 +60,7 @@ export interface ProposalScreenProps {
   canReview: boolean;
   onExit: () => void;
   onExpired: () => void;
+  onBackToApplications?: () => void;
 }
 
 type ActiveBottomSheet = "NONE" | "OVERVIEW" | "DECISION" | "PROCESS_CONFIG";
@@ -101,7 +102,8 @@ export function ProposalScreen({
   canPropose,
   canReview,
   onExit,
-  onExpired
+  onExpired,
+  onBackToApplications
 }: ProposalScreenProps) {
   // Navigation & Category Tab
   const [homeTab, setHomeTab] = useState<HomeTab>("APPLICATIONS");
@@ -743,6 +745,28 @@ export function ProposalScreen({
           >
             {/* Top Header Section */}
             <View style={styles.topSection}>
+              {onBackToApplications && (
+                <View style={styles.modeSwitcherRow}>
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: false }}
+                    onPress={onBackToApplications}
+                    style={styles.modeTab}
+                  >
+                    <Text style={styles.modeTabText}>Registration applications</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: true }}
+                    style={[styles.modeTab, styles.modeTabActive]}
+                  >
+                    <Text style={[styles.modeTabText, styles.modeTabTextActive]}>
+                      Staff access approvals
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+
               <View style={styles.titleRow}>
                 <View style={styles.titleTextGroup}>
                   <Text accessibilityRole="header" style={styles.pageTitle}>
@@ -1137,5 +1161,39 @@ const styles = StyleSheet.create({
   },
   btnPressed: {
     opacity: 0.75
+  },
+  modeSwitcherRow: {
+    flexDirection: "row",
+    backgroundColor: "#F1F5F9",
+    borderRadius: 12,
+    padding: 4,
+    gap: 6,
+    marginBottom: 8
+  },
+  modeTab: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10
+  },
+  modeTabActive: {
+    backgroundColor: "#FFFFFF",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2
+  },
+  modeTabText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#64748B",
+    textAlign: "center"
+  },
+  modeTabTextActive: {
+    color: "#1D4ED8",
+    fontWeight: "800"
   }
 });
