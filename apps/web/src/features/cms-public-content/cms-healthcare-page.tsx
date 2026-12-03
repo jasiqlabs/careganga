@@ -21,6 +21,7 @@ import {
   IndianRupee,
   LayoutGrid,
   Leaf,
+  LogIn,
   MapPin,
   MapPinned,
   Microscope,
@@ -278,6 +279,54 @@ export function CmsHealthcareView({
                     <span>Easy Online Booking &amp; Support</span>
                   </li>
                 </ul>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 8,
+                    marginTop: 12,
+                  }}
+                >
+                  <Link
+                    href="/patients/me"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "7px 14px",
+                      borderRadius: 999,
+                      background: "linear-gradient(90deg, #FACC15 0%, #EAB308 100%)",
+                      color: "#0F172A",
+                      fontSize: "0.78rem",
+                      fontWeight: 800,
+                      textDecoration: "none",
+                      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.18)",
+                    }}
+                  >
+                    <LogIn size={14} aria-hidden="true" />
+                    <span>Patient Login / My Profile</span>
+                  </Link>
+                  <Link
+                    href="/health-network?tab=doctors"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "7px 14px",
+                      borderRadius: 999,
+                      background: "rgba(255, 255, 255, 0.14)",
+                      border: "1px solid rgba(255, 255, 255, 0.35)",
+                      color: "#FFFFFF",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      textDecoration: "none",
+                    }}
+                  >
+                    <span>Find Doctors &amp; Book</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
 
               <div className="cg-hc-hero-left-media">

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {HealthSelect} from "../health-network/health-select";
 type Booking={bookingRef:string;bookingId:string;doctorRef:string;centerRef:string;doctorName:string;centerName:string;
  startAt:string;endAt:string;timeZone:string;consultationFeeMinor:string;
  bookingStatus:string;canPatientChange:boolean;paymentMode:string;collectionStatus:string;version:number};
@@ -88,19 +89,25 @@ export function MyConsultationHistory(){
  return <section aria-label="My consultations" style={{marginTop:24}}>
   <h2>My consultations</h2>
   <p>Only consultations linked to this patient account are shown. A booking is not a receipt.</p>
-  <label>Filter my appointment status
-   <select value={statusFilter} disabled={busy||uncertain||loading||moreBusy}
-    onChange={e=>{listSeq.current++;setLoading(true);setStatusFilter(e.target.value);}}>
-    <option value="">All appointments</option>
-    <option value="CONFIRMED">Confirmed</option>
-    <option value="ARRIVED">Checked in</option>
-    <option value="WAITING">Waiting</option>
-    <option value="IN_CONSULTATION">In consultation</option>
-    <option value="COMPLETED">Completed</option>
-    <option value="NO_SHOW">Not attended</option>
-    <option value="CANCELLED">Cancelled</option>
-   </select>
-  </label>
+  <div style={{maxWidth:260,marginBottom:10}}>
+   <span style={{display:"block",fontSize:"0.78rem",fontWeight:700,marginBottom:4}}>Filter my appointment status</span>
+   <HealthSelect
+    value={statusFilter}
+    disabled={busy||uncertain||loading||moreBusy}
+    ariaLabel="Filter my appointment status"
+    onChange={next=>{listSeq.current++;setLoading(true);setStatusFilter(next);}}
+    options={[
+     {value:"",label:"All appointments"},
+     {value:"CONFIRMED",label:"Confirmed"},
+     {value:"ARRIVED",label:"Checked in"},
+     {value:"WAITING",label:"Waiting"},
+     {value:"IN_CONSULTATION",label:"In consultation"},
+     {value:"COMPLETED",label:"Completed"},
+     {value:"NO_SHOW",label:"Not attended"},
+     {value:"CANCELLED",label:"Cancelled"},
+    ]}
+   />
+  </div>
   {loading&&<p>Checking your current appointment history…</p>}
   {!!notice&&<p role="alert" aria-live="polite">{notice}</p>}
   <button disabled={busy||loading||moreBusy} type="button" onClick={()=>{

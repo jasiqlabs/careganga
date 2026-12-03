@@ -168,7 +168,7 @@ export class ConsultationBookingService{
    [actor.realmId,actor.accountId]);
   const patient=r.rows[0];
   if(!patient||!patient.verified||
-    patient.profile_status!=="VERIFIED"||!patient.identity_verified||
+    !["PROVISIONAL","VERIFIED"].includes(patient.profile_status)||
     (requireConsent&&patient.consent_granted!==true))
    throw new ForbiddenException({code:"CG15_BOOKING_PATIENT_NOT_READY"});
   return patient;

@@ -248,9 +248,10 @@
 }
 
 .cardBody {
-  padding: 14px;
+  padding: 10px 12px;
   display: grid;
-  gap: 12px;
+  gap: 8px;
+  min-height: 0;
 }
 
 .loginFasterBtn {
@@ -698,9 +699,10 @@
 .statusNotice {
   background: #ecfdf5;
   border: 1px solid #a7f3d0;
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 0.78rem;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 0.72rem;
+  line-height: 1.35;
   color: #065f46;
   font-weight: 600;
 }
@@ -708,9 +710,10 @@
 .errorNotice {
   background: #fef2f2;
   border: 1px solid #fecaca;
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 0.78rem;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 0.72rem;
+  line-height: 1.35;
   color: #991b1b;
   font-weight: 600;
 }
