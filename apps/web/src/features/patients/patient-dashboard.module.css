@@ -579,6 +579,47 @@
   display: none;
 }
 
+.slipSignatureRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 0.62rem;
+  color: #475569;
+}
+
+.slipSignatureBox {
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 12px;
+  text-align: center;
+  min-width: 170px;
+  background: #fafafa;
+}
+
+.slipSignatureImg {
+  max-height: 30px;
+  max-width: 140px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 3px;
+}
+
+.slipSignatureLine {
+  height: 18px;
+  border-bottom: 1px solid #94a3b8;
+  margin-bottom: 3px;
+}
+
+.slipSignatureLabel {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #334155;
+}
+
 /* Dedicated @media print A4 Portrait Layout */
 @media print {
   @page {
@@ -603,21 +644,25 @@
 
   .slipSheet {
     border: 1px solid #0b6e31 !important;
+    padding: 8px 10px !important;
+    gap: 6px !important;
+    break-inside: avoid;
     page-break-inside: avoid;
+    box-shadow: none !important;
   }
 
   .cutLine {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 8mm 0;
+    margin: 4mm 0;
     border-top: 1.5px dashed #64748b;
-    font-size: 9pt;
+    font-size: 8.5pt;
     color: #475569;
-    padding-top: 2mm;
+    padding-top: 1.5mm;
   }
 
   .printOnlyCopy2 {
-    display: grid !important;
+    display: block !important;
   }
 }

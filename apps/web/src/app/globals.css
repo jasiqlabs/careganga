@@ -20329,3 +20329,37 @@ label.cg-hbtn-outline {
   gap: 8px;
 }
 
+/* Official A4 Appointment Slip Print Isolation */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+#official-print-slip-root {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body:has(#official-print-slip-root) > *:not(#official-print-slip-root) {
+    display: none !important;
+  }
+
+  #official-print-slip-root {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+

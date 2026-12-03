@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import QRCode from "qrcode";
 import {
   Calendar,
   CalendarCheck,
@@ -86,56 +88,41 @@ const formatINR = (minor: string | number) =>
     maximumFractionDigits: Number(minor) % 100 === 0 ? 0 : 2,
   }).format(Number(minor) / 100);
 
-function DeterministicQrSvg({ value }: { value: string }) {
-  const cells = useMemo(() => {
-    const size = 15;
-    const grid: boolean[] = [];
-    let seed = 2166136261;
-    for (let i = 0; i < value.length; i += 1) {
-      seed ^= value.charCodeAt(i);
-      seed = Math.imul(seed, 16777619);
+function ScannableQrSvg({ value }: { value: string }) {
+  const qr = useMemo(() => {
+    try {
+      return QRCode.create(value, { errorCorrectionLevel: "M" });
+    } catch {
+      return null;
     }
-    for (let r = 0; r < size; r += 1) {
-      for (let c = 0; c < size; c += 1) {
-        const isFinder =
-          (r < 4 && c < 4) ||
-          (r < 4 && c >= size - 4) ||
-          (r >= size - 4 && c < 4);
-        if (isFinder) {
-          const lr = r >= size - 4 ? r - (size - 4) : r;
-          const lc = c >= size - 4 ? c - (size - 4) : c;
-          const border = lr === 0 || lr === 3 || lc === 0 || lc === 3;
-          const center = lr >= 1 && lr <= 2 && lc >= 1 && lc <= 2;
-          grid.push(border || center);
-        } else {
-          seed = Math.imul(seed ^ (r * 31 + c), 16777619);
-          grid.push((seed >>> 28) % 2 === 0);
-        }
-      }
-    }
-    return grid;
   }, [value]);
+
+  if (!qr) return null;
+  const size = qr.modules.size;
+  const data = qr.modules.data;
 
   return (
     <svg
-      width="68"
-      height="68"
-      viewBox="0 0 15 15"
+      width="74"
+      height="74"
+      viewBox={`-2 -2 ${size + 4} ${size + 4}`}
       role="img"
-      aria-label={`QR code for ${value}`}
+      aria-label="Scannable QR code to verify booking"
       style={{
         background: "#ffffff",
         border: "1px solid #cbd5e1",
         padding: 3,
         borderRadius: 6,
+        display: "block",
       }}
     >
-      {cells.map((on, idx) =>
-        on ? (
+      <rect x="-2" y="-2" width={size + 4} height={size + 4} fill="#ffffff" />
+      {Array.from({ length: size * size }, (_, idx) =>
+        data[idx] ? (
           <rect
             key={idx}
-            x={idx % 15}
-            y={Math.floor(idx / 15)}
+            x={idx % size}
+            y={Math.floor(idx / size)}
             width="1"
             height="1"
             fill="#0f172a"
@@ -151,14 +138,19 @@ function PrintableSlipCard({
   booking,
   profile,
   maskedMobile,
+  verifyOrigin,
+  signatureUrl,
 }: {
   copyLabel: string;
   booking: DashboardBooking;
   profile: DashboardProfile;
   maskedMobile: string | null;
+  verifyOrigin: string;
+  signatureUrl?: string | null;
 }) {
   const isPaid = booking.collectionStatus === "COLLECTED";
   const patientName = `${profile.firstName} ${profile.lastName}`.trim();
+  const verifyUrl = `${verifyOrigin}/health-network/verify?bookingId=${encodeURIComponent(booking.bookingId)}`;
 
   return (
     <div className={styles.slipSheet}>
@@ -175,11 +167,13 @@ function PrintableSlipCard({
               CareGanga Foundation · {copyLabel}
             </strong>
             <span style={{ fontSize: "0.62rem", color: "#475569" }}>
-              Integrated Healthcare Assistance · Book • Consult • Test • Treat • Care
+              Health • Service • Humanity · Integrated Healthcare Assistance
             </span>
           </div>
         </div>
-        <span className={styles.slipBadge}>Appointment Slip / Receipt</span>
+        <span className={styles.slipBadge}>
+          Appointment Confirmation &amp; Booking Receipt
+        </span>
       </div>
 
       <div className={styles.slipMetaGrid}>
@@ -216,8 +210,8 @@ function PrintableSlipCard({
         </div>
 
         <div className={styles.qrBox}>
-          <DeterministicQrSvg value={booking.bookingId} />
-          <span>Scan to Verify</span>
+          <ScannableQrSvg value={verifyUrl} />
+          <span>Scan to Verify Booking</span>
         </div>
       </div>
 
@@ -299,8 +293,32 @@ function PrintableSlipCard({
         <div>✓ For changes or cancellation, manage from your CareGanga Patient Dashboard.</div>
       </div>
 
+      <div className={styles.slipSignatureRow}>
+        <div style={{ display: "grid", gap: 2 }}>
+          <span>CareGanga Helpline: +91 97325 20038 · Email: info@careganga.com</span>
+          <span>Website: www.careganga.com · Private Patient Slip</span>
+        </div>
+        <div className={styles.slipSignatureBox}>
+          {signatureUrl ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={signatureUrl}
+                alt="Authorized Signatory"
+                className={styles.slipSignatureImg}
+              />
+            </>
+          ) : (
+            <div className={styles.slipSignatureLine} />
+          )}
+          <div className={styles.slipSignatureLabel}>
+            Authorized Signatory / Stamp
+          </div>
+        </div>
+      </div>
+
       <div className={styles.slipFooter}>
-        <span>CareGanga Healthcare Network · Private Patient Slip</span>
+        <span>CareGanga Healthcare Network · Official Appointment Slip</span>
         <span className={styles.slipThankYou}>
           Thank You for Choosing CareGanga Foundation
         </span>
@@ -335,6 +353,21 @@ export function PatientDashboard({
   const [verifyMessage, setVerifyMessage] = useState("");
   const [copiedId, setCopiedId] = useState(false);
   const [sharedMsg, setSharedMsg] = useState("");
+  const [mounted, setMounted] = useState(false);
+  const [verifyOrigin, setVerifyOrigin] = useState("https://careganga.com");
+  const configuredSignatureUrl =
+    process.env.NEXT_PUBLIC_CENTER_SIGNATURE_URL || null;
+
+  useEffect(() => {
+    setMounted(true);
+    setVerifyOrigin(window.location.origin);
+    const params = new URLSearchParams(window.location.search);
+    const verifyParam = params.get("verifyBooking");
+    if (verifyParam && verifyParam.trim()) {
+      setVerifyMode("booking");
+      setVerifyInput(verifyParam.trim());
+    }
+  }, []);
 
   useEffect(() => {
     if (!profile) return;
@@ -348,8 +381,26 @@ export function PatientDashboard({
         if (!active || !data || !Array.isArray(data.items)) return;
         setBookings(data.items);
         if (data.items.length > 0) {
-          setSelectedRef((prev) => prev || data.items![0].bookingRef);
-          setVerifyOutcome(data.items[0]);
+          const params =
+            typeof window !== "undefined"
+              ? new URLSearchParams(window.location.search)
+              : null;
+          const verifyParam = params?.get("verifyBooking")?.trim().toLowerCase();
+          const matched = verifyParam
+            ? data.items.find(
+                (b) =>
+                  b.bookingId.toLowerCase() === verifyParam ||
+                  b.bookingRef.toLowerCase() === verifyParam
+              )
+            : null;
+          if (matched) {
+            setSelectedRef(matched.bookingRef);
+            setVerifyOutcome(matched);
+            setVerifyMessage("");
+          } else {
+            setSelectedRef((prev) => prev || data.items![0].bookingRef);
+            setVerifyOutcome(data.items[0]);
+          }
         }
       })
       .catch(() => {});
@@ -687,7 +738,7 @@ export function PatientDashboard({
                         </div>
                       </div>
 
-                      <div id="printable-appointment-slip">
+                      <div id="printable-appointment-slip" className={styles.noPrint}>
                         <PrintableSlipCard
                           copyLabel={
                             isOnlinePaid ? "Patient Copy (Copy 1)" : "Patient Slip"
@@ -695,24 +746,9 @@ export function PatientDashboard({
                           booking={activeBooking}
                           profile={profile}
                           maskedMobile={maskedMobile}
+                          verifyOrigin={verifyOrigin}
+                          signatureUrl={configuredSignatureUrl}
                         />
-
-                        {isOnlinePaid && (
-                          <>
-                            <div className={styles.cutLine}>
-                              <Scissors size={14} aria-hidden="true" />
-                              <span>Cut along this line — Center Copy below</span>
-                            </div>
-                            <div className={styles.printOnlyCopy2}>
-                              <PrintableSlipCard
-                                copyLabel="Center Copy (Copy 2)"
-                                booking={activeBooking}
-                                profile={profile}
-                                maskedMobile={maskedMobile}
-                              />
-                            </div>
-                          </>
-                        )}
                       </div>
                     </section>
 
@@ -955,7 +991,16 @@ export function PatientDashboard({
               ) : null}
 
               <div id="all-consultations" className={styles.noPrint}>
-                {profile && <MyConsultationHistory key={profile.virtualPatientId} />}
+                {profile && (
+                  <MyConsultationHistory
+                    key={profile.virtualPatientId}
+                    onSelectBooking={(bookingRef) => {
+                      setSelectedRef(bookingRef);
+                      setActiveTab("appointments");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
+                )}
               </div>
             </>
           )}
@@ -983,7 +1028,16 @@ export function PatientDashboard({
                   </div>
                 </div>
               )}
-              {profile && <MyConsultationHistory key={profile.virtualPatientId} />}
+              {profile && (
+                <MyConsultationHistory
+                  key={profile.virtualPatientId}
+                  onSelectBooking={(bookingRef) => {
+                    setSelectedRef(bookingRef);
+                    setActiveTab("appointments");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
+              )}
             </div>
           )}
 
@@ -1022,6 +1076,45 @@ export function PatientDashboard({
           )}
         </div>
       </div>
+
+      {mounted &&
+        activeBooking &&
+        profile &&
+        createPortal(
+          <div id="official-print-slip-root">
+            <div id="official-print-slip">
+              <PrintableSlipCard
+                copyLabel={
+                  isOnlinePaid
+                    ? "Patient Copy (Copy 1)"
+                    : "Single Copy (A4 Portrait)"
+                }
+                booking={activeBooking}
+                profile={profile}
+                maskedMobile={maskedMobile}
+                verifyOrigin={verifyOrigin}
+                signatureUrl={configuredSignatureUrl}
+              />
+              {isOnlinePaid && (
+                <>
+                  <div className={styles.cutLine}>
+                    <Scissors size={14} aria-hidden="true" />
+                    <span>Cut along this line — Center Copy below</span>
+                  </div>
+                  <PrintableSlipCard
+                    copyLabel="Center Copy (Copy 2)"
+                    booking={activeBooking}
+                    profile={profile}
+                    maskedMobile={maskedMobile}
+                    verifyOrigin={verifyOrigin}
+                    signatureUrl={configuredSignatureUrl}
+                  />
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
