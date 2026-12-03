@@ -465,158 +465,194 @@ export function PatientDashboard({
   }
 
   const isOnlinePaid = activeBooking?.collectionStatus === "COLLECTED";
+  const patientFullName = profile
+    ? `${profile.firstName} ${profile.lastName}`.trim()
+    : "Patient Account";
 
   return (
     <div className={styles.dashShell}>
-      {returnTo && (
-        <div
-          className={styles.noPrint}
-          style={{
-            background: "#ECFDF5",
-            border: "1px solid #A7F3D0",
-            borderRadius: 12,
-            padding: "10px 14px",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-          }}
-        >
-          <div>
-            <strong>Continue your appointment</strong>
-            <p style={{ margin: "2px 0 0", fontSize: "0.82rem" }}>
-              Return to your selected doctor &amp; time slot to complete your booking.
-            </p>
-          </div>
-          <Link className="cg-health-link-action primary" href={returnTo}>
-            Return to selected appointment
-          </Link>
-        </div>
-      )}
-
-      {/* Top Banner */}
-      <div className={`${styles.topBanner} ${styles.noPrint}`}>
-        <div className={styles.bannerLeft}>
-          <div className={styles.bannerIcon} aria-hidden="true">
-            <CalendarCheck size={18} />
-          </div>
-          <div>
-            <h1 className={styles.bannerTitle}>
-              Appointment Slip – Download, Print &amp; Booking Verification
-            </h1>
-            <p className={styles.bannerSub}>
-              View your booking details, download appointment slip, print receipt
-              and verify booking status.
-            </p>
-          </div>
-        </div>
-        <span className={styles.bannerPill}>Patient Health Dashboard</span>
-      </div>
-
-      {!!message && (
-        <p
-          role="alert"
-          aria-live="polite"
-          className={styles.noPrint}
-          style={{
-            background: "#ECFDF5",
-            border: "1px solid #A7F3D0",
-            borderRadius: 10,
-            padding: "8px 12px",
-            margin: 0,
-            fontSize: "0.82rem",
-          }}
-        >
-          {message}
-        </p>
-      )}
-
       <div className={styles.dashGrid}>
-        {/* Far-Left Navigation Sidebar */}
+        {/* Fixed Full-Height Left Navigation Sidebar */}
         <aside
           className={`${styles.sideNav} ${styles.noPrint}`}
           aria-label="Patient portal navigation"
         >
-          <button
-            type="button"
-            className={
-              activeTab === "dashboard" ? styles.navBtnActive : styles.navBtn
-            }
-            onClick={() => setActiveTab("dashboard")}
-          >
-            <LayoutDashboard size={15} aria-hidden="true" />
-            <span>My Dashboard</span>
-          </button>
+          {profile && (
+            <div className={styles.sideProfile}>
+              <div className={styles.sideProfileAvatar} aria-hidden="true">
+                {initials(patientFullName)}
+              </div>
+              <div className={styles.sideProfileMeta}>
+                <span className={styles.sideProfileName}>{patientFullName}</span>
+                <span className={styles.sideProfileVid}>
+                  {profile.virtualPatientId}
+                </span>
+                <span className={styles.sideProfileStatus}>
+                  {profile.profileStatus === "VERIFIED"
+                    ? "Verified Patient"
+                    : "Contact Verified"}
+                </span>
+              </div>
+            </div>
+          )}
 
-          <Link href="/health-network?tab=doctors" className={styles.navLink}>
-            <Calendar size={15} aria-hidden="true" />
-            <span>Book Appointment</span>
-          </Link>
+          <nav className={styles.sideMenu} aria-label="Dashboard sections">
+            <button
+              type="button"
+              className={
+                activeTab === "dashboard" ? styles.navBtnActive : styles.navBtn
+              }
+              onClick={() => setActiveTab("dashboard")}
+            >
+              <LayoutDashboard size={15} aria-hidden="true" />
+              <span>My Dashboard</span>
+            </button>
 
-          <button
-            type="button"
-            className={
-              activeTab === "appointments" ? styles.navBtnActive : styles.navBtn
-            }
-            onClick={() => setActiveTab("appointments")}
-          >
-            <CalendarCheck size={15} aria-hidden="true" />
-            <span>My Appointments</span>
-          </button>
+            <Link href="/health-network?tab=doctors" className={styles.navLink}>
+              <Calendar size={15} aria-hidden="true" />
+              <span>Book Appointment</span>
+            </Link>
 
-          <button
-            type="button"
-            className={
-              activeTab === "reports" ? styles.navBtnActive : styles.navBtn
-            }
-            onClick={() => setActiveTab("reports")}
-          >
-            <FlaskConical size={15} aria-hidden="true" />
-            <span>My Reports</span>
-          </button>
+            <button
+              type="button"
+              className={
+                activeTab === "appointments"
+                  ? styles.navBtnActive
+                  : styles.navBtn
+              }
+              onClick={() => setActiveTab("appointments")}
+            >
+              <CalendarCheck size={15} aria-hidden="true" />
+              <span>My Appointments</span>
+            </button>
 
-          <button
-            type="button"
-            className={
-              activeTab === "invoices" ? styles.navBtnActive : styles.navBtn
-            }
-            onClick={() => setActiveTab("invoices")}
-          >
-            <Receipt size={15} aria-hidden="true" />
-            <span>Invoices &amp; Receipts</span>
-          </button>
+            <button
+              type="button"
+              className={
+                activeTab === "reports" ? styles.navBtnActive : styles.navBtn
+              }
+              onClick={() => setActiveTab("reports")}
+            >
+              <FlaskConical size={15} aria-hidden="true" />
+              <span>My Reports</span>
+            </button>
 
-          <button
-            type="button"
-            className={
-              activeTab === "profile" ? styles.navBtnActive : styles.navBtn
-            }
-            onClick={() => setActiveTab("profile")}
-          >
-            <User size={15} aria-hidden="true" />
-            <span>My Profile</span>
-          </button>
+            <button
+              type="button"
+              className={
+                activeTab === "invoices" ? styles.navBtnActive : styles.navBtn
+              }
+              onClick={() => setActiveTab("invoices")}
+            >
+              <Receipt size={15} aria-hidden="true" />
+              <span>Invoices &amp; Receipts</span>
+            </button>
 
-          <button
-            type="button"
-            className={
-              activeTab === "idcard" ? styles.navBtnActive : styles.navBtn
-            }
-            onClick={() => setActiveTab("idcard")}
-          >
-            <IdCard size={15} aria-hidden="true" />
-            <span>Patient ID Card</span>
-          </button>
+            <button
+              type="button"
+              className={
+                activeTab === "profile" ? styles.navBtnActive : styles.navBtn
+              }
+              onClick={() => setActiveTab("profile")}
+            >
+              <User size={15} aria-hidden="true" />
+              <span>My Profile</span>
+            </button>
 
-          <button type="button" className={styles.logoutBtn} onClick={onLogout}>
-            <LogOut size={15} aria-hidden="true" />
-            <span>Logout</span>
-          </button>
+            <button
+              type="button"
+              className={
+                activeTab === "idcard" ? styles.navBtnActive : styles.navBtn
+              }
+              onClick={() => setActiveTab("idcard")}
+            >
+              <IdCard size={15} aria-hidden="true" />
+              <span>Patient ID Card</span>
+            </button>
+          </nav>
+
+          <div className={styles.sideFooter}>
+            <div className={styles.sideSupportBox}>
+              <strong style={{ color: "#0b6e31" }}>CareGanga Helpline</strong>
+              <span>+91 97325 20038 · info@careganga.com</span>
+            </div>
+            <button
+              type="button"
+              className={styles.logoutBtn}
+              onClick={onLogout}
+            >
+              <LogOut size={15} aria-hidden="true" />
+              <span>Logout</span>
+            </button>
+          </div>
         </aside>
 
-        {/* Main Workspace */}
-        <div style={{ display: "grid", gap: 14 }}>
+        {/* Smoothly Scrollable Main Workspace */}
+        <div className={styles.mainWorkspace}>
+          {returnTo && (
+            <div
+              className={styles.noPrint}
+              style={{
+                background: "#ECFDF5",
+                border: "1px solid #A7F3D0",
+                borderRadius: 12,
+                padding: "10px 14px",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+            >
+              <div>
+                <strong>Continue your appointment</strong>
+                <p style={{ margin: "2px 0 0", fontSize: "0.82rem" }}>
+                  Return to your selected doctor &amp; time slot to complete your booking.
+                </p>
+              </div>
+              <Link className="cg-health-link-action primary" href={returnTo}>
+                Return to selected appointment
+              </Link>
+            </div>
+          )}
+
+          {/* Top Banner */}
+          <div className={`${styles.topBanner} ${styles.noPrint}`}>
+            <div className={styles.bannerLeft}>
+              <div className={styles.bannerIcon} aria-hidden="true">
+                <CalendarCheck size={18} />
+              </div>
+              <div>
+                <h1 className={styles.bannerTitle}>
+                  Appointment Slip – Download, Print &amp; Booking Verification
+                </h1>
+                <p className={styles.bannerSub}>
+                  View your booking details, download appointment slip, print receipt
+                  and verify booking status.
+                </p>
+              </div>
+            </div>
+            <span className={styles.bannerPill}>Patient Health Dashboard</span>
+          </div>
+
+          {!!message && (
+            <p
+              role="alert"
+              aria-live="polite"
+              className={styles.noPrint}
+              style={{
+                background: "#ECFDF5",
+                border: "1px solid #A7F3D0",
+                borderRadius: 10,
+                padding: "8px 12px",
+                margin: 0,
+                fontSize: "0.82rem",
+              }}
+            >
+              {message}
+            </p>
+          )}
+
           {activeTab === "appointments" && (
             <>
               {profile && activeBooking ? (
