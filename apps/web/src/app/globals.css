@@ -20596,7 +20596,7 @@ label.cg-hbtn-outline {
   border: 1px solid #E5E7EB;
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .cg17-card-header {
@@ -20605,6 +20605,7 @@ label.cg-hbtn-outline {
   padding: 10px 16px;
   font-size: 0.88rem;
   font-weight: 600;
+  border-radius: 11px 11px 0 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Building2,CalendarRange,CheckCircle2,ClipboardCheck,IndianRupee,Landmark,RefreshCw,ShieldCheck,Wallet,X} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 import {VerifiedProviderPayoutPanel} from "./verified-provider-payout-panel";
 type Center={centerRef:string;name:string};
 type Summary={month:string;state:string;settlementRef?:string;revision?:number;
@@ -207,12 +208,19 @@ export function MonthlyProviderSettlementWorkspace({canPropose,canReview,canPay}
    </div>
    <div className="cg17-card-body">
     <div className="cg17-form-grid-2">
-     <label className="field">Verified healthcare center
-      <select value={center} disabled={busy||uncertain} onChange={e=>setCenter(e.target.value)}>
-       <option value="">Select a center</option>
-       {centers.map(c=><option key={c.centerRef} value={c.centerRef}>{c.name}</option>)}
-      </select>
-     </label>
+     <div className="field">
+      <label>Verified healthcare center</label>
+      <HealthSelect
+       value={center}
+       disabled={busy||uncertain}
+       ariaLabel="Verified healthcare center"
+       options={[
+        {value:"",label:"Select a center"},
+        ...centers.map(c=>({value:c.centerRef,label:c.name}))
+       ]}
+       onChange={val=>setCenter(val)}
+      />
+     </div>
      <label className="field">Original liability month
       <input type="month" min="2020-01" value={month} disabled={busy||uncertain}
        onChange={e=>setMonth(e.target.value)}/>

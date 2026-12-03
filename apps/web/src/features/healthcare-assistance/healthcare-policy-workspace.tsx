@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {Building2,CheckCircle2,Clock,HeartHandshake,RefreshCw,RotateCcw,SlidersHorizontal,Stethoscope,Table2} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 import {HealthcarePolicyApprovalCard,HealthcarePolicyReviewerInboxCard,useHealthcarePolicyApproval} from "./healthcare-policy-approval-panel";
 
 type Center={centerRef:string;name:string};
@@ -293,12 +294,19 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
       </h2>
      </div>
      <div className="cg17-card-body">
-      {canView&&<label className="field">Verified healthcare center
-       <select value={center} disabled={busy||uncertain} onChange={e=>setCenter(e.target.value)}>
-        <option value="">Select an approved center</option>
-        {centers.map(v=><option key={v.centerRef} value={v.centerRef}>{v.name}</option>)}
-       </select>
-      </label>}
+      {canView&&<div className="field">
+       <label>Verified healthcare center</label>
+       <HealthSelect
+        value={center}
+        disabled={busy||uncertain}
+        ariaLabel="Verified healthcare center"
+        options={[
+         {value:"",label:"Select an approved center"},
+         ...centers.map(v=>({value:v.centerRef,label:v.name}))
+        ]}
+        onChange={val=>setCenter(val)}
+       />
+      </div>}
       {loading&&<p role="status">Checking original center and policy source…</p>}
       {canView&&!loading&&centers.length===0&&<p className="cg-module-empty">
        No eligible approved healthcare centers are available.</p>}
@@ -325,20 +333,30 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
        onSubmit={submit} aria-label="Original assistance policy" style={{display:"flex",flexDirection:"column",gap:"14px"}}>
        <h3 className="cg17-subsection-title">1. Service &amp; eligibility scope</h3>
        <div className="cg17-form-grid-2">
-        <label className="field">Service type
-         <select value={service} disabled={busy||!!revision}
-          onChange={e=>{const kind=e.target.value as Kind;
-           setService(kind);if(kind!=="CONSULTATION")setDoctor("");}}>
-          {kinds.map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
-         </select>
-        </label>
-        {service==="CONSULTATION"&&<label className="field">Verified doctor (optional center-wide rule)
-         <select value={doctor} disabled={busy||!!revision}
-          onChange={e=>setDoctor(e.target.value)}>
-          <option value="">All eligible doctors at this center</option>
-          {doctors.map(v=><option key={v.doctorRef} value={v.doctorRef}>{v.name}</option>)}
-         </select>
-        </label>}
+        <div className="field">
+         <label>Service type</label>
+         <HealthSelect
+          value={service}
+          disabled={busy||!!revision}
+          ariaLabel="Service type"
+          options={kinds.map(v=>({value:v,label:v.replaceAll("_"," ")}))}
+          onChange={val=>{const kind=val as Kind;
+           setService(kind);if(kind!=="CONSULTATION")setDoctor("");}}
+         />
+        </div>
+        {service==="CONSULTATION"&&<div className="field">
+         <label>Verified doctor (optional center-wide rule)</label>
+         <HealthSelect
+          value={doctor}
+          disabled={busy||!!revision}
+          ariaLabel="Verified doctor"
+          options={[
+           {value:"",label:"All eligible doctors at this center"},
+           ...doctors.map(v=>({value:v.doctorRef,label:v.name}))
+          ]}
+          onChange={val=>setDoctor(val)}
+         />
+        </div>}
        </div>
        {!!doctor&&<div className="cg17-tint-box">
         <strong>Current verified fee estimate</strong>
@@ -387,13 +405,19 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
        </section>}
        <h3 className="cg17-subsection-title">2. Contribution &amp; maximum support</h3>
        <div className="cg17-form-grid-3">
-        <label className="field">Assistance type
-         <select value={mode} disabled={busy} onChange={e=>
-          setMode(e.target.value as "PERCENT"|"FIXED")}>
-          <option value="PERCENT">Percentage</option>
-          <option value="FIXED">Fixed rupee amount</option>
-         </select>
-        </label>
+        <div className="field">
+         <label>Assistance type</label>
+         <HealthSelect
+          value={mode}
+          disabled={busy}
+          ariaLabel="Assistance type"
+          options={[
+           {value:"PERCENT",label:"Percentage"},
+           {value:"FIXED",label:"Fixed rupee amount"}
+          ]}
+          onChange={val=>setMode(val as "PERCENT"|"FIXED")}
+         />
+        </div>
         {mode==="PERCENT"?<label className="field">Foundation support percentage
          <input value={percent} disabled={busy} required inputMode="decimal"
           onChange={e=>setPercent(e.target.value)} placeholder="50.00"/>

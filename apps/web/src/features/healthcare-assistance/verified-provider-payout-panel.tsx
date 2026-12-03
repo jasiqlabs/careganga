@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {CheckCircle2,Landmark,RefreshCw} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 type Bank={bankMatchRef:string;bankItemLabel:string;statementDate:string;
  amountMinor:string};
 type Prior={bankMatchRef:string;bankItemLabel:string;verifiedAt:string;
@@ -144,16 +145,23 @@ export function VerifiedProviderPayoutPanel({centerRef,month,onApplied}:Props){
      {data.bankDisbursements.length===0&&<p className="cg17-tint-box" style={{margin:0}}>
       No independently verified CG09 disbursement matching the remaining payable
       is available. Do not record a provider payment from an unverified receipt.</p>}
-     <label className="field">Original verified bank disbursement
-      <select value={bankRef} disabled={busy||uncertain}
-       onChange={e=>{setBankRef(e.target.value);setAttested(false);
-        if(attempt.current?.bankRef!==e.target.value)attempt.current=null;}}>
-       <option value="">Select an actual verified bank item</option>
-       {data.bankDisbursements.map(x=><option value={x.bankMatchRef}
-        key={x.bankMatchRef}>{x.bankItemLabel} — {money(x.amountMinor)}
-        {" ("+x.statementDate+")"}</option>)}
-      </select>
-     </label>
+     <div className="field">
+      <label>Original verified bank disbursement</label>
+      <HealthSelect
+       value={bankRef}
+       disabled={busy||uncertain}
+       ariaLabel="Original verified bank disbursement"
+       options={[
+        {value:"",label:"Select an actual verified bank item"},
+        ...data.bankDisbursements.map(x=>({
+         value:x.bankMatchRef,
+         label:`${x.bankItemLabel} — ${money(x.amountMinor)} (${x.statementDate})`
+        }))
+       ]}
+       onChange={val=>{setBankRef(val);setAttested(false);
+        if(attempt.current?.bankRef!==val)attempt.current=null;}}
+      />
+     </div>
      <label className="field" style={{display:"flex",flexDirection:"row",alignItems:"flex-start",gap:"8px",fontSize:"0.8rem"}}>
       <input type="checkbox" checked={attested} disabled={busy||uncertain}
        style={{marginTop:"3px"}}

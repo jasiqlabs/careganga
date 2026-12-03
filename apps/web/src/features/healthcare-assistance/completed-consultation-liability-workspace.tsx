@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Building2,CheckCircle2,Clock,Eye,FileCheck2,IndianRupee,Landmark,RefreshCw,ShieldCheck,X} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 import {FoundationJournalPostingPanel} from "./foundation-journal-posting-panel";
 import {PendingPartnerServiceClaims} from "./pending-partner-service-claims";
 type Center={centerRef:string;name:string};
@@ -235,12 +236,19 @@ export function CompletedConsultationLiabilityWorkspace({canManage,canPost}:Prop
       </h2>
      </div>
      <div className="cg17-card-body">
-      <label className="field">Verified healthcare center
-       <select value={center} disabled={busy} onChange={e=>setCenter(e.target.value)}>
-        <option value="">Select a verified center</option>
-        {centers.map(c=><option key={c.centerRef} value={c.centerRef}>{c.name}</option>)}
-       </select>
-      </label>
+      <div className="field">
+       <label>Verified healthcare center</label>
+       <HealthSelect
+        value={center}
+        disabled={busy}
+        ariaLabel="Verified healthcare center"
+        options={[
+         {value:"",label:"Select a verified center"},
+         ...centers.map(c=>({value:c.centerRef,label:c.name}))
+        ]}
+        onChange={val=>setCenter(val)}
+       />
+      </div>
 
       {loading&&<div style={{display:"flex",flexDirection:"column",gap:"8px"}} role="status" aria-label="Loading obligations">
        <div className="cg17-skeleton-line" style={{width:"45%"}}/>
