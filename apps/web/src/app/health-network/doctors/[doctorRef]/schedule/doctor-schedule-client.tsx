@@ -164,6 +164,7 @@ export function DoctorScheduleClient({
   activeFeeVersion = 0,
   doctorsList = [],
   autoAssignedSlots = [],
+  initialStep = "slot",
   children,
 }: {
   doctorRef: string;
@@ -200,10 +201,11 @@ export function DoctorScheduleClient({
   activeFeeVersion?: number;
   doctorsList?: DirectoryDoctorItem[];
   autoAssignedSlots?: AutoAssignedSlotItem[];
+  initialStep?: "slot" | "patient";
   children: ReactNode;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState<"slot" | "patient">("slot");
+  const [step, setStep] = useState<"slot" | "patient">(initialStep);
 
   // Left Column: Find & Select Doctor
   const [searchQuery, setSearchQuery] = useState("");

@@ -553,6 +553,7 @@ export default async function DoctorSchedulePreview({ params, searchParams }: Pr
           activeFeeVersion={active?.feeVersion ?? 0}
           doctorsList={doctorsList}
           autoAssignedSlots={autoAssignedSlots}
+          initialStep={query.step === "patient" ? "patient" : "slot"}
         >
           {active ? (
             validReschedule ? (

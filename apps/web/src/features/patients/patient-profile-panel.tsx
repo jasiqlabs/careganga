@@ -60,6 +60,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
  const [signupPassword,setSignupPassword]=useState("");
  const [signupCode,setSignupCode]=useState("");
  const [signupRequestedMobile,setSignupRequestedMobile]=useState("");
+ const [devOtpHint,setDevOtpHint]=useState<string|null>(null);
  const [first,setFirst]=useState(""),[last,setLast]=useState("");
  const [dob,setDob]=useState(""),[agree,setAgree]=useState(false);
  const [message,setMessage]=useState("");
@@ -123,12 +124,19 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    const mobile=signupMobile.trim();
    if(!/^[6-9][0-9]{9}$/.test(mobile))
     throw Error("Enter a valid 10-digit Indian mobile number.");
-   const result=await request<{status:string}>("signup/start","POST",{mobile});
+   const result=await request<{status:string;message?:string;devOtpHint?:string}>("signup/start","POST",{mobile});
    if(result.status!=="CODE_REQUESTED_UNCONFIRMED_DELIVERY")
     throw Error("The code request could not be confirmed. Please retry.");
    setSignupRequestedMobile(mobile);
-   setMessage("A mobile verification code was requested. Delivery is not guaranteed. Enter the received code before creating an account.");
+   setDevOtpHint(result.devOtpHint??null);
+   setMessage(result.devOtpHint?`Verification code ready (Dev OTP: ${result.devOtpHint}). Enter it below to create your account.`:"A mobile verification code was requested. Delivery is not guaranteed. Enter the received code before creating an account.");
   });
+ }
+ function redirectIfReturning(){
+  if(!returnTo)return false;
+  const target=returnTo.includes("step=")?returnTo:returnTo+(returnTo.includes("?")?"&":"?")+"step=patient";
+  window.location.assign(target);
+  return true;
  }
  async function createAccount(){
   await act(async()=>{
@@ -143,9 +151,19 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    });
    if(result.status!=="ACCOUNT_CREATED")
     throw Error("Your account could not be confirmed. Please check the original request.");
-   signupCommand.current=null;setSignupPassword("");setSignupCode("");setPassword("");
-   setIdentifier(payload.email||payload.mobile);setSignupMode(false);
-   setMessage("Your CareGanga account was created with a verified contact number. Sign in using your email (if provided) or your own mobile login and password. A shared family phone never links patient records automatically.");
+   const loginId=payload.email||payload.mobile;
+   const loginPwd=payload.password;
+   signupCommand.current=null;setSignupPassword("");setSignupCode("");setPassword("");setDevOtpHint(null);
+   setIdentifier(loginId);setSignupMode(false);
+   try{
+    const signed=await request<{signedIn:boolean}>("login","POST",{identifier:loginId,password:loginPwd});
+    if(signed?.signedIn===true&&await refresh()){
+     if(redirectIfReturning())return;
+     setMessage("Your CareGanga patient account was created and signed in.");
+     return;
+    }
+   }catch{}
+   setMessage("Your CareGanga account was created with a verified contact number. Sign in using your email (if provided) or your own mobile login and password.");
   });
  }
  async function login(){
@@ -153,6 +171,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
    const result=await request<{signedIn:boolean}>("login","POST",{identifier,password});
    setPassword("");pendingRegistration.current=null;
    if(result?.signedIn!==true||!await refresh())throw Error("Sign-in could not be confirmed. Please try again.");
+   if(redirectIfReturning())return;
    setMessage("Signed in. Your private patient information is available.");
   });
  }
@@ -465,8 +484,9 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
 
         {!!signupRequestedMobile&&signupRequestedMobile===signupMobile.trim()&&(
          <div className={authStyles.field}>
-          <label className={authStyles.fieldLabel} htmlFor="cg-signup-otp">
-           <span>Verification Code Received (OTP)</span><span className={authStyles.reqStar}>*</span>
+          <label className={authStyles.fieldLabel} htmlFor="cg-signup-otp" style={{justifyContent:"space-between",width:"100%"}}>
+           <span>Verification Code Received (OTP) <span className={authStyles.reqStar}>*</span></span>
+           {devOtpHint&&<span style={{background:"#FEF9C3",color:"#713F12",padding:"1px 7px",borderRadius:999,fontSize:"0.68rem",fontWeight:800}}>Dev OTP: {devOtpHint}</span>}
           </label>
           <input
            id="cg-signup-otp"
