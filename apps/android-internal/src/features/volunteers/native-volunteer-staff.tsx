@@ -28,6 +28,7 @@ import { identityRequest } from "../identity-access/http-client";
 import { NativeVolunteerCardIssuer } from "./native-volunteer-card-issuer";
 import { NativeVolunteerReimbursement } from "./native-volunteer-reimbursement";
 import { NativeVolunteerStaffIntake } from "./native-volunteer-staff-intake";
+import { NativeVolunteerStaffRegistration } from "./native-volunteer-staff-registration";
 
 type Decision = "APPROVE" | "RETURN" | "REJECT";
 type DetailTab =
@@ -220,7 +221,7 @@ export function NativeVolunteerStaff({
   const [bulkPassword, setBulkPassword] = useState("");
 
   // Add / Import Volunteer modal
-  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [intakeMode, setIntakeMode] = useState<null | "SINGLE" | "CSV">(null);
 
   // Dropdown picker modal
   const [pickerKind, setPickerKind] = useState<null | "status" | "state" | "availability">(null);
@@ -1107,7 +1108,7 @@ export function NativeVolunteerStaff({
                   )}
 
                   {canImport && (
-                    <Pressable onPress={() => setIntakeOpen(true)} style={s.addVolunteerBtn}>
+                    <Pressable onPress={() => setIntakeMode("SINGLE")} style={s.addVolunteerBtn}>
                       <Text style={s.addVolunteerText}>+ Add Volunteer</Text>
                     </Pressable>
                   )}
@@ -1333,13 +1334,13 @@ export function NativeVolunteerStaff({
               <Text style={s.h2}>Quick Actions</Text>
               <View style={s.quickGrid}>
                 {canImport && (
-                  <Pressable onPress={() => setIntakeOpen(true)} style={s.quickTile}>
+                  <Pressable onPress={() => setIntakeMode("SINGLE")} style={s.quickTile}>
                     <Text style={s.quickTileIcon}>👤+</Text>
                     <Text style={s.quickTileText}>Add Volunteer</Text>
                   </Pressable>
                 )}
                 {canImport && (
-                  <Pressable onPress={() => setIntakeOpen(true)} style={s.quickTile}>
+                  <Pressable onPress={() => setIntakeMode("CSV")} style={s.quickTile}>
                     <Text style={s.quickTileIcon}>⤴</Text>
                     <Text style={s.quickTileText}>Import Volunteers</Text>
                   </Pressable>
@@ -1778,21 +1779,36 @@ export function NativeVolunteerStaff({
 
       {/* Add / Import Volunteer Modal */}
       <Modal
-        visible={intakeOpen}
+        visible={Boolean(intakeMode)}
         animationType="slide"
         transparent={false}
-        onRequestClose={() => setIntakeOpen(false)}
+        onRequestClose={() => setIntakeMode(null)}
       >
         <View style={s.root}>
           <View style={s.commandBar}>
-            <Pressable onPress={() => setIntakeOpen(false)} style={s.outlineSmallBtn}>
+            <Pressable onPress={() => setIntakeMode(null)} style={s.outlineSmallBtn}>
               <Text style={s.outlineSmallText}>← Back to Volunteers</Text>
             </Pressable>
-            <Text style={s.pageTitle}>Volunteer Intake</Text>
+            <Text style={s.pageTitle}>
+              {intakeMode === "SINGLE" ? "Add Volunteer" : "Import Volunteers"}
+            </Text>
           </View>
-          <ScrollView contentContainerStyle={s.content}>
-            <NativeVolunteerStaffIntake token={token} onExpired={onExpired} />
-          </ScrollView>
+          {intakeMode === "SINGLE" ? (
+            <NativeVolunteerStaffRegistration
+              token={token}
+              onCancel={() => setIntakeMode(null)}
+              onSaved={appNum => {
+                setIntakeMode(null);
+                setMessage(`Volunteer application ${appNum} submitted for review.`);
+                void refresh();
+              }}
+              onExpired={onExpired}
+            />
+          ) : (
+            <ScrollView contentContainerStyle={s.content}>
+              <NativeVolunteerStaffIntake token={token} onExpired={onExpired} />
+            </ScrollView>
+          )}
         </View>
       </Modal>
 

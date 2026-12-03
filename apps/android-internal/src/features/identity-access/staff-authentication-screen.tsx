@@ -317,7 +317,7 @@ export function StaffAuthenticationScreen() {
       foundationOpen ||
       changePasswordOpen;
 
-    if (!isAnySubScreenOpen) return;
+    if (!isAnySubScreenOpen || Platform.OS === "web") return;
 
     const onBackPress = () => {
       setAccountOpen(false);
