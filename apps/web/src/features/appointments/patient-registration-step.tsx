@@ -27,6 +27,7 @@ import {
 import { HealthSelect } from "../health-network/health-select";
 import { ConsultationContribution } from "../healthcare-assistance/consultation-contribution";
 import { BookingSummaryPaymentStep } from "./booking-summary-payment-step";
+import { HistoryNavButtons } from "../health-network/history-nav-buttons";
 import styles from "./patient-registration-step.module.css";
 
 type Profile = {
@@ -755,6 +756,11 @@ export function PatientRegistrationStep(p: PatientRegistrationStepProps) {
       {/* Top Breadcrumb Bar */}
       <div className={styles.breadcrumbBar}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumbNav}>
+          <HistoryNavButtons
+            fallbackBackHref={`/health-network/doctors/${encodeURIComponent(p.doctorRef)}/schedule`}
+            onBack={p.onBackToSlots}
+            onForward={hold ? () => setEditingDetails(false) : undefined}
+          />
           <Link href="/" className={styles.breadcrumbHome}>
             <Home size={14} aria-hidden="true" />
             <span>Home</span>

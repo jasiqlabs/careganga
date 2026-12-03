@@ -1,5 +1,6 @@
 "use client";
 import { PatientDashboard } from "./patient-dashboard";
+import { HistoryNavButtons } from "../health-network/history-nav-buttons";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {
@@ -373,6 +374,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
       )}
 
       <div className={authStyles.cardHeader}>
+       <HistoryNavButtons fallbackBackHref="/health-network" />
        <div className={authStyles.cardIconBox} aria-hidden="true">
         <ShieldPlus size={22}/>
        </div>

@@ -30,6 +30,7 @@ import {
   WishlistHeartButton,
   type FacetOption,
 } from "./directory-controls";
+import { HistoryNavButtons } from "../../features/health-network/history-nav-buttons";
 import {
   directory,
   directorySearch,
@@ -485,6 +486,7 @@ export default async function HealthcareDirectory({ searchParams }: Props) {
         )}
 
         <div className={styles.subNavRow} role="navigation" aria-label="Directory views">
+          <HistoryNavButtons fallbackBackHref="/healthcare" />
           {!canReschedule && (
             <Link
               href="/health-network?tab=centers"

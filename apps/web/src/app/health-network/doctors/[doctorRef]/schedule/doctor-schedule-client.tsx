@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import styles from "./doctor-schedule.module.css";
 import { PatientRegistrationStep } from "../../../../../features/appointments/patient-registration-step";
+import { HistoryNavButtons } from "../../../../../features/health-network/history-nav-buttons";
 
 export interface ScheduleCenterCard {
   centerRef: string;
@@ -413,6 +414,14 @@ export function DoctorScheduleClient({
       {/* 1. Top Breadcrumb & 4-Step Progress Stepper */}
       <div className={styles.breadcrumbBar}>
         <nav className={styles.breadcrumbLeft} aria-label="Breadcrumb">
+          <HistoryNavButtons
+            fallbackBackHref={`/health-network/doctors/${encodeURIComponent(doctorRef)}`}
+            onForward={
+              hasActiveSelection && !validReschedule
+                ? () => setStep("patient")
+                : undefined
+            }
+          />
           <Link href="/" className={styles.crumbLink}>
             <Home size={14} className={styles.icoGreen} aria-hidden="true" />
             <span>Home</span>

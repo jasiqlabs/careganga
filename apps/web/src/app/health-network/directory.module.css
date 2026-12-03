@@ -7,6 +7,42 @@
   display: flex;
   flex-direction: column;
   gap: 0.95rem;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  :global(.cg-health-public-chrome) .directoryPage:global(.cg-public-shell),
+  .directoryPage {
+    width: calc(100% - 1.5rem);
+  }
+}
+
+.mobileFilterToggle {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .mobileFilterToggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+    background: rgba(255, 255, 255, 0.16) !important;
+    color: #ffffff !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+  }
+
+  .sidebarFormCollapsedMobile {
+    display: none !important;
+  }
 }
 
 .icoGreen { color: #0b6e31; flex-shrink: 0; }

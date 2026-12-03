@@ -3,12 +3,22 @@
   width: min(100% - 3rem, 1380px) !important;
   margin: 0 auto !important;
   padding: 1rem 0 4.5rem !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 768px) {
+  .profileShell {
+    width: calc(100% - 1.5rem) !important;
+  }
 }
 
 .pageWrap {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .icoGreen { color: #0b6e31; flex-shrink: 0; }

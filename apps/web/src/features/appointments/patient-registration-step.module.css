@@ -1,6 +1,9 @@
 .workspace {
   display: grid;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 /* Top Breadcrumb */

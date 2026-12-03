@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { HistoryNavButtons } from "../health-network/history-nav-buttons";
 import {
   ArrowRight,
   BadgePercent,
@@ -238,10 +239,33 @@ export function CmsHealthcareView({
   const labsHref = "/health-network/lab-tests";
 
   return (
-    <div className="cg-hc-root">
+    <div className="cg-hc-root" style={{ overflowX: "hidden", maxWidth: "100%" }}>
       {/* 1. Top Two-Column Split Hero Banner + Compact Search Bar */}
       <div className="cg-hc-body cg-hc-body-compact">
         <div className="cg-hc-container">
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              marginBottom: 10,
+              fontSize: "0.78rem",
+              color: "#475569",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
+              <HistoryNavButtons fallbackBackHref="/" />
+              <Link href="/" style={{ textDecoration: "none", fontWeight: 600 }}>
+                Home
+              </Link>
+              <span aria-hidden="true">&gt;</span>
+              <span style={{ color: "#0b6e31", fontWeight: 700 }}>
+                Healthcare Assistance
+              </span>
+            </div>
+          </div>
           <section className="cg-hc-split-hero" aria-label="CareGanga Healthcare Assistance Overview">
             {/* Left Banner Card (~55% / 7 cols) */}
             <div className="cg-hc-hero-left">

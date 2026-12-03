@@ -29,6 +29,7 @@ import {
   Users,
 } from "lucide-react";
 import styles from "./doctor-profile.module.css";
+import { HistoryNavButtons } from "../../../../features/health-network/history-nav-buttons";
 
 export interface DoctorCenterItem {
   centerSlug: string;
@@ -221,6 +222,7 @@ export function DoctorProfileClient({
       {/* 1. Top Breadcrumb Row */}
       <div className={styles.breadcrumbBar}>
         <nav className={styles.breadcrumbLeft} aria-label="Breadcrumb">
+          <HistoryNavButtons fallbackBackHref="/health-network?tab=doctors" />
           <Link href="/" className={styles.crumbLink}>
             <Home size={14} className={styles.icoGreen} aria-hidden="true" />
             <span>Home</span>

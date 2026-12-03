@@ -31,6 +31,7 @@ import { MyLabReports } from "../diagnostics/my-lab-reports";
 import { PatientPrivateFilesPanel } from "./patient-private-files-panel";
 import { PatientPartnerClaims } from "./patient-partner-claims";
 import { PatientPrivateDetailsPanel } from "./patient-private-details-panel";
+import { HistoryNavButtons } from "../health-network/history-nav-buttons";
 import styles from "./patient-dashboard.module.css";
 
 export type DashboardBooking = {
@@ -619,6 +620,7 @@ export function PatientDashboard({
           {/* Top Banner */}
           <div className={`${styles.topBanner} ${styles.noPrint}`}>
             <div className={styles.bannerLeft}>
+              <HistoryNavButtons fallbackBackHref="/health-network" />
               <div className={styles.bannerIcon} aria-hidden="true">
                 <CalendarCheck size={18} />
               </div>

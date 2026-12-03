@@ -144,6 +144,7 @@ interface SidebarProps {
 
 export function HealthNetworkSidebar(props: SidebarProps) {
   const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [districtVal, setDistrictVal] = useState(props.selectedDistrict);
   const [blockVal, setBlockVal] = useState(props.selectedBlock);
   const [dayVal, setDayVal] = useState(props.activeDay);
@@ -191,11 +192,25 @@ export function HealthNetworkSidebar(props: SidebarProps) {
   return (
     <aside className={styles.sidebar} aria-label="Filter directory">
       <div className={styles.sidebarHead}>
-        <Filter size={18} strokeWidth={2.2} aria-hidden="true" />
-        <span>Filter {props.tab === "centers" ? "Centers" : "Doctors"}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <Filter size={18} strokeWidth={2.2} aria-hidden="true" />
+          <span>Filter {props.tab === "centers" ? "Centers" : "Doctors"}</span>
+        </span>
+        <button
+          type="button"
+          className={styles.mobileFilterToggle}
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((prev) => !prev)}
+        >
+          {mobileOpen ? "Hide Filters" : "Show Filters"}
+        </button>
       </div>
 
-      <form action="/health-network" method="get" className={styles.sidebarForm}>
+      <form
+        action="/health-network"
+        method="get"
+        className={`${styles.sidebarForm} ${mobileOpen ? "" : styles.sidebarFormCollapsedMobile}`}
+      >
         <input type="hidden" name="tab" value={props.tab} />
         <input type="hidden" name="view" value={props.view} />
         {props.sortBy === "name" && <input type="hidden" name="sort" value="name" />}

@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { HealthSelect } from "../../../../features/health-network/health-select";
 import { CenterLocationMap } from "../../../../features/health-network/center-location-map";
+import { HistoryNavButtons } from "../../../../features/health-network/history-nav-buttons";
 import styles from "./center-detail.module.css";
 
 export interface CenterDetailData {
@@ -204,6 +205,7 @@ export function CenterDetailClient({
       {/* 1. Top Breadcrumb Bar */}
       <div className={styles.breadcrumbBar}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumbNav}>
+          <HistoryNavButtons fallbackBackHref="/health-network" />
           <Link href="/" className={styles.crumbHome}>
             <Home size={14} aria-hidden="true" />
             <span>Home</span>

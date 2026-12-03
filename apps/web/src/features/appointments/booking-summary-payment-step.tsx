@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { HistoryNavButtons } from "../health-network/history-nav-buttons";
 import {
   ArrowLeft,
   ArrowRight,
@@ -154,6 +155,10 @@ export function BookingSummaryPaymentStep(p: BookingSummaryPaymentProps) {
       {/* 1. Top Breadcrumb Bar */}
       <div className={styles.breadcrumbBar}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumbNav}>
+          <HistoryNavButtons
+            fallbackBackHref="/health-network?tab=doctors"
+            onBack={p.onBackToDetails}
+          />
           <Link href="/" className={styles.breadcrumbHome}>
             <Home size={14} aria-hidden="true" />
             <span>Home</span>
