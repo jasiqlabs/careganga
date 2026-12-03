@@ -165,7 +165,7 @@ export function NativeMemberRoster({
   const [reviewCaseRef, setReviewCaseRef] = useState<string | null>(null);
   const [reviewQueueOpen, setReviewQueueOpen] = useState(false);
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const listSectionY = useRef(0);
   const seq = useRef(0);
   const exporting = useRef(false);
