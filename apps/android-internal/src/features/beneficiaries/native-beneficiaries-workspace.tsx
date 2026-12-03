@@ -144,7 +144,9 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
  useEffect(()=>{let live=true;setFilterBlocks([]);if(stateFilter&&districtFilter)void api<Options>("/options?"+new URLSearchParams({stateRef:stateFilter,districtRef:districtFilter})).then(v=>{if(live)setFilterBlocks(v.blocks);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[stateFilter,districtFilter,api]);
  useEffect(()=>{let live=true;setBlocks([]);if(draft.stateRef&&draft.districtRef)void api<Options>("/options?"+new URLSearchParams({stateRef:draft.stateRef,districtRef:draft.districtRef})).then(v=>{if(live)setBlocks(v.blocks);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[draft.stateRef,draft.districtRef,api]);
  const detailSeq=useRef(0),detailTarget=useRef("");
- const select=async(id:string)=>{const n=++detailSeq.current;if(detailTarget.current!==id){detailTarget.current=id;setSubmitKey(Crypto.randomUUID());setDecisionKey(Crypto.randomUUID());}setBusy(true);setSelected(null);setReview(null);setError("");
+ const [detailOpen,setDetailOpen]=useState(false);
+ const closeDetails=()=>{if(busy||verificationBusy)return;detailSeq.current++;setDetailOpen(false);setSelected(null);setReview(null);setReviewPassword("");setReviewRemarks("");setReason("");};
+ const select=async(id:string)=>{setDetailOpen(true);const n=++detailSeq.current;if(detailTarget.current!==id){detailTarget.current=id;setSubmitKey(Crypto.randomUUID());setDecisionKey(Crypto.randomUUID());}setBusy(true);setSelected(null);setReview(null);setError("");
   try{
    const [x,audit,verification,reviewInfo]=await Promise.all([
     api<Item>("/"+id),api<{items:ActionHistory[]}>("/"+id+"/history"),
@@ -305,11 +307,10 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     {page?.hasMore&&page.nextCursor&&<Button label="Next" outline onPress={()=>{
      setHistory(x=>[...x,cursor]);setCursor(page.nextCursor!);}}/>}
    </View>
-   {selected&&<View style={{padding:16,borderRadius:12,backgroundColor:"white",gap:7,borderColor:"#DBEAFE",borderWidth:1}}>
-    <Text style={{fontSize:18,fontWeight:"700"}}>{selected.name}</Text>
-    <Text>{selected.reference}</Text>
-    <Text>Verification: {capitalize(selected.verification)}</Text>
-    <Text>Lifecycle: {capitalize(selected.lifecycle)}</Text>
+   </ScrollView>
+  <Modal visible={detailOpen&&!mode} animationType="slide" onRequestClose={closeDetails}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:80,gap:12,backgroundColor:theme.adminCanvas}}><Button label="← Back to Beneficiaries" outline disabled={busy||verificationBusy} onPress={closeDetails}/><Text style={{fontSize:23,fontWeight:"700",color:theme.text}}>Beneficiary Details</Text>{!!error&&<Text accessibilityRole="alert" style={{color:"#B91C1C"}}>{error}</Text>}{!!notice&&<Text style={{color:"#166534"}}>{notice}</Text>}{busy&&!selected&&<ActivityIndicator/>}{!busy&&!selected&&<Button label="Retry details" outline onPress={()=>{if(detailTarget.current)void select(detailTarget.current);}}/>}
+   {selected&&<View style={{padding:16,borderRadius:12,backgroundColor:theme.surface,gap:10,borderColor:theme.border,borderWidth:1}}>
+    <View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{width:50,height:50,borderRadius:12,backgroundColor:"#e0e7ff",alignItems:"center",justifyContent:"center"}}><Text style={{color:"#4338ca",fontSize:20,fontWeight:"700"}}>{selected.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]?.toUpperCase()).join("")||"B"}</Text></View><View style={{flex:1}}><Text style={{fontSize:20,fontWeight:"700",color:theme.text}}>{selected.name}</Text><Text style={{color:theme.mutedText}}>{selected.reference}</Text></View></View><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{["Verification: "+capitalize(selected.verification),"Lifecycle: "+capitalize(selected.lifecycle)].map(x=><Text key={x} style={{backgroundColor:"#eef2ff",color:"#3730a3",padding:8,borderRadius:8,fontWeight:"600"}}>{x}</Text>)}</View><Text style={{fontWeight:"700",fontSize:16,color:theme.text}}>Profile information</Text>
     <Text>Contact: {selected.contactMobile??"Not recorded / restricted"}</Text>{!selected.consentRevoked&&<><Text>Identity proof: {selected.identityProofType??"Not recorded"} {selected.identityProofLastFour?"•••• "+selected.identityProofLastFour:""}</Text><Text>Registered by: {selected.registeredBy??"—"} · Last submitted by: {selected.lastSubmittedBy??"Not submitted"}</Text></>}{!selected.consentRevoked&&<Text>Date of birth: {selected.dateOfBirth??"Not recorded"} · Age: {selected.age??"Not recorded"}</Text>}{!selected.consentRevoked&&<View><Text>Alternate mobile (with country code): {selected.alternateMobile??"Not recorded"}</Text><Text>Email: {selected.email??"Not recorded"}</Text><Text>Village / Area: {selected.village??"Not recorded"}</Text><Text>Full address: {selected.address??"Not recorded"}</Text><Text>Mother's name (optional): {selected.motherName??"Not recorded"}</Text><Text>Guardian occupation: {selected.guardianOccupation??"Not recorded"}</Text><Text>Annual family income (₹): {selected.annualFamilyIncome??"Not recorded"}</Text><Text>Income group (optional): {selected.incomeGroup??"Not recorded"}</Text></View>}
     <Text>Beneficiary type: {selected.beneficiaryType}</Text><Text>Category: {selected.beneficiaryCategory??"Not specified"}</Text>
     <Text>Consent: {selected.consentRevoked?"Withdrawn":capitalize(selected.consentKind)}</Text>
@@ -373,7 +374,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
       disabled={busy||reason.trim().length<3} outline onPress={()=>void revoke()}/>}
     </>}
    </View>}
-  </ScrollView>
+  </ScrollView></Modal>
   <Modal visible={mode!==null} animationType="slide" onRequestClose={()=>{if(!busy)setMode(null);}}>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:11,paddingBottom:70,backgroundColor:theme.adminCanvas}}>
     

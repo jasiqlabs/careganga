@@ -1,4 +1,5 @@
 "use client";
+import {useRouter} from "next/navigation";
 import {ClassificationSelect} from "../projects/classification-select";
 
 import {BeneficiaryReportPanel} from "./beneficiary-report-panel";
@@ -70,8 +71,8 @@ function fromItem(x:Item):Form{
   consentPurpose:x.consentPurpose??"",consentAcknowledged:true};
 }
 const tabs=[["ALL","All"],["ACTIVE","Active"],["INACTIVE","Inactive"],["VERIFIED","Verified"],["PENDING","Pending verification"],["DRAFT","Drafts"],["SUBMITTED","Submitted"],["UNDER_REVIEW","Under review"],["RETURNED","Returned"],["REJECTED","Rejected"]] as const;
-export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifecycle,canRevoke,canSubmitVerification,canReviewVerification,canReadEvidence,canUploadEvidence,canViewAssistance,canManageAssistance,canReviewAssistance,canDeliverAssistance,canIssueStock,canPreparePayment,canExportReports}:{
- canManage:boolean;canLinkProjects:boolean;canManageLifecycle:boolean;canRevoke:boolean;
+export function BeneficiariesWorkspace({initialRef,canManage,canLinkProjects,canManageLifecycle,canRevoke,canSubmitVerification,canReviewVerification,canReadEvidence,canUploadEvidence,canViewAssistance,canManageAssistance,canReviewAssistance,canDeliverAssistance,canIssueStock,canPreparePayment,canExportReports}:{
+ initialRef?:string;canManage:boolean;canLinkProjects:boolean;canManageLifecycle:boolean;canRevoke:boolean;
  canSubmitVerification:boolean;canReviewVerification:boolean;canReadEvidence:boolean;canUploadEvidence:boolean;
  canViewAssistance:boolean;canManageAssistance:boolean;canReviewAssistance:boolean;canDeliverAssistance:boolean;canIssueStock:boolean;canPreparePayment:boolean;canExportReports:boolean;
 }){
@@ -104,7 +105,7 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
  const detailSeq=useRef(0),detailTarget=useRef(""),seq=useRef(0),drawer=useRef<HTMLElement|null>(null),focus=useRef<HTMLElement|null>(null);
  const update=(k:keyof Form,v:string|boolean)=>{setForm(x=>({...x,[k]:v}));setDuplicates(null);};
  useEffect(()=>{let live=true;void api<Options>("/options").then(v=>{if(live)setOpts(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
- useEffect(()=>{const id=++seq.current;setBusyList(true);setError("");
+ useEffect(()=>{if(initialRef)return;const id=++seq.current;setBusyList(true);setError("");
   const params=new URLSearchParams();if(search)params.set("q",search);if(branch)params.set("branchRef",branch);
   if(tab==="ACTIVE"||tab==="INACTIVE")params.set("lifecycle",tab);
   if(["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab))params.set("verification",tab);
@@ -114,7 +115,7 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
    .catch(e=>{if(seq.current===id){setPage(null);setError(e.message);}})
    .finally(()=>{if(seq.current===id)setBusyList(false);});
   return()=>{seq.current++;};
- },[search,tab,branch,cursor,epoch,appliedFilters]);
+ },[initialRef,search,tab,branch,cursor,epoch,appliedFilters]);
  useEffect(()=>{let live=true;setFilterDistricts([]);if(stateFilter)void api<Options>("/options?"+new URLSearchParams({stateRef:stateFilter})).then(v=>{if(live)setFilterDistricts(v.districts);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[stateFilter]);
  useEffect(()=>{let live=true;setFilterBlocks([]);if(stateFilter&&districtFilter)void api<Options>("/options?"+new URLSearchParams({stateRef:stateFilter,districtRef:districtFilter})).then(v=>{if(live)setFilterBlocks(v.blocks);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[stateFilter,districtFilter]);
  useEffect(()=>{let live=true;setBlocks([]);if(form.stateRef&&form.districtRef)void api<Options>("/options?"+new URLSearchParams({stateRef:form.stateRef,districtRef:form.districtRef})).then(v=>{if(live)setBlocks(v.blocks);}).catch(e=>{if(live)setFormError(e.message);});return()=>{live=false;};},[form.stateRef,form.districtRef]);
@@ -221,8 +222,8 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
    if(submitAfterSave){const key=crypto.randomUUID();let message="",issue="";
     try{const result=await api<{caseNumber:string}>("/"+outcome.ref+"/submit-verification","POST",{requestKey:key,expectedRevision:outcome.revision});message="Saved and submitted for independent verification: "+result.caseNumber;}
     catch(e){issue=e instanceof Error?e.message:"Verification submission not confirmed.";message="Profile saved. Check its verification status before retrying.";}
-    await choose(outcome.ref);if(issue){submitKey.current=key;setError(issue);}setNotice(message);refresh();
-   }else{await choose(outcome.ref);setNotice("Beneficiary saved as draft. Add required project links or evidence, then submit for verification.");}
+    if(!initialRef&&!issue){router.push("/admin/beneficiaries/"+outcome.ref);}else{await choose(outcome.ref);if(issue){submitKey.current=key;setError(issue);}setNotice(message);refresh();}
+   }else if(!initialRef){router.push("/admin/beneficiaries/"+outcome.ref);}else{await choose(outcome.ref);setNotice("Beneficiary saved as draft. Add required project links or evidence, then submit for verification.");}
   }catch(e){setFormError(e instanceof Error?e.message:"Result unknown. Refresh before retrying this request.");}
   finally{setSaving(false);}
  };
@@ -263,7 +264,10 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
   }catch(e){setError(e instanceof Error?e.message:"Could not confirm consent withdrawal");}
   finally{setActing(false);}
  };
- return <section className="cg06-reference" aria-label="Private beneficiaries"><div hidden={!!mode}>
+ const router=useRouter();
+ useEffect(()=>{if(!initialRef)return;void choose(initialRef);return()=>{detailSeq.current++;};},[initialRef]);
+
+ return <section className="cg06-reference" aria-label="Private beneficiaries"><div hidden={!!mode}>{!initialRef&&!selected&&!detailLoading&&<>
 
 
 <div className="cg06-reference-kpis">{metrics.map(([key,label],i)=><section key={key} className="cg06-reference-kpi" style={card}><span aria-hidden="true" className="cg05-reference-kpi-icon" style={{background:["#5143a4","#1266c9","#db2777","#e66d2e","#079b27","#169c75"][i]}}>{["♙","♂","♀","◉","✓","✓"][i]}</span><div><small>{key==="male"?"Male Beneficiaries":key==="female"?"Female Beneficiaries":key==="children"?"Children (Under 18)":key==="active"?"Active Beneficiaries":key==="verified"?"Verified Beneficiaries":label}</small><strong>{busyList?"…":page?.summary?.[key]??"—"}</strong></div></section>)}</div><p className="cg06-reference-note">Counts reflect authorized scope and applied filters. Withdrawn consent is excluded from demographic, active and verified counts.</p>
@@ -297,25 +301,22 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
    </div>
 {canManage&&<button type="button" style={primary} onClick={()=>open("create")}>＋ Add Beneficiary</button>}</div>
     {busyList?<p>Loading authorized beneficiaries…</p>:!page?<p>Beneficiary records unavailable. <button type="button" style={secondary} onClick={refresh}>Retry</button></p>:!page.items.length?<p className="cg05-reference-empty">No beneficiaries match the current filters.</p>:
-<div className="cg05-task-table"><table className="cg06-reference-table"><thead><tr>{["Beneficiary ID","Full Name","Category","Beneficiary Type","Gender","Verification","Status","Actions"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{page.items.map(x=><tr key={x.ref} aria-selected={selected?.ref===x.ref}><td>{x.reference}</td><td><strong>{x.name}</strong></td><td>{x.beneficiaryCategory??"—"}</td><td>{x.beneficiaryType}</td><td>{nice(x.gender)}</td><td>{nice(x.verification)}</td><td>{nice(x.lifecycle)}</td><td><button type="button" style={secondary} onClick={()=>void choose(x.ref)}>View</button></td></tr>)}</tbody></table></div>}
+<div className="cg05-task-table"><table className="cg06-reference-table"><thead><tr>{["Beneficiary ID","Full Name","Category","Beneficiary Type","Gender","Verification","Status","Actions"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{page.items.map(x=><tr key={x.ref} aria-selected={selected?.ref===x.ref}><td>{x.reference}</td><td><strong>{x.name}</strong></td><td>{x.beneficiaryCategory??"—"}</td><td>{x.beneficiaryType}</td><td>{nice(x.gender)}</td><td>{nice(x.verification)}</td><td>{nice(x.lifecycle)}</td><td><a className="cg-record-view-link" href={"/admin/beneficiaries/"+x.ref}>View</a></td></tr>)}</tbody></table></div>}
     <div style={{display:"flex",gap:8,marginTop:14}}>
      {seen.length>0&&<button type="button" style={secondary} onClick={()=>{
       setCursor(seen[seen.length-1]);setSeen(x=>x.slice(0,-1));}}>Previous</button>}
      {page?.hasMore&&page.nextCursor&&<button type="button" style={secondary} onClick={()=>{
       setSeen(x=>[...x,cursor]);setCursor(page.nextCursor!);}}>Next</button>}
     </div>
-   </section><section style={card}><h2>Recent Beneficiary Activities</h2>{selected?<><small>Selected beneficiary: {selected.reference}</small>{actionHistory.length?actionHistory.slice(0,5).map((x,i)=><p key={i}>{nice(x.action)} · {new Date(x.at).toLocaleString("en-IN")}</p>):<p>No activity recorded for this beneficiary.</p>}</>:<p className="cg05-reference-empty">Select a beneficiary to view their recorded activities.</p>}</section></div><div className="cg06-reference-aside"><section style={card}><h2>Beneficiaries Overview</h2>{page?.summary?<div className="cg06-reference-summary">{metrics.map(([key,label])=><p key={key}><span>{label}</span><strong>{page.summary[key]}</strong></p>)}</div>:<p className="cg05-reference-empty">Current scope data unavailable.</p>}</section><aside style={card}>
-    <h2 style={{fontSize:17,marginTop:0}}>Beneficiary Details &amp; Verification</h2>
-    {detailLoading?<p>Checking current scope…</p>:!selected?<p>Select a beneficiary to view their protected details and linked projects.</p>:
-     <div style={{display:"grid",gap:9}}>
-      <strong>{selected.name}</strong><small>{selected.reference}</small>
-      <div>Verification: <strong>{nice(selected.verification)}</strong></div>
-      <div>Lifecycle: <strong>{nice(selected.lifecycle)}</strong></div>
-      <div>Contact: {selected.contactMobile??"Not recorded / restricted"}</div>{!selected.consentRevoked&&<details><summary>Additional private profile details</summary><p>Identity proof: {selected.identityProofType??"Not recorded"} {selected.identityProofLastFour?"•••• "+selected.identityProofLastFour:""}</p><p>Registered by: {selected.registeredBy??"—"} · Last submitted by: {selected.lastSubmittedBy??"Not submitted"}</p><p>Date of birth: {selected.dateOfBirth??"Not recorded"} · Age: {selected.age??"Not recorded"}</p><p>Alternate mobile (with country code): {selected.alternateMobile??"Not recorded"}</p><p>Email: {selected.email??"Not recorded"}</p><p>Village / Area: {selected.village??"Not recorded"}</p><p>Full address: {selected.address??"Not recorded"}</p><p>Mother's name (optional): {selected.motherName??"Not recorded"}</p><p>Guardian occupation: {selected.guardianOccupation??"Not recorded"}</p><p>Annual family income (₹): {selected.annualFamilyIncome??"Not recorded"}</p><p>Income group (optional): {selected.incomeGroup??"Not recorded"}</p></details>}
+   </section><section style={card}><h2>Recent Beneficiary Activities</h2>{selected?<><small>Selected beneficiary: {selected.reference}</small>{actionHistory.length?actionHistory.slice(0,5).map((x,i)=><p key={i}>{nice(x.action)} · {new Date(x.at).toLocaleString("en-IN")}</p>):<p>No activity recorded for this beneficiary.</p>}</>:<p className="cg05-reference-empty">Select a beneficiary to view their recorded activities.</p>}</section></div><div className="cg06-reference-aside"><section style={card}><h2>Beneficiaries Overview</h2>{page?.summary?<div className="cg06-reference-summary">{metrics.map(([key,label])=><p key={key}><span>{label}</span><strong>{page.summary[key]}</strong></p>)}</div>:<p className="cg05-reference-empty">Current scope data unavailable.</p>}</section>{(canViewAssistance||canExportReports)&&<details style={card}><summary>Beneficiaries by Project &amp; Reports</summary><BeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab)?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setSeen([]);}}/></details>}</div></div></>}{(initialRef||selected||detailLoading)&&<section className="cg-beneficiary-detail">
+    <div className="cg-record-header"><div><small>Beneficiaries / Details</small><h1>Beneficiary Details</h1></div><a className="cg-record-back" href="/admin/beneficiaries">← Back to Beneficiaries</a></div>{error&&<p role="alert" className="cg-record-alert">{error}</p>}{notice&&<p role="status" className="cg-record-notice">{notice}</p>}
+    {detailLoading?<p role="status" className="cg-record-state">Loading protected details…</p>:!selected?<div className="cg-record-state"><p>Beneficiary details could not be confirmed.</p>{initialRef&&<button className="cg-record-view-link" onClick={()=>void choose(initialRef)}>Retry</button>}</div>:
+     <div className="cg-beneficiary-sections"><div className="cg-record-hero"><span className="cg-record-avatar" aria-hidden="true">{selected.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]?.toUpperCase()).join("")||"B"}</span><div><small>{selected.reference}</small><h2>{selected.name}</h2><div className="cg-record-badges"><span className="cg-record-badge">Verification: {nice(selected.verification)}</span><span className="cg-record-badge">Lifecycle: {nice(selected.lifecycle)}</span></div></div>{canManage&&!selected.consentRevoked&&selected.lifecycle==="ACTIVE"&&<button type="button" className="cg-record-view-link" onClick={()=>open("edit")}>Edit beneficiary</button>}</div><section className="cg-record-card"><h3>Profile information</h3><div className="cg-record-profile">
+      <div>Contact: {selected.contactMobile??"Not recorded / restricted"}</div>{!selected.consentRevoked&&<details open><summary>Additional private profile details</summary><p>Identity proof: {selected.identityProofType??"Not recorded"} {selected.identityProofLastFour?"•••• "+selected.identityProofLastFour:""}</p><p>Registered by: {selected.registeredBy??"—"} · Last submitted by: {selected.lastSubmittedBy??"Not submitted"}</p><p>Date of birth: {selected.dateOfBirth??"Not recorded"} · Age: {selected.age??"Not recorded"}</p><p>Alternate mobile (with country code): {selected.alternateMobile??"Not recorded"}</p><p>Email: {selected.email??"Not recorded"}</p><p>Village / Area: {selected.village??"Not recorded"}</p><p>Full address: {selected.address??"Not recorded"}</p><p>Mother's name (optional): {selected.motherName??"Not recorded"}</p><p>Guardian occupation: {selected.guardianOccupation??"Not recorded"}</p><p>Annual family income (₹): {selected.annualFamilyIncome??"Not recorded"}</p><p>Income group (optional): {selected.incomeGroup??"Not recorded"}</p></details>}
       <div>Beneficiary type: {selected.beneficiaryType}</div><div>Category: {selected.beneficiaryCategory??"Not specified"}</div>
-      <div>Consent: {selected.consentRevoked?"Withdrawn":nice(selected.consentKind)}</div>
+      <div>Consent: {selected.consentRevoked?"Withdrawn":nice(selected.consentKind)}</div></div></section><section className="cg-record-card"><h3>Evidence &amp; documents</h3>
       {canReadEvidence&&!selected.consentRevoked&&selected.lifecycle==="ACTIVE"&&<ProjectCoverPanel key={selected.ref+":"+selected.revision} projectRef={selected.ref} version={selected.revision} sourceKind="beneficiary" canUpload={canUploadEvidence&&(canManage||canDeliverAssistance)}/>}
-      {canViewAssistance&&!selected.consentRevoked&&<AssistancePanel key={selected.ref+":"+selected.revision} beneficiary={selected} canManage={canManageAssistance} canReview={canReviewAssistance} canDeliver={canDeliverAssistance} canStock={canIssueStock} canFinance={canPreparePayment} canEvidence={canReadEvidence}/>}
+      {(!canReadEvidence||selected.consentRevoked||selected.lifecycle!=="ACTIVE")&&<p>Evidence is not available for the current record or permissions.</p>}</section>{canViewAssistance&&!selected.consentRevoked&&<section className="cg-record-card"><h3>Assistance &amp; delivery</h3><AssistancePanel key={selected.ref+":"+selected.revision} beneficiary={selected} canManage={canManageAssistance} canReview={canReviewAssistance} canDeliver={canDeliverAssistance} canStock={canIssueStock} canFinance={canPreparePayment} canEvidence={canReadEvidence}/></section>}<section className="cg-record-card"><h3>Verification &amp; approval</h3>
 
       {selected.verification!=="VERIFIED"&&<p style={{fontSize:12,color:"var(--cg-muted)"}}>
        Independent verification requires the CG-03 reviewer workflow. This screen never self-approves.</p>}
@@ -345,9 +346,8 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
            onClick={()=>void decideVerification()}>Confirm independent decision</button>
          </div>}
        </div>}
-       {canManage&&!selected.consentRevoked&&selected.lifecycle==="ACTIVE"&&
-       <button type="button" style={secondary} onClick={()=>open("edit")}>Edit beneficiary</button>}
-      <h3 style={{fontSize:15,marginBottom:0}}>Linked projects</h3>
+       </section>
+      <section className="cg-record-card"><h3>Linked projects</h3>
       {selected.projectLinks?.length?selected.projectLinks.map(x=><div key={x.ref} style={{display:"flex",gap:8,justifyContent:"space-between",alignItems:"center"}}>
        <span>{x.projectName}</span>
        {canLinkProjects&&!selected.consentRevoked&&<button type="button" style={secondary} disabled={acting}
@@ -360,28 +360,28 @@ export function BeneficiariesWorkspace({canManage,canLinkProjects,canManageLifec
           <option key={x.value} value={x.value}>{x.label}</option>)}</select>
         <button type="button" style={secondary} disabled={!projectRef||linking} onClick={()=>void link()}>Link</button>
        </div>}
-      <h3 style={{fontSize:15,marginBottom:0}}>Source history</h3>
+      </section><section className="cg-record-card"><h3>Source history</h3>
        {actionHistory.length?<div style={{display:"grid",gap:6}}>
         {actionHistory.map((entry,i)=><div key={i} style={{fontSize:12,padding:8,border:"1px solid var(--cg-border)",borderRadius:6}}>
          <strong>{nice(entry.action)}</strong> · Revision {entry.revision} · {new Date(entry.at).toLocaleString("en-IN")}
          {entry.reason&&<p style={{marginBottom:0}}>{entry.reason}</p>}
         </div>)}
        </div>:<p>No action history is available.</p>}
-       <h3 style={{fontSize:15,marginBottom:0}}>Verification history</h3>
+       </section><section className="cg-record-card"><h3>Verification history</h3>
        {verificationHistory.length?<div style={{display:"grid",gap:5}}>
         {verificationHistory.map((entry,i)=><div key={i} style={{fontSize:12}}>
          {nice(entry.decision)} · Revision {entry.sourceRevision} · {new Date(entry.at).toLocaleString("en-IN")}
         </div>)}</div>:<p>Not submitted for independent verification yet.</p>}
-       {(canManageLifecycle||canRevoke)&&<div style={{borderTop:"1px solid var(--cg-border)",paddingTop:12,display:"grid",gap:8}}>
+       </section>{(canManageLifecycle||canRevoke)&&<section className="cg-record-card"><h3>Status &amp; consent</h3><div style={{borderTop:"1px solid var(--cg-border)",paddingTop:12,display:"grid",gap:8}}>
        <label style={field}>Reason for a status or consent change
         <input style={input} value={reason} onChange={e=>setReason(e.target.value)} maxLength={300}/></label>
        {canManageLifecycle&&<button type="button" style={secondary} disabled={acting||reason.trim().length<3}
         onClick={()=>void changeLifecycle()}>{selected.lifecycle==="ACTIVE"?"Mark inactive":"Reactivate"}</button>}
        {canRevoke&&!selected.consentRevoked&&<button type="button" style={secondary}
         disabled={acting||reason.trim().length<3} onClick={()=>void revoke()}>Record consent withdrawal</button>}
-      </div>}
+      </div></section>}
      </div>}
-   </aside>{(canViewAssistance||canExportReports)&&<details style={card}><summary>Beneficiaries by Project &amp; Reports</summary><BeneficiaryReportPanel key={JSON.stringify([search,branch,tab,appliedFilters])} filters={{...appliedFilters,q:search,branchRef:branch,lifecycle:tab==="ACTIVE"||tab==="INACTIVE"?tab:"",verification:["VERIFIED","PENDING","DRAFT","SUBMITTED","UNDER_REVIEW","RETURNED","REJECTED"].includes(tab)?tab:""}} canView={canViewAssistance} canExport={canExportReports} onProject={(ref,label)=>{setProjectFilter(ref);setFilterProjects(xs=>xs.some(x=>x.value===ref)?xs:[...xs,{value:ref,label}]);setCampaignFilter("");setFilterCampaigns([]);setAppliedFilters(f=>({...f,projectRef:ref,campaignRef:""}));setCursor("");setSeen([]);}}/></details>}</div></div></div>
+   </section>}</div>
   {mode&&<section className="cg06-reference-submission cg06-reference-intake-page" aria-labelledby="beneficiary-form-title" tabIndex={-1} ref={drawer}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
      <h2 id="beneficiary-form-title">{mode==="create"?"Add New Beneficiary – Submission Form":"Edit Beneficiary"}</h2>
