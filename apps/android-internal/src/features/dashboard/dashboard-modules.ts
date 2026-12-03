@@ -236,7 +236,27 @@ export function getAuthorizedModules(
     });
   }
 
-  // 7. Security Policy
+  // 7. Volunteers
+  if (
+    roleActions.includes("volunteers.view") ||
+    (roleActions.includes("approvals.review") &&
+      roleActions.includes("volunteers.applications.review") &&
+      roleActions.includes("documents.files.view"))
+  ) {
+    list.push({
+      key: "volunteers",
+      title: "Volunteers",
+      shortLabel: "Volunteers",
+      description: "Approved volunteer directory and independently protected application reviews.",
+      category: "USER & ACCESS MANAGEMENT",
+      iconName: "users",
+      iconBg: "#DCFCE7",
+      iconColor: "#166534",
+      onOpen: handlers.openVolunteers
+    });
+  }
+
+  // 8. Security Policy
   if (roleActions.includes("identity.security-policy.manage")) {
     list.push({
       key: "policy",
@@ -269,7 +289,6 @@ export function getAuthorizedModules(
     description:"Browse current Foundation reward programmes and products.",
     category:"ORGANIZATION MANAGEMENT",iconName:"coins",iconBg:"#E0F2FE",
     iconColor:"#0369A1",onOpen:handlers.openRewards});
-  if(roleActions.includes("volunteers.view")||(roleActions.includes("approvals.review")&&roleActions.includes("volunteers.applications.review")&&roleActions.includes("documents.files.view")))list.push({key:"volunteers",title:"Volunteers",shortLabel:"Volunteers",description:"Approved volunteer directory and independently protected application reviews.",category:"ORGANIZATION MANAGEMENT",iconName:"users",iconBg:"#DCFCE7",iconColor:"#166534",onOpen:handlers.openVolunteers});
   // CG-10 self identity: always accessible to a logged-in Foundation staff actor.
   // Backend /api/hr/me never returns anybody else's HR file, bank or salary.
   list.push({
