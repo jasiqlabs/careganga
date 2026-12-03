@@ -546,6 +546,8 @@ export function FoundationAdminNav({
   const router = useRouter();
   const pathname = usePathname();
   const resolvedActive = resolveActiveNavKey(pathname, active);
+  const detailRoute=pathname?.match(/^\/admin\/(beneficiaries|projects|tasks|activities|field-visits)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i);
+  const detailPageTitle=detailRoute?({"beneficiaries":"Beneficiary Details","projects":"Project Details","tasks":"Task Details","activities":"Activity Details","field-visits":"Field Visit Details"} as Record<string,string>)[detailRoute[1]]:undefined;
   const [, startTransition] = useTransition();
 
   // Search state
@@ -1352,7 +1354,7 @@ export function FoundationAdminNav({
 
           <div className="admin-topbar-title">
             <div className="topbar-heading-row">
-              <h1 title={titles[resolvedActive] || "Dashboard"}>{titles[resolvedActive] || "Dashboard"}</h1>
+              <h1 title={detailPageTitle || titles[resolvedActive] || "Dashboard"}>{detailPageTitle || titles[resolvedActive] || "Dashboard"}</h1>
               <span className="topbar-verified-pill" title="Verified Foundation Control Panel">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <polyline points="20 6 9 17 4 12" />

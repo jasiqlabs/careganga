@@ -367,7 +367,7 @@ export function NativeBeneficiariesWorkspace({token,onExpired,canManage,canLinkP
     {(canManageLifecycle||canRevoke)&&<>
      <Text style={labelStyle}>Reason for status or consent change</Text>
      <TextInput value={reason} onChangeText={setReason} maxLength={300}
-      style={{backgroundColor:"#F8FAFC",borderColor:"#CBD5E1",borderWidth:1,borderRadius:8,padding:12,minHeight:44,backgroundColor:theme.surface}}/>
+      style={{backgroundColor:theme.surface,borderColor:"#CBD5E1",borderWidth:1,borderRadius:8,padding:12,minHeight:44}}/>
      {canManageLifecycle&&!selected.consentRevoked&&<Button label={selected.lifecycle==="ACTIVE"?"Mark inactive":"Reactivate"}
       disabled={busy||reason.trim().length<3} outline onPress={()=>void lifecycle()}/>}
      {canRevoke&&!selected.consentRevoked&&<Button label="Record consent withdrawal"
