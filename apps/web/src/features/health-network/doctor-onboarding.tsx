@@ -5,6 +5,7 @@ import {DoctorProofUploader} from "./doctor-proof-uploader";
 import {DoctorCenterManagement} from "./doctor-center-management";
 import {ClinicianAccountLinkReviewer} from "./clinician-account-link";
 import {HealthSelect} from "./health-select";
+import styles from "./doctor-onboarding.module.css";
 
 type DoctorForm={fullName:string;registrationJurisdiction:string;
   registrationNumber:string;qualifications:string[];specialties:string[];
@@ -291,74 +292,96 @@ export function DoctorOnboarding({canManage,canVerify}:{canManage:boolean;canVer
         </form>
       </div>
     </section>}
-    {!inFocus&&<>
-    <div className="cg-hstats-grid" aria-label="Loaded doctor summary" aria-busy={loading}>
+    {!inFocus&&<div className={styles.compactStack}>
+    <div className={`cg-hstats-grid ${styles.kpiGrid}`} aria-label="Loaded doctor summary" aria-busy={loading}>
       <div className="cg-hstat-card cg-hstat-card--green">
-        <div className="cg-hstat-icon cg-hstat-icon--green"><Stethoscope size={19} aria-hidden="true"/></div>
+        <div className="cg-hstat-icon cg-hstat-icon--green"><Stethoscope size={18} aria-hidden="true"/></div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Loaded Doctors</span>
           <strong className="cg-hstat-value">{loading?"—":rows.length}</strong>
         </div>
       </div>
       <div className="cg-hstat-card cg-hstat-card--blue">
-        <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={19} aria-hidden="true"/></div>
+        <div className="cg-hstat-icon cg-hstat-icon--blue"><CheckCircle2 size={18} aria-hidden="true"/></div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Verified Doctors</span>
           <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="VERIFIED").length}</strong>
         </div>
       </div>
       <div className="cg-hstat-card cg-hstat-card--amber">
-        <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
+        <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={18} aria-hidden="true"/></div>
         <div className="cg-hstat-meta">
           <span className="cg-hstat-label">Pending Review</span>
           <strong className="cg-hstat-value">{loading?"—":rows.filter(r=>r.status==="PENDING").length}</strong>
         </div>
       </div>
     </div>
-    <section className="cg-hcard">
-      <div className="cg-hcard-header">
+    <section className={`cg-hcard ${styles.listCard}`}>
+      <div className={`cg-hcard-header ${styles.listHeader}`}>
         <h2>Registered professionals ({rows.length})</h2>
       </div>
-      <div className="cg-hcard-body">
+      <div className={`cg-hcard-body ${styles.filterBody}`}>
         <form onSubmit={e=>{e.preventDefault();applySearch(search,statusFilter);}}>
-          <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
-            <label className="cg14-field">Find a doctor<input type="search" maxLength={80} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, registration number or specialty"/></label>
-            <div className="cg14-field">Verification status
-              <HealthSelect ariaLabel="Verification status" value={statusFilter}
-                onChange={setStatusFilter}
-                options={[
-                  {value:"",label:"All statuses"},
-                  {value:"PENDING",label:"Pending"},
-                  {value:"VERIFIED",label:"Verified"},
-                  {value:"SUSPENDED",label:"Suspended"}
-                ]}/>
+          <div className={styles.filterRow}>
+            <div className={styles.filterSearch}>
+              <label className="cg14-field">Find a doctor<input type="search" maxLength={80} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name, registration number or specialty"/></label>
             </div>
-            <div className="toolbar" style={{gap:"8px"}}>
-              <button type="submit" className="cg14-btn-green" disabled={loading||paging||busy||unknown||editing!=="none"}>Search</button>
-              <button type="button" className="cg-hbtn-outline" disabled={loading||paging||busy||unknown||editing!=="none"} onClick={()=>{setSearch("");setStatusFilter("");applySearch("","");}}>Reset</button>
+            <div className={styles.filterStatus}>
+              <div className="cg14-field">Verification status
+                <HealthSelect ariaLabel="Verification status" value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={[
+                    {value:"",label:"All statuses"},
+                    {value:"PENDING",label:"Pending"},
+                    {value:"VERIFIED",label:"Verified"},
+                    {value:"SUSPENDED",label:"Suspended"}
+                  ]}/>
+              </div>
+            </div>
+            <div className={styles.filterActions}>
+              <button type="submit" className={`cg14-btn-green ${styles.compactActionBtn}`} disabled={loading||paging||busy||unknown||editing!=="none"}>Search</button>
+              <button type="button" className={`cg-hbtn-outline ${styles.compactActionBtn}`} disabled={loading||paging||busy||unknown||editing!=="none"} onClick={()=>{setSearch("");setStatusFilter("");applySearch("","");}}>Reset</button>
             </div>
           </div>
         </form>
         {!loading&&rows.length===0&&!error&&<p className="cg-module-empty" role="status">No matching doctor registrations.</p>}
       </div>
-      <div className="table-wrap"><table><thead><tr>
-        <th>Professional</th><th>Specialties</th><th>Verification</th><th>Action</th>
+      <div className={styles.tableWrap}><table className={styles.table}><thead><tr>
+        <th className={styles.colProf}>Professional</th>
+        <th className={styles.colSpec}>Specialties</th>
+        <th className={styles.colVer}>Verification</th>
+        <th className={styles.colAct}>Action</th>
       </tr></thead><tbody>
         {rows.map(r=><tr key={r.doctorRef}>
-          <td><strong>{r.name}</strong></td><td>{r.specialties.length?r.specialties.join(", "):"Not entered"}</td>
-          <td><span className={statusBadgeClass(r.status)}>{label(r.status)}</span></td><td>
-            <button type="button" className="cg-hbtn-outline" disabled={busy||unknown||detailLoading||editing!=="none"} onClick={()=>void show(r.doctorRef)}>
+          <td className={styles.colProf}><strong>{r.name}</strong></td>
+          <td className={styles.colSpec}>{r.specialties.length?r.specialties.join(", "):"Not entered"}</td>
+          <td className={styles.colVer}><span className={statusBadgeClass(r.status)}>{label(r.status)}</span></td>
+          <td className={styles.colAct}>
+            <button type="button" className={`cg-hbtn-outline ${styles.viewBtn}`} disabled={busy||unknown||detailLoading||editing!=="none"} onClick={()=>void show(r.doctorRef)}>
               View registration</button>
           </td>
         </tr>)}
       </tbody></table></div>
-      {more!==null&&<div className="cg-hcard-body"><button type="button" className="cg-hbtn-outline" disabled={paging||loading||busy||unknown||editing!=="none"}
+      <div className={styles.mobileCards}>
+        {rows.map(r=><div key={r.doctorRef} className={styles.mobileCard}>
+          <div className={styles.mobileCardTop}>
+            <strong>{r.name}</strong>
+            <span className={statusBadgeClass(r.status)}>{label(r.status)}</span>
+          </div>
+          <div className={styles.mobileCardSpec}>{r.specialties.length?r.specialties.join(", "):"Not entered"}</div>
+          <div>
+            <button type="button" className={`cg-hbtn-outline ${styles.viewBtn}`} disabled={busy||unknown||detailLoading||editing!=="none"} onClick={()=>void show(r.doctorRef)}>
+              View registration</button>
+          </div>
+        </div>)}
+      </div>
+      {more!==null&&<div className={`cg-hcard-body ${styles.filterBody}`}><button type="button" className="cg-hbtn-outline" disabled={paging||loading||busy||unknown||editing!=="none"}
         onClick={()=>{setPaging(true);void load(more).catch(err=>
           setError(err instanceof Error?err.message:"More records unavailable."))
           .finally(()=>setPaging(false));}}>
         {paging?"Loading more…":"Load more professionals"}</button></div>}
     </section>
-    </>}
+    </div>}
     {editing==="none"&&(detailLoading||selected)&&<section className="cg-hcard">
       <div className="cg-hcard-header">
         <div style={{display:"flex",alignItems:"center",gap:"10px",flexWrap:"wrap"}}>
