@@ -20663,6 +20663,45 @@ label.cg-hbtn-outline {
   gap: 8px;
 }
 
+.cg17-empty-center-box {
+  border: 1.5px dashed #CBD5E1;
+  background: #F8FAF9;
+  border-radius: 12px;
+  padding: 24px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.cg17-empty-center-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: #EAF7EE;
+  border: 1px solid #C3E6CB;
+  color: #0A5C2B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg17-empty-center-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.cg17-empty-center-text {
+  margin: 0;
+  max-width: 460px;
+  font-size: 0.8rem;
+  color: #4B5563;
+  line-height: 1.45;
+}
+
 .cg17-table-wrap {
   width: 100%;
   overflow-x: auto;

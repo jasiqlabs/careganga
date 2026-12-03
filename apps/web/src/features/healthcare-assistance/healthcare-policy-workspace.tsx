@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {Building2,CheckCircle2,Clock,HeartHandshake,RefreshCw,RotateCcw,SlidersHorizontal,Stethoscope,Table2} from "lucide-react";
-import {HealthcarePolicyApprovalPanel} from "./healthcare-policy-approval-panel";
+import {HealthcarePolicyApprovalCard,HealthcarePolicyReviewerInboxCard,useHealthcarePolicyApproval} from "./healthcare-policy-approval-panel";
 
 type Center={centerRef:string;name:string};
 type Doctor={doctorRef:string;name:string};
@@ -217,6 +217,12 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
  }
  const activePoliciesCount=policies.filter(p=>p.status==="ACTIVE"&&p.current).length;
  const pendingPoliciesCount=policies.filter(p=>p.status==="PENDING_APPROVAL").length;
+ const approvalState=useHealthcarePolicyApproval({
+  canReview,
+  canManage,
+  pendingPolicies:policies,
+  onChanged:async()=>{if(center)await refresh(center);}
+ });
  return <section className="cg17-policy-workspace" aria-label="Foundation healthcare support policies">
   <header className="cg17-page-header">
    <div className="cg17-page-header-left">
@@ -296,6 +302,13 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
       {loading&&<p role="status">Checking original center and policy source…</p>}
       {canView&&!loading&&centers.length===0&&<p className="cg-module-empty">
        No eligible approved healthcare centers are available.</p>}
+      {canView&&!loading&&centers.length>0&&!center&&<div className="cg17-empty-center-box">
+       <div className="cg17-empty-center-icon" aria-hidden="true">
+        <Building2 size={20} strokeWidth={2}/>
+       </div>
+       <h3 className="cg17-empty-center-title">No Healthcare Center Selected</h3>
+       <p className="cg17-empty-center-text">Choose an approved center from the dropdown above to view or configure its active contribution percentages and doctor-level policies.</p>
+      </div>}
       {uncertain&&<section className="cg17-tint-box" role="alert">
        <p>Last policy command may already have been committed. Do not submit a
         new request with different details.</p>
@@ -468,13 +481,11 @@ export function HealthcarePolicyWorkspace({canView,canManage,canReview}:Props){
       </table></div>}
      </div>
     </section>}
+    <HealthcarePolicyReviewerInboxCard state={approvalState}/>
    </div>
 
    <div className="cg17-side-col">
-    <HealthcarePolicyApprovalPanel canReview={canReview} canManage={canManage}
-     pendingPolicies={policies} onChanged={async()=>{
-      if(center)await refresh(center);
-     }}/>
+    <HealthcarePolicyApprovalCard state={approvalState}/>
    </div>
   </div>
  </section>;
