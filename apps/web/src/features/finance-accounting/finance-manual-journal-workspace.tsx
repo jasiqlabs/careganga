@@ -1,6 +1,6 @@
 "use client";
 import {AdminDataTable} from "../../shared/admin-data-table";
-import {FormEvent,useCallback,useEffect,useMemo,useState} from "react";
+import {FormEvent,useCallback,useEffect,useMemo,useRef,useState} from "react";
 
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
 type Option={accountRef:string;name:string;code:string;branchRef:string|null;
@@ -30,14 +30,16 @@ async function issueText(res:Response):Promise<Problem>{
   field:known&&typeof body.field==="string"?body.field:null};
 }
 const emptyLine=():DraftLine=>({accountRef:"",debit:"",credit:""});
-export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdated}:{
- years:readonly Year[];canPost:boolean;canReverse:boolean;onUpdated:()=>void
+export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdated,compact=false}:{
+ years:readonly Year[];canPost:boolean;canReverse:boolean;onUpdated:()=>void;compact?:boolean
 }){
  const [items,setItems]=useState<LedgerRow[]>([]);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [info,setInfo]=useState("");
  const [editing,setEditing]=useState(false);
+ const [step,setStep]=useState(0),[entryMode,setEntryMode]=useState<"simple"|"advanced">("simple"),[direction,setDirection]=useState<"debit"|"credit">("debit"),[amount,setAmount]=useState("");
+ const postingLock=useRef(false);
  const [year,setYear]=useState("");
  const [date,setDate]=useState("");
  const [description,setDescription]=useState("");
@@ -91,7 +93,7 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
     "Cannot load journal records. Check your connection and retry.");}
   finally{setLoading(false);}
  },[]);
- useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{if(!compact)void refresh();},[refresh,compact]);
  useEffect(()=>{
   if(!editing||!canPost)return;
   let active=true;
@@ -118,7 +120,7 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
  const choices=useMemo(()=>[...options,...Object.values(remembered)
   .filter(x=>!options.some(o=>o.accountRef===x.accountRef))],[options,remembered]);
  function start(){
-  setEditing(true);setInfo("");setProblem(null);setPending(null);setConfirmedMissing(false);
+  setStep(0);setEntryMode("simple");setDirection("debit");setAmount("");setEditing(true);setInfo("");setProblem(null);setPending(null);setConfirmedMissing(false);
   setYear("");setDate("");setDescription("");setLines([emptyLine(),emptyLine()]);
   setSearch("");setOptions([]);setRemembered({});
  }
@@ -137,7 +139,7 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
    lines:lines.map(l=>({...l})),...(version?{branchVersion:version}:{})};
  }
  async function submitOriginal(action:Pending){
-  setBusy(true);setProblem(null);setConfirmedMissing(false);
+  if(postingLock.current)return;postingLock.current=true;setBusy(true);setProblem(null);setConfirmedMissing(false);
   try{
    const res=await fetch(endpoint+"/manual-journals",{method:"POST",
     headers:{"Content-Type":"application/json"},
@@ -153,11 +155,11 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
     throw Error("UNKNOWN");
    setEditing(false);setPending(null);
    setInfo("Balanced journal posted successfully. This is a journal, not a verified payment.");
-   await refresh();onUpdated();
+   if(!compact)await refresh();onUpdated();
   }catch{
    setPending(action);setProblem({message:
     "The save result could not be confirmed. Check the original request before trying again.",field:null});
-  }finally{setBusy(false);}
+  }finally{postingLock.current=false;setBusy(false);}
  }
  async function applyCorrection(command:{journalRef:string;requestKey:string;
   body:Record<string,unknown>}){
@@ -197,8 +199,14 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
   }catch(e){setError(e instanceof Error?e.message:"Original correction status unavailable.");}
   finally{setBusy(false);}
  }
+ function minor(v:string){if(v==="")return 0n;if(!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(v))return null;const [r,p=""]=v.split(".");return BigInt(r)*100n+BigInt((p+"00").slice(0,2));}
+ const totals=lines.reduce((t,l)=>{const d=minor(l.debit),cr=minor(l.credit);return {debit:t.debit+(d??0n),credit:t.credit+(cr??0n),valid:t.valid&&d!==null&&cr!==null&&((d??0n)>0n)!==((cr??0n)>0n)&&Boolean(l.accountRef)};},{debit:0n,credit:0n,valid:true});
+ const balanced=totals.valid&&totals.debit>0n&&totals.debit===totals.credit&&totals.debit<=99999999999999n;
+ const yearChoice=years.find(y=>y.yearRef===year&&y.status==="OPEN");
+ const validDate=Boolean(yearChoice&&date&&date>=yearChoice.startOn&&date<=yearChoice.endOn);
+ function nextStep(){setProblem(null);if(step===0){if(entryMode==="simple"){const m=minor(amount);if(m===null||m<=0n){setProblem({message:"Enter a positive INR amount with up to two decimal places.",field:null});return;}setLines(old=>[{accountRef:old[0]?.accountRef??"",debit:direction==="debit"?amount:"",credit:direction==="credit"?amount:""},{accountRef:old[1]?.accountRef??"",debit:direction==="credit"?amount:"",credit:direction==="debit"?amount:""}]);}setStep(1);return;}if(!balanced){setProblem({message:"Choose the accounts and ensure the debit and credit totals match.",field:"lines"});return;}setStep(2);}
  function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy||pending||!canPost)return;
+  e.preventDefault();if(busy||pending||!canPost)return;if(step!==2){nextStep();return;}if(!balanced||!validDate||description.trim().length<3){setProblem({message:"Check the balanced lines, open financial year, posting date and description.",field:null});return;}
   void submitOriginal({requestKey:crypto.randomUUID(),body:body()});
  }
  async function check(){
@@ -220,19 +228,19 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
    setProblem({message:"The original result is not available. Check again before retrying.",field:null});
   }finally{setBusy(false);}
  }
- return <div className="cg-fin-manual cg-journal-reference">
-  <header className="cg-fin-toolbar"><div><h2>General Journal Entries</h2>
+ return <div className={compact?"cg-journal-trigger":"cg-fin-manual cg-journal-reference"}>
+  {compact?<button type="button" className="primary" disabled={!canPost||!years.some(y=>y.status==="OPEN")} onClick={start}>+ Add Ledger Entry</button>:<header className="cg-fin-toolbar"><div><h2>General Journal Entries</h2>
    <p>Only immutable posted journals are shown. Posting an entry does not confirm a payment.</p></div>
    <div className="cg-fin-toolbar-actions">
     <button type="button" onClick={()=>void refresh()} disabled={loading}>Refresh</button>
     {canPost&&<button className="primary" type="button" onClick={start}>+ New Journal</button>}
    </div>
-  </header>
+  </header>}
   {info&&<p role="status" className="cg-fin-success">{info}</p>}
-  {error&&<div role="alert" className="cg-fin-notice"><p>{error}</p>
+  {!compact&&error&&<div role="alert" className="cg-fin-notice"><p>{error}</p>
    <button type="button" onClick={()=>void refresh()}>Try again</button></div>}
-  {loading&&<p role="status" className="cg-fin-empty">Loading actual journal entries…</p>}
-  {!loading&&!error&&<div className="cg-fin-table-wrap">
+  {!compact&&loading&&<p role="status" className="cg-fin-empty">Loading actual journal entries…</p>}
+  {!compact&&!loading&&!error&&<div className="cg-fin-table-wrap">
    <AdminDataTable label="Manual journal register" empty={!items.length} emptyMessage="No manual journals have been posted."><thead><tr><th>Posting Date</th>
     <th>Journal Description</th><th>Financial Year</th><th>Total Debits / Credits</th>
     <th>Status</th>{canCorrect&&<th>Correction</th>}</tr></thead><tbody>
@@ -294,14 +302,15 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
   </div>}
   {editing&&<div className="drawer-backdrop" role="presentation">
    <section role="dialog" aria-modal="true" aria-labelledby="cg-journal-title"
-    className="role-drawer cg-fin-drawer">
+    className="role-drawer cg-fin-drawer cg-ledger-entry-drawer">
     <div className="cg-fin-drawer-header"><div>
-     <p>Finance Management / Journal</p><h2 id="cg-journal-title">New General Journal</h2>
+     <h2 id="cg-journal-title">Add Ledger Entry</h2><p>Record a balanced journal in three steps</p>
     </div><button type="button" disabled={busy||Boolean(pending)}
       onClick={()=>setEditing(false)} aria-label="Close journal form">×</button></div>
-    <p className="cg-fin-description">Enter two or more balanced debit and credit lines.
-     This posts to the ledger but does not mark a voucher, bill or payment approved.</p>
-    <form className="cg-fin-form" onSubmit={submit}>
+    <div className="cg-ledger-stepper" aria-label="Ledger entry steps">{["Amount","Allocation","References"].map((label,i)=><div key={label} aria-current={step===i?"step":undefined} data-done={i<step}><b>{i+1}</b><span>{label}</span></div>)}</div>
+    <form className="cg-fin-form cg-ledger-step-form" onSubmit={submit}><fieldset disabled={busy||Boolean(pending)} className="cg-ledger-step-fields">
+    {step===0&&<><label className="cg-fin-field">Entry type</label><div className="cg-ledger-direction" role="group" aria-label="Entry direction">{(["debit","credit"] as const).map(v=><button type="button" key={v} aria-pressed={entryMode==="simple"&&direction===v} onClick={()=>{setEntryMode("simple");setDirection(v);}}><strong>{v==="debit"?"Debit":"Credit"}</strong><small>{v==="debit"?"Debit primary account":"Credit primary account"}</small></button>)}</div><label className="cg-fin-field">Amount (₹) *<input inputMode="decimal" maxLength={16} value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00" disabled={entryMode==="advanced"}/></label><label className="cg-fin-field"><span><input type="checkbox" checked={entryMode==="advanced"} onChange={e=>{setEntryMode(e.target.checked?"advanced":"simple");if(e.target.checked)setLines([emptyLine(),emptyLine()]);}}/> Advanced multi-line journal</span></label><p className="cg-fin-help">Every entry requires balanced debit and credit accounts. This is not verified payment evidence.</p></>}
+    {step===2&&<>
      <label className="cg-fin-field">Open financial year *
       <select required value={year} onChange={e=>{setYear(e.target.value);setProblem(null);}}>
        <option value="">Choose a financial year</option>
@@ -317,7 +326,8 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
        placeholder="Describe the business reason for this entry"
        onChange={e=>{setDescription(e.target.value);setProblem(null);}}/>
      </label>
-     <label className="cg-fin-field">Find permitted accounts
+     <div className="cg-ledger-confirm"><strong>Review amount</strong><span>Debit {money(totals.debit.toString())}</span><span>Credit {money(totals.credit.toString())}</span><p>Posting is permanent. Use protected correction for later changes.</p></div></>}
+     {step===1&&<><label className="cg-fin-field">Find permitted accounts
       <input type="search" maxLength={80} value={search} placeholder="Search account name or business code"
        onChange={e=>setSearch(e.target.value)}/>
      </label>
@@ -326,8 +336,8 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
      {searchError&&<div className="cg-fin-notice" role="alert"><p>{searchError}</p>
       <button type="button" onClick={()=>setSearchRetry(v=>v+1)}>Retry account search</button></div>}
      {lines.map((row,index)=><div className="cg-fin-journal-line" key={index}>
-       <div className="cg-fin-journal-line-head"><strong>Journal line {index+1}</strong>
-        {lines.length>2&&<button type="button" disabled={busy||Boolean(pending)}
+       <div className="cg-fin-journal-line-head"><strong>{entryMode==="simple"?(index===0?"Primary account":"Offset account"):"Journal line "+(index+1)}</strong>
+        {entryMode==="advanced"&&lines.length>2&&<button type="button" disabled={busy||Boolean(pending)}
          onClick={()=>setLines(old=>old.filter((_,i)=>i!==index))}>Remove line</button>}</div>
        <label className="cg-fin-field">Account *
         <select required value={row.accountRef}
@@ -340,16 +350,16 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
        <div className="cg-fin-journal-amounts">
         <label className="cg-fin-field">Debit (₹)
          <input type="text" inputMode="decimal" maxLength={16} value={row.debit}
-          placeholder="0.00" onChange={e=>updateLine(index,"debit",e.target.value)}/>
+          readOnly={entryMode==="simple"} placeholder="0.00" onChange={e=>updateLine(index,"debit",e.target.value)}/>
         </label>
         <label className="cg-fin-field">Credit (₹)
          <input type="text" inputMode="decimal" maxLength={16} value={row.credit}
-          placeholder="0.00" onChange={e=>updateLine(index,"credit",e.target.value)}/>
+          readOnly={entryMode==="simple"} placeholder="0.00" onChange={e=>updateLine(index,"credit",e.target.value)}/>
         </label>
        </div>
       </div>)}
-     {lines.length<40&&<button type="button" disabled={busy||Boolean(pending)}
-       onClick={()=>setLines(prev=>[...prev,emptyLine()])}>+ Add journal line</button>}
+     {entryMode==="advanced"&&lines.length<40&&<button type="button" disabled={busy||Boolean(pending)}
+       onClick={()=>setLines(prev=>[...prev,emptyLine()])}>+ Add journal line</button>}<div className="cg-ledger-confirm"><span>Debit {money(totals.debit.toString())}</span><span>Credit {money(totals.credit.toString())}</span><strong>{balanced?"Balanced":"Select accounts and balance amounts"}</strong></div></>}</fieldset>
      {problem&&<div className="cg-fin-notice" role="alert"><p>{problem.message}</p>
        {problem.field==="lines"&&<p>Review each debit/credit line and ensure the two totals match.</p>}</div>}
      {pending&&<div className="cg-fin-pending" role="status">
@@ -359,10 +369,8 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
         onClick={()=>void submitOriginal(pending)}>Retry same request</button>}
      </div>}
      <div className="cg-fin-form-actions">
-      <button type="button" disabled={busy||Boolean(pending)}
-       onClick={()=>setEditing(false)}>Cancel</button>
-      <button className="primary" type="submit" disabled={busy||Boolean(pending)||
-        !years.some(y=>y.status==="OPEN")}>{busy?"Saving…":"Post Balanced Journal"}</button>
+      <span>Step {step+1} of 3</span><button type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(step>0){setStep(s=>s-1);setProblem(null);}else setEditing(false);}}>{step>0?"Back":"Cancel"}</button>
+      {step<2?<button className="primary" type="button" disabled={busy||Boolean(pending)} onClick={nextStep}>Next →</button>:<button className="primary" type="submit" disabled={busy||Boolean(pending)||!balanced||!validDate||description.trim().length<3}>{busy?"Saving…":"Post Balanced Journal"}</button>}
      </div>
     </form>
    </section>
