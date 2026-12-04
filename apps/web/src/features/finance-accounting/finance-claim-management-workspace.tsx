@@ -21,7 +21,7 @@ async function failure(res:Response):Promise<string>{
 }
 const money=(x:string)=>{try{if(!/^-?\d+$/.test(x))throw Error("Invalid amount");let n=BigInt(x);return "₹"+(n/100n).toLocaleString("en-IN")+
  "."+(n%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}};
-export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,dedicatedRoutes=false,canCreate=false}:{allowanceMode?:boolean;initialRef?:string;dedicatedRoutes?:boolean;canCreate?:boolean}={}){
+export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,dedicatedRoutes=false,canCreate=false,refreshToken=0}:{allowanceMode?:boolean;initialRef?:string;dedicatedRoutes?:boolean;canCreate?:boolean;refreshToken?:number}={}){
  const router=useRouter();
  const [month,setMonth]=useState(()=>allowanceMode?"":new Date(Date.now()+19800000).toISOString().slice(0,7));
  const [category,setCategory]=useState("");
@@ -61,7 +61,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
   }catch(e){if(current===generation.current){setClaims([]);setNext(null);setError(e instanceof Error?e.message:
    "The reimbursement register is unavailable.");}}
   finally{if(current===generation.current)setLoading(false);}
- },[offset,statusFilter,appliedQuery,source,month,category,initialRef]);
+ },[offset,statusFilter,appliedQuery,source,month,category,initialRef,refreshToken]);
  useEffect(()=>{void refresh();return()=>{generation.current++;};},[refresh]);
  useEffect(()=>()=>{detailGeneration.current++;},[]);
  useEffect(()=>{
@@ -82,7 +82,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
      "Original reimbursement totals are unavailable.");}}
   })();
   return()=>{active=false;};
- },[dashboardTick,source,month,initialRef]);
+ },[dashboardTick,refreshToken,source,month,initialRef]);
 
  function closeDetail(){detailGeneration.current++;setFocused(null);setVouchers([]);setSelection("");setDetailLoading(false);setDetailError("");}
  async function open(c:Claim,fromDetailLoad=false){
