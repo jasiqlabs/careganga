@@ -450,3 +450,11 @@
 @media(max-width:1150px){.shell > .workspace .cg-accounts-reference .cg-account-analysis{grid-template-columns:repeat(2,minmax(0,1fr))}.shell > .workspace .cg-reference-reports[data-view=general-ledger] .cg-reference-report-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:820px){.shell > .workspace .cg-accounts-reference .cg-accounts-layout{grid-template-columns:minmax(0,1fr)}.cg-approval-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:550px){.shell > .workspace .cg-reference-reports[data-view=general-ledger] .cg-reference-report-filters,.shell > .workspace .cg-accounts-reference .cg-account-analysis{grid-template-columns:minmax(0,1fr)}.cg-approval-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.cg-review-options{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep finance dialogs above the sticky app header. */
+.drawer-backdrop:has(.cg-approval-drawer),.drawer-backdrop:has(.cg-account-editor){z-index:1200}
+.cg-ledger-apply{grid-column:3/-1;justify-content:flex-end}
+.shell > .workspace .cg-ledger-analysis{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1150px){.shell > .workspace .cg-ledger-analysis{grid-template-columns:repeat(3,minmax(0,1fr))}.cg-ledger-apply{grid-column:1/-1}}
+@media(max-width:820px){.shell > .workspace .cg-ledger-analysis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.shell > .workspace .cg-ledger-analysis{grid-template-columns:minmax(0,1fr)}}
