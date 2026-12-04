@@ -555,8 +555,13 @@ export function NativeVolunteerSelf({ onExit }: { onExit: () => void }) {
         );
 
         if (!intent.cleanVerified) {
+          if (intent.status === "STORAGE_UNAVAILABLE") {
+            throw Error(
+              "Document storage is not configured on the backend (STORAGE_UNAVAILABLE). Set CG19_STORAGE_PROVIDER on the server."
+            );
+          }
           if (intent.status !== "UPLOAD_READY" || !intent.uploadUrl || !intent.uploadHeaders) {
-            throw Error("Document upload is not ready. Retry submission.");
+            throw Error(`Document upload is not ready (${intent.status}). Retry submission.`);
           }
           const upload = await fetch(intent.uploadUrl, {
             method: "PUT",
