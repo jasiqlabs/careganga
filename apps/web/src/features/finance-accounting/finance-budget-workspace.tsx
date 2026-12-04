@@ -118,17 +118,12 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
  async function open(ref:string){
   setBusy(true);setError("");setNotice("");
   try{
-   const [d,e]=await Promise.all([
-    fetch("/api/finance/budgets/"+ref,{cache:"no-store"}),
-    fetch("/api/finance/budgets/"+ref+"/eligible-expenses",{cache:"no-store"})]);
+   const d=await fetch("/api/finance/budgets/"+ref,{cache:"no-store"});
    if(!d.ok)throw Error(await failure(d));
    const info=await d.json() as Detail;
    if(!info.budgetNumber)throw Error("The original budget could not be confirmed.");
    setSelected(info);setStage(0);setEditorOpen(true);
-   if(e.ok){
-    const eligible=await e.json() as {expenses?:Expense[]};
-    setExpenses(eligible.expenses??[]);
-   }else setExpenses([]);
+   setExpenses([]);
    setExpenseRef("");
    if(["DRAFT","RETURNED"].includes(info.status)){
     const branch=branches.find(x=>x.branchRef===info.branchRef);
@@ -145,6 +140,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
   finally{setBusy(false);}
  }
  useEffect(()=>{if(initialRef&&optionsReady)void open(initialRef);},[initialRef,optionsReady]);
+ useEffect(()=>{if(!canManage||selected?.status!=="APPROVED"||eventKind!=="UTILIZE")return;let live=true;setExpenses([]);void(async()=>{try{const r=await fetch("/api/finance/budgets/"+selected.budgetRef+"/eligible-expenses",{cache:"no-store"});if(!r.ok)throw Error(await failure(r));const data=await r.json() as {expenses?:Expense[]};if(live)setExpenses(data.expenses??[]);}catch(e){if(live)setError(e instanceof Error?e.message:"Eligible expenses unavailable.");}})();return()=>{live=false;};},[canManage,selected?.budgetRef,selected?.status,selected?.version,eventKind]);
  async function execute(path:string,method:"POST"|"PATCH",content:Record<string,unknown>){
   if(busy||pending)return;
   const key=crypto.randomUUID();
@@ -244,17 +240,17 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
    <article className="cg-fin-voucher-chart"><h4>Budget by Department</h4>{overview.departmentTotals?.length?overview.departmentTotals.map((x,i)=><div key={i}><strong>{x.label}</strong><p>{currency(x.ceilingMinor)} approved · {currency(x.utilizedMinor)} utilized</p><progress aria-label={x.label+" utilization"} value={Math.max(0,Math.min(100,budgetUtilization(x.utilizedMinor,x.ceilingMinor)??0))} max={100}/></div>):<p>No approved department budgets in this selection.</p>}<p className="cg-fin-help">Based on the current project-to-department mapping; unmapped budgets remain separate.</p></article>
 </div>   <p className="cg-fin-help">{overview.explanation} Overview reflects year, branch, project, category and amount filters; search and status refine the register only.</p>
 </>}</>}
-  {canManage&&editorOpen&&<section className="cg-fin-card cg-budget-editor">
+  {editorOpen&&(canManage||selected)&&<section className="cg-fin-card cg-budget-editor">
    <div className="cg-fin-toolbar"><h3>{selected?selected.budgetNumber:"Create Budget"}</h3>
-    <button type="button" disabled={busy||Boolean(pending)}
-     onClick={()=>{setSelected(null);setForm(clean());setStage(0);setError("");}}>
-     New budget</button></div>
-   <div className="cg-fin-toolbar-actions">
+    {canManage&&<button type="button" disabled={busy||Boolean(pending)}
+     onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/budgets/new");else{setSelected(null);setForm(clean());setStage(0);setError("");}}}>
+     New budget</button>}</div>
+   {canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<div className="cg-fin-toolbar-actions">
     {["Budget Information","Fund Allocation","Notes","Review & Submit"].map((name,i)=>
      <button type="button" key={name} aria-current={stage===i?"step":undefined}
       onClick={()=>setStage(i)}>{i+1}. {name}</button>)}
-   </div>
-   {(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<>
+   </div>}
+   {canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<>
     {stage===0&&<div className="cg-fin-form cg-budget-stage" data-stage="0">
      <label className="cg-fin-field">Budget name
       <input maxLength={160} value={form.budgetName} onChange={e=>update("budgetName",e.target.value)}/></label>
@@ -324,10 +320,10 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
     </div>}
     <div className="cg-fin-form-actions"><button type="button" disabled={busy||Boolean(pending)||stage===0} onClick={()=>setStage(v=>Math.max(0,v-1))}>Previous</button>{stage<3&&<button className="primary" type="button" disabled={busy||Boolean(pending)} onClick={()=>setStage(v=>Math.min(3,v+1))}>Next: {["Budget Information","Fund Allocation","Notes","Review & Submit"][stage+1]}</button>}</div>
    </>}
-   {selected?.status==="SUBMITTED"&&<button type="button" disabled={busy||Boolean(pending)}
+   {canManage&&selected?.status==="SUBMITTED"&&<button type="button" disabled={busy||Boolean(pending)}
     onClick={()=>void execute(selected.budgetRef+"/reconcile","POST",{})}>
     Confirm original protected reviewer outcome</button>}
-   {selected?.status==="APPROVED"&&<div className="cg-fin-form">
+   {canManage&&selected?.status==="APPROVED"&&<div className="cg-fin-form">
     <h4>Actual budget movements</h4>
     <label className="cg-fin-field">Movement type
      <select value={eventKind} onChange={e=>setEventKind(e.target.value)}>
@@ -359,7 +355,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
     <p className="cg-fin-help">Utilization requires an actual posted and matching expense voucher.
      Approval and commitments do not transfer bank funds.</p>
    </div>}
-   {selected?.status==="APPROVED"&&<div className="cg-fin-toolbar-actions">
+   {canManage&&selected?.status==="APPROVED"&&<div className="cg-fin-toolbar-actions">
     <button type="button" disabled={busy||Boolean(pending)}
      onClick={()=>void execute(selected.budgetRef+"/archive","POST",
       {expectedVersion:selected.version})}>Archive approved budget (retain history)</button>
