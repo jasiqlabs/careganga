@@ -1,4 +1,5 @@
 "use client";
+import {ledgerEntryTotals,ledgerSimpleLines} from "../../../../../packages/api-contracts/src/finance-ledger-entry-preview";
 import {AdminDataTable} from "../../shared/admin-data-table";
 import {FormEvent,useCallback,useEffect,useMemo,useRef,useState} from "react";
 
@@ -199,12 +200,11 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
   }catch(e){setError(e instanceof Error?e.message:"Original correction status unavailable.");}
   finally{setBusy(false);}
  }
- function minor(v:string){if(v==="")return 0n;if(!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(v))return null;const [r,p=""]=v.split(".");return BigInt(r)*100n+BigInt((p+"00").slice(0,2));}
- const totals=lines.reduce((t,l)=>{const d=minor(l.debit),cr=minor(l.credit);return {debit:t.debit+(d??0n),credit:t.credit+(cr??0n),valid:t.valid&&d!==null&&cr!==null&&((d??0n)>0n)!==((cr??0n)>0n)&&Boolean(l.accountRef)};},{debit:0n,credit:0n,valid:true});
- const balanced=totals.valid&&totals.debit>0n&&totals.debit===totals.credit&&totals.debit<=99999999999999n;
+ const totals=ledgerEntryTotals(lines);
+ const balanced=totals.balanced;
  const yearChoice=years.find(y=>y.yearRef===year&&y.status==="OPEN");
  const validDate=Boolean(yearChoice&&date&&date>=yearChoice.startOn&&date<=yearChoice.endOn);
- function nextStep(){setProblem(null);if(step===0){if(entryMode==="simple"){const m=minor(amount);if(m===null||m<=0n){setProblem({message:"Enter a positive INR amount with up to two decimal places.",field:null});return;}setLines(old=>[{accountRef:old[0]?.accountRef??"",debit:direction==="debit"?amount:"",credit:direction==="credit"?amount:""},{accountRef:old[1]?.accountRef??"",debit:direction==="credit"?amount:"",credit:direction==="debit"?amount:""}]);}setStep(1);return;}if(!balanced){setProblem({message:"Choose the accounts and ensure the debit and credit totals match.",field:"lines"});return;}setStep(2);}
+ function nextStep(){setProblem(null);if(step===0){if(entryMode==="simple"){const next=ledgerSimpleLines(amount,direction,lines.map(l=>l.accountRef));if(!next){setProblem({message:"Enter a positive INR amount with up to two decimal places.",field:null});return;}setLines(next);}setStep(1);return;}if(!balanced){setProblem({message:"Choose the accounts and ensure the debit and credit totals match.",field:"lines"});return;}setStep(2);}
  function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy||pending||!canPost)return;if(step!==2){nextStep();return;}if(!balanced||!validDate||description.trim().length<3){setProblem({message:"Check the balanced lines, open financial year, posting date and description.",field:null});return;}
   void submitOriginal({requestKey:crypto.randomUUID(),body:body()});
