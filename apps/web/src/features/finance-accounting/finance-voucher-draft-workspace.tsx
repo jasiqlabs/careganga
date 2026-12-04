@@ -1,6 +1,7 @@
 "use client";
 import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
+import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {useRouter} from "next/navigation";
 import {FinanceVoucherSubmissionTools,type VoucherWorkflowRow} from "./finance-voucher-submission-tools";
 import {FinanceVoucherPaymentTools} from "./finance-voucher-payment-tools";
@@ -49,11 +50,13 @@ const item=():Item=>({description:"",quantity:"1",unitRate:"",unit:""});
 const initial=()=>({type:"EXPENSE",financialYearRef:"",branchRef:"",projectRef:"",
  postingDate:"",payeeName:"",purpose:"",paymentAccountRef:"",
  debitAccountRef:"",creditAccountRef:"",expenseClaimRef:"",expenseClaimVersion:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
-export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,initialCreate=false,dedicatedRoutes=false,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false,canViewBudget=false}:{
+export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,initialCreate=false,dedicatedRoutes=false,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false,canViewBudget=false,canReview=false}:{
  years:readonly Year[];branches:readonly Branch[];initialOptions?:{projects?:ProjectChoice[];expenseGroups?:{ref:string;label:string;code?:string;parentRef?:string|null}[];employee?:VoucherEmployee|null;creatorName?:string};initialCreate?:boolean;dedicatedRoutes?:boolean;canManage:boolean;canLinkClaims?:boolean;
- canViewEvidence?:boolean;canUploadEvidence?:boolean;canPost?:boolean;canVerifyPayment?:boolean;canViewBudget?:boolean
+ canViewEvidence?:boolean;canUploadEvidence?:boolean;canPost?:boolean;canVerifyPayment?:boolean;canViewBudget?:boolean;canReview?:boolean
 }){
  const [data,setData]=useState<Voucher[]>([]);
+ const [focused,setFocused]=useState<Voucher|null>(null),[actionLocked,setActionLocked]=useState(false);
+ const [reviewComplete,setReviewComplete]=useState(false);
  const [offset,setOffset]=useState(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
  const [typeFilter,setTypeFilter]=useState("ALL");
@@ -327,7 +330,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
  }
  const statusCounts:Record<string,number|undefined>={ALL:totals?.total,DRAFT:totals?.draft,SUBMITTED:totals?.pending,APPROVED:totals?.approvedOnly,RETURNED:totals?.returned,REJECTED:totals?.rejected,PAYMENT_REQUESTED:totals?.paymentRequested,PAID_VERIFIED:totals?.paidOnly,POSTED:totals?.posted};
  return <section className="cg-fin-manual cg-fin-voucher-workspace">
-  {!editing&&saved&&submitNext&&<div className="cg-fin-card"><h2>Submit {saved.voucherNumber} for Approval</h2><p>Draft saved. Upload or select verified evidence to submit through the existing approval workflow.</p><FinanceVoucherSubmissionTools voucher={saved} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} onUpdated={()=>{setSubmitNext(false);setSaved(null);router.push("/admin/finance/vouchers");}}/><Link href="/admin/finance/vouchers">Back to vouchers</Link></div>}
+  {!editing&&saved&&submitNext&&<div className="cg-approval-page"><header className="cg-approval-heading"><div><small>Voucher Entry & Approval / Submit</small><h1>{reviewComplete?"Voucher submitted":"Submit for Approval"}</h1><p>{saved.voucherNumber} · {form.payeeName}</p></div><button type="button" disabled={actionLocked} onClick={()=>router.push("/admin/finance/vouchers")}>Back to Vouchers</button></header><div className="cg-approval-grid"><div>{reviewComplete?<section className="cg-approval-next"><h2>Submitted successfully</h2><p>Your voucher is awaiting an authorized reviewer. No payment or posting has occurred.</p>{canReview&&<Link href="/admin/finance/voucher-approvals">Open approval queue</Link>} <Link href="/admin/finance/vouchers">Return to vouchers</Link></section>:<FinanceVoucherSubmissionTools voucher={saved} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} onLockChange={setActionLocked} onUpdated={()=>{setReviewComplete(true);setDashboardRevision(n=>n+1);}}/>}</div><aside className="cg-approval-summary"><h3>Voucher summary</h3><AdminStatus tone={reviewComplete?"info":"warning"}>{reviewComplete?"Pending approval":"Draft saved"}</AdminStatus><dl>{[["Voucher",saved.voucherNumber],["Payee",form.payeeName],["Type",form.type],["Date",form.postingDate],["Total",preview.total===null?"—":money(String(preview.total))]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><h3>What happens next?</h3><p>Verify evidence, submit, then an independent reviewer decides. Payment verification and ledger posting remain separate.</p></aside></div></div>}
   {initialCreate&&!editing&&!submitNext&&<div className="cg-fin-card"><h2>Voucher draft saved</h2><p role="status">{success}</p>{saved&&<Link href={"/admin/finance/vouchers/"+encodeURIComponent(saved.voucherRef)}>View voucher</Link>} <Link href="/admin/finance/vouchers">Back to vouchers</Link></div>}
   {!initialCreate&&<div className="cg-fin-reference-register" hidden={editing||submitNext}>
   <div className="cg-fin-toolbar"><div><h1>Voucher Management Dashboard</h1>
@@ -336,6 +339,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
     <button type="button" disabled={loading} onClick={()=>{setDashboardRevision(n=>n+1);void refresh();}}>Refresh</button>
     {canManage&&(dedicatedRoutes?<Link className="primary cg-fin-create-link" href="/admin/finance/vouchers/new">+ Create New Voucher</Link>:<button className="primary" onClick={start} type="button">+ Create New Voucher</button>)}
    </div></div>
+  {canReview&&<div className="cg-approval-queue-link"><span><strong>Review vouchers</strong><small>Open the authorized approval queue to approve, return or reject submissions.</small></span><Link className="primary cg-fin-create-link" href="/admin/finance/voucher-approvals">Open Approval Queue</Link></div>}
   <FinanceVoucherDashboard onTotals={setTotals} refreshKey={dashboardRevision} onRefresh={()=>{setDashboardRevision(n=>n+1);void refresh();}}/>
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setSearch(searchInput.trim());}}>
    <label className="cg-fin-field">Branch<select value={registerFilters.branchRef} onChange={e=>filterRegister("branchRef",e.target.value)}><option value="">All permitted branches</option>{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label>
@@ -353,44 +357,28 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
   {loadingDraft&&<p role="status" className="cg-fin-empty cg-module-loading">Opening the latest voucher revision…</p>}
   {loading&&<p role="status" className="cg-fin-empty cg-module-loading">Loading real voucher drafts…</p>}
   {!loading&&!error&&<div className="cg-fin-table-wrap">
-   <table className="cg-fin-table"><thead><tr>
+   <AdminDataTable label="Voucher register" empty={!data.length} emptyMessage="No vouchers match the selected filters."><thead><tr>
     <th><input aria-label="Select displayed vouchers" type="checkbox" checked={data.length>0&&data.every(v=>selectedRows.includes(v.voucherRef))} onChange={e=>setSelectedRows(e.target.checked?data.map(v=>v.voucherRef):[])}/></th><th>#</th><th>Voucher No.</th><th>Date</th><th>Type</th><th>Vendor / Payee</th>
     <th>Expense Category</th><th>Project / Campaign</th><th>Amount (₹)</th><th>Status</th><th>Created By</th>{(canManage||canVerifyPayment||canPost)&&<th>Action</th>}</tr></thead>
     <tbody>{data.map((v,i)=><tr key={v.voucherRef}><td><input type="checkbox" aria-label={"Select "+v.voucherNumber} checked={selectedRows.includes(v.voucherRef)} onChange={e=>setSelectedRows(old=>e.target.checked?[...old,v.voucherRef]:old.filter(x=>x!==v.voucherRef))}/></td><td>{offset+i+1}</td>
      <td>{dedicatedRoutes?<Link prefetch={false} href={"/admin/finance/vouchers/"+encodeURIComponent(v.voucherRef)}>{v.voucherNumber}</Link>:<strong>{v.voucherNumber}</strong>}</td><td>{v.postingDate}</td><td>{v.type==="GENERAL"?"Journal":v.type}</td><td title={v.purpose}>{v.payeeName}</td><td>{v.expenseCategory??"—"}</td><td>{v.projectLabel??"—"}</td>
      <td className="cg-fin-money">{money(v.totalMinor)}</td>
-     <td><span className="cg-fin-status">{v.status==="DRAFT"?"Draft — not posted":
-      v.status==="SUBMITTED"?"Awaiting real approval":v.status==="APPROVED"?
-      "Approved — not paid":v.status==="RETURNED"?"Returned for correction":
-      v.status==="REJECTED"?"Rejected":v.status==="PAYMENT_REQUESTED"?
-      "Payment proof requested — not paid":v.status==="PAID_VERIFIED"?
-      "Money verification confirmed — not posted":v.status==="POSTED"?
-      "Posted in balanced ledger":"Review status unavailable"}</span></td><td>{v.createdBy??v.preparedBy??"—"}</td>
-     {(canManage||canVerifyPayment||canPost)&&<td>
-      {canManage&&["DRAFT","RETURNED"].includes(v.status)&&<button type="button"
-       disabled={loadingDraft||busy} onClick={()=>void edit(v)}>
-       {v.status==="RETURNED"?"Correct returned voucher":"Edit draft"}</button>}
-      {canManage&&["DRAFT","SUBMITTED"].includes(v.status)&&<FinanceVoucherSubmissionTools
-       voucher={v} canViewEvidence={canViewEvidence}
-       canUploadEvidence={canUploadEvidence} onUpdated={()=>{setDashboardRevision(n=>n+1);void refresh();}}/>}
-      {["APPROVED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(v.status)&&
-       <FinanceVoucherPaymentTools voucher={v} canManage={canManage} canUploadProof={canUploadEvidence}
-        canPost={canPost} canVerify={canVerifyPayment} onUpdated={()=>{setDashboardRevision(n=>n+1);void refresh();}}/>}
-      {!["DRAFT","RETURNED","SUBMITTED","APPROVED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(v.status)&&
-       <span className="cg-fin-help">Read-only review outcome</span>}
-     </td>}
+     <td><AdminStatus tone={v.status==="DRAFT"||v.status==="RETURNED"?"warning":v.status==="REJECTED"?"danger":v.status==="APPROVED"||v.status==="POSTED"||v.status==="PAID_VERIFIED"?"success":"info"}>{({DRAFT:"Draft",SUBMITTED:"Pending approval",APPROVED:"Approved",RETURNED:"Returned",REJECTED:"Rejected",PAYMENT_REQUESTED:"Payment requested",PAID_VERIFIED:"Payment verified",POSTED:"Posted"} as Record<string,string>)[v.status]??v.status}</AdminStatus></td><td>{v.createdBy??v.preparedBy??"—"}</td>
+     {(canManage||canVerifyPayment||canPost)&&<td><div className="cg-admin-row-actions">
+      {canManage&&["DRAFT","RETURNED"].includes(v.status)&&<button type="button" disabled={loadingDraft||busy} onClick={()=>void edit(v)}>{v.status==="RETURNED"?"Correct":"Edit"}</button>}
+      {canManage&&v.status==="DRAFT"&&<button type="button" className="primary" onClick={()=>setFocused(v)}>Submit for Approval</button>}
+      {canManage&&v.status==="SUBMITTED"&&<button type="button" onClick={()=>setFocused(v)}>Check decision</button>}
+      {v.status==="SUBMITTED"&&canReview&&<Link className="cg-admin-action-link" href="/admin/finance/voucher-approvals">Review queue</Link>}
+      {["APPROVED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(v.status)&&<button type="button" onClick={()=>setFocused(v)}>{v.status==="POSTED"?"Posting details":v.status==="PAID_VERIFIED"?"Posting":"Payment actions"}</button>}
+      {v.status==="REJECTED"&&<span className="cg-fin-help">Read only</span>}
+     </div></td>}
     </tr>)}</tbody>
-   </table>{!data.length&&<p className="cg-fin-empty">No vouchers match the selected filters.
-    {canManage&&statusFilter==="ALL"&&typeFilter==="ALL"&&!search?" Choose Create New Voucher to start.":""}</p>}
-   <div className="cg-fin-paging"><span>{data.length?"Showing "+(offset+1)+" to "+(offset+data.length):"Showing 0 to 0"}{totals&&statusFilter==="ALL"&&typeFilter==="ALL"&&!search&&!Object.values(registerFilters).some(Boolean)?" of "+totals.total+" entries":" entries"}</span>
-    <button type="button" disabled={offset===0||loading}
-      onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
-    <button type="button" disabled={nextOffset===null||loading}
-      onClick={()=>setOffset(nextOffset??0)}>Next</button>
-   </div>
+   </AdminDataTable>
+   <AdminTablePagination offset={offset} count={data.length} total={totals&&statusFilter==="ALL"&&typeFilter==="ALL"&&!search&&!Object.values(registerFilters).some(Boolean)?totals.total:null} pageSize={40} nextOffset={nextOffset} busy={loading} onPage={setOffset}/>
   </div>}
   {totals&&<div className="cg-voucher-footer-totals">{[["Total Amount (All Vouchers)",money(totals.totalMinor)],["Pending Amount",money(totals.pendingMinor)],["Approved Amount",money(totals.approvedMinor)],["Verified Payment Amount",money(totals.paidMinor)],["Last Updated",totals.lastUpdated?new Date(totals.lastUpdated).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"—"]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>}
   </div>}
+  {focused&&<div className="drawer-backdrop"><section className="role-drawer cg-fin-drawer cg-approval-drawer" role="dialog" aria-modal="true" aria-label="Voucher actions"><header className="cg-approval-heading"><div><small>Voucher workflow</small><h2>{focused.voucherNumber}</h2><p>{focused.payeeName} · {money(focused.totalMinor)}</p></div><button type="button" disabled={actionLocked} aria-label="Close voucher actions" onClick={()=>setFocused(null)}>×</button></header>{["DRAFT","SUBMITTED"].includes(focused.status)?<FinanceVoucherSubmissionTools voucher={focused} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} onLockChange={setActionLocked} onUpdated={()=>{setFocused(null);setDashboardRevision(n=>n+1);void refresh();}}/>:<FinanceVoucherPaymentTools voucher={focused} canManage={canManage} canUploadProof={canUploadEvidence} canPost={canPost} canVerify={canVerifyPayment} onLockChange={setActionLocked} onUpdated={()=>{setFocused(null);setDashboardRevision(n=>n+1);void refresh();}}/>}{focused.status==="SUBMITTED"&&canReview&&<Link href="/admin/finance/voucher-approvals">Open approval queue</Link>}</section></div>}
   {editing&&<section aria-labelledby="cg-fin-voucher-title" className="cg-fin-reference-editor cg-voucher-full-editor">
     <div className="cg-fin-drawer-header"><div><p>Finance Management / Voucher</p>
      <h2 id="cg-fin-voucher-title">{target?"Edit "+target.number:"Create New Voucher"}</h2></div>
