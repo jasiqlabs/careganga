@@ -1420,6 +1420,7 @@ export function StaffAuthenticationScreen() {
             showVoucher={roleActions.includes("finance.vouchers.view")}
             showInvoice={roleActions.includes("finance.invoices.view")}
             showBudget={roleActions.includes("finance.budgets.view")}
+            showPayroll={roleActions.includes("payroll.runs.view")&&roleActions.includes("payroll.compensation.view")}
             canReconcile={roleActions.includes("finance.reconciliation.manage") && roleActions.includes("documents.files.manage")}
             canUploadStatement={roleActions.includes("finance.reconciliation.manage") &&
               roleActions.includes("documents.files.manage")}
