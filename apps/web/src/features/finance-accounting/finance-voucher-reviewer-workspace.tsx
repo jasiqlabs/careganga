@@ -1,5 +1,6 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {AdminDataTable,AdminStatus,AdminTablePagination} from "../../shared/admin-data-table";
+import {useCallback,useEffect,useRef,useState} from "react";
 
 type Case={caseRef:string;reference:string;voucherNumber:string;status:string;revision:number;
  submittedAt:string};
@@ -29,6 +30,7 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
  canInitialize:boolean
 }){
  const [cases,setCases]=useState<Case[]>([]);
+ const generation=useRef(0),writeLock=useRef(false),detailLock=useRef(false);
  const [offset,setOffset]=useState(0);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [loading,setLoading]=useState(true);
@@ -45,7 +47,7 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
  const [setup,setSetup]=useState(false);
  const [setupPassword,setSetupPassword]=useState("");
  const load=useCallback(async()=>{
-  setLoading(true);setError("");
+  const request=++generation.current;setLoading(true);setError("");
   try{
    const r=await fetch("/api/finance-review/cases?offset="+offset,{cache:"no-store"});
    if(!r.ok)throw Error(await failure(r));
@@ -54,13 +56,13 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
      !Array.isArray(value.cases)||!("nextOffset" in value)||
      !(value.nextOffset===null||typeof value.nextOffset==="number"))
     throw Error("Finance reviewer cases could not be confirmed.");
-   setCases(value.cases as Case[]);setNextOffset(value.nextOffset);
-  }catch(e){setCases([]);setNextOffset(null);setError(
-   e instanceof Error?e.message:"Cannot load reviewer cases. Check your connection.");}
-  finally{setLoading(false);}
+   if(request===generation.current){setCases(value.cases as Case[]);setNextOffset(value.nextOffset);}
+  }catch(e){if(request===generation.current){setCases([]);setNextOffset(null);setError(e instanceof Error?e.message:"Cannot load reviewer cases. Check your connection.");}}
+  finally{if(request===generation.current)setLoading(false);}
  },[offset]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{void load();return()=>{generation.current++;};},[load]);
  async function openCase(row:Case){
+  if(detailLock.current||busy||pending)return;detailLock.current=true;
   setFetching(true);setError("");setInfo("");
   try{
    const c=await fetch("/api/finance-review/"+row.caseRef,{cache:"no-store"});
@@ -81,13 +83,14 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
    setRemarks("");setPassword("");setPending(null);
   }catch(e){setOpen(null);setVoucher(null);setError(
     e instanceof Error?e.message:"The original voucher could not be verified.");}
-  finally{setFetching(false);}
+  finally{detailLock.current=false;setFetching(false);}
  }
  function close(){
   if(busy||pending)return;
   setOpen(null);setVoucher(null);setPassword("");setRemarks("");
  }
  async function sendDecision(original:Pending){
+  if(writeLock.current)return;writeLock.current=true;
   setBusy(true);setError("");
   try{
    const r=await fetch("/api/finance-review/"+original.caseRef+"/decisions",{
@@ -104,7 +107,7 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
   }catch{
    setPending(original);
    setError("The original reviewer decision may have committed. Reload/check that same case before retrying.");
-  }finally{setBusy(false);}
+  }finally{writeLock.current=false;setBusy(false);}
  }
  function decide(){
   if(!open||!voucher||busy||pending)return;
@@ -149,8 +152,8 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
    "The Finance reviewer configuration result is unconfirmed. Check its status.");}
   finally{setBusy(false);}
  }
- return <section className="cg-fin-manual">
-  <div className="cg-fin-toolbar"><div><h1>Finance Voucher Reviews</h1>
+ return <section className="cg-fin-manual cg-review-reference">
+  <div className="cg-fin-toolbar"><div><h1>Voucher Approval Queue</h1>
    <p>Original, version-pinned submissions require a different authorized reviewer.
     Approval never equals payment.</p></div>
    <div className="cg-fin-toolbar-actions">
@@ -159,6 +162,7 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
      Configure protected review</button>}
    </div>
   </div>
+  <section className="cg-approval-next"><h3>Review and decide</h3><p>Open a submitted voucher, inspect the verified supporting document and choose Approve, Return or Reject. Your current password confirms the decision.</p><a href="/admin/finance/vouchers">Back to voucher register</a></section>
   {setup&&canInitialize&&<div className="cg-fin-notice">
    <p>Only a current Foundation Super Admin can initialize the genuine Finance review route.</p>
    <label className="cg-fin-field">Current password
@@ -171,26 +175,17 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
   {error&&<div className="cg-fin-notice" role="alert"><p>{error}</p>
    <button type="button" disabled={loading} onClick={()=>void load()}>Refresh cases</button></div>}
   {(loading||fetching)&&<p className="cg-module-loading" role="status">Checking original Finance case and voucher records…</p>}
-  {!loading&&!error&&<div className="cg-fin-table-wrap"><table className="cg-fin-table">
+  {!loading&&!error&&<><AdminDataTable label="Voucher approval queue" empty={!cases.length} emptyMessage="No voucher review cases on this page.">
    <thead><tr><th>Case</th><th>Voucher</th><th>Submitted</th><th>Review state</th><th>Action</th></tr></thead>
    <tbody>{cases.map(c=><tr key={c.caseRef}>
     <td><strong>{c.reference}</strong></td><td>{c.voucherNumber}</td>
     <td>{c.submittedAt?new Date(c.submittedAt).toLocaleDateString("en-IN"):"—"}</td>
-    <td>{c.status}</td>
-    <td><button type="button" disabled={fetching} onClick={()=>void openCase(c)}>
-     Open original review</button></td>
+    <td><AdminStatus tone={c.status==="APPROVED"?"success":c.status==="REJECTED"?"danger":["SUBMITTED","IN_REVIEW"].includes(c.status)?"warning":"neutral"}>{c.status.replaceAll("_"," ")}</AdminStatus></td>
+    <td><button type="button" className={["SUBMITTED","IN_REVIEW"].includes(c.status)?"primary":undefined} disabled={fetching||busy||Boolean(pending)} onClick={()=>void openCase(c)}>{["SUBMITTED","IN_REVIEW"].includes(c.status)?"Review & decide":"View decision"}</button></td>
    </tr>)}</tbody>
-  </table>
-  {!cases.length&&<p className="cg-fin-empty">There are no Finance voucher cases on this page.</p>}
-  <div className="cg-fin-paging">
-   <button type="button" disabled={loading||offset===0}
-    onClick={()=>setOffset(v=>Math.max(0,v-50))}>Previous</button>
-   <span>{cases.length} cases on this page</span>
-   <button type="button" disabled={loading||nextOffset===null}
-    onClick={()=>setOffset(nextOffset??0)}>Next</button>
-  </div></div>}
+  </AdminDataTable><AdminTablePagination offset={offset} count={cases.length} pageSize={50} nextOffset={nextOffset} busy={loading||fetching||busy||Boolean(pending)} onPage={setOffset}/></>}
   {open&&voucher&&<div className="drawer-backdrop" role="presentation">
-   <section className="role-drawer cg-fin-drawer" role="dialog" aria-modal="true"
+   <section className="role-drawer cg-fin-drawer cg-approval-drawer" role="dialog" aria-modal="true"
     aria-labelledby="cg-fin-review-title">
     <div className="cg-fin-drawer-header"><div><p>Finance Approval / Original Submission</p>
      <h2 id="cg-fin-review-title">{open.reference} · {open.voucherNumber}</h2></div>
@@ -221,17 +216,14 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
       target="_blank" rel="noopener noreferrer">Download verified private voucher evidence</a>
     </div>
     {["SUBMITTED","IN_REVIEW"].includes(open.status)&&<>
-     <label className="cg-fin-field">Decision
-      <select value={action} onChange={e=>setAction(e.target.value as typeof action)}>
-       <option value="APPROVE">Approve</option><option value="RETURN">Return for correction</option>
-       <option value="REJECT">Reject</option>
-      </select></label>
+     <section className="cg-review-decision"><h3>Choose your decision</h3><div className="cg-review-options" role="group" aria-label="Reviewer decision">{(["APPROVE","RETURN","REJECT"] as const).map(a=><button key={a} type="button" disabled={busy||Boolean(pending)} aria-pressed={action===a} data-decision={a} onClick={()=>setAction(a)}><strong>{a==="APPROVE"?"Approve":a==="RETURN"?"Return":"Reject"}</strong><small>{a==="APPROVE"?"Accept this submission":a==="RETURN"?"Request correction":"Decline this submission"}</small></button>)}</div></section>
      <label className="cg-fin-field">Reviewer remarks
       <textarea value={remarks} maxLength={500} rows={3}
        onChange={e=>setRemarks(e.target.value)}/></label>
      <label className="cg-fin-field">Confirm your current password *
       <input type="password" autoComplete="current-password" value={password}
        onChange={e=>setPassword(e.target.value)}/></label>
+     {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
      {pending&&<div className="cg-fin-pending">
       <p>Original review decision has an uncertain outcome. Check case state before retrying.</p>
       <button type="button" disabled={fetching} onClick={()=>void checkCase()}>
@@ -242,7 +234,7 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
      <div className="cg-fin-form-actions">
       <button type="button" disabled={busy||Boolean(pending)} onClick={close}>Cancel</button>
       <button className="primary" type="button" disabled={busy||Boolean(pending)||password.length<8}
-       onClick={decide}>{busy?"Confirming…":"Confirm "+action.toLowerCase()}</button>
+       onClick={decide}>{busy?"Confirming…":action==="APPROVE"?"Confirm Approval":action==="RETURN"?"Return for Correction":"Confirm Rejection"}</button>
      </div>
     </>}
    </section>
