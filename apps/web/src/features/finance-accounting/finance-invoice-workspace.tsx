@@ -1,4 +1,5 @@
 "use client";
+import {collectRegisterRows,downloadRegisterCsv} from "../../shared/admin-register-export";
 import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {FinanceClaimManagementWorkspace} from "./finance-claim-management-workspace";
 import {FinanceExpenseClaimWorkspace} from "./finance-expense-claim-workspace";
@@ -50,6 +51,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  const router=useRouter();
  const dedicatedEditor=initialCreate||Boolean(initialRef);
  const [rows,setRows]=useState<Invoice[]>([]);
+ const [listLoading,setListLoading]=useState(false);
  const [allowanceTab,setAllowanceTab]=useState(false);
  const [allowanceVisited,setAllowanceVisited]=useState(false);
  const [dashboard,setDashboard]=useState<Dashboard|null>(null);
@@ -69,6 +71,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const [offset,setOffset]=useState(0);
+ const [exporting,setExporting]=useState(false);
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
  const [registerFilters,setRegisterFilters]=useState({branchRef:"",from:"",to:"",paymentStatus:""});
  const updateRegisterFilter=(k:keyof typeof registerFilters,v:string)=>{setOffset(0);setRegisterFilters(old=>({...old,[k]:v}));};
@@ -100,7 +103,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  const load=useCallback(async()=>{
   if(dedicatedEditor)return;
   setError("");
-  setRefreshVersion(n=>n+1);
+  setListLoading(true);
   const generation=++listGeneration.current;setError("");
   try{
    const req=await fetch("/api/finance/invoices/drafts?"+new URLSearchParams({offset:String(offset),status:filter,q:appliedQuery,...registerFilters}),{cache:"no-store"});
@@ -108,7 +111,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    const value=await req.json() as {invoices?:Invoice[];nextOffset?:number|null};
    if(!Array.isArray(value.invoices))throw Error("Original invoices could not be verified.");
    if(generation===listGeneration.current){setRows(value.invoices);setNextOffset(value.nextOffset??null);}
-  }catch(e){if(generation===listGeneration.current){setError(errorMessage(e));setRows([]);}}
+  }catch(e){if(generation===listGeneration.current){setError(errorMessage(e));setRows([]);setNextOffset(null);}}
+  finally{if(generation===listGeneration.current)setListLoading(false);}
  },[offset,filter,appliedQuery,registerFilters,dedicatedEditor]);
  useEffect(()=>{if(!allowanceTab&&!editorOpen)void load();return()=>{listGeneration.current++;};},[load,allowanceTab,editorOpen]);
  useEffect(()=>{
@@ -270,6 +274,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    name==="submit"?{expectedVersion:active.version}:
    {},"WORKFLOW");
  }
+ async function exportRegister(){if(exporting||listLoading)return;setExporting(true);setNotice("");try{const data=await collectRegisterRows<Invoice>(async offset=>{const r=await fetch("/api/finance/invoices/drafts?"+new URLSearchParams({offset:String(offset),status:filter,q:appliedQuery,...registerFilters}),{cache:"no-store"});if(!r.ok)throw Error(await errorFor(r));const p=await r.json();return {rows:p.invoices,nextOffset:p.nextOffset};});downloadRegisterCsv("CareGanga-invoices.csv",["Invoice","Date","Due date","Counterparty","Category","Total (minor units)","Verified receipts (minor units)","Status","Receipt status"],data,v=>[v.invoiceNumber,v.invoiceDate,v.dueDate,v.counterpartyName,v.category,v.totalMinor,v.receivedMinor,v.status,v.paymentStatus]);setNotice("Filtered invoice register exported.");}catch(e){setNotice(errorMessage(e));}finally{setExporting(false);}}
  return <>{!dedicatedEditor&&<div className="cg-fin-toolbar-actions" role="group" aria-label="Invoices and allowances">
   <button type="button" className={!allowanceTab?"primary":undefined} aria-pressed={!allowanceTab} onClick={()=>setAllowanceTab(false)}>Invoices &amp; Receipts</button>
   {(canViewAllowance||canManageAllowance)&&<button type="button" className={allowanceTab?"primary":undefined} aria-pressed={allowanceTab} disabled={busy||editorOpen||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setAllowanceVisited(true);setAllowanceTab(true);}}>Employee Allowance Requests</button>}
@@ -278,7 +283,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  <div hidden={allowanceTab}><section className="cg-fin-manual cg-invoice-reference">
   <div className="cg-fin-toolbar"><div><h1>{dedicatedEditor?(initialCreate?"Create Invoice":"Invoice Details"):"Invoices, Receipts & Staff Allowances"}</h1>
    <p>Original Foundation financial invoices. Approved, posted, issued and paid are different states.</p>
-  </div><div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/new");else{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}}>+ Add Invoice / Payment</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/invoices");else{setEditorOpen(false);setActive(null);}}}>Back to Invoices</button>}</div></div>
+  </div><div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={busy||listLoading} onClick={()=>{setRefreshVersion(n=>n+1);void load();}}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/new");else{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}}>+ Create Invoice</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/invoices");else{setEditorOpen(false);setActive(null);}}}>Back to Invoices</button>}</div></div>
   {notice&&<p role="status" className="cg-fin-notice">{notice}</p>}
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {pending&&<div className="cg-fin-card"><p>The previous invoice operation is unconfirmed.
@@ -369,20 +374,20 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
         value={form[field]} onChange={e=>setForm(v=>({...v,[field]:e.target.value}))}/></label>)}
     </>}
     {stage==="ITEMS"&&<>
-     {form.rows.map((line,i)=><div key={i} className="cg-fin-card">
+     <AdminDataTable label="Invoice items"><thead><tr><th>#</th><th>Description</th><th>Quantity</th><th>Unit price (₹)</th><th>Amount (₹)</th><th>Action</th></tr></thead><tbody>{form.rows.map((line,i)=><tr key={i}><td>{i+1}</td><td>
       <label className="cg-fin-field">Item description
        <input maxLength={180} value={line.description} onChange={e=>setForm(v=>({
         ...v,rows:v.rows.map((r,j)=>j===i?{...r,description:e.target.value}:r)}))}/></label>
-      <label className="cg-fin-field">Quantity
+      </td><td><label className="cg-fin-field">Quantity
        <input type="number" min={1} max={1000000} value={line.quantity}
         onChange={e=>setForm(v=>({...v,rows:v.rows.map((r,j)=>j===i?
          {...r,quantity:Number(e.target.value)}:r)}))}/></label>
-      <label className="cg-fin-field">Final unit rate after discount (₹)
+      </td><td><label className="cg-fin-field">Final unit rate after discount (₹)
        <input inputMode="decimal" value={line.unitRate} onChange={e=>setForm(v=>({
         ...v,rows:v.rows.map((r,j)=>j===i?{...r,unitRate:e.target.value}:r)}))}/></label>
-      <button type="button" disabled={form.rows.length===1}
+      </td><td>{(()=>{const amount=voucherPreview([{quantity:String(line.quantity),unitRate:line.unitRate}],"0","0").total;return amount===null?"—":format(String(amount));})()}</td><td><button type="button" disabled={form.rows.length===1}
        onClick={()=>setForm(v=>({...v,rows:v.rows.filter((_,j)=>i!==j)}))}>Remove item</button>
-     </div>)}
+     </td></tr>)}</tbody></AdminDataTable>
      <button type="button" disabled={form.rows.length>=40} onClick={()=>
       setForm(v=>({...v,rows:[...v.rows,{description:"",quantity:1,unitRate:"0.00"}]}))}>
       Add item</button>
@@ -496,15 +501,15 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      onClick={()=>{setFilter(key);setOffset(0);}}>{label}</button>)}
   </div>}
   {!dedicatedEditor&&(!editorOpen||!canManage)&&<form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Branch<select value={registerFilters.branchRef} onChange={e=>updateRegisterFilter("branchRef",e.target.value)}><option value="">All permitted branches</option>{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label>{(["from","to"] as const).map(k=><label className="cg-fin-field" key={k}>{k==="from"?"Invoice date from":"Invoice date to"}<input type="date" value={registerFilters[k]} onChange={e=>updateRegisterFilter(k,e.target.value)}/></label>)}<label className="cg-fin-field">Verified receipt status<select value={registerFilters.paymentStatus} onChange={e=>updateRegisterFilter("paymentStatus",e.target.value)}><option value="">All</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partially paid</option><option value="PAID">Paid</option></select></label><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");setRegisterFilters({branchRef:"",from:"",to:"",paymentStatus:""});}}>Reset</button></div></form>}
-  {!dedicatedEditor&&(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
-   <AdminDataTable label="Invoice register" empty={!rows.length&&!error} emptyMessage="No invoices match the selected filters."><thead><tr><th>Invoice</th><th>Date</th><th>Due date</th><th>Counterparty</th><th>Category</th>
+  {!dedicatedEditor&&(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><div className="cg-fin-toolbar"><h3>Invoice Register</h3><button type="button" disabled={listLoading||exporting} onClick={()=>void exportRegister()}>{exporting?"Exporting…":"Export"}</button></div>{listLoading&&<p role="status" className="cg-module-loading">Loading invoice register…</p>}
+   <AdminDataTable label="Invoice register" empty={!rows.length&&!error&&!listLoading} emptyMessage="No invoices match the selected filters."><thead><tr><th>Invoice</th><th>Date</th><th>Due date</th><th>Counterparty</th><th>Category</th>
     <th>Total</th><th>Verified receipts</th><th>Invoice status</th><th>Payment status</th><th>Action</th></tr></thead><tbody>
     {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td><td>{v.dueDate??"—"}</td>
      <td>{v.counterpartyName??"Not yet submitted"}</td><td>{v.category??"—"}</td>
      <td>{format(v.totalMinor)}</td><td>{format(v.receivedMinor??null)}</td><td><AdminStatus tone={v.status==="REJECTED"?"danger":v.status==="ISSUED"||v.status==="POSTED"?"success":v.status==="DRAFT"||v.status==="RETURNED"?"warning":"info"}>{v.status.replaceAll("_"," ")}</AdminStatus></td><td>{v.paymentStatus==="NOT_APPLICABLE"?"—":v.paymentStatus?.replaceAll("_"," ")??"Unavailable"}</td>
      <td><button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/"+encodeURIComponent(v.invoiceRef));else void openInvoice(v.invoiceRef);}}>View</button></td></tr>)}
    </tbody></AdminDataTable>
-   <AdminTablePagination offset={offset} count={rows.length} pageSize={40} nextOffset={nextOffset} busy={busy} onPage={setOffset}/>
+   <AdminTablePagination offset={offset} count={rows.length} pageSize={40} nextOffset={nextOffset} busy={busy||listLoading} onPage={setOffset}/>
   </div>}
   {editorOpen&&!canManage&&active&&<article className="cg-fin-card"><h3>{active.number}</h3><p>{active.status}</p><p>{form.counterpartyName} · {form.invoiceDate}</p><p>{form.purpose}</p>{["ISSUED","CREDITED"].includes(active.status)&&<InvoiceDocumentLink refId={active.ref}/>}</article>}
  </section></div></>;
