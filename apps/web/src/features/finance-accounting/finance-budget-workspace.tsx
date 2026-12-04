@@ -1,4 +1,5 @@
 "use client";
+import {collectRegisterRows,downloadRegisterCsv} from "../../shared/admin-register-export";
 import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {useCallback,useEffect,useState,useRef} from "react";
 import {useRouter} from "next/navigation";
@@ -56,6 +57,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
  const [form,setForm]=useState<Form>(clean());
  const [stage,setStage]=useState(0);
  const [offset,setOffset]=useState(0);
+ const [exporting,setExporting]=useState(false);
  const [query,setQuery]=useState(""),[appliedQuery,setAppliedQuery]=useState("");
  const listGeneration=useRef(0);
  const [statusFilter,setStatusFilter]=useState("ALL");
@@ -72,7 +74,6 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
  const list=useCallback(async()=>{
   if(dedicatedEditor)return;
   const generation=++listGeneration.current;setError("");setListLoading(true);
-  setRefreshTick(v=>v+1);
   try{
    const response=await fetch("/api/finance/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...selection}),{cache:"no-store"});
    if(!response.ok)throw Error(await failure(response));
@@ -184,10 +185,11 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
  function update(key:keyof Form,value:string){setForm(v=>({...v,[key]:value}));setNotice("");}
  const meter=selected?Math.max(0,Number(selected.ceilingMinor)):1;
  const utilization=overview?budgetUtilization(overview.cards.utilizedMinor,overview.cards.totalCeilingMinor):null;
+ async function exportRegister(){if(exporting||listLoading)return;setExporting(true);setNotice("");try{const data=await collectRegisterRows<Budget>(async offset=>{const r=await fetch("/api/finance/budgets/list?"+new URLSearchParams({offset:String(offset),status:statusFilter,q:appliedQuery,...selection}),{cache:"no-store"});if(!r.ok)throw Error(await failure(r));const p=await r.json();return {rows:p.budgets,nextOffset:p.nextOffset};});downloadRegisterCsv("CareGanga-budgets.csv",["Budget","Name","Category","Project","Department","Start","End","Ceiling (minor units)","Utilized (minor units)","Committed (minor units)","Available (minor units)","Status"],data,v=>[v.budgetNumber,v.name,v.category,v.projectLabel,v.departmentName,v.periodStart,v.periodEnd,v.ceilingMinor,v.utilizedMinor,v.committedOutstandingMinor,v.availableMinor,v.status]);setNotice("Filtered budget register exported.");}catch(e){setNotice(e instanceof Error?e.message:"Export unavailable.");}finally{setExporting(false);}}
  return <section className="cg-fin-manual cg-budget-reference">
   <div className="cg-fin-toolbar"><div><h1>{dedicatedEditor?(initialCreate?"Create Project Budget":"Budget Details"):"Budgets"}</h1>
    <p>Original approved ceilings and source-backed commitments. A budget is not cash received.</p></div>
-   <div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={listLoading} onClick={()=>void list()}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/budgets/new");else{setSelected(null);setForm(clean());setStage(0);setEditorOpen(true);}}}>+ Create Project Budget</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/budgets");else{setSelected(null);setEditorOpen(false);}}}>Back to Budgets</button>}</div></div>
+   <div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={listLoading} onClick={()=>{setRefreshTick(v=>v+1);void list();}}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/budgets/new");else{setSelected(null);setForm(clean());setStage(0);setEditorOpen(true);}}}>+ Create Project Budget</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/budgets");else{setSelected(null);setEditorOpen(false);}}}>Back to Budgets</button>}</div></div>
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {notice&&<p role="status" className="cg-fin-notice">{notice}</p>}
   {pending&&<div className="cg-fin-card"><p>A financial command is unconfirmed. Check it before retrying.</p>
@@ -223,7 +225,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
   {initialRef&&!selected&&error&&<button type="button" disabled={busy||!optionsReady} onClick={()=>void open(initialRef)}>Retry details</button>}
   {!dedicatedEditor&&!editorOpen&&<><div className="cg-fin-register-grid"><div className="cg-fin-register-main"><form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Search budgets<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><label className="cg-fin-field">Financial year<select value={selection.yearRef} onChange={e=>updateFilter("yearRef",e.target.value)}><option value="">All</option>{years.map(x=><option key={x.yearRef} value={x.yearRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Branch<select value={selection.branchRef} onChange={e=>updateFilter("branchRef",e.target.value)}><option value="">All</option>{branches.map(x=><option key={x.branchRef} value={x.branchRef}>{x.name}</option>)}</select></label><label className="cg-fin-field">Project<select value={selection.projectRef} onChange={e=>updateFilter("projectRef",e.target.value)}><option value="">All</option>{projects.filter(x=>!selection.branchRef||x.branchRef===selection.branchRef).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label><label className="cg-fin-field">Department<select value={selection.departmentRef} onChange={e=>updateFilter("departmentRef",e.target.value)}><option value="">All departments</option>{departments.map(d=><option key={d.ref} value={d.ref}>{d.label}</option>)}</select></label><label className="cg-fin-field">Expense category<select value={selection.category} onChange={e=>updateFilter("category",e.target.value)}><option value="">All</option>{categories.map(x=><option key={x.code} value={x.code}>{x.name}</option>)}</select></label>{(["min","max"] as const).map(k=><label key={k} className="cg-fin-field">{k==="min"?"Min budget (₹)":"Max budget (₹)"}<input inputMode="decimal" maxLength={15} value={selection[k]} onChange={e=>updateFilter(k,e.target.value)}/></label>)}<div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setStatusFilter("ALL");setSelectionFilters({yearRef:"",branchRef:"",projectRef:"",departmentRef:"",category:"",min:"",max:""});}}>Reset</button></div></form>
   <div className="cg-fin-toolbar-actions" role="group" aria-label="Budget status">{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].map(v=><button key={v} type="button" aria-current={statusFilter===v?"page":undefined} onClick={()=>{setStatusFilter(v);setOffset(0);}}>{v==="ALL"?"All budgets":v==="SUBMITTED"?"Pending approval":v[0]+v.slice(1).toLowerCase()}</button>)}</div>
-  <div className="cg-fin-table-wrap"><h3>Budget Register</h3>
+  <div className="cg-fin-table-wrap"><div className="cg-fin-toolbar"><h3>Budget Register</h3><button type="button" disabled={listLoading||exporting} onClick={()=>void exportRegister()}>{exporting?"Exporting…":"Export"}</button></div>
    <AdminDataTable label="Budget register" empty={!listLoading&&!budgets.length&&!error} emptyMessage="No budgets match the selected filters."><thead><tr><th>Budget</th><th>Category</th>
     <th>Project</th><th>Department</th><th>Period</th><th>Ceiling</th><th>Utilized</th><th>Committed</th><th>Available</th><th>Utilization</th><th>Status</th><th>Action</th></tr></thead><tbody>
     {!listLoading&&budgets.map(b=><tr key={b.budgetRef}><td>{b.budgetNumber} · {b.name}</td>
