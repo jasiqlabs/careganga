@@ -43,7 +43,7 @@ export async function BranchPageContent({create=false,branchRef}:{create?:boolea
         canViewFoundation={keys.some(x=>["foundation.profile.view","foundation.geography.view","foundation.departments.view"].includes(x))}
         canViewBranches/>
       <main className="workspace">
-        {create?<BranchDraftPanel canManage canReview={keys.includes("foundation.branches.admin")} embedded dedicatedRoute/>:<OperatingBranchesPanel canManage={keys.includes("foundation.branches.manage")}
+        {create?<BranchDraftPanel canManage canReview={keys.includes("foundation.branches.admin")} embedded dedicatedRoute/>:<OperatingBranchesPanel key={branchRef??"register"} canManage={keys.includes("foundation.branches.manage")}
           canAdmin={keys.includes("foundation.branches.admin")} initialRef={branchRef} dedicatedRoutes/>}
       </main>
     </div>;
