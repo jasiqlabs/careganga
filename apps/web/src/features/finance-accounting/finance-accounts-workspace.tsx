@@ -1,5 +1,6 @@
 "use client";
 import {FormEvent,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {FinanceAccountsRelatedPanels,type AccountRelatedAccess} from "./finance-accounts-related-panels";
 import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {FinanceManualJournalWorkspace} from "./finance-manual-journal-workspace";
 import {FinanceVoucherDraftWorkspace} from "./finance-voucher-draft-workspace";
@@ -68,7 +69,8 @@ function Field({name,label,form,onChange,type="text",required=false,children,fai
     {failure?.message}</small>}
  </label>;
 }
-export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVouchers,canManageVouchers,canViewEvidence,canUploadEvidence,canVerifyPayment,initialTab="accounts"}:{initialTab?:"accounts"|"journals";canManage:boolean;canPost:boolean;canReverse:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean}){
+export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVouchers,canManageVouchers,canViewEvidence,canUploadEvidence,canVerifyPayment,relatedAccess,initialTab="accounts"}:{initialTab?:"accounts"|"journals";canManage:boolean;canPost:boolean;canReverse:boolean;canViewVouchers:boolean;canManageVouchers:boolean;canViewEvidence:boolean;canUploadEvidence:boolean;canVerifyPayment:boolean;relatedAccess?:AccountRelatedAccess}){
+ const [relatedRevision,setRelatedRevision]=useState(0);
  const [data,setData]=useState<Setup|null>(null);
  const canFoundation=Boolean(data?.canManageFoundationFinance);
  const [error,setError]=useState("");
@@ -287,7 +289,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
    <div><div className="cg-fin-breadcrumb">Foundation / Finance Management</div>
     <h1>Accounts</h1><p>Foundation financial years, account groups, cash/bank accounts and opening balances.</p></div>
    <div className="cg-fin-header-actions">
-    <button type="button" onClick={()=>void load()} disabled={loading}>Refresh</button>
+    <button type="button" onClick={()=>{setRelatedRevision(n=>n+1);void load();}} disabled={loading}>Refresh</button>
     {canManage&&(canFoundation||Boolean(data?.branches.length))&&
      <button className="primary" type="button" onClick={()=>open("account")}>+ Add Account</button>}
    </div>
@@ -418,6 +420,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
      <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method. Cash and bank movements include transfers and are not necessarily external receipts or payments.</p>
     </>}
 </div>}
+   {tab==="accounts"&&relatedAccess&&<FinanceAccountsRelatedPanels access={relatedAccess} year={appliedFilters.yearRef} branch={appliedFilters.branchRef} revision={relatedRevision} canPost={canPost} canManageVouchers={canManageVouchers} onJournal={()=>setTab("journals")} onBank={()=>{const next={...filters,kind:"BANK"};setFilters(next);setAppliedFilters(next);setOffset(0);}}/>}
    </div><aside className="cg-fin-side" aria-label="Accounts overview">
     <section className="cg-fin-rail-card">
      <h2>Account Overview</h2>
