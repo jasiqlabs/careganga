@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
+import {FinanceManualJournalWorkspace} from "./finance-manual-journal-workspace";
 import {FinanceDashboardTransactions} from "./finance-dashboard-transactions";
 import {dashboardMonths,isMinor} from "../../../../../packages/api-contracts/src/finance-dashboard-preview";
 type OwnerPanel={title:string;fields:{label:string;value:string}[];failed?:boolean;note?:string};
@@ -12,7 +13,7 @@ function readTrends(raw:unknown):Trend[]{
   !raw.months.every((m:unknown)=>{if(!m||typeof m!=="object")return false;const r=m as Record<string,unknown>;return typeof r.month==="string"&&/^\d{4}-\d{2}$/.test(r.month)&&["incomeMinor","expenseMinor","cashInMinor","cashOutMinor"].every(k=>typeof r[k]==="string"&&/^-?\d+$/.test(r[k] as string));}))throw Error("Posted trends unavailable.");
  return raw.months as Trend[];
 }
-type Year={ref:string;name:string;startOn?:string;endOn?:string};
+type Year={ref:string;name:string;startOn?:string;endOn?:string;status?:string};
 type Account={ref:string;name:string;code:string;kind:string};
 type LedgerMonthly={month:string;debitMinor:string;creditMinor:string};
 type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly?:LedgerMonthly[];topAccounts?:{label:string;code:string;amountMinor:string}[]};
@@ -450,7 +451,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   {!optionsReady&&!error&&<p role="status">Checking permitted financial report options…</p>}
   {busy&&<p role="status">Loading current financial report…</p>}
   {!["summary","reconciliation"].includes(view)&&<div className="cg-fin-table-wrap">
-   <div className="cg-fin-toolbar"><h3>{incomeOnly?"Posted Income Register":view.replaceAll("-"," ").toUpperCase()}</h3>{view==="general-ledger"&&canOpenJournal&&<a href="/admin/finance?view=journals">+ Add Ledger Entry</a>}
+   <div className="cg-fin-toolbar"><h3>{incomeOnly?"Posted Income Register":view.replaceAll("-"," ").toUpperCase()}</h3>{view==="general-ledger"&&canOpenJournal&&<FinanceManualJournalWorkspace compact canPost={canOpenJournal} canReverse={false} years={years.filter(y=>y.status==="OPEN"&&y.startOn&&y.endOn).map(y=>({yearRef:y.ref,name:y.name,startOn:y.startOn!,endOn:y.endOn!,status:y.status!}))} onUpdated={()=>void load()}/>}
     <button type="button" disabled={busy||!optionsReady||(!allBranches&&!branch)} onClick={()=>void exportFull()}>
      Export all filtered rows (CSV)</button>
     <button type="button" disabled={!rows.length||busy||!optionsReady||(!allBranches&&!branch)} onClick={exportCurrent}>
