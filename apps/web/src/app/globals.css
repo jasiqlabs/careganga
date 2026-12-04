@@ -19051,10 +19051,27 @@ button:disabled {
   opacity: .55;
   cursor: not-allowed;
 }
+.cg-hselect-main {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  flex: 1;
+}
+.cg-hselect-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #64748B;
+  flex-shrink: 0;
+}
 .cg-hselect-value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.cg-hselect-value.is-placeholder {
+  color: #64748B;
+  font-weight: 450;
 }
 .cg-hselect-chevron {
   color: #0F6E38;
