@@ -488,7 +488,7 @@ export class FinanceBudgetService{
   const scope=await this.branches.financeReportScope(bearer,"finance.budgets.view");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"offset"});
-  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].includes(statusInput)||typeof q!=="string"||q.length>80)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"status"});
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED","OVER_BUDGET"].includes(statusInput)||typeof q!=="string"||q.length>80)throw new BadRequestException({code:"FINANCE_BUDGET_FILTER_INVALID",field:"status"});
   const selection=this.budgetListFilters(filters,scope);
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{budgetRef:string;budgetNumber:string;
@@ -497,16 +497,16 @@ export class FinanceBudgetService{
    "WITH "+budgetMovementSql+", page AS (SELECT id,root_realm_id,created_at,approved_ceiling_minor,id AS \"budgetRef\",budget_number AS \"budgetNumber\","+
    "budget_name AS name,status,version,category_label AS category,"+
    "approved_ceiling_minor::text AS \"ceilingMinor\",branch_id AS \"branchRef\","+
-   "period_start::text AS \"periodStart\",period_end::text AS \"periodEnd\",project_ref AS \"projectRef\",project_label AS \"projectLabel\" "+
+   "period_start::text AS \"periodStart\",period_end::text AS \"periodEnd\",project_ref AS \"projectRef\",project_label AS \"projectLabel\",funding_note AS \"fundingNote\" "+
    "FROM finance_budget WHERE root_realm_id=$1 "+
    "AND ($3::boolean OR branch_id=ANY($4::uuid[])) "+
-   "AND ($5::text='ALL' OR status::text=$5) "+
+   "AND ($5::text='ALL' OR status::text=$5 OR ($5='OVER_BUDGET' AND status='APPROVED' AND EXISTS(SELECT 1 FROM movement bm WHERE bm.root_realm_id=finance_budget.root_realm_id AND bm.budget_id=finance_budget.id AND GREATEST(0,COALESCE(bm.committed,0)-COALESCE(bm.released,0)-COALESCE(bm.applied,0))+COALESCE(bm.utilized,0)>finance_budget.approved_ceiling_minor))) "+
    "AND ($6::text='' OR strpos(lower(budget_number),lower($6))>0 OR strpos(lower(budget_name),lower($6))>0 OR strpos(lower(COALESCE(project_label,'')),lower($6))>0) "+
    "AND ($7::uuid IS NULL OR financial_year_id=$7) AND ($8::uuid IS NULL OR branch_id=$8) AND ($9::uuid IS NULL OR project_ref=$9) "+
    "AND ($10::text='' OR category_label=$10) AND ($11::numeric IS NULL OR approved_ceiling_minor >= $11) AND ($12::numeric IS NULL OR approved_ceiling_minor <= $12) "+
    "AND ($13::uuid IS NULL OR EXISTS(SELECT 1 FROM project pr WHERE pr.root_realm_id=finance_budget.root_realm_id AND pr.id=finance_budget.project_ref AND pr.branch_ref IS NOT DISTINCT FROM finance_budget.branch_id AND pr.department_ref=$13)) "+
    "ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET $2) "+
-   "SELECT p.\"budgetRef\",p.\"budgetNumber\",p.name,p.status,p.version,p.category,p.\"ceilingMinor\",p.\"branchRef\",p.\"periodStart\",p.\"periodEnd\",p.\"projectRef\",p.\"projectLabel\",d.name AS \"departmentName\","+ 
+   "SELECT p.\"budgetRef\",p.\"budgetNumber\",p.name,p.status,p.version,p.category,p.\"ceilingMinor\",p.\"branchRef\",p.\"periodStart\",p.\"periodEnd\",p.\"projectRef\",p.\"projectLabel\",p.\"fundingNote\",d.name AS \"departmentName\","+ 
    "COALESCE(m.utilized,0)::text AS \"utilizedMinor\",GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))::text AS \"committedOutstandingMinor\","+ 
    "(p.approved_ceiling_minor-GREATEST(0,COALESCE(m.committed,0)-COALESCE(m.released,0)-COALESCE(m.applied,0))-COALESCE(m.utilized,0))::text AS \"availableMinor\" "+
    "FROM page p LEFT JOIN movement m ON m.root_realm_id=p.root_realm_id AND m.budget_id=p.id "+
