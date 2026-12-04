@@ -47,8 +47,8 @@ const item=():Item=>({description:"",quantity:"1",unitRate:"",unit:""});
 const initial=()=>({type:"EXPENSE",financialYearRef:"",branchRef:"",projectRef:"",
  postingDate:"",payeeName:"",purpose:"",paymentAccountRef:"",
  debitAccountRef:"",creditAccountRef:"",expenseClaimRef:"",expenseClaimVersion:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
-export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false}:{
- years:readonly Year[];branches:readonly Branch[];canManage:boolean;canLinkClaims?:boolean;
+export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false}:{
+ years:readonly Year[];branches:readonly Branch[];initialOptions?:{projects?:ProjectChoice[];expenseGroups?:{ref:string;label:string}[];employee?:VoucherEmployee|null};canManage:boolean;canLinkClaims?:boolean;
  canViewEvidence?:boolean;canUploadEvidence?:boolean;canPost?:boolean;canVerifyPayment?:boolean
 }){
  const [data,setData]=useState<Voucher[]>([]);
@@ -56,7 +56,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [statusFilter,setStatusFilter]=useState("ALL");
  const [typeFilter,setTypeFilter]=useState("ALL");
  const [registerFilters,setRegisterFilters]=useState({branchRef:"",projectRef:"",groupRef:""});
- const [expenseGroups,setExpenseGroups]=useState<{ref:string;label:string}[]>([]);
+ const [expenseGroups,setExpenseGroups]=useState<{ref:string;label:string}[]>(initialOptions?.expenseGroups??[]);
  const filterRegister=(key:keyof typeof registerFilters,value:string)=>{setOffset(0);setRegisterFilters(v=>({...v,[key]:value,...(key==="branchRef"?{projectRef:""}:{})}));};
  const [searchInput,setSearchInput]=useState("");
  const [search,setSearch]=useState("");
@@ -80,9 +80,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [accountSearch,setAccountSearch]=useState("");
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
  const [accountError,setAccountError]=useState("");
- const [employee,setEmployee]=useState<VoucherEmployee|null>(null),[employeeSourceReady,setEmployeeSourceReady]=useState(false);
- const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
- useEffect(()=>{let live=true;setProjects([]);setEmployee(null);setEmployeeSourceReady(false);setProjectError("");void fetch("/api/finance/vouchers/options",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setEmployee(v.employee??null);setEmployeeSourceReady(true);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[]);
+ const [employee,setEmployee]=useState<VoucherEmployee|null>(initialOptions?.employee??null),[employeeSourceReady,setEmployeeSourceReady]=useState(Boolean(initialOptions));
+ const [projects,setProjects]=useState<ProjectChoice[]>(initialOptions?.projects??[]),[projectError,setProjectError]=useState("");
+ useEffect(()=>{if(initialOptions)return;let live=true;setProjects([]);setEmployee(null);setEmployeeSourceReady(false);setProjectError("");void fetch("/api/finance/vouchers/options",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setEmployee(v.employee??null);setEmployeeSourceReady(true);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[initialOptions]);
  const [accountMore,setAccountMore]=useState(false);
  const [paymentError,setPaymentError]=useState("");
  const [paymentMore,setPaymentMore]=useState(false);
