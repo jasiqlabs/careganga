@@ -1,4 +1,5 @@
 "use client";
+import {AdminDataTable} from "../../shared/admin-data-table";
 import {FormEvent,useCallback,useEffect,useMemo,useState} from "react";
 
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
@@ -219,7 +220,7 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
    setProblem({message:"The original result is not available. Check again before retrying.",field:null});
   }finally{setBusy(false);}
  }
- return <div className="cg-fin-manual">
+ return <div className="cg-fin-manual cg-journal-reference">
   <header className="cg-fin-toolbar"><div><h2>General Journal Entries</h2>
    <p>Only immutable posted journals are shown. Posting an entry does not confirm a payment.</p></div>
    <div className="cg-fin-toolbar-actions">
@@ -232,7 +233,7 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
    <button type="button" onClick={()=>void refresh()}>Try again</button></div>}
   {loading&&<p role="status" className="cg-fin-empty">Loading actual journal entries…</p>}
   {!loading&&!error&&<div className="cg-fin-table-wrap">
-   <table className="cg-fin-table"><thead><tr><th>Posting Date</th>
+   <AdminDataTable label="Manual journal register" empty={!items.length} emptyMessage="No manual journals have been posted."><thead><tr><th>Posting Date</th>
     <th>Journal Description</th><th>Financial Year</th><th>Total Debits / Credits</th>
     <th>Status</th>{canCorrect&&<th>Correction</th>}</tr></thead><tbody>
     {items.map(j=><tr key={j.journalRef}><td>{j.postingDate}</td>
@@ -244,9 +245,7 @@ export function FinanceManualJournalWorkspace({years,canPost,canReverse,onUpdate
       <button type="button" disabled={busy||Boolean(correctionPending)} onClick={()=>{
        setCorrection(j.journalRef);setReturningPayroll(!!j.payrollBankReturn);setReturnBankReference("");setCorrectionYear("");setCorrectionDate("");
        setCorrectionReason("");setCorrectionPassword("");setError("");}}>{j.payrollBankReturn?"Record payroll bank return":"Correct posted journal"}</button>}</td>}</tr>)}
-   </tbody></table>
-   {!items.length&&<p className="cg-fin-empty">No manual journals have been posted.
-    {canPost?" Choose New Journal to record a balanced entry.":""}</p>}
+   </tbody></AdminDataTable>
   </div>}
   {correction&&canCorrect&&<div className="drawer-backdrop" role="presentation">
    <section role="dialog" aria-modal="true" aria-labelledby="cg-journal-correction-title"
