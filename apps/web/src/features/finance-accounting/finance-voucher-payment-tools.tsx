@@ -32,9 +32,9 @@ async function jsonPost(path:string,value:unknown){
  if(!response.ok)throw Error(await explanation(response));
  return response.json() as Promise<Record<string,unknown>>;
 }
-export function FinanceVoucherPaymentTools({voucher,canManage,canUploadProof,canPost,canVerify,onUpdated}:{
+export function FinanceVoucherPaymentTools({voucher,canManage,canUploadProof,canPost,canVerify,onUpdated,onLockChange}:{
  voucher:VoucherWorkflowRow;canManage:boolean;canUploadProof:boolean;canPost:boolean;canVerify:boolean;
- onUpdated:()=>void
+ onUpdated:()=>void;onLockChange?:(locked:boolean)=>void
 }){
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
@@ -54,6 +54,7 @@ export function FinanceVoucherPaymentTools({voucher,canManage,canUploadProof,can
  const [reviewAction,setReviewAction]=useState<"VERIFY"|"REJECT"|"CONFIRM_FAILED_TRANSFER">("VERIFY");
  const [pending,setPending]=useState<Uncertain|null>(null);
  const [retryReady,setRetryReady]=useState(false);
+ useEffect(()=>{onLockChange?.(busy||Boolean(pending));return()=>onLockChange?.(false);},[busy,pending,onLockChange]);
  useEffect(()=>{generation.current++;setPayment(null);setProvider(null);setDispatchAvailable(false);setFiles([]);setChosen("");setPicked(null);
   setUploadKey("");setIntentRef("");setReference("");setCurrentPassword("");clearEvidence();
   setPending(null);setRetryReady(false);setNotice("");return()=>{generation.current++;};},
