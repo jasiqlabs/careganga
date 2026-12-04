@@ -1,5 +1,5 @@
 "use client";
-import {AdminDataTable,AdminTablePagination} from "../../shared/admin-data-table";
+import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {useCallback,useEffect,useState,useRef} from "react";
 import {useRouter} from "next/navigation";
 type Claim={claimRef:string;claimNumber:string;category:string;purpose:string;
@@ -179,28 +179,27 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
       {label:"Pending expense",value:money(dashboard.cards.pendingMinor??"")},
       {label:"Rejected expense",value:money(dashboard.cards.rejectedMinor??"")}
      ])
-    ].map(card=><article className="cg-fin-voucher-tile" key={card.label}>
-      <h4>{card.label}</h4><strong>{card.value}</strong></article>)}
+    ].map((card,i)=><article className="cg-fin-voucher-tile" key={card.label}><span className="cg-fin-reference-metric-symbol" data-color={i} aria-hidden="true">{["▤","✓","▣","◷","⊗"][i]}</span><div><p className="cg-fin-tile-label">{card.label}</p><strong>{card.value}</strong></div></article>)}
    </div>
    {!allowanceMode&&<div className="cg-fin-voucher-charts cg-claim-dashboard-charts">
-    <article className="cg-fin-voucher-chart"><h4>Expense overview</h4>
-     {!dashboard.monthly.length?<p>No requests in the last 12 months.</p>:
+    <article className="cg-fin-voucher-chart"><h4>Expense Overview {month?"("+month+")":""}</h4>
+     {!dashboard.cards.total?<p className="cg-fd-empty">No expense claims in the selected period.</p>:<dl>{dashboard.categories.map(v=><div key={v.category}><dt>{v.category}</dt><dd>{money(v.amountMinor)}</dd></div>)}</dl>}<button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>Download Expense Sheet (CSV)</button><details><summary>12-month request history</summary>{!dashboard.monthly.length?<p>No requests in the last 12 months.</p>:
       <div className="cg-fin-month-bars" role="img" aria-label="Monthly original expense claim counts">
        {dashboard.monthly.map(m=><div key={m.month} className="cg-fin-month">
         <span title={m.month+": "+m.count+" claim(s)"} style={{height:
          Math.max(4,100*m.count/Math.max(1,...dashboard.monthly.map(v=>v.count)))+"%"}}/>
         <small>{m.month.slice(5)}</small></div>)}
-      </div>}
+      </div>}</details>
     </article>
     <article className="cg-fin-voucher-chart"><h4>Requested categories — not ledger expenses</h4>
      {!dashboard.categories.length?<p>No claim categories recorded.</p>:
-      <table className="cg-fin-table"><thead><tr><th>Category</th><th>Claims</th>
+      <AdminDataTable label="Expense categories"><thead><tr><th>Category</th><th>Claims</th>
        <th>Requested value</th></tr></thead><tbody>
        {dashboard.categories.map(v=><tr key={v.category}><td>{v.category}</td>
         <td>{v.count}</td><td>{money(v.amountMinor)}</td></tr>)}
-      </tbody></table>}
+      </tbody></AdminDataTable>}
     </article>
-    <article className="cg-fin-voucher-chart"><h4>Approval status</h4><dl>{[["Draft",dashboard.cards.draft],["Pending",dashboard.cards.pending],["Approved",dashboard.cards.approved],["Returned",dashboard.cards.returned],["Rejected",dashboard.cards.rejected]].map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg-fin-help">Original claim review states, not payments.</p></article>
+    <article className="cg-fin-voucher-chart"><h4>This Month Summary</h4><dl>{[["Total claims",dashboard.cards.total],["Approved claims",dashboard.cards.approved],["Pending claims",dashboard.cards.pending],["Rejected claims",dashboard.cards.rejected],["Draft",dashboard.cards.draft],["Returned",dashboard.cards.returned],["Total amount",money(dashboard.cards.claimedMinor)]].map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg-fin-help">Original claim review states, not payments.</p></article>
    </div>}
   </div>}
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
@@ -210,20 +209,21 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
   {!allowanceMode&&dashboard&&<div className="cg-fin-toolbar-actions" role="group" aria-label="Expense approval status">{[["ALL","All Claims",dashboard.cards.total],["SUBMITTED","Pending",dashboard.cards.pending],["APPROVED","Approved",dashboard.cards.approved],["REJECTED","Rejected",dashboard.cards.rejected]].map(([key,label,count])=><button type="button" key={String(key)} aria-pressed={statusFilter===key} onClick={()=>{setStatusFilter(String(key));setOffset(0);}}>{label} ({count})</button>)}</div>}
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>{!allowanceMode&&<label className="cg-fin-field">Expense type<select value={category} onChange={e=>{setCategory(e.target.value);setOffset(0);}}><option value="">All expense types</option>{dashboard?.categories.map(c=><option key={c.category} value={c.category}>{c.category}</option>)}</select></label>}<button type="submit" className="primary">Search</button><button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>{exporting?"Exporting…":"Export"}</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setCategory("");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
-   <AdminDataTable label="Expense claim register" empty={!claims.length} emptyMessage="No matching expense claims."><thead><tr><th>Claim</th><th>Date</th><th>Category</th><th>Purpose</th>
+   <AdminDataTable label="Expense claim register" empty={!claims.length} emptyMessage="No matching expense claims."><thead><tr><th>Claim ID</th><th>Date</th><th>Purpose</th><th>Expense Type</th>
     <th>Amount</th><th>Review</th><th>Payable</th><th>Payout</th><th>Action</th></tr></thead>
    <tbody>{claims.map(c=><tr key={c.claimRef}>
-    <td>{c.claimNumber}</td><td>{c.expenseDate}</td><td>{c.category}</td><td>{c.purpose}</td>
+    <td><button type="button" className="cg-fin-link" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/claims/"+encodeURIComponent(c.claimRef)+"/manage");else void open(c);}}>{c.claimNumber}</button></td><td>{c.expenseDate}</td><td>{c.purpose}</td><td>{c.category}</td>
     <td className="cg-fin-money">{money(c.amountMinor)}</td>
-    <td>{c.status==="APPROVED"?"Approved — financial posting separate":
+    <td><AdminStatus tone={c.status==="APPROVED"?"success":c.status==="REJECTED"?"danger":c.status==="DRAFT"||c.status==="RETURNED"?"warning":"info"}>{c.status==="APPROVED"?"Approved — financial posting separate":
      c.status==="SUBMITTED"?"Pending approval":c.status==="DRAFT"?"Draft — no effect":
-     c.status==="REJECTED"?"Rejected":c.status==="RETURNED"?"Returned":"Check status"}</td>
+     c.status==="REJECTED"?"Rejected":c.status==="RETURNED"?"Returned":"Check status"}</AdminStatus></td>
     <td>{c.payableVoucherNumber??"Not posted"}</td>
     <td>{c.payoutVoucherNumber??"Not verified or linked"}</td>
     <td><button type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/claims/"+encodeURIComponent(c.claimRef)+"/manage");else void open(c);}}>View</button></td>
    </tr>)}</tbody></AdminDataTable>
    <AdminTablePagination offset={offset} count={claims.length} pageSize={30} nextOffset={next} busy={loading} onPage={setOffset}/>
   </div>}
+  {!allowanceMode&&canCreate&&<article className="cg-fin-voucher-chart"><h4>Create Expense Claim — Quick Upload</h4><div className="cg-fin-reference-quick-upload"><strong>Add a bill or receipt with your claim</strong><small>Create a draft first, then attach the private verified document.</small><button type="button" className="primary" onClick={()=>router.push("/admin/finance/claims/new")}>Create Claim &amp; Attach Bill</button></div></article>}
   </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Pending expense",money(dashboard.cards.pendingMinor??"")],["Linked unpaid payable",money(dashboard.cards.payableMinor??"")]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article><article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-quick-actions">{canCreate&&<button type="button" onClick={()=>router.push("/admin/finance/claims/new")}>Create claim / attach bill</button>}<button type="button" onClick={()=>{setStatusFilter("SUBMITTED");setOffset(0);}}>Pending claims</button><button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>Download expense sheet</button></div></article></aside>}</div>
   }
   {initialRef&&error&&<button type="button" disabled={loading} onClick={()=>setDashboardTick(v=>v+1)}>Retry details</button>}
