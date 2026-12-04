@@ -38,7 +38,12 @@ const amountMinor=(v:unknown)=>{
   throw new BadRequestException({code:"FINANCE_RECONCILIATION_INVALID",field:"amount"});
  return minor.toString();
 };
-type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string;projectRef?:string;paymentMode?:string;category?:string};
+type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string;projectRef?:string;paymentMode?:string;category?:string;groupRef?:string;min?:string;max?:string};
+const ledgerAmount=(value:string|undefined,field:string)=>{
+ if(value===undefined||value==="")return null;
+ if(typeof value!=="string"||!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(value))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field});
+ const [a,b=""]=value.split(".");return (BigInt(a)*100n+BigInt((b+"00").slice(0,2))).toString();
+};
 const voucherReportFilters=(projectInput?:string,modeInput?:string)=>{
  const project=projectInput?uuid(projectInput,"projectRef"):null;
  if(modeInput&&!["BANK_STATEMENT","CASH_RECEIPT"].includes(modeInput))
@@ -78,7 +83,7 @@ export class FinanceReportsService{
  }
  private filters(raw:Options,allowArea=false,allowVoucherScope=allowArea){
   if(Object.keys(raw).some(k=>!["yearRef","branchRef","accountRef","from","to","offset"].includes(k)&&
-    !(allowArea&&["areaRef","q","side","category"].includes(k))&&!(allowVoucherScope&&["projectRef","paymentMode"].includes(k))))
+    !(allowArea&&["areaRef","q","side","category","groupRef","min","max"].includes(k))&&!(allowVoucherScope&&["projectRef","paymentMode"].includes(k))))
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
   const fy=raw.yearRef?uuid(raw.yearRef,"yearRef"):null,
    branch=raw.branchRef?uuid(raw.branchRef,"branchRef"):null,
@@ -88,7 +93,10 @@ export class FinanceReportsService{
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   if(allowArea&&((raw.q!==undefined&&(typeof raw.q!=="string"||raw.q.length>80))||(raw.side!==undefined&&!["","DEBIT","CREDIT"].includes(raw.side))))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
   if(allowArea&&raw.category&&!["ASSET","LIABILITY","FUND","INCOME","EXPENSE"].includes(raw.category))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"category"});
-  return {fy,branch,account,from,to,category:allowArea?raw.category||null:null,offset:position(raw.offset),q:allowArea?raw.q?.trim()||null:null,side:allowArea?raw.side||null:null,
+  const min=allowArea?ledgerAmount(raw.min,"min"):null,max=allowArea?ledgerAmount(raw.max,"max"):null;
+  if(min!==null&&max!==null&&BigInt(min)>BigInt(max))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"amount range"});
+  const group=allowArea&&raw.groupRef?uuid(raw.groupRef,"groupRef"):null;
+  return {fy,branch,account,from,to,group,min,max,category:allowArea?raw.category||null:null,offset:position(raw.offset),q:allowArea?raw.q?.trim()||null:null,side:allowArea?raw.side||null:null,
    areaRef:allowArea&&raw.areaRef?uuid(raw.areaRef,"areaRef"):null,...voucherReportFilters(raw.projectRef,raw.paymentMode)};
  }
  private async verifyFilterScope(bearer:string,realm:string,v:{
@@ -115,7 +123,7 @@ export class FinanceReportsService{
  async options(bearer:string){
   const actor=await this.actor(bearer);
   const scope=await this.branches.financeReportScope(bearer);
-  const [years,accounts,branches,areas,projects]=await Promise.all([
+  const [years,accounts,branches,areas,projects,groups]=await Promise.all([
    this.db.query<{ref:string;name:string;startOn:string;endOn:string}>(
     "SELECT id AS ref,name,start_on::text AS \"startOn\",end_on::text AS \"endOn\" "+
     "FROM financial_year WHERE root_realm_id=$1 ORDER BY start_on DESC LIMIT 30",
@@ -127,9 +135,10 @@ export class FinanceReportsService{
     "ORDER BY name,id LIMIT 200",[actor.realmId,scope.all,scope.branchRefs]),
     this.branches.financeBranches(bearer,"finance.reports.view"),
     this.branches.financeReportGeographies(bearer),
-    this.db.query<{ref:string;label:string;branchRef:string|null}>(`SELECT v.project_ref AS ref,MAX(v.project_label) AS label,v.branch_id AS "branchRef" FROM finance_voucher v JOIN finance_voucher_posting vp ON vp.voucher_id=v.id AND vp.root_realm_id=v.root_realm_id WHERE v.root_realm_id=$1 AND v.project_ref IS NOT NULL AND ($2::boolean OR v.branch_id=ANY($3::uuid[])) GROUP BY v.project_ref,v.branch_id ORDER BY MAX(v.project_label),v.project_ref LIMIT 500`,[actor.realmId,scope.all,scope.branchRefs])
+    this.db.query<{ref:string;label:string;branchRef:string|null}>(`SELECT v.project_ref AS ref,MAX(v.project_label) AS label,v.branch_id AS "branchRef" FROM finance_voucher v JOIN finance_voucher_posting vp ON vp.voucher_id=v.id AND vp.root_realm_id=v.root_realm_id WHERE v.root_realm_id=$1 AND v.project_ref IS NOT NULL AND ($2::boolean OR v.branch_id=ANY($3::uuid[])) GROUP BY v.project_ref,v.branch_id ORDER BY MAX(v.project_label),v.project_ref LIMIT 500`,[actor.realmId,scope.all,scope.branchRefs]),
+   this.db.query<{ref:string;name:string;code:string;category:string}>("SELECT id AS ref,name,code,category FROM account_group WHERE root_realm_id=$1 ORDER BY name,id LIMIT 500",[actor.realmId])
   ]);
-  return {years:years.rows,accounts:accounts.rows,branches,areas,projects:projects.rows,
+  return {years:years.rows,accounts:accounts.rows,branches,areas,projects:projects.rows,groups:groups.rows,
    allBranches:scope.all};
  }
  /** One row per posted journal, with only the permitted branch's lines contributing.
@@ -186,24 +195,29 @@ export class FinanceReportsService{
    AND ($6::date IS NULL OR j.posting_date<=$6)
    AND ($7::uuid[] IS NULL OR l.branch_id=ANY($7::uuid[]))
    AND ($8::text IS NULL OR strpos(lower(concat_ws(' ',a.name,a.code,j.description,j.posting_kind)),lower($8))>0)
-   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))${voucherReportClause(10,11)} AND ($12::text IS NULL OR g.category::text=$12)`;
-  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side,v.project,v.mode,v.category];
+   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))${voucherReportClause(10,11)} AND ($12::text IS NULL OR g.category::text=$12)
+   AND ($13::uuid IS NULL OR g.id=$13)
+   AND ($14::bigint IS NULL OR GREATEST(l.debit_minor,l.credit_minor)>=$14::bigint)
+   AND ($15::bigint IS NULL OR GREATEST(l.debit_minor,l.credit_minor)<=$15::bigint)`;
+  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side,v.project,v.mode,v.category,v.group,v.min,v.max];
   const rowRead=this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
    `SELECT a.name AS "accountName",a.code AS "accountCode",g.category,j.posting_date::text AS "postingDate",j.description,j.posting_kind AS "postingKind",
    l.debit_minor::text AS "debitMinor",l.credit_minor::text AS "creditMinor",a.normal_side AS "normalSide",j.id AS "journalRef",l.id AS "lineRef"
-   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT $14 OFFSET $13`,[...values,v.offset,pageSize+1]);
-  const totalsRead=includeTotals?this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly:{month:string;debitMinor:string;creditMinor:string}[]}>(`\n   WITH grouped AS (
+   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT $17 OFFSET $16`,[...values,v.offset,pageSize+1]);
+  const totalsRead=includeTotals?this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly:{month:string;debitMinor:string;creditMinor:string}[];topAccounts:{label:string;code:string;amountMinor:string}[]}>(`\n   WITH grouped AS (
     SELECT date_trunc('month',j.posting_date) AS month,
-      GROUPING(date_trunc('month',j.posting_date)) AS overall,
+      GROUPING(date_trunc('month',j.posting_date)) AS overall,GROUPING(a.id) AS all_accounts,a.name AS account_name,a.code AS account_code,
       count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
       coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
       count(*) FILTER (WHERE j.posting_date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::text AS "todayCount"
-    ${scope} GROUP BY GROUPING SETS((),(date_trunc('month',j.posting_date)))
+    ${scope} GROUP BY GROUPING SETS((),(date_trunc('month',j.posting_date)),(a.id,a.name,a.code))
    )
    SELECT "lineCount","journalCount","debitMinor","creditMinor","todayCount",
     (SELECT COALESCE(jsonb_agg(jsonb_build_object('month',to_char(m.month,'YYYY-MM'),'debitMinor',m."debitMinor",'creditMinor',m."creditMinor") ORDER BY m.month),'[]'::jsonb)
-      FROM (SELECT month,"debitMinor","creditMinor" FROM grouped WHERE overall=0 ORDER BY month DESC LIMIT 12) m) AS monthly
-    FROM grouped WHERE overall=1`,values):Promise.resolve(null);
+      FROM (SELECT month,"debitMinor","creditMinor" FROM grouped WHERE overall=0 ORDER BY month DESC LIMIT 12) m) AS monthly,
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('label',h.account_name,'code',h.account_code,'amountMinor',h.amount::text) ORDER BY h.amount DESC,h.account_code),'[]'::jsonb)
+      FROM (SELECT account_name,account_code,("debitMinor"::numeric+"creditMinor"::numeric) AS amount FROM grouped WHERE all_accounts=0 ORDER BY amount DESC,account_code LIMIT 5) h) AS "topAccounts"
+    FROM grouped WHERE overall=1 AND all_accounts=1`,values):Promise.resolve(null);
   const [rows,totals]=await Promise.all([rowRead,totalsRead]);
   return {lines:rows.rows.slice(0,pageSize),totals:totals?.rows[0]??null,nextOffset:rows.rows.length>pageSize?v.offset+pageSize:null,
    explanation:"All amounts are from immutable, posted journal lines. No inferred future sources."};
