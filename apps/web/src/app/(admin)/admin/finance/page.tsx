@@ -54,7 +54,8 @@ export default async function FinancePage({searchParams}:{searchParams:Promise<{
     canManageVouchers={actions.includes("finance.vouchers.manage")}
     canViewEvidence={actions.includes("documents.files.view")}
     canUploadEvidence={actions.includes("documents.files.view")&&actions.includes("documents.files.manage")}
-    canVerifyPayment={actions.includes("approvals.review")&&actions.includes("documents.files.view")}/></main>
+    canVerifyPayment={actions.includes("approvals.review")&&actions.includes("documents.files.view")}
+    relatedAccess={{voucher:actions.includes("finance.vouchers.view"),invoice:actions.includes("finance.invoices.view"),claims:actions.includes("finance.claims.manage"),budget:actions.includes("finance.budgets.view"),payroll:actions.includes("payroll.runs.view")&&actions.includes("payroll.compensation.view"),reports:actions.includes("finance.reports.view")}}/></main>
   </div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&
