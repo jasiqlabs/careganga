@@ -426,11 +426,11 @@ export class FinanceBudgetService{
   const budgetRef=id(budgetInput);
   const found=await this.db.query<{budgetNumber:string;status:string;version:number;
    name:string;category:string;ceilingMinor:string;financialYearRef:string;
-   branchRef:string|null;start:string;end:string;approvalCaseRef:string|null}>(
+   branchRef:string|null;start:string;end:string;approvalCaseRef:string|null;fundingNote:string}>(
    "SELECT budget_number AS \"budgetNumber\",status,version,budget_name AS name,"+
    "category_label AS category,approved_ceiling_minor::text AS \"ceilingMinor\","+
    "financial_year_id AS \"financialYearRef\",branch_id AS \"branchRef\","+
-   "period_start::text AS start,period_end::text AS end,approval_case_id AS \"approvalCaseRef\",project_ref AS \"projectRef\",project_label AS \"projectLabel\" "+
+   "period_start::text AS start,period_end::text AS end,approval_case_id AS \"approvalCaseRef\",project_ref AS \"projectRef\",project_label AS \"projectLabel\",funding_note AS \"fundingNote\" "+
    "FROM finance_budget WHERE id=$1 AND root_realm_id=$2 "+
    "AND ($3::boolean OR branch_id=ANY($4::uuid[]))",
    [budgetRef,actor.realmId,scope.all,scope.branchRefs]);
