@@ -352,7 +352,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
     <p className="cg-fin-description">Voucher number is generated automatically. Enter the original finance details and verified expense items.
      Saving creates only a draft; evidence verification and approval are separate.</p>
     <form className="cg-fin-form cg-voucher-full-form" onSubmit={submit}>
-     <section className="cg-fin-editor-group cg-fin-editor-strip"><h3>Voucher Information</h3>
+     <section className="cg-fin-editor-group cg-fin-editor-strip"><h3>Voucher Information</h3><label className="cg-fin-field">Voucher number<input readOnly value={target?.number??"Assigned on save"}/></label>
      <label className="cg-fin-field">Voucher type *
       <select required value={form.type} onChange={e=>field("type",e.target.value)}>
        <option value="PAYMENT">Payment voucher</option><option value="EXPENSE">Expense voucher</option>
@@ -369,7 +369,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       <input type="date" required value={form.postingDate}
        onChange={e=>field("postingDate",e.target.value)}/></label>
      </section>
-     <section className="cg-fin-editor-group"><h3>Project & Branch</h3>
+     <section className="cg-fin-editor-group"><h3>Employee / Creator Information</h3>{employee?<div className="cg-fin-employee-fields"><label className="cg-fin-field">Employee<input readOnly value={employee.name}/></label><label className="cg-fin-field">Employee ID<input readOnly value={employee.employeeCode}/></label><label className="cg-fin-field">Department<input readOnly value={employee.department??"Not assigned"}/></label><label className="cg-fin-field">Designation<input readOnly value={employee.designation}/></label></div>:<p className="cg-fin-help">{employeeSourceReady?"No active HR employee assignment for this account.":"Employee information unavailable."}</p>}<p className="cg-fin-help">Recorded from the signed-in account for this revision.</p></section>
+     <section className="cg-fin-editor-group"><h3>Project / ITPA Code</h3>
      <label className="cg-fin-field">Scope
       <select value={form.branchRef} onChange={e=>field("branchRef",e.target.value)}>
        <option value="">Foundation-wide</option>
@@ -377,6 +378,14 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
         {b.name} — {b.code}</option>)}
       </select></label>
      {form.type==="EXPENSE"&&<label className="cg-fin-field">Project / ITPA code (optional)<select value={form.projectRef} onChange={e=>field("projectRef",e.target.value)}><option value="">No project</option>{projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}{form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<option value={form.projectRef} disabled>Previous project unavailable</option>}</select>{form.projectRef&&projects.find(p=>p.value===form.projectRef)?.code&&<small>Project code: {projects.find(p=>p.value===form.projectRef)?.code}</small>}{projectError&&<small>{projectError}</small>}</label>}
+     </section>
+     <section className="cg-fin-editor-group"><h3>Vendor / Payee Details</h3>
+<label className="cg-fin-field">Vendor type (optional)<input maxLength={60} value={form.vendorType} onChange={e=>field("vendorType",e.target.value)}/></label>
+<label className="cg-fin-field">GST No. (optional)<input maxLength={15} value={form.gstNumber} onChange={e=>field("gstNumber",e.target.value)}/></label>
+<label className="cg-fin-field">Address (optional)<input maxLength={250} value={form.vendorAddress} onChange={e=>field("vendorAddress",e.target.value)}/></label>
+     <label className="cg-fin-field">Payee / Counterparty name *
+      <input required minLength={2} maxLength={150} value={form.payeeName}
+       onChange={e=>field("payeeName",e.target.value)}/></label>
      </section>
      <section className="cg-fin-editor-group"><h3>Expense & Account Details</h3>
      <div className="cg-fin-field">
@@ -409,8 +418,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       {accountMore&&<p className="cg-fin-help">More permitted accounts exist. Refine the search.</p>}
       <p className="cg-fin-help">The total is posted only once, after actual review and applicable payment proof. Posting and payment remain distinct.</p>
      </div>
-     </section>
-     <section className="cg-fin-editor-group"><h3>Payment Account</h3>
+     <h4 className="cg-fin-editor-subtitle">Payment Account</h4>
      <div className="cg-fin-field">
       <label htmlFor="cg-fin-payments-search">Find cash or bank account by name / code</label>
       <input id="cg-fin-payments-search" value={paymentSearch} maxLength={80}
@@ -431,20 +439,6 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       {paymentMore&&<p className="cg-fin-help">More accounts exist. Refine the search to find the right one.</p>}
       <p className="cg-fin-help">Selecting an account does not transfer funds or confirm payment.</p>
      </div>
-     </section>
-     <section className="cg-fin-editor-group"><h3>Employee / Creator Information</h3>{employee?<div className="cg-fin-filters"><label className="cg-fin-field">Employee<input readOnly value={employee.name}/></label><label className="cg-fin-field">Employee ID<input readOnly value={employee.employeeCode}/></label><label className="cg-fin-field">Department<input readOnly value={employee.department??"Not assigned"}/></label><label className="cg-fin-field">Designation<input readOnly value={employee.designation}/></label></div>:<p className="cg-fin-help">{employeeSourceReady?"No active HR employee assignment for this account.":"Employee information unavailable."}</p>}<p className="cg-fin-help">Recorded from the signed-in account for this revision.</p></section>
-     <section className="cg-fin-editor-group"><h3>Vendor / Payee Details</h3>
-<label className="cg-fin-field">Vendor type (optional)<input maxLength={60} value={form.vendorType} onChange={e=>field("vendorType",e.target.value)}/></label>
-<label className="cg-fin-field">GST No. (optional)<input maxLength={15} value={form.gstNumber} onChange={e=>field("gstNumber",e.target.value)}/></label>
-<label className="cg-fin-field">Address (optional)<input maxLength={250} value={form.vendorAddress} onChange={e=>field("vendorAddress",e.target.value)}/></label>
-     <label className="cg-fin-field">Payee / Counterparty name *
-      <input required minLength={2} maxLength={150} value={form.payeeName}
-       onChange={e=>field("payeeName",e.target.value)}/></label>
-     </section>
-     <section className="cg-fin-editor-group"><h3>Purpose / Description</h3>
-     <label className="cg-fin-field">Purpose *
-      <textarea required minLength={3} maxLength={500} rows={3}
-       value={form.purpose} onChange={e=>field("purpose",e.target.value)}/></label>
      </section>
      <section className="cg-fin-editor-group"><h3>Reference Details</h3>
 <label className="cg-fin-field">Reference No. (optional)<input maxLength={80} value={form.referenceNumber} onChange={e=>field("referenceNumber",e.target.value)}/></label>
@@ -477,8 +471,13 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
         Once saved, the original claim source cannot be changed. Approval and actual payment remain separate.</p>
       </div>}
      <p className="cg-fin-help">Link an approved reimbursement where applicable.</p></section>
-     <section className="cg-fin-editor-group cg-fin-editor-items"><h3>Item Details</h3>
-     {items.map((it,index)=><div key={index} className="cg-fin-journal-line">
+     <section className="cg-fin-editor-group"><h3>Purpose / Description</h3>
+     <label className="cg-fin-field">Purpose *
+      <textarea required minLength={3} maxLength={500} rows={3}
+       value={form.purpose} onChange={e=>field("purpose",e.target.value)}/></label>
+     </section>
+     <section className="cg-fin-editor-group cg-fin-editor-items cg-fin-item-register"><div className="cg-fin-item-heading"><h3>Item Details</h3>{items.length<40&&<button className="primary" type="button" onClick={()=>setItems(v=>[...v,item()])}>+ Add item</button>}</div>
+     {items.map((it,index)=><div key={index} className="cg-fin-journal-line cg-fin-item-row">
       <div className="cg-fin-journal-line-head"><strong>Item {index+1}</strong><span>{preview.lines[index]===null?"Amount pending":money(String(preview.lines[index]))}</span>
        {items.length>1&&<button type="button"
         onClick={()=>setItems(v=>v.filter((_,i)=>i!==index))}>Remove</button>}
@@ -496,8 +495,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
          onChange={e=>updateItem(index,"unitRate",e.target.value)}/></label>
       </div>
      </div>)}
-     {items.length<40&&<button type="button" onClick={()=>setItems(v=>[...v,item()])}>
-      + Add voucher item</button>}
+     
      </section>
      <section className="cg-fin-editor-group cg-fin-editor-summary"><h3>Amount Summary</h3>
      <div className="cg-fin-journal-amounts">
@@ -510,7 +508,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
         onChange={e=>field("charges",e.target.value)}/></label>
      </div>
      <section className="cg-fin-card" aria-label="Calculated amount summary"><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section></section>
-     <section className="cg-fin-editor-group cg-fin-editor-items"><h3>Remarks</h3><label className="cg-fin-field">Remarks (optional)<input maxLength={500} value={form.remarks} onChange={e=>field("remarks",e.target.value)}/></label></section>
+     <section className="cg-fin-editor-group cg-fin-editor-remarks"><h3>Remarks</h3><label className="cg-fin-field">Remarks (optional)<input maxLength={500} value={form.remarks} onChange={e=>field("remarks",e.target.value)}/></label></section>
      <p className="cg-fin-help">Money will not be posted from this draft. A genuine verified reviewer decision and required evidence are needed before any later financial effect.</p>
      {notice&&<div className="cg-fin-notice" role="alert"><p>{notice}</p></div>}
      {pending&&<div className="cg-fin-pending">
