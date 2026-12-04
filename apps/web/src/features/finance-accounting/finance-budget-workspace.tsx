@@ -11,7 +11,7 @@ type Budget={budgetRef:string;budgetNumber:string;name:string;category:string;st
  ceilingMinor:string;version:number;periodStart:string;periodEnd:string;projectLabel?:string|null;departmentName?:string|null;fundingNote?:string|null;utilizedMinor?:string;committedOutstandingMinor?:string;availableMinor?:string};
 type Detail={budgetRef:string;budgetNumber:string;name:string;status:string;version:number;
  category:string;ceilingMinor:string;financialYearRef:string;branchRef:string|null;projectRef?:string|null;projectLabel?:string|null;
- start:string;end:string;allocatedMinor:string;committedOutstandingMinor:string;
+ start:string;end:string;fundingNote?:string;allocatedMinor:string;committedOutstandingMinor:string;
  utilizedMinor:string;availableMinor:string;overBudgetMinor:string;releasedMinor:string;
  items:{description:string;quantityMilli:string;unitRateMinor:string;totalMinor:string}[];
  events:{kind:string;amountMinor:string;recordedAt:string}[]};
@@ -133,7 +133,7 @@ export function FinanceBudgetWorkspace({canManage,canRecordExpense=false,initial
     setForm({budgetName:info.name,financialYearRef:info.financialYearRef,
      branchRef:info.branchRef??"",branchVersion:branch?.version??null,projectRef:info.projectRef??"",
      category:info.category,periodStart:info.start,periodEnd:info.end,
-     fundingNote:"Foundation budget authorization",ceiling:rupees(info.ceilingMinor),
+     fundingNote:info.fundingNote??"",ceiling:rupees(info.ceilingMinor),
      items:(info.items??[]).map(x=>({
       description:x.description,quantity:(BigInt(x.quantityMilli)/1000n).toString()+
        (BigInt(x.quantityMilli)%1000n===0n?"":"."+String(BigInt(x.quantityMilli)%1000n).padStart(3,"0").replace(/0+$/,"")),
