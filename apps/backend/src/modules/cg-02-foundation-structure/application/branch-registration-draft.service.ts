@@ -150,9 +150,15 @@ export class BranchRegistrationDraftService{
     }
     throw error;
   }
+  private async assertLocation(client:PoolClient,actor:VerifiedFoundationActor,location:Record<string,unknown>|null){
+    if(!location?.geographyRef)return;
+    const valid=await client.query("SELECT id FROM geography_area WHERE id=$1 AND root_realm_id=$2 AND status='ACTIVE' AND level='BLOCK' FOR SHARE",[location.geographyRef,actor.realmId]);
+    if(!valid.rowCount)throw new BadRequestException("Choose an active Foundation area");
+  }
   async create(bearer:string,raw:unknown):Promise<Result>{
     const actor=await this.actor(bearer,"foundation.branches.manage"),input=object(raw);
     const key=ref(input.requestKey),stage=normalizedStage(1,input.stage);
+    const location=input.locationStage===undefined?null:normalizedStage(2,input.locationStage);
     const client=await this.db.connect();let tx=false;
     try{
       await client.query("BEGIN");tx=true;
@@ -160,13 +166,14 @@ export class BranchRegistrationDraftService{
       const owner=await client.query(
         "SELECT root_realm_id FROM foundation_profile WHERE root_realm_id=$1 FOR SHARE",[actor.realmId]);
       if(!owner.rowCount)throw new BadRequestException("Set up the Foundation profile before adding branches");
-      const command=await this.command(client,actor,"BRANCH_DRAFT_CREATE",key,{stage});
+      const command=await this.command(client,actor,"BRANCH_DRAFT_CREATE",key,{stage,...(location?{locationStage:location}:{})});
       if(command.replay){await client.query("COMMIT");tx=false;return command.replay;}
-      const payload={"1":stage};
+      await this.assertLocation(client,actor,location);
+      const payload={"1":stage,...(location?{"2":location}:{})};
       const created=await client.query<{id:string}>(
-        "INSERT INTO branch_registration(root_realm_id,requested_by,updated_by,profile_payload) "+
-        "VALUES($1,$2,$2,$3::jsonb) RETURNING id",
-        [actor.realmId,actor.accountId,JSON.stringify(payload)]);
+        "INSERT INTO branch_registration(root_realm_id,requested_by,updated_by,profile_payload,geography_area_id) "+
+        "VALUES($1,$2,$2,$3::jsonb,$4) RETURNING id",
+        [actor.realmId,actor.accountId,JSON.stringify(payload),location?.geographyRef??null]);
       const registration=created.rows[0].id;
       await this.revision(client,actor.realmId,registration,1,actor.accountId,1,"DRAFT",payload);
       await this.finish(client,command.id!,registration,1);
@@ -181,6 +188,8 @@ export class BranchRegistrationDraftService{
     const reg=ref(registrationRef),input=object(raw),key=ref(input.requestKey);
     const version=integer(input.expectedVersion,1,2147483646);
     const step=integer(input.step,1,7),stage=normalizedStage(step,input.stage);
+    if(step!==1&&input.locationStage!==undefined)throw new BadRequestException("Location belongs to basic information");
+    const location=input.locationStage===undefined?null:normalizedStage(2,input.locationStage);
     const client=await this.db.connect();let tx=false;
     try{
       await client.query("BEGIN");tx=true;
@@ -193,7 +202,7 @@ export class BranchRegistrationDraftService{
       if(!row||!admin&&row.requested_by!==actor.accountId&&row.manager_account_ref!==actor.accountId)
         throw new NotFoundException("Branch registration unavailable");
       const command=await this.command(client,actor,"BRANCH_DRAFT_SAVE",key,
-        {registrationRef:reg,expectedVersion:version,step,stage});
+        {registrationRef:reg,expectedVersion:version,step,stage,...(location?{locationStage:location}:{})});
       if(command.replay){await client.query("COMMIT");tx=false;return command.replay;}
       if(!["DRAFT","RETURNED"].includes(row.status))
         throw new ConflictException("This registration can no longer be edited");
@@ -201,11 +210,7 @@ export class BranchRegistrationDraftService{
         throw new ConflictException("This draft changed. Refresh before saving.");
       if(step>row.current_step+1)
         throw new BadRequestException("Complete earlier registration steps first");
-      if(step===2&&stage.geographyRef){
-        const valid=await client.query("SELECT id FROM geography_area WHERE id=$1 AND root_realm_id=$2 "+
-          "AND status='ACTIVE' AND level='BLOCK' FOR SHARE",[stage.geographyRef,actor.realmId]);
-        if(!valid.rowCount)throw new BadRequestException("Choose an active Foundation area");
-      }
+      await this.assertLocation(client,actor,step===2?stage:location);
       if(step===5&&stage.managerRef)
         await this.identity.eligibleOfficeholder(client,actor,stage.managerRef as string);
       if(step===6){
@@ -218,7 +223,7 @@ export class BranchRegistrationDraftService{
             throw new BadRequestException("Choose active Foundation departments");
         }
       }
-      const payload={...row.profile_payload,[String(step)]:stage};
+      const payload={...row.profile_payload,[String(step)]:stage,...(location?{"2":location}:{})};
       // A returned application must be explicitly reviewed again after any
       // corrected stage. Never carry old review consent into a new revision.
       if(row.status==="RETURNED"&&step!==7){
@@ -230,7 +235,7 @@ export class BranchRegistrationDraftService{
         "manager_account_ref=$4,current_step=$5,draft_version=$6,updated_by=$7,updated_at=now() "+
         "WHERE id=$1 AND root_realm_id=$8",
         [reg,JSON.stringify(payload),
-          step===2?stage.geographyRef:row.geography_area_id,
+          step===2?stage.geographyRef:location?location.geographyRef:row.geography_area_id,
           step===5?stage.managerRef:row.manager_account_ref,
           nextStep,nextVersion,actor.accountId,actor.realmId]);
       await this.revision(client,actor.realmId,reg,nextVersion,actor.accountId,nextStep,
