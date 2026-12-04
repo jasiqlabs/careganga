@@ -38,7 +38,7 @@ const amountMinor=(v:unknown)=>{
   throw new BadRequestException({code:"FINANCE_RECONCILIATION_INVALID",field:"amount"});
  return minor.toString();
 };
-type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string;projectRef?:string;paymentMode?:string};
+type Options={yearRef?:string;branchRef?:string;accountRef?:string;from?:string;to?:string;offset?:string;areaRef?:string;q?:string;side?:string;projectRef?:string;paymentMode?:string;category?:string};
 const voucherReportFilters=(projectInput?:string,modeInput?:string)=>{
  const project=projectInput?uuid(projectInput,"projectRef"):null;
  if(modeInput&&!["BANK_STATEMENT","CASH_RECEIPT"].includes(modeInput))
@@ -78,7 +78,7 @@ export class FinanceReportsService{
  }
  private filters(raw:Options,allowArea=false,allowVoucherScope=allowArea){
   if(Object.keys(raw).some(k=>!["yearRef","branchRef","accountRef","from","to","offset"].includes(k)&&
-    !(allowArea&&["areaRef","q","side"].includes(k))&&!(allowVoucherScope&&["projectRef","paymentMode"].includes(k))))
+    !(allowArea&&["areaRef","q","side","category"].includes(k))&&!(allowVoucherScope&&["projectRef","paymentMode"].includes(k))))
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
   const fy=raw.yearRef?uuid(raw.yearRef,"yearRef"):null,
    branch=raw.branchRef?uuid(raw.branchRef,"branchRef"):null,
@@ -87,7 +87,8 @@ export class FinanceReportsService{
   if(from&&to&&from>to)
    throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"date"});
   if(allowArea&&((raw.q!==undefined&&(typeof raw.q!=="string"||raw.q.length>80))||(raw.side!==undefined&&!["","DEBIT","CREDIT"].includes(raw.side))))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID"});
-  return {fy,branch,account,from,to,offset:position(raw.offset),q:allowArea?raw.q?.trim()||null:null,side:allowArea?raw.side||null:null,
+  if(allowArea&&raw.category&&!["ASSET","LIABILITY","FUND","INCOME","EXPENSE"].includes(raw.category))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"category"});
+  return {fy,branch,account,from,to,category:allowArea?raw.category||null:null,offset:position(raw.offset),q:allowArea?raw.q?.trim()||null:null,side:allowArea?raw.side||null:null,
    areaRef:allowArea&&raw.areaRef?uuid(raw.areaRef,"areaRef"):null,...voucherReportFilters(raw.projectRef,raw.paymentMode)};
  }
  private async verifyFilterScope(bearer:string,realm:string,v:{
@@ -147,12 +148,12 @@ export class FinanceReportsService{
    AND ($6::date IS NULL OR j.posting_date<=$6)
    AND ($7::uuid[] IS NULL OR l.branch_id=ANY($7::uuid[]))
    AND ($8::text IS NULL OR strpos(lower(concat_ws(' ',a.name,a.code,j.description,j.posting_kind)),lower($8))>0)
-   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))${voucherReportClause(10,11)}`;
-  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side,v.project,v.mode];
+   AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))${voucherReportClause(10,11)} AND ($12::text IS NULL OR g.category::text=$12)`;
+  const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side,v.project,v.mode,v.category];
   const rows=await this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
    `SELECT a.name AS "accountName",a.code AS "accountCode",g.category,j.posting_date::text AS "postingDate",j.description,j.posting_kind AS "postingKind",
    l.debit_minor::text AS "debitMinor",l.credit_minor::text AS "creditMinor",a.normal_side AS "normalSide",j.id AS "journalRef",l.id AS "lineRef"
-   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT $13 OFFSET $12`,[...values,v.offset,pageSize+1]);
+   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT $14 OFFSET $13`,[...values,v.offset,pageSize+1]);
   const totals=includeTotals?await this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string}>(
    `SELECT count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
    coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
