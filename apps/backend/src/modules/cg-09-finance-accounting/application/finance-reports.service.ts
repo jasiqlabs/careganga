@@ -150,14 +150,23 @@ export class FinanceReportsService{
    AND ($8::text IS NULL OR strpos(lower(concat_ws(' ',a.name,a.code,j.description,j.posting_kind)),lower($8))>0)
    AND ($9::text IS NULL OR ($9='DEBIT' AND l.debit_minor>0) OR ($9='CREDIT' AND l.credit_minor>0))${voucherReportClause(10,11)} AND ($12::text IS NULL OR g.category::text=$12)`;
   const values=[actor.realmId,v.fy,v.branch,v.account,v.from,v.to,allowedAreaBranches,v.q,v.side,v.project,v.mode,v.category];
-  const rows=await this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
+  const rowRead=this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
    `SELECT a.name AS "accountName",a.code AS "accountCode",g.category,j.posting_date::text AS "postingDate",j.description,j.posting_kind AS "postingKind",
    l.debit_minor::text AS "debitMinor",l.credit_minor::text AS "creditMinor",a.normal_side AS "normalSide",j.id AS "journalRef",l.id AS "lineRef"
    ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT $14 OFFSET $13`,[...values,v.offset,pageSize+1]);
-  const totals=includeTotals?await this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string}>(
-   `SELECT count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
-   coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
-   count(*) FILTER (WHERE j.posting_date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::text AS "todayCount" ${scope}`,values):null;
+  const totalsRead=includeTotals?this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly:{month:string;debitMinor:string;creditMinor:string}[]}>(`\n   WITH grouped AS (
+    SELECT date_trunc('month',j.posting_date) AS month,
+      GROUPING(date_trunc('month',j.posting_date)) AS overall,
+      count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
+      coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
+      count(*) FILTER (WHERE j.posting_date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::text AS "todayCount"
+    ${scope} GROUP BY GROUPING SETS((),(date_trunc('month',j.posting_date)))
+   )
+   SELECT "lineCount","journalCount","debitMinor","creditMinor","todayCount",
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('month',to_char(m.month,'YYYY-MM'),'debitMinor',m."debitMinor",'creditMinor',m."creditMinor") ORDER BY m.month),'[]'::jsonb)
+      FROM (SELECT month,"debitMinor","creditMinor" FROM grouped WHERE overall=0 ORDER BY month DESC LIMIT 12) m) AS monthly
+    FROM grouped WHERE overall=1`,values):Promise.resolve(null);
+  const [rows,totals]=await Promise.all([rowRead,totalsRead]);
   return {lines:rows.rows.slice(0,pageSize),totals:totals?.rows[0]??null,nextOffset:rows.rows.length>pageSize?v.offset+pageSize:null,
    explanation:"All amounts are from immutable, posted journal lines. No inferred future sources."};
  }
