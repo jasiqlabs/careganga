@@ -156,7 +156,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
  const target=new URL("/api/finance-accounting/"+parts.join("/"),backend);
  if(method==="GET"&&parts[0]==="reports"){
   const keys=new Set(["yearRef","branchRef","accountRef","from","to","offset",...(parts[1]==="dashboard-transactions"?["pageSize"]:[]),
-   ...(["summary","dashboard-trends","dashboard-transactions","recent-ledger","general-ledger"].includes(parts[1])||(parts[1]==="export"&&["summary","general-ledger"].includes(request.nextUrl.searchParams.get("view")??""))?["projectRef","paymentMode"]:[]),...(parts[1]==="export"?["view"]:[]),...(parts[1]==="general-ledger"||(parts[1]==="export"&&request.nextUrl.searchParams.get("view")==="general-ledger")?["q","side","category"]:[])]);
+   ...(["summary","dashboard-trends","dashboard-transactions","recent-ledger","general-ledger"].includes(parts[1])||(parts[1]==="export"&&["summary","general-ledger"].includes(request.nextUrl.searchParams.get("view")??""))?["projectRef","paymentMode"]:[]),...(parts[1]==="export"?["view"]:[]),...(parts[1]==="general-ledger"||(parts[1]==="export"&&request.nextUrl.searchParams.get("view")==="general-ledger")?["q","side","category","groupRef","min","max"]:[])]);
   for(const [k,value] of request.nextUrl.searchParams){
    if(!keys.has(k)||value.length>80||(k.endsWith("Ref")&&value&&!UUID.test(value))||
      (k==="offset"&&!/^(0|[1-9][0-9]{0,4})$/.test(value))||
