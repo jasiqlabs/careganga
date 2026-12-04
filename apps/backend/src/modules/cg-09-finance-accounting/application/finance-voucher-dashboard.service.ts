@@ -15,7 +15,7 @@ export class FinanceVoucherDashboardService{
   const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
   const totalsRead=this.db.query<{total:number;pending:number;approved:number;
    rejected:number;paid:number;posted:number;draft:number;returned:number;approvedOnly:number;paymentRequested:number;paidOnly:number;totalMinor:string;pendingMinor:string;
-   approvedMinor:string;paidMinor:string;lastUpdated:string|null}>(`
+   approvedMinor:string;paidMinor:string;duePaymentMinor:string;lastUpdated:string|null}>(`
    SELECT count(*)::int AS total,
     count(*) FILTER(WHERE status='SUBMITTED')::int AS pending,
     count(*) FILTER(WHERE status IN('APPROVED','PAYMENT_REQUESTED','PAID_VERIFIED','POSTED'))::int AS approved,
@@ -30,7 +30,7 @@ export class FinanceVoucherDashboardService{
     COALESCE(sum(total_minor),0)::text AS "totalMinor",
     COALESCE(sum(total_minor) FILTER(WHERE status='SUBMITTED'),0)::text AS "pendingMinor",
     COALESCE(sum(total_minor) FILTER(WHERE status IN('APPROVED','PAYMENT_REQUESTED','PAID_VERIFIED','POSTED')),0)::text AS "approvedMinor",
-    COALESCE(sum(total_minor) FILTER(WHERE status IN('PAID_VERIFIED','POSTED') AND voucher_type IN('PAYMENT','CONTRA')),0)::text AS "paidMinor",max(updated_at)::text AS "lastUpdated"
+    COALESCE(sum(total_minor) FILTER(WHERE status IN('PAID_VERIFIED','POSTED') AND voucher_type IN('PAYMENT','CONTRA')),0)::text AS "paidMinor",COALESCE(sum(total_minor) FILTER(WHERE status IN('APPROVED','PAYMENT_REQUESTED') AND voucher_type='PAYMENT'),0)::text AS "duePaymentMinor",max(updated_at)::text AS "lastUpdated"
    FROM finance_voucher WHERE root_realm_id=$1
      AND ($2::boolean OR branch_id=ANY($3::uuid[]))`,
    [actor.realmId,scope.all,scope.branchRefs]);
