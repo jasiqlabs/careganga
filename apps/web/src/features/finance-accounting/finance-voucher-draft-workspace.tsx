@@ -77,6 +77,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
  const fresh=()=>{const date=new Date(Date.now()+19800000).toISOString().slice(0,10);const open=years.filter(y=>y.status==="OPEN"&&y.startOn<=date&&y.endOn>=date);return {...initial(),postingDate:date,financialYearRef:open.length===1?open[0].yearRef:""};};
  const [form,setForm]=useState(fresh);
+ const selectedAccountRefs=useRef<string[]>([]);selectedAccountRefs.current=[form.debitAccountRef,form.creditAccountRef,form.paymentAccountRef].filter(Boolean);
  const [expenseGroup,setExpenseGroup]=useState("");
  const [plannedMode,setPlannedMode]=useState("");
  const [claimExpanded,setClaimExpanded]=useState(false);
@@ -134,7 +135,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
     if(!raw||typeof raw!=="object"||!("accounts" in raw)||!Array.isArray(raw.accounts)||
       !("hasMore" in raw)||typeof raw.hasMore!=="boolean")
      throw Error("The permitted debit and credit accounts could not be verified.");
-    if(live){setAccounts(raw.accounts);setAccountMore(raw.hasMore);setAccountError("");}
+    if(live){const choices=raw.accounts as typeof accounts;setAccounts(old=>[...choices,...old.filter(a=>selectedAccountRefs.current.includes(a.accountRef)&&!choices.some(x=>x.accountRef===a.accountRef))]);setAccountMore(raw.hasMore);setAccountError("");}
    }catch(e){if(live){setAccounts([]);setAccountMore(false);setAccountError(
      e instanceof Error?e.message:"Account choices are unavailable. Check again.");}}
   },accountSearch?250:0);
@@ -152,7 +153,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
     if(!raw||typeof raw!=="object"||!("accounts" in raw)||!Array.isArray(raw.accounts)||
       !("hasMore" in raw)||typeof raw.hasMore!=="boolean")
      throw Error("Cash and bank account choices could not be verified.");
-    if(live){setPaymentAccounts(raw.accounts);setPaymentMore(raw.hasMore);setPaymentError("");}
+    if(live){const choices=raw.accounts as typeof paymentAccounts;setPaymentAccounts(old=>[...choices,...old.filter(a=>selectedAccountRefs.current.includes(a.accountRef)&&!choices.some(x=>x.accountRef===a.accountRef))]);setPaymentMore(raw.hasMore);setPaymentError("");}
    }catch(e){if(live){setPaymentAccounts([]);setPaymentMore(false);
     setPaymentError(e instanceof Error?e.message:
      "Cash and bank accounts are unavailable. Refresh the selector.");}}
@@ -180,12 +181,12 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
  useEffect(()=>{setBudget(null);if(!editing||!canViewBudget||!form.projectRef||!form.financialYearRef)return;let live=true;const controller=new AbortController();const q=new URLSearchParams({projectRef:form.projectRef,yearRef:form.financialYearRef});if(form.branchRef)q.set("branchRef",form.branchRef);void fetch("/api/finance/budgets/dashboard?"+q,{cache:"no-store",signal:controller.signal}).then(async r=>{if(!r.ok)throw Error("Unavailable");const d=await r.json();if(live&&typeof d.cards?.availableMinor==="string"&&d.cards.approved>0)setBudget(d.cards.availableMinor);}).catch(()=>{});return()=>{live=false;controller.abort();};},[editing,canViewBudget,form.projectRef,form.financialYearRef,form.branchRef]);
  function leaveEditor(){if(busy||pending)return;if(initialCreate)router.push("/admin/finance/vouchers");else setEditing(false);}
  function start(){
-  if(!canManage)return;
+  if(!canManage||busy||pending)return;
   setEditing(true);setTarget(null);setNotice("");setPending(null);setNotFound(false);
   setForm(fresh());setItems([item()]);setSuccess("");setExpenseGroup("");setPlannedMode("");setClaimExpanded(false);setSaved(null);setSubmitNext(false);
  }
  async function edit(draft:Voucher){
-  if(!canManage||!["DRAFT","RETURNED"].includes(draft.status))return;
+  if(!canManage||busy||pending||loadingDraft||!["DRAFT","RETURNED"].includes(draft.status))return;
   setLoadingDraft(true);setNotice("");
   try{
    const res=await fetch("/api/finance/vouchers/drafts/"+draft.voucherRef,{cache:"no-store"});
@@ -274,7 +275,6 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
   const invalid=items.some(l=>!/^([1-9][0-9]{0,5}|1000000)$/.test(l.quantity));
   if(invalid){setNotice("Enter each item's whole-unit quantity between 1 and 1,000,000.");return;}
   if(preview.total===null){setNotice("Enter valid item quantities, rates, tax and charges.");return;}
-  if(!accounts.some(a=>a.accountRef===form.debitAccountRef&&(!a.branchRef||a.branchRef===form.branchRef))){setNotice("Select a currently permitted debit or expense account.");return;}
   if(["PAYMENT","CONTRA"].includes(form.type)&&!form.paymentAccountRef){
    setNotice("Select an active cash or bank account for this payment voucher.");return;
   }
@@ -428,7 +428,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
       <label htmlFor="cg-fin-debit-account">{form.type==="EXPENSE"?"Sub Category / Expense account *":"Debit account *"}</label>
       <select id="cg-fin-debit-account" value={form.debitAccountRef} required
        onChange={e=>field("debitAccountRef",e.target.value)}>
-       <option value="">Select which account receives the debit</option>
+       <option value="">Select which account receives the debit</option>{form.debitAccountRef&&!accounts.some(a=>a.accountRef===form.debitAccountRef)&&<option value={form.debitAccountRef}>Previously selected debit account</option>}
        {accounts.filter(a=>(!a.branchRef||a.branchRef===form.branchRef)&&
         (form.type==="EXPENSE"?a.category==="EXPENSE":
          form.type==="CONTRA"?["BANK","CASH"].includes(a.kind):form.type==="PAYMENT"?["EXPENSE","LIABILITY","ASSET"].includes(a.category):true)&&(!expenseGroup||a.groupRef===expenseGroup))
@@ -440,7 +440,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
        <><label htmlFor="cg-fin-credit-account">Credit account *</label>
         <select id="cg-fin-credit-account" value={form.creditAccountRef} required
          onChange={e=>field("creditAccountRef",e.target.value)}>
-         <option value="">Select the balancing credit account</option>
+         <option value="">Select the balancing credit account</option>{form.creditAccountRef&&!accounts.some(a=>a.accountRef===form.creditAccountRef)&&<option value={form.creditAccountRef}>Previously selected credit account</option>}
          {accounts.filter(a=>(!a.branchRef||a.branchRef===form.branchRef)&&
           (form.type==="EXPENSE"?a.category==="LIABILITY":true))
           .map(a=><option key={a.accountRef} value={a.accountRef}>
@@ -461,7 +461,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
       <select id="cg-fin-payments-account" value={form.paymentAccountRef}
        required={["PAYMENT","CONTRA"].includes(form.type)}
        onChange={e=>field("paymentAccountRef",e.target.value)}>
-       <option value="">Choose a real permitted cash/bank account</option>
+       <option value="">Choose a real permitted cash/bank account</option>{form.paymentAccountRef&&!paymentAccounts.some(a=>a.accountRef===form.paymentAccountRef)&&<option value={form.paymentAccountRef}>Previously selected payment account</option>}
        {paymentAccounts.filter(a=>(!a.branchRef||a.branchRef===form.branchRef)&&(!plannedMode||a.kind===plannedMode))
         .map(a=><option key={a.accountRef} value={a.accountRef}>
          {a.name} · {a.kind} · {a.code}{a.branchName?" ("+a.branchName+")":""}
