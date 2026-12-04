@@ -610,12 +610,15 @@ export class FinanceExpenseClaimService{
  /** Foundation finance register: real claims, current case and posted-voucher
   * links only; purpose is visible to explicitly authorized claim managers. */
  /** U41 dashboard: real root-scoped claim facts only, not posted ledger totals. */
- async dashboard(bearer:string,source="ALL"){
+ async dashboard(bearer:string,source="ALL",month=""){
   const actor=await this.sessions.requireAction(bearer,"finance.claims.manage");
   if(!["ALL","HR_ALLOWANCE"].includes(source))return invalid("FINANCE_CLAIM_FILTER_INVALID","source");
+  if(month&&!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(month))return invalid("FINANCE_CLAIM_FILTER_INVALID","month");
+  const period=month?month+"-01":null;
+  const dateScope=" AND ($3::date IS NULL OR (expense_date >= $3::date AND expense_date < ($3::date + interval '1 month')))";
   const [totals,months,categories]=await Promise.all([
    this.db.query<{total:number;draft:number;pending:number;approved:number;
-    returned:number;rejected:number;claimedMinor:string;approvedMinor:string}>(
+    returned:number;rejected:number;claimedMinor:string;approvedMinor:string;pendingMinor:string;rejectedMinor:string}>(
     "SELECT COUNT(*)::int AS total,"+
     "COUNT(*) FILTER (WHERE status='DRAFT')::int AS draft,"+
     "COUNT(*) FILTER (WHERE status='SUBMITTED')::int AS pending,"+
@@ -624,8 +627,8 @@ export class FinanceExpenseClaimService{
     "COUNT(*) FILTER (WHERE status='REJECTED')::int AS rejected,"+
     "COALESCE(SUM(amount_minor),0)::text AS \"claimedMinor\","+
     "COALESCE(SUM(amount_minor) FILTER (WHERE status='APPROVED'),0)::text "+
-    "AS \"approvedMinor\" FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2)",
-    [actor.realmId,source]),
+    "AS \"approvedMinor\",COALESCE(SUM(amount_minor) FILTER (WHERE status='SUBMITTED'),0)::text AS \"pendingMinor\",COALESCE(SUM(amount_minor) FILTER (WHERE status='REJECTED'),0)::text AS \"rejectedMinor\" FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2)"+dateScope,
+    [actor.realmId,source,period]),
    this.db.query<{month:string;count:number;amountMinor:string}>(
     "SELECT to_char(date_trunc('month',created_at),'YYYY-MM') AS month,"+
     "COUNT(*)::int AS count,COALESCE(SUM(amount_minor),0)::text AS \"amountMinor\" "+
@@ -638,17 +641,19 @@ export class FinanceExpenseClaimService{
     "SELECT category_label AS category,COUNT(*)::int AS count,"+
     "COALESCE(SUM(amount_minor),0)::text AS \"amountMinor\" "+
     "FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2) "+
-    "GROUP BY category_label ORDER BY SUM(amount_minor) DESC,category_label LIMIT 8",
-    [actor.realmId,source])
+    dateScope+" GROUP BY category_label ORDER BY SUM(amount_minor) DESC,category_label LIMIT 100",
+    [actor.realmId,source,period])
   ]);
-  return {cards:totals.rows[0],monthly:months.rows,categories:categories.rows,
+  return {cards:totals.rows[0],monthly:months.rows,categories:categories.rows,month:month||null,
    explanation:"Claim request totals include drafts. They do not represent posted expenses or verified payments."};
  }
- async managed(bearer:string,offsetInput?:string,status="ALL",q="",source="ALL"){
+ async managed(bearer:string,offsetInput?:string,status="ALL",q="",source="ALL",month="",category="",onlyRef?:string){
   const actor=await this.sessions.requireAction(bearer,"finance.claims.manage");
   if(offsetInput!==undefined&&!/^(0|[1-9][0-9]{0,4})$/.test(offsetInput))
    return invalid("FINANCE_CLAIM_FILTER_INVALID","offset");
   if(!["ALL","HR_ALLOWANCE"].includes(source)||!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].includes(status)||typeof q!=="string"||q.length>80)return invalid("FINANCE_CLAIM_FILTER_INVALID");
+  if(month&&!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(month)||typeof category!=="string"||category.length>80)return invalid("FINANCE_CLAIM_FILTER_INVALID");
+  const period=month?month+"-01":null;
   const offset=Number(offsetInput??"0");
   const rows=await this.db.query<{
    claimRef:string;claimNumber:string;category:string;purpose:string;expenseDate:string;
@@ -667,11 +672,16 @@ export class FinanceExpenseClaimService{
    "AND ml.claim_id=c.id AND ml.link_kind='PAYOUT' "+
    "LEFT JOIN finance_voucher mv ON mv.id=ml.voucher_id AND mv.root_realm_id=c.root_realm_id "+
    "WHERE c.root_realm_id=$1 AND ($3::text='ALL' OR c.status::text=$3) AND ($5::text='ALL' OR c.source_kind=$5) "+
-   "AND ($4::text='' OR strpos(lower(c.claim_number||' '||c.category_label||' '||c.purpose),lower($4))>0) ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET $2",
-   [actor.realmId,offset,status,q.trim(),source]);
+   "AND ($4::text='' OR strpos(lower(c.claim_number||' '||c.category_label||' '||c.purpose),lower($4))>0) AND ($6::date IS NULL OR (c.expense_date >= $6::date AND c.expense_date < ($6::date + interval '1 month'))) AND ($7::text='' OR c.category_label=$7) AND ($8::uuid IS NULL OR c.id=$8) ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET $2",
+   [actor.realmId,offset,status,q.trim(),source,period,category,onlyRef??null]);
   return {claims:rows.rows.slice(0,30),nextOffset:rows.rows.length>30?offset+30:null};
  }
 
+ async managedDetail(bearer:string,claimInput:string){
+  const result=await this.managed(bearer,"0","ALL","","ALL","","",keyOf(claimInput));
+  if(result.claims.length!==1)throw new ConflictException({code:"FINANCE_CLAIM_SOURCE_INVALID"});
+  return result.claims[0];
+ }
  async eligibleVouchers(bearer:string,claimInput:string){
   const actor=await this.sessions.requireAction(bearer,"finance.claims.manage");
   await this.sessions.requireAction(bearer,"finance.vouchers.view");
