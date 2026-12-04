@@ -27,3 +27,21 @@ export function budgetUtilization(used:string,ceiling:string):number|null{
  const percent=Number(u*10000n/c)/100;
  return Number.isFinite(percent)?percent:null;
 }
+
+/** INR words for the non-authoritative voucher preview; never used to post money. */
+export function voucherAmountWords(minor:bigint|null):string{
+ if(minor===null||minor<0n||minor>99999999999999n)return "Amount unavailable";
+ const units=["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+ const tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+ const small=(n:number):string=>n<20?units[n]:n<100?tens[Math.floor(n/10)]+(n%10?" "+units[n%10]:""):units[Math.floor(n/100)]+" Hundred"+(n%100?" "+small(n%100):"");
+ function indian(n:bigint):string{
+  if(n<1000n)return small(Number(n));
+  for(const [scale,label] of [[10000000n,"Crore"],[100000n,"Lakh"],[1000n,"Thousand"]] as const){
+   if(n>=scale)return indian(n/scale)+" "+label+(n%scale?" "+indian(n%scale):"");
+  }
+  return "Zero";
+ }
+ if(minor===0n)return "Zero Only";
+ const rupees=minor/100n,paise=minor%100n;
+ return indian(rupees)+(rupees===1n?" Rupee":" Rupees")+(paise?" and "+indian(paise)+(paise===1n?" Paisa":" Paise"):"")+" Only";
+}
