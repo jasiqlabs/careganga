@@ -1,5 +1,7 @@
 "use client";
 import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
+import Link from "next/link";
+import {useRouter} from "next/navigation";
 import {FinanceVoucherSubmissionTools,type VoucherWorkflowRow} from "./finance-voucher-submission-tools";
 import {FinanceVoucherPaymentTools} from "./finance-voucher-payment-tools";
 import {FinanceVoucherDashboard} from "./finance-voucher-dashboard";
@@ -47,8 +49,8 @@ const item=():Item=>({description:"",quantity:"1",unitRate:"",unit:""});
 const initial=()=>({type:"EXPENSE",financialYearRef:"",branchRef:"",projectRef:"",
  postingDate:"",payeeName:"",purpose:"",paymentAccountRef:"",
  debitAccountRef:"",creditAccountRef:"",expenseClaimRef:"",expenseClaimVersion:"",tax:"0",charges:"0",vendorType:"",gstNumber:"",vendorAddress:"",referenceNumber:"",invoiceNumber:"",referenceDate:"",remarks:"",taxPercent:""});
-export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false}:{
- years:readonly Year[];branches:readonly Branch[];initialOptions?:{projects?:ProjectChoice[];expenseGroups?:{ref:string;label:string}[];employee?:VoucherEmployee|null};canManage:boolean;canLinkClaims?:boolean;
+export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,initialCreate=false,dedicatedRoutes=false,canManage,canLinkClaims=false,canViewEvidence=false,canUploadEvidence=false,canPost=false,canVerifyPayment=false}:{
+ years:readonly Year[];branches:readonly Branch[];initialOptions?:{projects?:ProjectChoice[];expenseGroups?:{ref:string;label:string}[];employee?:VoucherEmployee|null};initialCreate?:boolean;dedicatedRoutes?:boolean;canManage:boolean;canLinkClaims?:boolean;
  canViewEvidence?:boolean;canUploadEvidence?:boolean;canPost?:boolean;canVerifyPayment?:boolean
 }){
  const [data,setData]=useState<Voucher[]>([]);
@@ -66,7 +68,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [success,setSuccess]=useState("");
- const [editing,setEditing]=useState(false);
+ const [editing,setEditing]=useState(initialCreate&&canManage);
+ const router=useRouter();
  const [loadingDraft,setLoadingDraft]=useState(false);
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
  const [form,setForm]=useState(initial());
@@ -106,7 +109,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
    "Cannot load voucher drafts. Check your connection and retry.");}}
   finally{if(generation===listGeneration.current)setLoading(false);}
  },[offset,statusFilter,typeFilter,search,registerFilters]);
- useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{if(!editing&&!initialCreate)void refresh();return()=>{listGeneration.current++;};},[refresh,editing,initialCreate]);
  useEffect(()=>{
   if(!editing)return;
   let live=true;
@@ -162,6 +165,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
   })();
   return()=>{live=false;};
  },[editing,canLinkClaims,claimSearch]);
+ function leaveEditor(){if(busy||pending)return;if(initialCreate)router.push("/admin/finance/vouchers");else setEditing(false);}
  function start(){
   if(!canManage)return;
   setEditing(true);setTarget(null);setNotice("");setPending(null);setNotFound(false);
@@ -241,7 +245,6 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
     throw Error("UNCONFIRMED");
    setPending(null);setEditing(false);
    setSuccess("Voucher "+raw.voucherNumber+" saved as Draft. It is not approved, posted or paid.");
-   await refresh();
   }catch{
    setPending(original);
    setNotice("The voucher save outcome could not be confirmed. Check the original request before trying again.");
@@ -273,7 +276,6 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
    if(raw.confirmed){
     setPending(null);setEditing(false);
     setSuccess("The original voucher draft was saved. This is not an approval or payment.");
-    await refresh();
    }else{
     setNotFound(true);
     setNotice("No completed change was found for this request. Retry the same request only.");
@@ -283,12 +285,13 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
   }finally{setBusy(false);}
  }
  return <section className="cg-fin-manual cg-fin-voucher-workspace">
-  <div className="cg-fin-reference-register" hidden={editing}>
+  {initialCreate&&!editing&&<div className="cg-fin-card"><h2>Voucher draft saved</h2><p role="status">{success}</p><Link href="/admin/finance/vouchers">Back to vouchers</Link></div>}
+  {!editing&&!initialCreate&&<div className="cg-fin-reference-register">
   <div className="cg-fin-toolbar"><div><h1>Voucher Entry &amp; Approval</h1>
    <p>Drafts are not approved, posted or paid. Verified file and reviewer workflows follow separately.</p></div>
    <div className="cg-fin-toolbar-actions">
     <button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button>
-    {canManage&&<button className="primary" onClick={start} type="button">+ Create New Voucher</button>}
+    {canManage&&(dedicatedRoutes?<Link className="primary cg-fin-create-link" href="/admin/finance/vouchers/new">+ Create New Voucher</Link>:<button className="primary" onClick={start} type="button">+ Create New Voucher</button>)}
    </div></div>
   <FinanceVoucherDashboard refreshKey={dashboardRevision} onRefresh={()=>void refresh()}/>
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setSearch(searchInput.trim());}}>
@@ -343,12 +346,12 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
       onClick={()=>setOffset(nextOffset??0)}>Next</button>
    </div>
   </div>}
-  </div>
+  </div>}
   {editing&&<section aria-labelledby="cg-fin-voucher-title" className="cg-fin-reference-editor cg-voucher-full-editor">
     <div className="cg-fin-drawer-header"><div><p>Finance Management / Voucher</p>
      <h2 id="cg-fin-voucher-title">{target?"Edit "+target.number:"Create New Voucher"}</h2></div>
      <button type="button" aria-label="Back to vouchers" disabled={busy||Boolean(pending)}
-      onClick={()=>setEditing(false)}>Back to vouchers</button></div>
+      onClick={leaveEditor}>Back to vouchers</button></div>
     <p className="cg-fin-description">Voucher number is generated automatically. Enter the original finance details and verified expense items.
      Saving creates only a draft; evidence verification and approval are separate.</p>
     <form className="cg-fin-form cg-voucher-full-form" onSubmit={submit}>
@@ -519,7 +522,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,canM
      </div>}
      <div className="cg-fin-form-actions">
       <button type="button" disabled={busy||Boolean(pending)}
-       onClick={()=>setEditing(false)}>Cancel</button>
+       onClick={leaveEditor}>Cancel</button>
       <button className="primary" type="submit" disabled={busy||Boolean(pending)}>
        {busy?"Saving…":"Save Draft — Not Posted"}</button>
      </div>
