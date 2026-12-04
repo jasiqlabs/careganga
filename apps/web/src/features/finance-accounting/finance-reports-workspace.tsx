@@ -1,7 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-type OwnerPanel={title:string;fields:{label:string;value:string}[];failed?:boolean};
+type OwnerPanel={title:string;fields:{label:string;value:string}[];failed?:boolean;note?:string};
 const metric=(raw:unknown,key:string)=>{if(!raw||typeof raw!=="object"||!("cards" in raw)||!raw.cards||typeof raw.cards!=="object")throw Error("Source unavailable");const value=(raw.cards as Record<string,unknown>)[key];if(typeof value==="number"&&Number.isSafeInteger(value)&&value>=0)return String(value);if(typeof value==="string"&&/^-?\d+$/.test(value))return value;throw Error("Source unavailable");};
+import {payrollDashboardPanel} from "../../../../../packages/api-contracts/src/finance-payroll-preview";
 type Trend={month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string};
 function readTrends(raw:unknown):Trend[]{
  if(!raw||typeof raw!=="object"||!("months" in raw)||!Array.isArray(raw.months)||
@@ -43,8 +44,8 @@ function csvCell(s:string){
  const clean=s.replace(/[\r\n]/g," ").replace(/"/g,'""');
  return '"'+(/^\s*[=+\-@]/.test(clean)?"'"+clean:clean)+'"';
 }
-export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],canOpenJournal=false,initialView="summary",entryTitle="Financial Statements & Ledger"}:{
- canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];canOpenJournal?:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string}){
+export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],canOpenJournal=false,showPayroll=false,initialView="summary",entryTitle="Financial Statements & Ledger"}:{
+ canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];canOpenJournal?:boolean;showPayroll?:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string}){
  const [view,setView]=useState<View>(initialView);
  const showVoucher=quickActions.some(x=>x.href==="/admin/finance/vouchers"),showInvoice=quickActions.some(x=>x.href==="/admin/finance/invoices"),showBudget=quickActions.some(x=>x.href==="/admin/finance/budgets");
  const [years,setYears]=useState<Year[]>([]);
@@ -143,7 +144,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(showInvoice)ownerTasks.push({title:"Invoice approvals",path:"/api/finance/invoices/dashboard",fields:[["Pending review","pending",false],["Partially paid","partiallyPaid",false]]});
     const budgetQuery=new URLSearchParams();if(year)budgetQuery.set("yearRef",year);if(branch)budgetQuery.set("branchRef",branch);
     if(showBudget)ownerTasks.push({title:"Project & Budget Utilization",path:"/api/finance/budgets/dashboard?"+budgetQuery,fields:[["Approved ceiling","totalCeilingMinor",true],["Utilized","utilizedMinor",true],["Outstanding commitments","committedOutstandingMinor",true],["Pending review","submitted",false]]});
-    const owners=Promise.all(ownerTasks.map(async t=>{try{const r=await fetch(t.path,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const raw:unknown=await r.json();return {title:t.title,fields:t.fields.map(([label,key,money])=>({label,value:money?format(metric(raw,key)):metric(raw,key)}))};}catch{return {title:t.title,fields:[],failed:true};}})).then(p=>{if(current())setOwnerPanels(p);});
+    const owners=Promise.all(ownerTasks.map(async t=>{try{const r=await fetch(t.path,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const raw:unknown=await r.json();return {title:t.title,fields:t.fields.map(([label,key,money])=>({label,value:money?format(metric(raw,key)):metric(raw,key)}))};}catch{return {title:t.title,fields:[],failed:true};}})).then(async p=>{if(showPayroll){try{const r=await fetch("/api/payroll/runs/dashboard?"+new URLSearchParams(branch?{branchRef:branch}:{}),{cache:"no-store"});if(!r.ok)throw Error("Unavailable");p.push(payrollDashboardPanel(await r.json(),format));}catch{p.push({title:"Payroll summary",fields:[],failed:true});}}if(current())setOwnerPanels(p);});
     await Promise.all([ (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}})(),(async()=>{try{const r=await fetch("/api/finance/reports/general-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})(),owners]);
    }else{
     if(view==="trial-balance"&&!year){
@@ -176,7 +177,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   }catch(e){if(current()){setError(e instanceof Error?e.message:"Original posted report unavailable.");
    setRows([]);setSummary(null);setTrialTotal(null);setNext(null);}}
   finally{if(current())setBusy(false);}
- },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,projectRef,paymentMode,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget]);
+ },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,projectRef,paymentMode,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget,showPayroll]);
  useEffect(()=>{void load();return()=>{reportGeneration.current++;};},[load]);
  useEffect(()=>{
   let live=true;setStatementFiles([]);setStatementFileRef("");setInspectedStatement(false);
@@ -372,8 +373,8 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     <TrendPanel title="Cash & Bank Movements" data={trends} failed={trendIssue} series={[["cashInMinor","Debits","#2563eb"],["cashOutMinor","Credits","#9333ea"]]}/>
     {quickActions.length>0&&<article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-quick-actions">{quickActions.map(a=><a key={a.href} href={a.href}>{a.label}</a>)}</div></article>}
    </div>
-   {ownerPanels.length>0&&<div className="cg-fin-voucher-charts">{ownerPanels.map(p=><article key={p.title} className="cg-fin-voucher-chart"><h4>{p.title}</h4>{p.failed?<p role="alert">Source unavailable.</p>:p.fields.map(x=><div key={x.label} style={{display:"flex",justifyContent:"space-between",gap:8,marginBlock:8}}><span>{x.label}</span><strong>{x.value}</strong></div>)}</article>)}</div>}
-   {ownerPanels.length>0&&<p className="cg-fin-help">Approval backlogs cover each permitted module scope, independent of date filters. Budget amounts use the selected year and branch.</p>}
+   {ownerPanels.length>0&&<div className="cg-fin-voucher-charts">{ownerPanels.map(p=><article key={p.title} className="cg-fin-voucher-chart"><h4>{p.title}</h4>{p.failed?<p role="alert">Source unavailable.</p>:p.fields.map(x=><div key={x.label} style={{display:"flex",justifyContent:"space-between",gap:8,marginBlock:8}}><span>{x.label}</span><strong>{x.value}</strong></div>)}{p.note&&<p className="cg-fin-help">{p.note}</p>}</article>)}</div>}
+   {ownerPanels.length>0&&<p className="cg-fin-help">Approval backlogs cover each permitted module scope, independent of date filters. Budget amounts use the selected year and branch. Payroll uses the current payroll period and permitted payroll scope.</p>}
    <p className="cg-fin-help">Latest 12 months with posted entries. Cash and bank movements include internal transfers.</p>
    <article className="cg-fin-table-wrap"><div className="cg-fin-toolbar"><h3>Recent Posted Transactions</h3><button type="button" onClick={()=>{setView("general-ledger");setOffset(0);}}>View ledger</button></div><p className="cg-fin-help">Journal lines, not a count of unique payments.</p>{recentIssue?<p role="alert">Recent ledger entries are unavailable.</p>:recent===null?<p role="status">Loading recent entries…</p>:!recent.length?<p>No posted entries in this selection.</p>:<table className="cg-fin-table"><thead><tr><th>Date</th><th>Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{recent.map((x,i)=><tr key={i}><td>{x.postingDate}</td><td>{x.accountName}</td><td>{x.description}</td><td>{format(x.debitMinor)}</td><td>{format(x.creditMinor)}</td></tr>)}</tbody></table>}</article>
   </>}
