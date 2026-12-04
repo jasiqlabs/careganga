@@ -56,8 +56,23 @@ export default async function FinanceReportsPage({searchParams}:{searchParams:Pr
     canViewFinanceReports={true}/>
    <main className="workspace"><FinanceReportsWorkspace key={entry.title} initialView={entry.initialView} entryTitle={entry.title} incomeOnly={entry.incomeOnly}
      showPayroll={actions.includes("payroll.runs.view")&&actions.includes("payroll.compensation.view")}
+     showSalarySetup={actions.includes("payroll.compensation.view")} showClaimApprovals={actions.includes("finance.claims.manage")}
      canOpenJournal={actions.includes("finance.accounts.view")&&actions.includes("finance.journals.post")}
-     quickActions={[...(actions.includes("finance.vouchers.view")?[{label:"Vouchers",href:"/admin/finance/vouchers"}]:[]),...(actions.includes("finance.accounts.view")?[{label:"Accounts",href:"/admin/finance"}]:[]),...(actions.includes("finance.invoices.view")?[{label:"Invoices & Receipts",href:"/admin/finance/invoices"}]:[]),...(actions.includes("finance.claims.view")||actions.includes("finance.claims.create")?[{label:"Expenses",href:"/admin/finance/claims"}]:[]),...(actions.includes("finance.budgets.view")?[{label:"Budgets",href:"/admin/finance/budgets"}]:[]),{label:"Ledger",href:"/admin/finance/reports?view=general-ledger"},{label:"Income",href:"/admin/finance/reports?view=income"}]}
+     quickActions={[
+      ...(actions.includes("finance.vouchers.view")&&actions.includes("finance.vouchers.manage")?[{label:"Create Voucher",href:"/admin/finance/vouchers/new"}]:[]),
+      ...(["approvals.review","finance.vouchers.view","documents.files.view"].every(k=>actions.includes(k))?[{label:"Approve Vouchers",href:"/admin/finance/voucher-approvals"}]:[]),
+      ...(actions.includes("finance.invoices.view")&&actions.includes("finance.invoices.manage")?[{label:"Generate Invoice",href:"/admin/finance/invoices/new"}]:[]),
+      ...(actions.includes("finance.invoices.view")?[{label:"Invoices & Receipts",href:"/admin/finance/invoices"}]:[]),
+      {label:"Ledger Book",href:"/admin/finance/reports?view=general-ledger"},
+      ...(actions.includes("payroll.runs.view")&&actions.includes("payroll.compensation.view")?[{label:actions.includes("payroll.runs.manage")?"Run Payroll":"Payroll",href:"/admin/payroll"}]:[]),
+      ...(actions.includes("finance.vouchers.view")?[{label:"Vouchers & Payments",href:"/admin/finance/vouchers"}]:[]),
+      ...(actions.includes("finance.budgets.view")?[{label:"Budgets",href:"/admin/finance/budgets"}]:[]),
+      ...(actions.includes("finance.accounts.view")?[{label:"Accounts",href:"/admin/finance"}]:[]),
+      ...(actions.includes("finance.claims.view")||actions.includes("finance.claims.create")?[{label:"Expenses",href:"/admin/finance/claims"}]:[]),
+      ...(actions.includes("mis.reports.view")||actions.includes("mis.dashboard.view")?[{label:"MIS Reports",href:"/admin/mis"}]:[]),
+      ...(actions.includes("platform.audit.view")?[{label:"Audit Logs",href:"/admin/audit"}]:[]),
+      {label:"Income",href:"/admin/finance/reports?view=income"}
+     ]}
      canReconcile={actions.includes("finance.reconciliation.manage")&&actions.includes("documents.files.manage")}
      canUploadStatement={actions.includes("finance.reconciliation.manage")&&actions.includes("documents.files.manage")}
      canVerify={actions.includes("finance.reconciliation.review")&&actions.includes("approvals.review")&&actions.includes("documents.files.view")}/></main>
