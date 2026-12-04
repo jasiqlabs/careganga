@@ -4,7 +4,7 @@ import {useCallback,useEffect,useState} from "react";
 type Case={caseRef:string;reference:string;voucherNumber:string;status:string;revision:number;
  submittedAt:string};
 type CaseDetail=Case&{voucherRef:string;sourceVersion:number;proofFileRef:string;proofRevision:number};
-type VoucherDetail={status:string;header:{preparedByEmployee?:{name:string;employeeCode:string;department:string|null;designation:string};details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};type:string;projectLabel?:string|null;postingDate:string;
+type VoucherDetail={status:string;header:{preparedByEmployee?:{name:string;employeeCode:string;department:string|null;designation:string};details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};type:string;projectLabel?:string|null;projectCode?:string|null;postingDate:string;
  payeeName:string;purpose:string};lines:{description:string;quantity:number;
  unitRateMinor:string;unit?:string;lineTotalMinor:string}[];grossMinor:string;taxMinor:string;
  chargesMinor:string;totalMinor:string};
@@ -202,7 +202,7 @@ export function FinanceVoucherReviewerWorkspace({canInitialize}:{
      <p><strong>Type:</strong> {voucher.header.type}</p>
      <p><strong>Payee:</strong> {voucher.header.payeeName}</p>
      <p><strong>Date:</strong> {voucher.header.postingDate}</p>
-     <p><strong>Purpose:</strong> {voucher.header.purpose}</p><p><strong>Project:</strong> {voucher.header.projectLabel??"Not linked"}</p>{voucher.header.preparedByEmployee&&<><p><strong>Prepared by:</strong> {voucher.header.preparedByEmployee.name} · {voucher.header.preparedByEmployee.employeeCode}</p><p><strong>Department:</strong> {voucher.header.preparedByEmployee.department??"Not assigned"}</p><p><strong>Designation:</strong> {voucher.header.preparedByEmployee.designation}</p></>}
+     <p><strong>Purpose:</strong> {voucher.header.purpose}</p><p><strong>Project:</strong> {voucher.header.projectLabel??"Not linked"}</p>{voucher.header.projectCode&&<p><strong>Project code:</strong> {voucher.header.projectCode}</p>}{voucher.header.preparedByEmployee&&<><p><strong>Prepared by:</strong> {voucher.header.preparedByEmployee.name} · {voucher.header.preparedByEmployee.employeeCode}</p><p><strong>Department:</strong> {voucher.header.preparedByEmployee.department??"Not assigned"}</p><p><strong>Designation:</strong> {voucher.header.preparedByEmployee.designation}</p></>}
      {([["vendorType","Vendor type"],["gstNumber","GST No."],["vendorAddress","Address"],["referenceNumber","Reference No."],["invoiceNumber","Invoice No."],["referenceDate","Reference date"],["remarks","Remarks"],["taxPercent","Tax percentage"]] as const).map(([key,label])=>voucher.header.details?.[key]&&<p key={key}><strong>{label}:</strong> {voucher.header.details?.[key]}</p>)}
      <p><strong>Current review status:</strong> {open.status}</p>
     </div>
