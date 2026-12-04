@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "main": "expo-router/entry",
   "scripts": {
-    "start": "expo start",
+    "start": "node scripts/dev-start.mjs",
     "android": "expo start --android",
-    "web": "expo start --web"
+    "web": "node scripts/dev-start.mjs --web"
   },
   "dependencies": {
     "@expo/metro-runtime": "58.0.17",

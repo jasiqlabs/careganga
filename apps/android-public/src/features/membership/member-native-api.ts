@@ -1,20 +1,8 @@
 import { Platform } from "react-native";
 
-const raw = process.env.EXPO_PUBLIC_API_URL || (process.env.NODE_ENV !== "production" ? "http://localhost:4000" : "");
-
-function isLocalWebDev(): boolean {
-  return (
-    Platform.OS === "web" &&
-    process.env.NODE_ENV !== "production" &&
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-  );
-}
+const raw = process.env.EXPO_PUBLIC_API_URL || (process.env.NODE_ENV !== "production" ? "http://localhost:4010" : "");
 
 export function memberEndpoint(path: string): string {
-  if (isLocalWebDev()) {
-    return new URL(path, window.location.origin).toString();
-  }
   if (!raw || !/^https?:\/\//.test(raw) || (process.env.NODE_ENV === "production" && !raw.startsWith("https://"))) {
     throw new Error("Membership service is not configured.");
   }
@@ -23,8 +11,13 @@ export function memberEndpoint(path: string): string {
 }
 
 export function devUploadUrl(url: string): string {
-  if (isLocalWebDev() && url.startsWith("https://")) {
-    return `${window.location.origin}/__dev_upload?url=${encodeURIComponent(url)}`;
+  if (
+    Platform.OS === "web" &&
+    process.env.NODE_ENV !== "production" &&
+    raw.startsWith("http://localhost:") &&
+    url.startsWith("https://")
+  ) {
+    return `${raw.replace(/\/$/, "")}/__dev_upload?url=${encodeURIComponent(url)}`;
   }
   return url;
 }
