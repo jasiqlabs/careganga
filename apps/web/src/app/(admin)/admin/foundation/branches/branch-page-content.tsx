@@ -1,7 +1,6 @@
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
-import Link from "next/link";
 import {BranchDraftPanel} from "../../../../../features/foundation-structure/branch-draft-panel";
 import {OperatingBranchesPanel} from "../../../../../features/foundation-structure/operating-branches-panel";
 import {AccessDeniedView} from "../../../../../shared/access-denied-view";
@@ -44,7 +43,7 @@ export async function BranchPageContent({create=false,branchRef}:{create?:boolea
         canViewFoundation={keys.some(x=>["foundation.profile.view","foundation.geography.view","foundation.departments.view"].includes(x))}
         canViewBranches/>
       <main className="workspace">
-        {create?<><div className="cg-branches-header"><Link href="/admin/foundation/branches">Back to Branches</Link></div><BranchDraftPanel canManage canReview={keys.includes("foundation.branches.admin")} embedded/></>:<OperatingBranchesPanel canManage={keys.includes("foundation.branches.manage")}
+        {create?<BranchDraftPanel canManage canReview={keys.includes("foundation.branches.admin")} embedded dedicatedRoute/>:<OperatingBranchesPanel canManage={keys.includes("foundation.branches.manage")}
           canAdmin={keys.includes("foundation.branches.admin")} initialRef={branchRef} dedicatedRoutes/>}
       </main>
     </div>;
