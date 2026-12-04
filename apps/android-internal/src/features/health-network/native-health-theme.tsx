@@ -165,7 +165,15 @@ export function HealthSectionCard({
         </View>
         {rightSlot}
       </LinearGradient>
-      <View style={styles.cardBody}>{children}</View>
+      <View style={styles.cardBody}>
+        {React.Children.toArray(children).map((child, idx) =>
+          typeof child === "string" || typeof child === "number"
+            ? String(child).trim() && String(child).trim() !== "."
+              ? <Text key={`hsc-txt-${idx}`}>{child}</Text>
+              : null
+            : child
+        )}
+      </View>
     </View>
   );
 }
