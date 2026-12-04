@@ -400,7 +400,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
         onClick={()=>setStatusConfirm({type:"year",ref:y.yearRef,name:y.name,
          expectedVersion:y.version,nextStatus:"CLOSED"})}>Close year</button>:"Closed"}</td>}</tr>)}
      </tbody></AdminDataTable>}
-    {tab==="vouchers"&&canViewVouchers&&<FinanceVoucherDraftWorkspace years={data.years} branches={data.branches} canManage={canManageVouchers} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} canPost={canPost} canVerifyPayment={canVerifyPayment}/>}
+    {tab==="vouchers"&&canViewVouchers&&<FinanceVoucherDraftWorkspace years={data.years} branches={data.branches} canManage={canManageVouchers} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} canPost={canPost} canVerifyPayment={canVerifyPayment} canReview={canVerifyPayment}/>}
     {tab==="journals"&&<FinanceManualJournalWorkspace years={data.years} canPost={canPost} canReverse={canReverse}
       onUpdated={()=>void load()}/>}
     {tab==="opening"&&<AdminDataTable label="Opening entries" empty={!data.openingJournals.length} emptyMessage="No opening entries posted. Select two eligible accounts and an open financial year.">
