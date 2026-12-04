@@ -6,10 +6,10 @@ import {FinanceExpenseClaimService} from "../application/finance-expense-claim.s
 export class FinanceExpenseClaimController{
  constructor(private readonly claims:FinanceExpenseClaimService){}
  @Get("dashboard")
- dashboard(@Headers("authorization")bearer:string,@Query("source")source?:string){return this.claims.dashboard(bearer,source);}
+ dashboard(@Headers("authorization")bearer:string,@Query("source")source?:string,@Query("month")month?:string){return this.claims.dashboard(bearer,source,month);}
  @Get("managed")
- managed(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string,@Query("source")source?:string){
-  return this.claims.managed(bearer,offset,status,q,source);
+ managed(@Headers("authorization")bearer:string,@Query("offset")offset?:string,@Query("status")status?:string,@Query("q")q?:string,@Query("source")source?:string,@Query("month")month?:string,@Query("category")category?:string){
+  return this.claims.managed(bearer,offset,status,q,source,month,category);
  }
  @Get("approved-options")
  approvedOptions(@Headers("authorization")bearer:string,@Query("q")q?:string){
@@ -19,6 +19,8 @@ export class FinanceExpenseClaimController{
  workflowCommand(@Headers("authorization")bearer:string,@Param("requestKey")key:string){
   return this.claims.workflowCommand(bearer,key);
  }
+ @Get(":claimRef/managed-detail")
+ managedDetail(@Headers("authorization")bearer:string,@Param("claimRef")ref:string){return this.claims.managedDetail(bearer,ref);}
  @Get(":claimRef/eligible-vouchers")
  eligibleVouchers(@Headers("authorization")bearer:string,@Param("claimRef")ref:string){
   return this.claims.eligibleVouchers(bearer,ref);
