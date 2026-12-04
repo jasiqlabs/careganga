@@ -286,7 +286,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
  }
  return <section className="cg-fin-manual cg-fin-voucher-workspace">
   {initialCreate&&!editing&&<div className="cg-fin-card"><h2>Voucher draft saved</h2><p role="status">{success}</p><Link href="/admin/finance/vouchers">Back to vouchers</Link></div>}
-  {!editing&&!initialCreate&&<div className="cg-fin-reference-register">
+  {!initialCreate&&<div className="cg-fin-reference-register" hidden={editing}>
   <div className="cg-fin-toolbar"><div><h1>Voucher Entry &amp; Approval</h1>
    <p>Drafts are not approved, posted or paid. Verified file and reviewer workflows follow separately.</p></div>
    <div className="cg-fin-toolbar-actions">
