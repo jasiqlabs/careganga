@@ -14,7 +14,7 @@ type Invoice={invoiceRef:string;invoiceNumber:string;status:string;version:numbe
 type Account={accountRef:string;name:string;code:string;category:string;branchName:string|null};
 type Dashboard={cards:{total:number;drafts:number;pending:number;approved:number;
  issued:number;rejected:number;returned:number;paidVerified:number;partiallyPaid:number;
- faceValueMinor:string;issuedMinor:string;receivedVerifiedMinor:string};
+ faceValueMinor:string;issuedMinor:string;receivedVerifiedMinor:string;createdLast24h?:number;postedOrIssued?:number};
  monthly:{month:string;count:number;issuedMinor:string}[];explanation:string};
 type Year={yearRef:string;name:string;status:string};
 type Branch={branchRef:string;name:string;version:number};
@@ -25,14 +25,14 @@ type Detail={invoiceRef:string;invoiceNumber:string;version:number;status:string
 type Form={financialYearRef:string;branchRef:string;branchVersion:number|null;
  invoiceDate:string;dueDate:string;category:string;purpose:string;
  counterpartyName:string;counterpartyAddress:string;replacesInvoiceRef:string;inventoryReceiptRef:string;inventoryReceiptLabel:string;
- rows:{description:string;quantity:number;unitRate:string}[];
+ rows:{description:string;quantity:number;unitRate:string;unit?:string;category?:string}[];
  tax:string;charges:string;receivableAccountRef:string;incomeAccountRef:string;
- taxAccountRef:string;terms:string;notes:string};
+ taxAccountRef:string;terms:string;notes:string;expectedPaymentMethod:string};
 const empty=():Form=>({financialYearRef:"",branchRef:"",branchVersion:null,
  invoiceDate:"",dueDate:"",category:"",purpose:"",counterpartyName:"",counterpartyAddress:"",
  replacesInvoiceRef:"",inventoryReceiptRef:"",inventoryReceiptLabel:"",
  rows:[{description:"",quantity:1,unitRate:"0.00"}],tax:"0.00",charges:"0.00",
- receivableAccountRef:"",incomeAccountRef:"",taxAccountRef:"",terms:"Payment due per invoice",notes:""});
+ receivableAccountRef:"",incomeAccountRef:"",taxAccountRef:"",terms:"Payment due per invoice",notes:"",expectedPaymentMethod:""});
 type Active={ref:string;number:string;version:number;status:string};
 function errorMessage(e:unknown){return e instanceof Error?e.message:"The original invoice request could not be confirmed.";}
 async function errorFor(r:Response){
@@ -164,7 +164,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
     replacesInvoiceRef:String(i.replacesInvoiceRef??""),
     inventoryReceiptRef:String(i.inventoryReceiptRef??""),inventoryReceiptLabel:[i.inventoryReceiptNumber,i.inventorySupplierName].filter(v=>typeof v==="string").join(" · "),
     rows:Array.isArray(j.rows)?j.rows.map((r:Record<string,unknown>)=>({
-     description:String(r.description??""),quantity:Number(r.quantity??1),
+     description:String(r.description??""),quantity:Number(r.quantity??1),unit:String(r.unit??""),category:String(r.category??""),
      unitRate:typeof r.unitRateMinor==="string"?(BigInt(r.unitRateMinor)/100n).toString()+
       "."+(BigInt(r.unitRateMinor)%100n).toString().padStart(2,"0"):"0.00"})):v.rows,
     tax:typeof j.taxMinor==="string"?format(j.taxMinor).replace(/^₹/,"").replaceAll(",",""):v.tax,
@@ -172,7 +172,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
     receivableAccountRef:String(p.receivableAccountRef??""),
     incomeAccountRef:String(p.incomeAccountRef??""),
     taxAccountRef:String(p.taxAccountRef??""),
-    terms:String(p.terms??v.terms),notes:String(p.notes??"")
+    terms:String(p.terms??v.terms),notes:String(p.notes??""),expectedPaymentMethod:String(p.expectedPaymentMethod??"")
    }));
    setPending(null);setStage("INFO");setEditorOpen(true);return true;
   }catch(e){setError(errorMessage(e));return false;}
@@ -190,7 +190,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   if(stage==="ITEMS")return {rows:form.rows,tax:form.tax,charges:form.charges};
   return {receivableAccountRef:form.receivableAccountRef,
    incomeAccountRef:form.incomeAccountRef,taxAccountRef:form.taxAccountRef||null,
-   terms:form.terms,notes:form.notes||null};
+   terms:form.terms,notes:form.notes||null,...(form.expectedPaymentMethod?{expectedPaymentMethod:form.expectedPaymentMethod}:{})};
  }
  async function command(url:string,method:"POST"|"PATCH",body:Record<string,unknown>,
    action:"SAVE"|"WORKFLOW"){
@@ -296,20 +296,16 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    <div className="cg-fin-voucher-tiles">
     {[
       {title:"Total invoices",value:String(dashboard.cards.total)},
-      {title:"Drafts",value:String(dashboard.cards.drafts)},
+      {title:"Total invoice face value",value:format(dashboard.cards.faceValueMinor)},
       {title:"Pending verification",value:String(dashboard.cards.pending)},
-      {title:"Approved / posted",value:String(dashboard.cards.approved)},
-      {title:"Issued",value:String(dashboard.cards.issued)},
-      {title:"Rejected / returned",value:String(dashboard.cards.rejected+dashboard.cards.returned)},
-      {title:"Fully paid (bank verified)",value:String(dashboard.cards.paidVerified)},
-      {title:"Partially paid (bank verified)",value:String(dashboard.cards.partiallyPaid)},
-      {title:"Issued face value",value:format(dashboard.cards.issuedMinor)},
-      {title:"Verified bank collection",value:format(dashboard.cards.receivedVerifiedMinor)}
+      {title:"Posted / issued",value:dashboard.cards.postedOrIssued===undefined?"Unavailable":String(dashboard.cards.postedOrIssued)},
+      {title:"Rejected invoices",value:String(dashboard.cards.rejected)},
+      {title:"Created in last 24 hours",value:dashboard.cards.createdLast24h===undefined?"Unavailable":String(dashboard.cards.createdLast24h)}
     ].map(x=><div className="cg-fin-voucher-tile" key={x.title}>
      <div><p className="cg-fin-tile-label">{x.title}</p><strong>{x.value}</strong></div>
     </div>)}
    </div>
-   <details className="cg-fin-voucher-chart cg-invoice-trend"><summary>Monthly invoice trend</summary>
+   <details className="cg-fin-voucher-chart cg-invoice-trend"><summary>Additional invoice totals & monthly trend</summary><div className="cg-fin-voucher-tiles">{[["Drafts",dashboard.cards.drafts],["Approved / posted",dashboard.cards.approved],["Issued",dashboard.cards.issued],["Returned",dashboard.cards.returned],["Fully paid (verified)",dashboard.cards.paidVerified],["Partially paid",dashboard.cards.partiallyPaid],["Issued value",format(dashboard.cards.issuedMinor)],["Verified bank collection",format(dashboard.cards.receivedVerifiedMinor)]].map(([label,value])=><div className="cg-fin-voucher-tile" key={label}><div><p>{label}</p><strong>{value}</strong></div></div>)}</div>
     <article>
       <div className="cg-fin-month-bars" role="img" aria-label="Actual monthly invoice count">
        {dashboard.monthly.map(m=><div key={m.month} className="cg-fin-month">
@@ -374,11 +370,11 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
         value={form[field]} onChange={e=>setForm(v=>({...v,[field]:e.target.value}))}/></label>)}
     </>}
     {stage==="ITEMS"&&<>
-     <AdminDataTable label="Invoice items"><thead><tr><th>#</th><th>Description</th><th>Quantity</th><th>Unit price (₹)</th><th>Amount (₹)</th><th>Action</th></tr></thead><tbody>{form.rows.map((line,i)=><tr key={i}><td>{i+1}</td><td>
+     <AdminDataTable label="Invoice items"><thead><tr><th>#</th><th>Description</th><th>Category</th><th>Unit</th><th>Quantity</th><th>Unit price (₹)</th><th>Amount (₹)</th><th>Action</th></tr></thead><tbody>{form.rows.map((line,i)=><tr key={i}><td>{i+1}</td><td>
       <label className="cg-fin-field">Item description
        <input maxLength={180} value={line.description} onChange={e=>setForm(v=>({
         ...v,rows:v.rows.map((r,j)=>j===i?{...r,description:e.target.value}:r)}))}/></label>
-      </td><td><label className="cg-fin-field">Quantity
+      </td><td><input aria-label={"Item "+(i+1)+" category"} maxLength={80} value={line.category??""} onChange={e=>setForm(v=>({...v,rows:v.rows.map((r,j)=>j===i?{...r,category:e.target.value}:r)}))}/></td><td><input aria-label={"Item "+(i+1)+" unit"} maxLength={40} value={line.unit??""} onChange={e=>setForm(v=>({...v,rows:v.rows.map((r,j)=>j===i?{...r,unit:e.target.value}:r)}))}/></td><td><label className="cg-fin-field">Quantity
        <input type="number" min={1} max={1000000} value={line.quantity}
         onChange={e=>setForm(v=>({...v,rows:v.rows.map((r,j)=>j===i?
          {...r,quantity:Number(e.target.value)}:r)}))}/></label>
@@ -409,6 +405,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
          <option key={a.accountRef} value={a.accountRef}>{a.code} · {a.name}</option>)}
        </select></label>;
      })}
+     <label className="cg-fin-field">Expected payment method<select value={form.expectedPaymentMethod} onChange={e=>setForm(v=>({...v,expectedPaymentMethod:e.target.value}))}><option value="">Not specified</option>{[["BANK_TRANSFER","Bank transfer"],["UPI","UPI"],["CASH","Cash"],["CHEQUE","Cheque"],["OTHER","Other"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><small>Preference only, not proof of payment.</small></label>
      <label className="cg-fin-field">Payment terms
       <textarea value={form.terms} maxLength={300}
        onChange={e=>setForm(v=>({...v,terms:e.target.value}))}/></label>
@@ -422,7 +419,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      <p><strong>Category / purpose:</strong> {form.category||"Not entered"} · {form.purpose||"Not entered"}</p>
      <p><strong>Invoice date / due:</strong> {form.invoiceDate||"Not entered"} · {form.dueDate||"Not entered"}</p>
      <p><strong>Item lines:</strong> {form.rows.length}. Enter the final agreed unit rate (including any discount). Tax and totals are recalculated and frozen by Finance.</p>
-     <p><strong>Payment terms:</strong> {form.terms||"Not entered"}</p>
+     <p><strong>Payment terms:</strong> {form.terms||"Not entered"}</p><p><strong>Expected payment:</strong> {form.expectedPaymentMethod.replaceAll("_"," ")||"Not specified"}</p><ul>{form.rows.map((r,i)=><li key={i}>{r.description||"Unspecified item"} · {r.quantity} {r.unit??""}{r.category?" · "+r.category:""}</li>)}</ul>
      <p className="cg-fin-help">Save the Information, Items and Payment stages first.
       Submission creates an immutable review case; approval, journal posting, PDF issuance and received payment remain separate.</p>
     </div>}
