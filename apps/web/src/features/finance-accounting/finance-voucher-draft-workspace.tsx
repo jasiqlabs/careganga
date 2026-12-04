@@ -313,7 +313,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
     <th>Voucher No.</th><th>Type</th><th>Posting Date</th><th>Payee</th>
     <th>Purpose</th><th>Expense category</th><th>Project / Program</th><th>Total (₹)</th><th>Status</th>{(canManage||canVerifyPayment||canPost)&&<th>Action</th>}</tr></thead>
     <tbody>{data.map(v=><tr key={v.voucherRef}>
-     <td><strong>{v.voucherNumber}</strong></td><td>{v.type}</td>
+     <td>{dedicatedRoutes?<Link prefetch={false} href={"/admin/finance/vouchers/"+encodeURIComponent(v.voucherRef)}>{v.voucherNumber}</Link>:<strong>{v.voucherNumber}</strong>}</td><td>{v.type}</td>
      <td>{v.postingDate}</td><td>{v.payeeName}</td><td>{v.purpose}</td><td>{v.expenseCategory??"—"}</td><td>{v.projectLabel??"—"}</td>
      <td className="cg-fin-money">{money(v.totalMinor)}</td>
      <td><span className="cg-fin-status">{v.status==="DRAFT"?"Draft — not posted":
