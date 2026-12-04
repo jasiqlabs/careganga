@@ -320,7 +320,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   {canManage&&editorOpen&&<section className="cg-fin-card cg-fin-invoice-editor">
    <div className="cg-fin-toolbar"><h3>{active?active.number:"Create invoice"}</h3>
     <button type="button" disabled={busy||Boolean(pending)} onClick={()=>{
-     setActive(null);setForm(empty());setStage("INFO");setNotice("");setError("");}}>
+     if(initialRef){router.push("/admin/finance/invoices/new");return;}setActive(null);setForm(empty());setStage("INFO");setNotice("");setError("");}}>
      New invoice</button></div>
    <div className="cg-fin-toolbar-actions">
     {(["INFO","ITEMS","PAYMENT","REVIEW"] as Stage[]).map((s,i)=><button key={s}
