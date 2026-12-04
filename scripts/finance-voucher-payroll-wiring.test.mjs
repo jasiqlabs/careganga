@@ -51,12 +51,12 @@ const checks=[
   [
     "Web employee section",
     "apps/web/src/features/finance-accounting/finance-voucher-draft-workspace.tsx",
-    "Employee / Creator Information"
+    "Employee / Created By"
   ],
   [
     "Android employee section",
     "apps/android-internal/src/features/finance-accounting/finance-voucher-draft-screen.tsx",
-    "Employee / Creator Information"
+    "Employee / Created By"
   ],
   [
     "Web review snapshot",
