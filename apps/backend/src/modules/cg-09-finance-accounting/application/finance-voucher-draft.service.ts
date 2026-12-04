@@ -188,9 +188,9 @@ export class FinanceVoucherDraftService{
   const branches=await this.branches.financeBranches(bearer,"finance.vouchers.view");
   const allowed=branches.map(b=>b.branchRef),names=new Map(branches.map(b=>[b.branchRef,b.name]));
   const rows=await this.db.query<{accountRef:string;name:string;code:string;
-    kind:string;category:string;branchRef:string|null}>(`
+    kind:string;category:string;groupRef:string;groupName:string;branchRef:string|null}>(`
     SELECT a.id AS "accountRef",a.name,a.code,a.account_kind AS kind,
-      g.category,a.branch_id AS "branchRef"
+      g.category,g.id AS "groupRef",g.name AS "groupName",a.branch_id AS "branchRef"
     FROM finance_account a JOIN account_group g
       ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id
     WHERE a.root_realm_id=$1 AND a.status='ACTIVE'
@@ -202,17 +202,14 @@ export class FinanceVoucherDraftService{
  }
  async options(bearer:string){
   const actor=await this.actor(bearer,"finance.vouchers.view");
-  const years=await this.db.query<{yearRef:string;name:string;startOn:string;
+  const yearsRead=this.db.query<{yearRef:string;name:string;startOn:string;
     endOn:string;status:string}>(`
     SELECT id AS "yearRef",name,start_on::text AS "startOn",
      end_on::text AS "endOn",status FROM financial_year WHERE root_realm_id=$1
      ORDER BY start_on DESC,id DESC LIMIT 30`,[actor.realmId]);
-  const branches=await this.branches.financeBranches(bearer,"finance.vouchers.view");
-  const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
+  const [years,branches,scope,expenseGroups,employee]=await Promise.all([yearsRead,this.branches.financeBranches(bearer,"finance.vouchers.view"),this.branches.financeReportScope(bearer,"finance.vouchers.view"),this.db.query<{ref:string;label:string;code:string;parentRef:string|null}>(`SELECT id AS ref,name AS label,code,parent_id AS "parentRef" FROM account_group WHERE root_realm_id=$1 AND category='EXPENSE' ORDER BY name,id LIMIT 100`,[actor.realmId]),currentVoucherEmployee(this.db,actor)]);
   const projects=await financeProjectOptions(this.db,actor.realmId,scope);
-  const expenseGroups=await this.db.query<{ref:string;label:string}>(`SELECT id AS ref,name AS label FROM account_group WHERE root_realm_id=$1 AND category='EXPENSE' ORDER BY name,id LIMIT 100`,[actor.realmId]);
-  const employee=await currentVoucherEmployee(this.db,actor);
-  return {years:years.rows,branches,projects,expenseGroups:expenseGroups.rows,employee};
+  return {years:years.rows,branches,projects,expenseGroups:expenseGroups.rows,employee,creatorName:actor.displayName};
  }
  async list(bearer:string,offsetInput?:string,statusInput="ALL",typeInput="ALL",queryInput="",filters:{branchRef?:string;projectRef?:string;groupRef?:string}={}){
   const actor=await this.actor(bearer,"finance.vouchers.view");
@@ -228,9 +225,10 @@ export class FinanceVoucherDraftService{
     SELECT v.id AS "voucherRef",v.voucher_number AS "voucherNumber",v.voucher_type AS type,
      v.posting_date::text AS "postingDate",v.payee_name AS "payeeName",
      v.purpose,v.total_minor::text AS "totalMinor",v.version,v.status,
-      v.approval_case_id AS "approvalCaseRef",b.kind AS "paymentAccountKind",v.project_label AS "projectLabel",g.name AS "expenseCategory"
+      v.approval_case_id AS "approvalCaseRef",b.kind AS "paymentAccountKind",v.project_label AS "projectLabel",g.name AS "expenseCategory",r.header_snapshot->>'creatorName' AS "createdBy",r.header_snapshot->'preparedByEmployee'->>'name' AS "preparedBy"
     FROM finance_voucher v LEFT JOIN cash_bank_account b ON b.account_id=v.payment_account_id
       AND b.root_realm_id=v.root_realm_id
+    LEFT JOIN finance_voucher_draft_revision r ON r.voucher_id=v.id AND r.root_realm_id=v.root_realm_id AND r.version=1
     LEFT JOIN finance_account a ON a.id=v.debit_account_id AND a.root_realm_id=v.root_realm_id
     LEFT JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=v.root_realm_id AND g.category='EXPENSE' WHERE v.root_realm_id=$1
       AND ($3::boolean OR v.branch_id=ANY($4::uuid[]))
@@ -418,7 +416,7 @@ export class FinanceVoucherDraftService{
     debitAccountRef:safe.debitAccount,creditAccountRef:safe.creditAccount,
     expenseClaimRef:safe.claimRef,expenseClaimVersion:safe.claimVersion,
     ...(safe.projectRef?{projectRef:safe.projectRef,projectLabel,projectCode:project?.code}:{}),
-    postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose,...(safe.details?{details:safe.details}:{}),...(preparedByEmployee?{preparedByEmployee}:{})};
+    creatorName:actor.displayName,postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose,...(safe.details?{details:safe.details}:{}),...(preparedByEmployee?{preparedByEmployee}:{})};
   await client.query(`
     INSERT INTO finance_voucher_draft_revision(root_realm_id,voucher_id,version,
      header_snapshot,line_snapshot,gross_minor,tax_minor,charges_minor,total_minor,
