@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DashboardModuleItem } from "./dashboard-modules";
-import { groupModulesByCategory } from "./dashboard-modules";
+import { DRAWER_SUBMENUS, groupModulesByCategory } from "./dashboard-modules";
 import {
   IconClose,
   IconHome,
@@ -37,7 +37,9 @@ import {
   IconSend,
   IconBell,
   IconLogOut,
-  IconSearch
+  IconSearch,
+  IconChevronDown,
+  IconChevronRight
 } from "./dashboard-icons";
 
 export interface NavigationDrawerProps {
@@ -53,14 +55,59 @@ export interface NavigationDrawerProps {
 }
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 320);
+const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.84, 324);
+
+const ACTIVE_KEY_ALIASES: Record<string, string> = {
+  foundationWebsiteCms: "cms",
+  foundationOurImpactPage: "cmsImpact",
+  foundationNgoInfo: "cmsNgo",
+  foundationFinancialReports: "cmsFinancial",
+  foundationWebsiteGallery: "cmsGallery",
+  foundationHeroBanners: "cmsHero",
+  foundationMediaLibrary: "cmsMedia",
+  foundationBlogManagement: "cmsBlog",
+  foundationTeamMembers: "cmsTeam",
+  foundationUpcomingProjects: "cmsProjects",
+  platformConfiguration: "settings",
+  healthLabTestMaster: "healthDiagnostics",
+  healthMyLabPricing: "healthLabPricing",
+  healthcareProviderSettlements: "healthSettlements",
+  healthDoctorManagement: "healthDoctors",
+  healthProviderManagement: "healthNetwork",
+  centerContentPublisher: "healthNetwork",
+  healthReviews: "healthNetwork",
+  healthOwnCenterPortal: "healthCenter",
+  healthcareFoundationLiabilities: "healthLiabilities",
+  healthPatientBooking: "healthPatientIntake",
+  healthDoctorLeave: "healthSchedules",
+  hrSelf: "hrProfile"
+};
+
+function resolveInitials(displayName: string, roleName: string): string {
+  const source = (displayName || roleName || "AD").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase() || "AD";
+}
+
+type DrawerRowEntry =
+  | { kind: "item"; item: DashboardModuleItem }
+  | {
+      kind: "submenu";
+      key: string;
+      label: string;
+      iconName: DashboardModuleItem["iconName"];
+      children: DashboardModuleItem[];
+      selected: boolean;
+    };
 
 export function NavigationDrawer({
   visible,
   onClose,
   displayName,
   roleName,
-  scope,
   authorizedModules,
   activeKey = "dashboard",
   onSignOut
@@ -69,18 +116,21 @@ export function NavigationDrawer({
   const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [drawerSearchQuery, setDrawerSearchQuery] = useState("");
+  const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
+
+  const resolvedActiveKey = ACTIVE_KEY_ALIASES[activeKey] ?? activeKey;
 
   useEffect(() => {
     if (visible) {
       Animated.parallel([
         Animated.timing(fadeAnim, {
           toValue: 1,
-          duration: 250,
+          duration: 240,
           useNativeDriver: true
         }),
         Animated.timing(slideAnim, {
           toValue: 0,
-          duration: 280,
+          duration: 260,
           useNativeDriver: true
         })
       ]).start();
@@ -88,12 +138,12 @@ export function NavigationDrawer({
       Animated.parallel([
         Animated.timing(fadeAnim, {
           toValue: 0,
-          duration: 200,
+          duration: 180,
           useNativeDriver: true
         }),
         Animated.timing(slideAnim, {
           toValue: -DRAWER_WIDTH,
-          duration: 250,
+          duration: 220,
           useNativeDriver: true
         })
       ]).start();
@@ -101,76 +151,142 @@ export function NavigationDrawer({
     }
   }, [visible, fadeAnim, slideAnim]);
 
-  // Compute accurate Android top status-bar padding without double-offset gap
   const statusBarHeight =
     Platform.OS === "android"
       ? StatusBar.currentHeight ?? insets.top ?? 24
       : insets.top;
   const topPadding = Math.max(statusBarHeight, 16) + 8;
+  const needle = drawerSearchQuery.trim().toLowerCase();
 
-  // Filter authorized modules based on sidebar search
-  const filteredModules = useMemo(() => {
-    const q = drawerSearchQuery.trim().toLowerCase();
-    if (!q) return authorizedModules;
-    return authorizedModules.filter(
-      mod =>
-        mod.title.toLowerCase().includes(q) ||
-        mod.category.toLowerCase().includes(q) ||
-        mod.shortLabel.toLowerCase().includes(q)
+  // Group all authorized modules in exact Web Admin order, then apply submenu disclosure & search filtering
+  const groupedSections = useMemo(() => {
+    const rawGroups = groupModulesByCategory(authorizedModules);
+    const submenuChildKeys = new Set(
+      Object.values(DRAWER_SUBMENUS).flatMap(sub => [sub.key, ...sub.extra])
     );
-  }, [authorizedModules, drawerSearchQuery]);
 
-  const grouped = useMemo(() => {
-    return groupModulesByCategory(filteredModules);
-  }, [filteredModules]);
+    return rawGroups
+      .map(grp => {
+        const byKey = new Map(grp.modules.map(m => [m.key, m]));
+        const consumed = new Set<string>();
+        const entries: DrawerRowEntry[] = [];
+
+        for (const mod of grp.modules) {
+          if (consumed.has(mod.key)) continue;
+
+          // Check if this key starts a submenu
+          const submenu = Object.values(DRAWER_SUBMENUS).find(
+            sub => sub.key === mod.key || (!byKey.has(sub.key) && sub.extra.includes(mod.key))
+          );
+
+          if (submenu && submenuChildKeys.has(mod.key)) {
+            const primary = byKey.get(submenu.key);
+            const extras = submenu.extra.flatMap(k => {
+              const found = byKey.get(k);
+              return found ? [found] : [];
+            });
+            const allChildren: DashboardModuleItem[] = [
+              ...(primary ? [{ ...primary, title: submenu.listLabel }] : []),
+              ...extras
+            ];
+            for (const c of allChildren) consumed.add(c.key);
+
+            const parentLabel = submenu.label ?? primary?.title ?? submenu.listLabel;
+            const parentMatches = !needle || parentLabel.toLowerCase().includes(needle);
+            const filteredChildren = parentMatches
+              ? allChildren
+              : allChildren.filter(
+                  c =>
+                    c.title.toLowerCase().includes(needle) ||
+                    c.shortLabel.toLowerCase().includes(needle)
+                );
+
+            if (filteredChildren.length > 0) {
+              entries.push({
+                kind: "submenu",
+                key: submenu.key,
+                label: parentLabel,
+                iconName: primary?.iconName ?? filteredChildren[0].iconName,
+                children: filteredChildren,
+                selected: allChildren.some(c => c.key === resolvedActiveKey)
+              });
+            }
+            continue;
+          }
+
+          consumed.add(mod.key);
+          const matches =
+            !needle ||
+            mod.title.toLowerCase().includes(needle) ||
+            mod.shortLabel.toLowerCase().includes(needle) ||
+            grp.category.toLowerCase().includes(needle);
+          if (matches) {
+            entries.push({ kind: "item", item: mod });
+          }
+        }
+
+        return {
+          category: grp.category,
+          heading: grp.heading,
+          entries
+        };
+      })
+      .filter(grp => grp.entries.length > 0);
+  }, [authorizedModules, needle, resolvedActiveKey]);
 
   if (!visible) return null;
 
-  const renderModuleIcon = (iconName: DashboardModuleItem["iconName"], isActive: boolean) => {
-    const color = isActive ? "#FFFFFF" : "#94A3B8";
+  const renderModuleIcon = (
+    iconName: DashboardModuleItem["iconName"],
+    isActive: boolean,
+    size = 18
+  ) => {
+    const color = isActive ? "#FFFFFF" : "#CBD5E1";
 
     switch (iconName) {
       case "home":
-        return <IconHome size={18} color={color} />;
+        return <IconHome size={size} color={color} />;
       case "user":
-        return <IconUser size={18} color={color} />;
+        return <IconUser size={size} color={color} />;
       case "users":
-        return <IconUsers size={18} color={color} />;
+        return <IconUsers size={size} color={color} />;
       case "shield":
-        return <IconShield size={18} color={color} />;
+        return <IconShield size={size} color={color} />;
       case "lock":
-        return <IconLock size={18} color={color} />;
+        return <IconLock size={size} color={color} />;
       case "approvals":
-        return <IconApprovals size={18} color={color} />;
+        return <IconApprovals size={size} color={color} />;
       case "documents":
       case "file-text":
-        return <IconFileText size={18} color={color} />;
+        return <IconFileText size={size} color={color} />;
       case "coins":
-        return <IconCoins size={18} color={color} />;
+        return <IconCoins size={size} color={color} />;
       case "receipt":
-        return <IconReceipt size={18} color={color} />;
+        return <IconReceipt size={size} color={color} />;
       case "building":
-        return <IconBuilding size={18} color={color} />;
+        return <IconBuilding size={size} color={color} />;
       case "support":
-        return <IconHelpCircle size={18} color={color} />;
+        return <IconHelpCircle size={size} color={color} />;
       case "bar-chart":
-        return <IconBarChart3 size={18} color={color} />;
+        return <IconBarChart3 size={size} color={color} />;
       case "wallet":
-        return <IconWallet size={18} color={color} />;
+        return <IconWallet size={size} color={color} />;
       case "sliders":
-        return <IconSliders size={18} color={color} />;
+        return <IconSliders size={size} color={color} />;
       case "key":
-        return <IconKey size={18} color={color} />;
+        return <IconKey size={size} color={color} />;
       case "mail":
-        return <IconMail size={18} color={color} />;
+        return <IconMail size={size} color={color} />;
       case "send":
-        return <IconSend size={18} color={color} />;
+        return <IconSend size={size} color={color} />;
       case "notifications":
-        return <IconBell size={18} color={color} />;
+        return <IconBell size={size} color={color} />;
       default:
-        return <IconFileText size={18} color={color} />;
+        return <IconFileText size={size} color={color} />;
     }
   };
+
+  const avatarInitials = resolveInitials(displayName, roleName);
 
   return (
     <Modal
@@ -204,12 +320,12 @@ export function NavigationDrawer({
             {
               width: DRAWER_WIDTH,
               paddingTop: topPadding,
-              paddingBottom: Math.max(16, insets.bottom + 10),
+              paddingBottom: Math.max(14, insets.bottom + 8),
               transform: [{ translateX: slideAnim }]
             }
           ]}
         >
-          {/* Drawer Top Header Row: CareGanga Logo + Close Button */}
+          {/* Pinned Top Brand Header */}
           <View style={styles.drawerHeader}>
             <View style={styles.drawerBrandRow}>
               <Image
@@ -218,9 +334,8 @@ export function NavigationDrawer({
                 style={styles.drawerLogo}
               />
               <View>
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Text style={styles.drawerBrandCare}>Care</Text>
-                  <Text style={styles.drawerBrandGanga}>Ganga</Text>
+                <View style={styles.drawerBrandTitleRow}>
+                  <Text style={styles.drawerBrandCare}>CAREGANGA</Text>
                 </View>
                 <Text style={styles.drawerBrandSub}>FOUNDATION</Text>
               </View>
@@ -233,33 +348,14 @@ export function NavigationDrawer({
               style={styles.drawerCloseButton}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <IconClose size={18} color="#CBD5E1" />
+              <IconClose size={17} color="#CBD5E1" />
             </Pressable>
           </View>
 
-          {/* User Identity Card */}
-          <View style={styles.userIdentityCard}>
-            <Text style={styles.identityName} numberOfLines={1}>
-              {displayName || "Staff Member"}
-            </Text>
-            <View style={styles.identityBadgesRow}>
-              <View style={styles.rolePill}>
-                <Text style={styles.rolePillText}>{roleName || "Staff"}</Text>
-              </View>
-              <View style={styles.scopePill}>
-                <Text style={styles.scopePillText}>{scope || "Foundation"}</Text>
-              </View>
-            </View>
-            <View style={styles.verifiedRow}>
-              <View style={styles.verifiedDot} />
-              <Text style={styles.verifiedText}>Active &amp; Verified Session</Text>
-            </View>
-          </View>
-
-          {/* Sidebar Search Input */}
+          {/* Pinned Sidebar Search Input */}
           <View style={styles.sidebarSearchWrap}>
             <View style={styles.sidebarSearchBox}>
-              <IconSearch size={16} color="#94A3B8" />
+              <IconSearch size={15} color="#94A3B8" />
               <TextInput
                 style={styles.sidebarSearchInput}
                 placeholder="Search menu..."
@@ -282,38 +378,128 @@ export function NavigationDrawer({
             </View>
           </View>
 
-          {/* Scrollable Navigation Groups matching Web 5-section Hierarchy */}
+          {/* Scrollable Navigation Groups matching exact Web Admin hierarchy */}
           <ScrollView
             style={styles.navScroll}
             contentContainerStyle={styles.navScrollContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {filteredModules.length > 0 ? (
-              grouped.map(grp => (
+            {groupedSections.length > 0 ? (
+              groupedSections.map(grp => (
                 <View key={grp.category} style={styles.groupContainer}>
-                  <Text style={styles.groupTitle}>{grp.category}</Text>
-                  {grp.modules.map(mod => {
-                    const isActive = activeKey === mod.key;
-                    return (
-                      <Pressable
-                        key={mod.key}
-                        accessibilityRole="button"
-                        accessibilityLabel={mod.title}
-                        onPress={() => {
-                          onClose();
-                          mod.onOpen();
-                        }}
-                        style={[styles.navItem, isActive && styles.navItemActive]}
-                      >
-                        {renderModuleIcon(mod.iconName, isActive)}
-                        <Text
-                          style={[styles.navItemLabel, isActive && styles.navItemLabelActive]}
-                          numberOfLines={1}
+                  {grp.heading && <Text style={styles.groupTitle}>{grp.category}</Text>}
+                  {grp.entries.map(entry => {
+                    if (entry.kind === "item") {
+                      const mod = entry.item;
+                      const isActive = resolvedActiveKey === mod.key;
+                      return (
+                        <Pressable
+                          key={mod.key}
+                          accessibilityRole="button"
+                          accessibilityLabel={mod.title}
+                          onPress={() => {
+                            onClose();
+                            mod.onOpen();
+                          }}
+                          style={({ pressed }) => [
+                            styles.navItem,
+                            pressed && !isActive && styles.navItemPressed,
+                            isActive && styles.navItemActive
+                          ]}
                         >
-                          {mod.title}
-                        </Text>
-                      </Pressable>
+                          {renderModuleIcon(mod.iconName, isActive)}
+                          <Text
+                            style={[styles.navItemLabel, isActive && styles.navItemLabelActive]}
+                            numberOfLines={2}
+                          >
+                            {mod.title}
+                          </Text>
+                        </Pressable>
+                      );
+                    }
+
+                    const isExpanded =
+                      Boolean(needle) ||
+                      (expandedOverrides[entry.key] ?? entry.selected);
+
+                    return (
+                      <View key={entry.key}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={entry.label}
+                          accessibilityState={{ expanded: isExpanded }}
+                          onPress={() => {
+                            if (needle) return;
+                            setExpandedOverrides(prev => ({
+                              ...prev,
+                              [entry.key]: !isExpanded
+                            }));
+                          }}
+                          style={({ pressed }) => [
+                            styles.navItem,
+                            pressed && !entry.selected && styles.navItemPressed,
+                            entry.selected && styles.navItemSubmenuSelected
+                          ]}
+                        >
+                          {renderModuleIcon(entry.iconName, entry.selected)}
+                          <Text
+                            style={[
+                              styles.navItemLabel,
+                              entry.selected && styles.navItemLabelActive
+                            ]}
+                            numberOfLines={2}
+                          >
+                            {entry.label}
+                          </Text>
+                          {isExpanded ? (
+                            <IconChevronDown
+                              size={15}
+                              color={entry.selected ? "#FFFFFF" : "#94A3B8"}
+                            />
+                          ) : (
+                            <IconChevronRight
+                              size={15}
+                              color={entry.selected ? "#FFFFFF" : "#94A3B8"}
+                            />
+                          )}
+                        </Pressable>
+
+                        {isExpanded && (
+                          <View style={styles.submenuChildrenWrap}>
+                            {entry.children.map(child => {
+                              const childActive = resolvedActiveKey === child.key;
+                              return (
+                                <Pressable
+                                  key={child.key}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={child.title}
+                                  onPress={() => {
+                                    onClose();
+                                    child.onOpen();
+                                  }}
+                                  style={({ pressed }) => [
+                                    styles.navItemNested,
+                                    pressed && !childActive && styles.navItemPressed,
+                                    childActive && styles.navItemActive
+                                  ]}
+                                >
+                                  {renderModuleIcon(child.iconName, childActive, 16)}
+                                  <Text
+                                    style={[
+                                      styles.navItemNestedLabel,
+                                      childActive && styles.navItemLabelActive
+                                    ]}
+                                    numberOfLines={2}
+                                  >
+                                    {child.title}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
                     );
                   })}
                 </View>
@@ -335,20 +521,36 @@ export function NavigationDrawer({
             )}
           </ScrollView>
 
-          {/* Bottom Drawer Footer: Sign Out Button */}
+          {/* Pinned Bottom Admin Profile & Logout Footer */}
           <View style={styles.drawerFooter}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sign out of account"
-              onPress={() => {
-                onClose();
-                onSignOut();
-              }}
-              style={styles.signOutButton}
-            >
-              <IconLogOut size={18} color="#FCA5A5" />
-              <Text style={styles.signOutText}>Sign out</Text>
-            </Pressable>
+            <View style={styles.footerProfileRow}>
+              <View style={styles.footerAvatarBadge}>
+                <Text style={styles.footerAvatarText}>{avatarInitials}</Text>
+              </View>
+              <View style={styles.footerProfileMeta}>
+                <Text style={styles.footerRoleText} numberOfLines={1}>
+                  {roleName?.trim() || "Staff Member"}
+                </Text>
+                <Text style={styles.footerNameText} numberOfLines={1}>
+                  {displayName?.trim() || roleName?.trim() || "Staff Member"}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Sign out of account"
+                onPress={() => {
+                  onClose();
+                  onSignOut();
+                }}
+                style={({ pressed }) => [
+                  styles.footerLogoutIconBtn,
+                  pressed && styles.footerLogoutIconBtnPressed
+                ]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <IconLogOut size={18} color="#FCA5A5" />
+              </Pressable>
+            </View>
           </View>
         </Animated.View>
       </View>
@@ -367,19 +569,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(3, 19, 43, 0.65)"
+    backgroundColor: "rgba(15, 23, 42, 0.65)"
   },
   drawerContainer: {
     height: "100%",
-    backgroundColor: "#0A1F44",
-    borderTopRightRadius: 20,
-    borderBottomRightRadius: 20,
+    backgroundColor: "#0F172A",
+    borderTopRightRadius: 18,
+    borderBottomRightRadius: 18,
     shadowColor: "#000",
     shadowOffset: { width: 6, height: 0 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.3,
     shadowRadius: 18,
     elevation: 20,
-    paddingHorizontal: 16
+    paddingHorizontal: 14
   },
   drawerHeader: {
     flexDirection: "row",
@@ -387,116 +589,58 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)"
+    borderColor: "#1E293B"
   },
   drawerBrandRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9
+    gap: 10
   },
   drawerLogo: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     resizeMode: "contain"
   },
+  drawerBrandTitleRow: {
+    flexDirection: "row",
+    alignItems: "center"
+  },
   drawerBrandCare: {
-    fontSize: 16.5,
-    fontWeight: "800",
-    color: "#FFFFFF"
-  },
-  drawerBrandGanga: {
-    fontSize: 16.5,
-    fontWeight: "800",
-    color: "#10B981"
-  },
-  drawerBrandSub: {
-    fontSize: 9.5,
-    fontWeight: "700",
-    color: "#94A3B8",
-    letterSpacing: 1.5,
-    marginTop: -2
-  },
-  drawerCloseButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.08)"
-  },
-  userIdentityCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)"
-  },
-  identityName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800",
     color: "#FFFFFF",
-    marginBottom: 6
+    letterSpacing: 0.6
   },
-  identityBadgesRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 6
-  },
-  rolePill: {
-    backgroundColor: "#DCFCE7",
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 8
-  },
-  rolePillText: {
-    fontSize: 11,
+  drawerBrandSub: {
+    fontSize: 10,
     fontWeight: "700",
-    color: "#15803D"
+    color: "#94A3B8",
+    letterSpacing: 1.4,
+    marginTop: 1
   },
-  scopePill: {
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 8
-  },
-  scopePillText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#E2E8F0"
-  },
-  verifiedRow: {
-    flexDirection: "row",
+  drawerCloseButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
     alignItems: "center",
-    gap: 5
-  },
-  verifiedDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#22C55E"
-  },
-  verifiedText: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: "#86EFAC"
+    justifyContent: "center",
+    backgroundColor: "#1E293B"
   },
   sidebarSearchWrap: {
-    marginBottom: 10
+    marginTop: 12,
+    marginBottom: 8
   },
   sidebarSearchBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    borderRadius: 11,
+    backgroundColor: "#1E293B",
+    borderRadius: 10,
     paddingHorizontal: 10,
     height: 38,
     gap: 8,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)"
+    borderColor: "#334155"
   },
   sidebarSearchInput: {
     flex: 1,
@@ -511,16 +655,19 @@ const styles = StyleSheet.create({
     flex: 1
   },
   navScrollContent: {
-    paddingVertical: 4
+    paddingTop: 4,
+    paddingBottom: 12
   },
   groupContainer: {
-    marginBottom: 14
+    marginBottom: 12
   },
   groupTitle: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700",
-    color: "#64748B",
-    letterSpacing: 1.2,
+    color: "#94A3B8",
+    letterSpacing: 0.88,
+    textTransform: "uppercase",
+    marginTop: 4,
     marginBottom: 6,
     paddingHorizontal: 8
   },
@@ -529,21 +676,53 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 9,
     paddingHorizontal: 10,
-    borderRadius: 10,
-    gap: 10
+    borderRadius: 9,
+    gap: 10,
+    marginBottom: 2
+  },
+  navItemPressed: {
+    backgroundColor: "#1E293B"
   },
   navItemActive: {
-    backgroundColor: "#1E53DC"
+    backgroundColor: "#2563EB"
+  },
+  navItemSubmenuSelected: {
+    backgroundColor: "#1E3A8A"
   },
   navItemLabel: {
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 13.5,
+    fontWeight: "500",
     color: "#CBD5E1",
-    flex: 1
+    flex: 1,
+    lineHeight: 18
   },
   navItemLabelActive: {
     color: "#FFFFFF",
     fontWeight: "700"
+  },
+  submenuChildrenWrap: {
+    marginLeft: 16,
+    paddingLeft: 10,
+    borderLeftWidth: 1,
+    borderLeftColor: "#334155",
+    marginTop: 2,
+    marginBottom: 4
+  },
+  navItemNested: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 7.5,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    gap: 9,
+    marginBottom: 2
+  },
+  navItemNestedLabel: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: "#CBD5E1",
+    flex: 1,
+    lineHeight: 17
   },
   noResultsBox: {
     alignItems: "center",
@@ -564,8 +743,8 @@ const styles = StyleSheet.create({
     marginBottom: 12
   },
   noResultsClearBtn: {
-    backgroundColor: "#1E53DC",
-    paddingVertical: 6,
+    backgroundColor: "#2563EB",
+    paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: 8
   },
@@ -577,22 +756,58 @@ const styles = StyleSheet.create({
   drawerFooter: {
     paddingTop: 10,
     borderTopWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)"
+    borderColor: "#1E293B"
   },
-  signOutButton: {
+  footerProfileRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: "rgba(239, 68, 68, 0.12)",
+    backgroundColor: "#1E293B",
+    borderRadius: 11,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.25)"
+    borderColor: "#334155"
   },
-  signOutText: {
-    fontSize: 13.5,
+  footerAvatarBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#2563EB",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  footerAvatarText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#FFFFFF"
+  },
+  footerProfileMeta: {
+    flex: 1,
+    minWidth: 0
+  },
+  footerRoleText: {
+    fontSize: 13,
     fontWeight: "700",
-    color: "#FCA5A5"
+    color: "#FFFFFF"
+  },
+  footerNameText: {
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: "#94A3B8",
+    marginTop: 1
+  },
+  footerLogoutIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(239, 68, 68, 0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(239, 68, 68, 0.3)"
+  },
+  footerLogoutIconBtnPressed: {
+    backgroundColor: "rgba(239, 68, 68, 0.25)"
   }
 });
