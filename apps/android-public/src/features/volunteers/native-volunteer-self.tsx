@@ -24,7 +24,7 @@ import type {
   CG04VolunteerProfile
 } from "@careganga/api-contracts";
 import { NativeCommunityAuth } from "../membership/native-community-auth";
-import { memberEndpoint, memberInvoke } from "../membership/member-native-api";
+import { devUploadUrl, memberEndpoint, memberInvoke } from "../membership/member-native-api";
 import { NativeVolunteerCard } from "./native-volunteer-card";
 
 const SESSION_KEY = "cg_public_community_membership_session";
@@ -563,7 +563,7 @@ export function NativeVolunteerSelf({ onExit }: { onExit: () => void }) {
           if (intent.status !== "UPLOAD_READY" || !intent.uploadUrl || !intent.uploadHeaders) {
             throw Error(`Document upload is not ready (${intent.status}). Retry submission.`);
           }
-          const upload = await fetch(intent.uploadUrl, {
+          const upload = await fetch(devUploadUrl(intent.uploadUrl), {
             method: "PUT",
             headers: intent.uploadHeaders,
             body: (doc.webFile ?? bytes) as BodyInit

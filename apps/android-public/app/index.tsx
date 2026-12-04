@@ -53,6 +53,14 @@ const KEY = "cg_public_own_notice_session";
 const base = process.env.EXPO_PUBLIC_API_URL;
 
 function resolvePublicEndpoint(path: string): string {
+  if (
+    Platform.OS === "web" &&
+    process.env.NODE_ENV !== "production" &&
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+  ) {
+    return new URL(path, window.location.origin).toString();
+  }
   if (!base) throw new Error("UNAVAILABLE");
   let resolvedBase = base;
   if (Platform.OS === "android" && (resolvedBase.startsWith("http://localhost:") || resolvedBase.startsWith("http://127.0.0.1:"))) {
