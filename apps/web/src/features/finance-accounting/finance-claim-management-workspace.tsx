@@ -1,4 +1,5 @@
 "use client";
+import {AdminDataTable,AdminTablePagination} from "../../shared/admin-data-table";
 import {useCallback,useEffect,useState,useRef} from "react";
 import {useRouter} from "next/navigation";
 type Claim={claimRef:string;claimNumber:string;category:string;purpose:string;
@@ -160,7 +161,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
   }catch(e){setFeedback(e instanceof Error?e.message:"Expense export could not be verified.");}
   finally{setExporting(false);}
  }
- return <section className="cg-fin-manual cg-reference-claims" aria-label="Actual reimbursement finance register">
+ return <section className="cg-fin-manual cg-reference-claims cg-expense-reference" aria-label="Actual reimbursement finance register">
   <div className="cg-fin-toolbar"><div><h2>{initialRef?"Expense Claim Details":allowanceMode?"Staff Allowance Requests":"Expense Management"}</h2>
    <p>Link only original approved claims to the matching posted expense payable and separately verified payout.</p>
   </div><div className="cg-fin-toolbar-actions">{initialRef?<button type="button" disabled={busy||Boolean(pending)} onClick={()=>router.push("/admin/finance/claims")}>Back to Expenses</button>:<>{!allowanceMode&&<label className="cg-fin-field">Expense month<input type="month" value={month} onChange={e=>{setMonth(e.target.value);setCategory("");setOffset(0);}}/></label>}<button type="button" disabled={loading} onClick={()=>{setDashboardTick(v=>v+1);void refresh();}}>Refresh</button>{canCreate&&!allowanceMode&&<button className="primary" type="button" onClick={()=>router.push("/admin/finance/claims/new")}>+ Create Expense Claim</button>}</>}</div></div>
@@ -209,7 +210,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
   {!allowanceMode&&dashboard&&<div className="cg-fin-toolbar-actions" role="group" aria-label="Expense approval status">{[["ALL","All Claims",dashboard.cards.total],["SUBMITTED","Pending",dashboard.cards.pending],["APPROVED","Approved",dashboard.cards.approved],["REJECTED","Rejected",dashboard.cards.rejected]].map(([key,label,count])=><button type="button" key={String(key)} aria-pressed={statusFilter===key} onClick={()=>{setStatusFilter(String(key));setOffset(0);}}>{label} ({count})</button>)}</div>}
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>{!allowanceMode&&<label className="cg-fin-field">Expense type<select value={category} onChange={e=>{setCategory(e.target.value);setOffset(0);}}><option value="">All expense types</option>{dashboard?.categories.map(c=><option key={c.category} value={c.category}>{c.category}</option>)}</select></label>}<button type="submit" className="primary">Search</button><button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>{exporting?"Exporting…":"Export"}</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setCategory("");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
-   <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Category</th><th>Purpose</th>
+   <AdminDataTable label="Expense claim register" empty={!claims.length} emptyMessage="No matching expense claims."><thead><tr><th>Claim</th><th>Date</th><th>Category</th><th>Purpose</th>
     <th>Amount</th><th>Review</th><th>Payable</th><th>Payout</th><th>Action</th></tr></thead>
    <tbody>{claims.map(c=><tr key={c.claimRef}>
     <td>{c.claimNumber}</td><td>{c.expenseDate}</td><td>{c.category}</td><td>{c.purpose}</td>
@@ -220,12 +221,8 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
     <td>{c.payableVoucherNumber??"Not posted"}</td>
     <td>{c.payoutVoucherNumber??"Not verified or linked"}</td>
     <td><button type="button" disabled={busy||Boolean(pending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/claims/"+encodeURIComponent(c.claimRef)+"/manage");else void open(c);}}>View</button></td>
-   </tr>)}</tbody></table>
-   {!claims.length&&<p className="cg-fin-empty">No real Foundation claims found.</p>}
-   <div className="cg-fin-paging"><button type="button" disabled={offset===0||loading}
-    onClick={()=>setOffset(n=>Math.max(0,n-30))}>Previous</button>
-    <button type="button" disabled={next===null||loading}
-    onClick={()=>setOffset(next??0)}>Next</button></div>
+   </tr>)}</tbody></AdminDataTable>
+   <AdminTablePagination offset={offset} count={claims.length} pageSize={30} nextOffset={next} busy={loading} onPage={setOffset}/>
   </div>}
   </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Pending expense",money(dashboard.cards.pendingMinor??"")],["Linked unpaid payable",money(dashboard.cards.payableMinor??"")]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article><article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-quick-actions">{canCreate&&<button type="button" onClick={()=>router.push("/admin/finance/claims/new")}>Create claim / attach bill</button>}<button type="button" onClick={()=>{setStatusFilter("SUBMITTED");setOffset(0);}}>Pending claims</button><button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>Download expense sheet</button></div></article></aside>}</div>
   }
