@@ -197,20 +197,16 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
   {!dedicatedEditor&&!editorOpen&&overview&&<div className="cg-fin-voucher-dashboard">
    <div className="cg-fin-voucher-tiles">
     {[
-     ["All budgets",String(overview.cards.total)],
-     ["Awaiting protected approval",String(overview.cards.submitted)],
-     ["Approved",String(overview.cards.approved)],
-     ["Rejected / Returned",String(overview.cards.rejected+overview.cards.returned)],
-     ["Approved ceilings",currency(overview.cards.totalCeilingMinor)],
-     ["Allocated earmarks",currency(overview.cards.allocatedMinor)],
-     ["Outstanding commitments",currency(overview.cards.committedOutstandingMinor)],
-     ["Utilized from posted expenses",currency(overview.cards.utilizedMinor)],
-     ["Available funds authorization",currency(overview.cards.availableMinor)],
-     ["Over-budget",currency(overview.cards.overBudgetMinor)]
+     ["Total approved budget",currency(overview.cards.totalCeilingMinor)],
+     ["Total utilized",currency(overview.cards.utilizedMinor)],
+     ["Total committed",currency(overview.cards.committedOutstandingMinor)],
+     ["Total available",currency(overview.cards.availableMinor)],
+     ["Over budget",currency(overview.cards.overBudgetMinor)],
+     ["Budget utilization",utilization===null?"—":utilization+"%"]
     ].map(([k,v])=><article key={k} className="cg-fin-voucher-tile">
       <div><p className="cg-fin-tile-label">{k}</p><strong>{v}</strong></div>
     </article>)}
-   </div>
+   </div><details className="cg-fin-voucher-chart"><summary>Budget status and allocations</summary><div className="cg-fin-voucher-tiles">{[["All budgets",String(overview.cards.total)],["Awaiting approval",String(overview.cards.submitted)],["Approved",String(overview.cards.approved)],["Rejected / returned",String(overview.cards.rejected+overview.cards.returned)],["Allocated earmarks",currency(overview.cards.allocatedMinor)]].map(([label,value])=><div key={label} className="cg-fin-voucher-tile"><div><p>{label}</p><strong>{value}</strong></div></div>)}</div></details>
   </div>}
   {selected&&<div className="cg-fin-card"><h3>{selected.name}</h3><p>Project: {selected.projectLabel??"General budget"}</p><p>Period: {selected.start} to {selected.end} · {selected.status}</p></div>}
   <div className="cg-fin-voucher-tiles">
