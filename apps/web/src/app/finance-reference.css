@@ -458,3 +458,13 @@
 @media(max-width:1150px){.shell > .workspace .cg-ledger-analysis{grid-template-columns:repeat(3,minmax(0,1fr))}.cg-ledger-apply{grid-column:1/-1}}
 @media(max-width:820px){.shell > .workspace .cg-ledger-analysis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){.shell > .workspace .cg-ledger-analysis{grid-template-columns:minmax(0,1fr)}}
+
+.cg-accounts-related{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:stretch}
+.cg-accounts-related .cg-fin-rail-card{display:flex;flex-direction:column;min-width:0;min-height:170px;gap:5px}
+.cg-accounts-related .cg-fd-bottom-link{margin-top:4px}
+.cg-accounts-related>p{grid-column:1/-1}
+.cg-accounts-quick-actions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.cg-accounts-quick-actions :is(a,button){display:grid;place-items:center;min-height:60px;text-align:center;padding:9px;border:1px solid #dce4ef;border-radius:9px;color:#295ad7;background:#f7faff;font-size:11px;font-weight:650;text-decoration:none}
+@media(max-width:1250px){.cg-accounts-related,.cg-accounts-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.cg-accounts-related,.cg-accounts-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.cg-accounts-related,.cg-accounts-quick-actions{grid-template-columns:minmax(0,1fr)}}
