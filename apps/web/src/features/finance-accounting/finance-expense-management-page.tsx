@@ -18,7 +18,7 @@ export function FinanceExpenseManagementPage({canCreate,canView,canManage,canUpl
    <button type="button" aria-pressed={view==="managed"} onClick={()=>activate("managed")}>Expense Management</button>
    <button type="button" aria-pressed={view==="personal"} onClick={()=>activate("personal")}>{canCreate?"My Claims / Submit Expense":"My Claims"}</button>
   </div>}
-  {canManage&&visited.managed&&<div hidden={view!=="managed"&&personal}><FinanceClaimManagementWorkspace key={claimRevision} dedicatedRoutes canCreate={canCreate}/></div>}
-  {personal&&visited.personal&&<div hidden={view!=="personal"&&canManage}><FinanceExpenseClaimWorkspace key={claimRevision} canCreate={canCreate} canView={canView} canUploadBill={canUploadBill} dedicatedRoutes/></div>}
+  {canManage&&visited.managed&&<div hidden={view!=="managed"&&personal}><FinanceClaimManagementWorkspace refreshToken={claimRevision} dedicatedRoutes canCreate={canCreate}/></div>}
+  {personal&&visited.personal&&<div hidden={view!=="personal"&&canManage}><FinanceExpenseClaimWorkspace refreshToken={claimRevision} canCreate={canCreate} canView={canView} canUploadBill={canUploadBill} dedicatedRoutes/></div>}
  </div>;
 }
