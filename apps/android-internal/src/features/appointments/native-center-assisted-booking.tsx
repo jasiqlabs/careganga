@@ -258,11 +258,11 @@ export function NativeCenterAssistedBooking({token,onExit,onExpired,
    <View style={styles.row}>{centers.map(c=><View key={c.centerRef}>
     {button(c.centerName,()=>{clear();setDay(null);setCenter(c.centerRef);setOffset(0);},
      busy||uncertain)}</View>)}</View>
-   {center&&<Text style={styles.note}>Select approved doctor</Text>}
+   {!!center&&<Text style={styles.note}>Select approved doctor</Text>}
    <View style={styles.row}>{doctors.map(d=><View key={d.doctorRef}>
     {button(d.doctorName,()=>{setDoctor(d.doctorRef);setDay(null);clear();},
      busy||uncertain||!!hold)}</View>)}</View>
-   {center&&doctor&&<>
+   {!!center&&!!doctor&&<>
     <Text style={styles.note}>Consultation day: {date}</Text>
     <View style={styles.row}>
      {button("Previous day",()=>{setOffset(n=>Math.max(0,n-1));setDay(null);clear();},

@@ -189,13 +189,13 @@ export function NativeCompletedConsultationLiabilities({token,canManage,canPost,
       <Text style={cgHealthSharedStyles.emptySub}>Choose an approved center from the dropdown above to inspect completed consultations and recognize Foundation obligations.</Text>
      </View>
     )}
-    {center&&!loading&&options.length===0&&(
+    {!!center&&!loading&&options.length===0&&(
      <View style={cgHealthSharedStyles.emptyBox}>
       <Text style={cgHealthSharedStyles.emptyTitle}>No Pending Obligations</Text>
       <Text style={cgHealthSharedStyles.emptySub}>No approved support from a completed consultation is ready for recognition at this center.</Text>
      </View>
     )}
-    {center&&!complete&&(
+    {!!center&&!complete&&(
      <Text style={styles.note}>Only the first 50 original completed consultations are displayed. No older liabilities are assumed.</Text>
     )}
     {options.map(x=>(

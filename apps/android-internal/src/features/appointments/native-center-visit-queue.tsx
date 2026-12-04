@@ -281,7 +281,7 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
        setCancelPending(null);setCenter(c.centerRef);setUncertain(false);}}>
      <Text style={styles.buttonLabel}>{c.centerName}</Text>
     </Pressable>)}</View>
-   {center&&<View style={styles.card}>
+   {!!center&&<View style={styles.card}>
     <Text style={styles.title}>Verify my center's consultation QR</Text>
     <Text style={styles.help}>Enter the status-only QR code from the patient's
      actual slip. A different center's code cannot reveal their patient data.</Text>
@@ -318,7 +318,7 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
     {button("Next day",()=>{seq.current++;setItems([]);setSummary(null);setCursor("");setNextCursor(null);setPreviousCursors([]);setVerifiedSlip(null);setQrToken("");setDoctorFilter("");setStatusFilter("");
      setSelectedSlip(null);setCancelPending(null);setOffset(n=>Math.min(30,n+1));},busy||offset>=30)}
    </View>
-   {center&&items.length>0&&<>
+   {!!center&&items.length>0&&<>
     <Text style={styles.help}>Filter by doctor</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false}
      contentContainerStyle={styles.row}>
@@ -335,9 +335,9 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
     </ScrollView>
    </>}
    {queueLoading&&<ActivityIndicator accessibilityLabel="Loading current queue"/>}
-   {center&&items.length===0&&!loading&&!queueLoading&&!message&&
+   {!!center&&items.length===0&&!loading&&!queueLoading&&!message&&
     <Text style={styles.help}>No consultations were returned for this date.</Text>}
-   {center&&items.length>0&&visible.length===0&&
+   {!!center&&items.length>0&&visible.length===0&&
     <Text style={styles.help}>No consultations match these filters.</Text>}
    {!queueLoading&&visible.map(a=><View key={a.appointmentRef} style={styles.card}>
     <Text style={styles.title}>{a.patientName}</Text>
@@ -407,7 +407,7 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
 
     </>}
    </View>)}
-   {center&&items.length>0&&<View style={styles.card}>
+   {!!center&&items.length>0&&<View style={styles.card}>
     <Text style={styles.help}>Page {previousCursors.length+1}. Showing {items.length} consultations.</Text>
     <Text style={styles.help}>Filters apply to this page.</Text>
     <View style={styles.row}>
