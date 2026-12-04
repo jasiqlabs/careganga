@@ -1,4 +1,5 @@
 "use client";
+import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {FinanceClaimManagementWorkspace} from "./finance-claim-management-workspace";
 import {FinanceExpenseClaimWorkspace} from "./finance-expense-claim-workspace";
 import {useCallback,useEffect,useState,useRef} from "react";
@@ -271,13 +272,13 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  }
  return <>{!dedicatedEditor&&<div className="cg-fin-toolbar-actions" role="group" aria-label="Invoices and allowances">
   <button type="button" className={!allowanceTab?"primary":undefined} aria-pressed={!allowanceTab} onClick={()=>setAllowanceTab(false)}>Invoices &amp; Receipts</button>
-  {(canViewAllowance||canManageAllowance)&&<button type="button" className={allowanceTab?"primary":undefined} aria-pressed={allowanceTab} disabled={busy||editorOpen||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setAllowanceVisited(true);setAllowanceTab(true);}}>Staff Allowance</button>}
+  {(canViewAllowance||canManageAllowance)&&<button type="button" className={allowanceTab?"primary":undefined} aria-pressed={allowanceTab} disabled={busy||editorOpen||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{setAllowanceVisited(true);setAllowanceTab(true);}}>Employee Allowance Requests</button>}
  </div>}
  {!dedicatedEditor&&(canViewAllowance||canManageAllowance)&&allowanceVisited&&<div hidden={!allowanceTab}>{canManageAllowance&&<FinanceClaimManagementWorkspace allowanceMode/>}{canViewAllowance&&<FinanceExpenseClaimWorkspace allowanceMode canView={canViewAllowance} canCreate={canRequestAllowance} canUploadBill={canUploadAllowanceBill}/>}</div>}
- <div hidden={allowanceTab}><section className="cg-fin-manual">
-  <div className="cg-fin-toolbar"><div><h1>{dedicatedEditor?(initialCreate?"Create Invoice":"Invoice Details"):"Invoices & Receipts"}</h1>
+ <div hidden={allowanceTab}><section className="cg-fin-manual cg-invoice-reference">
+  <div className="cg-fin-toolbar"><div><h1>{dedicatedEditor?(initialCreate?"Create Invoice":"Invoice Details"):"Invoices, Receipts & Staff Allowances"}</h1>
    <p>Original Foundation financial invoices. Approved, posted, issued and paid are different states.</p>
-  </div><div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/new");else{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}}>+ Create Invoice</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/invoices");else{setEditorOpen(false);setActive(null);}}}>Back to Invoices</button>}</div></div>
+  </div><div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={busy} onClick={()=>void load()}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/new");else{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}}>+ Add Invoice / Payment</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/invoices");else{setEditorOpen(false);setActive(null);}}}>Back to Invoices</button>}</div></div>
   {notice&&<p role="status" className="cg-fin-notice">{notice}</p>}
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {pending&&<div className="cg-fin-card"><p>The previous invoice operation is unconfirmed.
@@ -496,18 +497,14 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   </div>}
   {!dedicatedEditor&&(!editorOpen||!canManage)&&<form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">Branch<select value={registerFilters.branchRef} onChange={e=>updateRegisterFilter("branchRef",e.target.value)}><option value="">All permitted branches</option>{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label>{(["from","to"] as const).map(k=><label className="cg-fin-field" key={k}>{k==="from"?"Invoice date from":"Invoice date to"}<input type="date" value={registerFilters[k]} onChange={e=>updateRegisterFilter(k,e.target.value)}/></label>)}<label className="cg-fin-field">Verified receipt status<select value={registerFilters.paymentStatus} onChange={e=>updateRegisterFilter("paymentStatus",e.target.value)}><option value="">All</option><option value="UNPAID">Unpaid</option><option value="PARTIAL">Partially paid</option><option value="PAID">Paid</option></select></label><label className="cg-fin-field">Search invoices<input type="search" maxLength={80} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setQuery("");setAppliedQuery("");setFilter("ALL");setRegisterFilters({branchRef:"",from:"",to:"",paymentStatus:""});}}>Reset</button></div></form>}
   {!dedicatedEditor&&(!editorOpen||!canManage)&&<div className="cg-fin-table-wrap"><h3>Invoice Register</h3>
-   <table className="cg-fin-table"><thead><tr><th>Invoice</th><th>Date</th><th>Due date</th><th>Counterparty</th><th>Category</th>
+   <AdminDataTable label="Invoice register" empty={!rows.length&&!error} emptyMessage="No invoices match the selected filters."><thead><tr><th>Invoice</th><th>Date</th><th>Due date</th><th>Counterparty</th><th>Category</th>
     <th>Total</th><th>Verified receipts</th><th>Invoice status</th><th>Payment status</th><th>Action</th></tr></thead><tbody>
     {rows.map(v=><tr key={v.invoiceRef}><td>{v.invoiceNumber}</td><td>{v.invoiceDate??"Draft"}</td><td>{v.dueDate??"—"}</td>
      <td>{v.counterpartyName??"Not yet submitted"}</td><td>{v.category??"—"}</td>
-     <td>{format(v.totalMinor)}</td><td>{format(v.receivedMinor??null)}</td><td>{v.status}</td><td>{v.paymentStatus==="NOT_APPLICABLE"?"—":v.paymentStatus?.replaceAll("_"," ")??"Unavailable"}</td>
+     <td>{format(v.totalMinor)}</td><td>{format(v.receivedMinor??null)}</td><td><AdminStatus tone={v.status==="REJECTED"?"danger":v.status==="ISSUED"||v.status==="POSTED"?"success":v.status==="DRAFT"||v.status==="RETURNED"?"warning":"info"}>{v.status.replaceAll("_"," ")}</AdminStatus></td><td>{v.paymentStatus==="NOT_APPLICABLE"?"—":v.paymentStatus?.replaceAll("_"," ")??"Unavailable"}</td>
      <td><button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/"+encodeURIComponent(v.invoiceRef));else void openInvoice(v.invoiceRef);}}>View</button></td></tr>)}
-   </tbody></table>
-   {!rows.length&&!error&&<p className="cg-fin-empty">No invoices match the selected filters.</p>}
-   <div className="cg-fin-paging">
-    <button type="button" disabled={offset===0} onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
-    <button type="button" disabled={nextOffset===null} onClick={()=>setOffset(nextOffset??0)}>Next</button>
-   </div>
+   </tbody></AdminDataTable>
+   <AdminTablePagination offset={offset} count={rows.length} pageSize={40} nextOffset={nextOffset} busy={busy} onPage={setOffset}/>
   </div>}
   {editorOpen&&!canManage&&active&&<article className="cg-fin-card"><h3>{active.number}</h3><p>{active.status}</p><p>{form.counterpartyName} · {form.invoiceDate}</p><p>{form.purpose}</p>{["ISSUED","CREDITED"].includes(active.status)&&<InvoiceDocumentLink refId={active.ref}/>}</article>}
  </section></div></>;
