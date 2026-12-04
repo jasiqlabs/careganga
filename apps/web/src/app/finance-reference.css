@@ -127,3 +127,31 @@
 .cg-invoice-trend summary{cursor:pointer;font-weight:600;font-size:13px}
 .cg-invoice-trend[open] summary{margin-bottom:12px}
 @media(max-width:760px){.cg-reference-fin-metric .cg-fin-metric-icon{width:26px;height:26px;flex-basis:26px}.cg-reference-reports[data-view="general-ledger"] .cg-fin-table{min-width:760px}}
+
+/* Dec 4 reference recordings: compact voucher matrix and budget right rail.
+   Keep original form fields and tab order; collapse to one column on narrow screens. */
+.shell > .workspace .cg-voucher-full-form {gap:10px}
+.shell > .workspace .cg-voucher-full-form .cg-fin-editor-group {padding:12px;gap:8px}
+.shell > .workspace .cg-voucher-full-form .cg-fin-editor-strip {grid-template-columns:repeat(4,minmax(0,1fr))}
+.cg-fin-employee-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.cg-fin-editor-subtitle {font-size:12px;color:#334155;border-top:1px solid #e2e8f0;margin:4px 0 0;padding-top:9px}
+.cg-fin-editor-remarks {grid-column:1/-1}
+.cg-fin-item-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e9edf3;padding-bottom:8px}
+.cg-fin-item-heading h3 {font-size:14px;margin:0;color:#243b64}
+.cg-fin-item-heading button {padding:7px 12px;min-height:34px;border:1px solid #1749de;border-radius:6px;background:#1749de;color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.cg-fin-item-register .cg-fin-item-row {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2fr);gap:8px;align-items:end}
+.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-line-head {grid-column:1/-1;margin:0}
+.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-amounts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-amounts > * {min-width:0}
+.shell > .workspace .cg-fin-register-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,27%);gap:12px;align-items:start;min-width:0}
+.cg-fin-register-main,.cg-fin-register-side {display:grid;gap:10px;min-width:0;align-content:start}
+.cg-fin-register-side dl {display:grid;gap:8px;margin:0}
+.cg-fin-register-side dl div {display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px}
+.cg-fin-register-side dd {font-weight:700;margin:0;overflow-wrap:anywhere;text-align:right}
+.cg-fin-register-side p {font-size:12px;line-height:1.5;margin:6px 0}
+.shell > .workspace .cg-fin-register-main .cg-fin-table {min-width:860px}
+.shell > .workspace .cg-fin-register-main .cg-fin-table-wrap {max-width:100%;min-width:0;overflow:auto}
+@media(max-width:1200px){.shell > .workspace .cg-voucher-full-form .cg-fin-editor-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.cg-fin-item-register .cg-fin-item-row{grid-template-columns:minmax(0,1fr)}.shell > .workspace .cg-fin-register-grid{grid-template-columns:minmax(0,1fr) minmax(190px,26%)}}
+@media(max-width:900px){.shell > .workspace .cg-fin-register-grid{grid-template-columns:minmax(0,1fr)}.cg-fin-register-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.shell > .workspace .cg-voucher-full-form .cg-fin-editor-strip,.cg-fin-register-side{grid-template-columns:minmax(0,1fr)}.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}.cg-fin-item-heading button{min-height:44px}}
+@media(max-width:390px){.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-amounts{grid-template-columns:minmax(0,1fr)}}
