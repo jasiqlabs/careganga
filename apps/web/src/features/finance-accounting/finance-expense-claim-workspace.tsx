@@ -41,8 +41,8 @@ async function problem(res:Response):Promise<SafeProblem>{
    res.status===409?"This claim has already changed. Refresh before retrying.":
    "The result is not confirmed. Check your saved claims before sending again."};
 }
-export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=false,canUploadBill=true,initialCreate=false,initialRef,dedicatedRoutes=false}:{
- canCreate:boolean;canView:boolean;allowanceMode?:boolean;canUploadBill?:boolean;initialCreate?:boolean;initialRef?:string;dedicatedRoutes?:boolean}){
+export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=false,canUploadBill=true,initialCreate=false,initialRef,dedicatedRoutes=false,refreshToken=0}:{
+ canCreate:boolean;canView:boolean;allowanceMode?:boolean;canUploadBill?:boolean;initialCreate?:boolean;initialRef?:string;dedicatedRoutes?:boolean;refreshToken?:number}){
  const router=useRouter();
  const dedicatedEditor=initialCreate||Boolean(initialRef);
  const [claims,setClaims]=useState<Claim[]>([]);
@@ -81,7 +81,7 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
   }catch(e){if(generation!==readGeneration.current)return;setClaims([]);setNextOffset(null);setEligible(false);setNotice(
    e instanceof Error?e.message:"Could not load your claims. Refresh and retry.");}
   finally{if(generation===readGeneration.current)setLoading(false);}
- },[offset,canView,allowanceMode,filter,appliedSearch,initialCreate,initialRef]);
+ },[offset,canView,allowanceMode,filter,appliedSearch,initialCreate,initialRef,refreshToken]);
  useEffect(()=>{void refresh();return()=>{readGeneration.current++;};},[refresh]);
  function change(field:keyof Draft,value:string){
   if(saving||uncertain)return;
