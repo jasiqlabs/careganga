@@ -1,5 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {useRouter} from "next/navigation";
 import Link from "next/link";
 import {
   Building2,
@@ -115,13 +116,16 @@ export function BranchDraftPanel({
   canManage,
   canReview,
   embedded = false,
+  dedicatedRoute=false,
   onExit
 }: {
   canManage: boolean;
   canReview: boolean;
   embedded?: boolean;
+  dedicatedRoute?: boolean;
   onExit?: () => void;
 }) {
+  const router=useRouter();
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [selected, setSelected] = useState<Detail | null>(null);
@@ -184,7 +188,9 @@ export function BranchDraftPanel({
   }, []);
 
   useEffect(() => {
+    if(registrationView!=="drafts"){setLoading(false);return;}
     let alive = true;
+    setLoading(true);
     void load()
       .catch(() => {
         if (alive) {
@@ -198,7 +204,7 @@ export function BranchDraftPanel({
     return () => {
       alive = false;
     };
-  }, [load]);
+  }, [load,registrationView]);
 
   useEffect(() => {
     if (!canManage) return;
@@ -307,8 +313,8 @@ export function BranchDraftPanel({
   }
 
   async function refreshAfterWrite(ref?: string | null) {
-    await load();
     if (ref) await open(ref);
+    if(registrationView==="drafts")await load();
   }
 
   const editable=canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status));
@@ -394,7 +400,7 @@ export function BranchDraftPanel({
       {selected&&<section className="cg-wizard-form-card"><h2>Application status</h2><p>{registrationStatus?.status??selected.status}</p>{registrationStatus?.branch&&<p>Branch code: {registrationStatus.branch.branchCode}</p>}{registrationStatus?.approval&&<><p>Approval: {registrationStatus.approval.reference} · {registrationStatus.approval.status}</p>{registrationStatus.approval.history.map((v,i)=><p key={i}>{v.action} — {v.remarks}</p>)}</>}<button type="button" disabled={busy||!!pending} onClick={()=>void loadStatus(selected.recordRef).catch(()=>setError("Approval status unavailable."))}>Refresh status</button><BranchEvidenceHistory registrationRef={selected.recordRef} canRevoke={canReview&&!busy&&!pending}/></section>}
 
       </div>
-      {canReview&&<div hidden={registrationView!=="approvals"}><BranchApprovalInbox/></div>}
+      {canReview&&registrationView==="approvals"&&<div><BranchApprovalInbox/></div>}
       {!!error && (
         <div style={{ background: "#FEE2E2", color: "#B91C1C", padding: "0.75rem 1rem", borderRadius: "8px" }}>
           {error}
@@ -758,8 +764,10 @@ export function BranchDraftPanel({
               <button
                 type="button"
                 className="cg-btn-cancel-wizard"
+                disabled={busy||!!pending||!!submitKey||submissionBusy}
                 onClick={() => {
-                  if (onExit) onExit();
+                  if (dedicatedRoute) router.push("/admin/foundation/branches");
+                  else if (onExit) onExit();
                 }}
               >
                 <X size={14} /> Cancel
