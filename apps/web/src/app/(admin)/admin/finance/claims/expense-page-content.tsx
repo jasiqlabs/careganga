@@ -52,7 +52,7 @@ export async function ExpensePageContent({create=false,claimRef,managed=false}:{
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={true}/>
    <main className="workspace">
-    <FinanceExpenseManagementPage key={claimRef??(create?"create":"register")} canCreate={canCreate} canView={canView} canManage={canManage} canUploadBill={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")} initialCreate={create} initialRef={claimRef} managedDetail={managed}/>
+    <FinanceExpenseManagementPage key={claimRef??(create?"create":"register")} canCreate={canCreate} canView={canView} canManage={canManage} canUploadBill={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")} canReimburseVolunteer={["volunteers.view","finance.claims.create","finance.claims.view","documents.files.view","documents.files.manage"].every(k=>actions.includes(k))} initialCreate={create} initialRef={claimRef} managedDetail={managed}/>
    </main>
   </div>;
  }catch(e){
