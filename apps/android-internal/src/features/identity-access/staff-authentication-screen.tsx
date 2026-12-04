@@ -1222,7 +1222,27 @@ export function StaffAuthenticationScreen() {
           canReview={roleActions.includes("approvals.review")}
           onExit={closeWebsiteCms} onExpired={expireSession}/>
       </Suspense>
-    </ScreenErrorBoundary>, "foundationWebsiteCms", closeWebsiteCms);
+    </ScreenErrorBoundary>,
+      websiteCmsInitialKind === "IMPACT"
+        ? "cmsImpact"
+        : websiteCmsInitialKind === "COMPLIANCE"
+          ? "cmsNgo"
+          : websiteCmsInitialKind === "FINANCIAL"
+            ? "cmsFinancial"
+            : websiteCmsInitialKind === "HOME"
+              ? "cmsHero"
+              : websiteCmsInitialKind === "TEAM"
+                ? "cmsTeam"
+                : websiteCmsInitialKind === "PROJECTS"
+                  ? "cmsProjects"
+                  : websiteCmsInitialKind === "GALLERY"
+                    ? "cmsGallery"
+                    : websiteCmsInitialKind === "MEDIA"
+                      ? "cmsMedia"
+                      : websiteCmsInitialKind === "BLOG"
+                        ? "cmsBlog"
+                        : "cms",
+      closeWebsiteCms);
   if (healthDoctorOpen && token && actor &&
       roleActions.includes("health.doctors.view"))
     return renderInShell(<ScreenErrorBoundary onExit={closeHealthDoctor}>
