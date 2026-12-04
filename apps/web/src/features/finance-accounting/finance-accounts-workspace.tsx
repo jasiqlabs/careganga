@@ -1,5 +1,5 @@
 "use client";
-import {FormEvent,useCallback,useEffect,useMemo,useState,type ReactNode} from "react";
+import {FormEvent,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {FinanceManualJournalWorkspace} from "./finance-manual-journal-workspace";
 import {FinanceVoucherDraftWorkspace} from "./finance-voucher-draft-workspace";
 
@@ -94,8 +94,9 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
  const [postingError,setPostingError]=useState("");
  const [statusConfirm,setStatusConfirm]=useState<{type:"year"|"account";ref:string;name:string;expectedVersion:number;nextStatus:string}|null>(null);
  const change=(name:string,value:string)=>{setForm(v=>({...v,[name]:value}));setFailure(f=>f?.field===name?null:f);};
+ const loadGeneration=useRef(0);
  const load=useCallback(async()=>{
-  setLoading(true);setError("");
+  const generation=++loadGeneration.current;setLoading(true);setError("");
   try{
    const params=new URLSearchParams({search:appliedSearch,offset:String(offset),...appliedFilters});
    const res=await fetch(base+"/setup?"+params.toString(),{cache:"no-store"});
@@ -112,12 +113,13 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
        typeof x.balanceMinor==="string"&&/^-?[0-9]{1,25}$/.test(x.balanceMinor)&&
        typeof x.accountCount==="string"&&/^[0-9]{1,9}$/.test(x.accountCount)))
       throw Error("Finance records could not be verified. Refresh and try again.");
-   setData(result);
-  }catch(e){setData(null);setError(e instanceof Error?e.message:"Finance accounts could not be loaded. Please retry.");}
-  finally{setLoading(false);}
+   if(generation===loadGeneration.current)setData(result);
+  }catch(e){if(generation===loadGeneration.current){setData(null);setError(e instanceof Error?e.message:"Finance accounts could not be loaded. Please retry.");}}
+  finally{if(generation===loadGeneration.current)setLoading(false);}
  },[appliedSearch,appliedFilters,offset]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{void load();return()=>{loadGeneration.current++;};},[load]);
  function open(kind:FormKind){
+  if(busy||pending)return;
   setDrawer(kind);setFailure(null);setSuccess("");setPending(null);setPendingNotFound(false);
   setForm(kind==="account"&&!data?.canManageFoundationFinance?
    {...blank(),scopeKind:"BRANCH"}:blank());
@@ -249,12 +251,12 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
   }finally{setBusy(false);}
  }
  function submit(event:FormEvent<HTMLFormElement>){
-  event.preventDefault();if(!drawer||busy)return;
+  event.preventDefault();if(!drawer||busy||pending)return;
   const action=validAction[drawer];
   void issue({path:action.path,kind:action.kind,payload:payloadFor(drawer),key:crypto.randomUUID()});
  }
  function statusChange(){
-  if(!statusConfirm||busy)return;
+  if(!statusConfirm||busy||pending)return;
   const item=statusConfirm;
   const path=item.type==="year"?"years/"+item.ref+"/status":"accounts/"+item.ref+"/status";
   const kind=item.type==="year"?"YEAR_STATUS":"ACCOUNT_STATUS";
@@ -362,7 +364,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
      {([
       ["accounts","Account Summary"],["groups","Account Groups"],["years","Financial Years"],["opening","Opening Entries"],["journals","Transactions"],...(canViewVouchers?[["vouchers","Voucher Drafts"] as const]:[])
      ] as const).map(([key,title])=><button role="tab" aria-selected={tab===key}
-      className={tab===key?"is-active":""} key={key} onClick={()=>setTab(key)}
+      className={tab===key?"is-active":""} key={key} disabled={busy||Boolean(pending)} onClick={()=>setTab(key)}
       type="button">{title}</button>)}
     </div>
     {tab==="accounts"&&<>
@@ -441,6 +443,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
        </div><strong>{rupees(a.balanceMinor)}</strong></li>)}</ul>:
       <p className="cg-fin-empty">No bank or cash accounts on this page.</p>}
     </section>
+    <section className="cg-fin-rail-card"><h2>Quick Reports</h2><p>Open reports with the current user’s permissions.</p><div className="cg-fin-quick-actions">{canViewVouchers&&<a href="/admin/finance/vouchers">Vouchers</a>}<button type="button" disabled={busy||Boolean(pending)} onClick={()=>setTab("journals")}>Transactions</button><button type="button" disabled={busy||Boolean(pending)} onClick={()=>setTab("opening")}>Opening entries</button></div></section>
     <section className="cg-fin-rail-card">
      <h2>Recent Opening Entries</h2>
      <p>Only confirmed source-backed entries are displayed.</p>
