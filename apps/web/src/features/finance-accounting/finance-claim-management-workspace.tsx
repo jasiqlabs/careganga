@@ -130,8 +130,8 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
     "The original update could not be confirmed. Check its request status.");
   }finally{writeInFlight.current=false;setBusy(false);}
  }
- return <section className="cg-fin-manual" aria-label="Actual reimbursement finance register">
-  <div className="cg-fin-toolbar"><div><h2>{allowanceMode?"Staff Allowance Requests":"Reimbursement Finance Register"}</h2>
+ return <section className="cg-fin-manual cg-reference-claims" aria-label="Actual reimbursement finance register">
+  <div className="cg-fin-toolbar"><div><h2>{allowanceMode?"Staff Allowance Requests":"Expense Management"}</h2>
    <p>Link only original approved claims to the matching posted expense payable and separately verified payout.</p>
   </div><button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button></div>
   {dashboardError&&<p role="alert" className="cg-fin-notice">{dashboardError}</p>}
@@ -150,8 +150,8 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
     ].map(card=><article className="cg-fin-voucher-tile" key={card.label}>
       <h4>{card.label}</h4><strong>{card.value}</strong></article>)}
    </div>
-   <div className="cg-fin-voucher-charts">
-    <article className="cg-fin-voucher-chart"><h4>Monthly reimbursement requests</h4>
+   {!allowanceMode&&<div className="cg-fin-voucher-charts cg-claim-dashboard-charts">
+    <article className="cg-fin-voucher-chart"><h4>Expense overview</h4>
      {!dashboard.monthly.length?<p>No requests in the last 12 months.</p>:
       <div className="cg-fin-month-bars" role="img" aria-label="Monthly original expense claim counts">
        {dashboard.monthly.map(m=><div key={m.month} className="cg-fin-month">
@@ -168,11 +168,13 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
         <td>{v.count}</td><td>{money(v.amountMinor)}</td></tr>)}
       </tbody></table>}
     </article>
-   </div>
+    <article className="cg-fin-voucher-chart"><h4>Approval status</h4><dl>{[["Draft",dashboard.cards.draft],["Pending",dashboard.cards.pending],["Approved",dashboard.cards.approved],["Returned",dashboard.cards.returned],["Rejected",dashboard.cards.rejected]].map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg-fin-help">Original claim review states, not payments.</p></article>
+   </div>}
   </div>}
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {feedback&&<p role="status" className="cg-fin-notice">{feedback}</p>}
   {loading&&<p role="status">Checking current reimbursement records…</p>}
+  <div className={allowanceMode?"cg-fin-register-main":"cg-fin-register-grid"}><div className="cg-fin-register-main">
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
    <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Category</th><th>Purpose</th>
@@ -193,6 +195,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false}:{allowance
     <button type="button" disabled={next===null||loading}
     onClick={()=>setOffset(next??0)}>Next</button></div>
   </div>}
+  </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Awaiting approval",String(dashboard.cards.pending)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article></aside>}</div>
   {focused&&<div className="drawer-backdrop"><div className="role-drawer cg-fin-drawer"
     role="dialog" aria-modal="true" aria-labelledby="cg-claim-manager-heading">
    <div className="cg-fin-drawer-header"><div><p>Finance / Reimbursement</p>
