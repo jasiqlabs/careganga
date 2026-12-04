@@ -718,7 +718,10 @@ export function CmsHealthcareView({
                 {categories.map((cat, idx) => {
                   const ServiceIcon = getServiceIcon(cat.title);
                   const fallbackSrc = getFallbackServiceImage(cat.code, cat.title);
-                  const imgSrc = cat.asset?.src || fallbackSrc;
+                  const isCustomCmsUpload = Boolean(
+                    cat.asset?.src && !cat.asset.src.includes("/release-media/")
+                  );
+                  const imgSrc = isCustomCmsUpload ? cat.asset!.src : fallbackSrc;
                   return (
                     <article key={cat.title + "-" + idx} className="cg-hc-cat-card">
                       <div className="cg-hc-cat-media">
