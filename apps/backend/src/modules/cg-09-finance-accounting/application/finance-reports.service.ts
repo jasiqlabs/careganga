@@ -132,6 +132,43 @@ export class FinanceReportsService{
   return {years:years.rows,accounts:accounts.rows,branches,areas,projects:projects.rows,
    allBranches:scope.all};
  }
+ /** One row per posted journal, with only the permitted branch's lines contributing.
+  * Gross debit/credit are journal movements, not a claim of cash settlement. */
+ async dashboardTransactions(bearer:string,raw:Options&{pageSize?:string}){
+  const {pageSize,...filters}=raw;
+  if(pageSize!==undefined&&!["10","20","50"].includes(pageSize))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"pageSize"});
+  const limit=Number(pageSize??"10"),actor=await this.actor(bearer),v=this.filters(filters,false,true);
+  const allowed=await this.verifyFilterScope(bearer,actor.realmId,v);
+  const scope=`FROM journal j JOIN journal_line l ON l.journal_id=j.id AND l.root_realm_id=j.root_realm_id
+   JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
+   JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id
+   WHERE j.root_realm_id=$1 AND j.status='POSTED'
+    AND ($2::uuid IS NULL OR j.financial_year_id=$2)
+    AND ($3::uuid IS NULL OR l.branch_id=$3)
+    AND ($4::date IS NULL OR j.posting_date >= $4) AND ($5::date IS NULL OR j.posting_date <= $5)
+    ${voucherReportClause(6,7)} AND ($8::uuid[] IS NULL OR l.branch_id=ANY($8::uuid[]))`;
+  const args=[actor.realmId,v.fy,v.branch,v.from,v.to,v.project,v.mode,allowed];
+  const [rows,count]=await Promise.all([
+   this.db.query<{journalRef:string;postingDate:string;postedAt:Date;description:string;postingKind:string;incomeMinor:string;expenseMinor:string;debitMinor:string;creditMinor:string;voucherNumber:string|null;projectLabel:string|null;paymentMode:string|null}>(`
+   WITH page AS(
+    SELECT j.id,j.root_realm_id,j.posting_date,j.posted_at,j.description,j.posting_kind,j.reversal_of_id,
+     COALESCE(sum(l.credit_minor-l.debit_minor) FILTER(WHERE g.category='INCOME'),0)::text AS "incomeMinor",
+     COALESCE(sum(l.debit_minor-l.credit_minor) FILTER(WHERE g.category='EXPENSE'),0)::text AS "expenseMinor",
+     COALESCE(sum(l.debit_minor),0)::text AS "debitMinor",COALESCE(sum(l.credit_minor),0)::text AS "creditMinor"
+    ${scope} GROUP BY j.id ORDER BY j.posting_date DESC,j.posted_at DESC,j.id DESC LIMIT $9 OFFSET $10
+   )
+   SELECT p.id AS "journalRef",p.posting_date::text AS "postingDate",p.posted_at AS "postedAt",p.description,p.posting_kind AS "postingKind",p."incomeMinor",p."expenseMinor",p."debitMinor",p."creditMinor",
+    v.voucher_number AS "voucherNumber",v.project_label AS "projectLabel",
+    (SELECT CASE WHEN count(DISTINCT pv.method)=1 THEN min(pv.method::text) ELSE NULL END FROM finance_voucher_payment_verification pv
+      WHERE pv.root_realm_id=vp.root_realm_id AND pv.voucher_id=vp.voucher_id AND pv.voucher_revision=vp.voucher_revision AND pv.status='VERIFIED') AS "paymentMode"
+   FROM page p LEFT JOIN finance_voucher_posting vp ON vp.root_realm_id=p.root_realm_id AND vp.journal_id=COALESCE(p.reversal_of_id,p.id)
+   LEFT JOIN finance_voucher v ON v.root_realm_id=vp.root_realm_id AND v.id=vp.voucher_id
+   ORDER BY p.posting_date DESC,p.posted_at DESC,p.id DESC`,[...args,limit+1,v.offset]),
+   this.db.query<{total:string}>(`SELECT count(DISTINCT j.id)::text AS total ${scope}`,args)
+  ]);
+  await this.actor(bearer);await this.verifyFilterScope(bearer,actor.realmId,v);
+  return {transactions:rows.rows.slice(0,limit),total:count.rows[0]?.total??"0",nextOffset:rows.rows.length>limit?v.offset+limit:null};
+ }
  async recentLedger(bearer:string,raw:Options){return this.ledger(bearer,{...raw,offset:"0"},false,10);}
  async ledger(bearer:string,raw:Options,includeTotals=true,pageSize:10|50=50){
   const actor=await this.actor(bearer),v=this.filters(raw,true);
@@ -238,7 +275,7 @@ export class FinanceReportsService{
   const actor=await this.actor(bearer),year=yearInput?uuid(yearInput,"yearRef"):null,
    branch=branchInput?uuid(branchInput,"branchRef"):null;
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
-  const result=await this.db.query<{month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string}>(`
+  const trendRead= this.db.query<{month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string}>(`
    SELECT to_char(date_trunc('month',j.posting_date),'YYYY-MM') AS month,
     COALESCE(SUM(l.credit_minor-l.debit_minor) FILTER(WHERE g.category='INCOME'),0)::text AS "incomeMinor",
     COALESCE(SUM(l.debit_minor-l.credit_minor) FILTER(WHERE g.category='EXPENSE'),0)::text AS "expenseMinor",
@@ -254,9 +291,20 @@ export class FinanceReportsService{
    ${voucherReportClause(6,7)}
    GROUP BY date_trunc('month',j.posting_date) ORDER BY date_trunc('month',j.posting_date) DESC LIMIT 12
    `,[actor.realmId,year,branch,from,to,project,mode]);
+  const expenseRead=this.db.query<{label:string;amountMinor:string}>(`
+   SELECT g.name AS label,COALESCE(sum(l.debit_minor-l.credit_minor),0)::text AS "amountMinor"
+   FROM journal j JOIN journal_line l ON l.journal_id=j.id AND l.root_realm_id=j.root_realm_id
+   JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
+   JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=a.root_realm_id
+   WHERE j.root_realm_id=$1 AND j.status='POSTED' AND g.category='EXPENSE'
+    AND ($2::uuid IS NULL OR j.financial_year_id=$2) AND ($3::uuid IS NULL OR l.branch_id=$3)
+    AND ($4::date IS NULL OR j.posting_date >= $4) AND ($5::date IS NULL OR j.posting_date <= $5)
+    ${voucherReportClause(6,7)} GROUP BY g.id,g.name ORDER BY abs(sum(l.debit_minor-l.credit_minor)) DESC,g.name LIMIT 30
+   `,[actor.realmId,year,branch,from,to,project,mode]);
+  const [result,expense]=await Promise.all([trendRead,expenseRead]);
   await this.actor(bearer);
   await this.verifyFilterScope(bearer,actor.realmId,{fy:year,branch,account:null});
-  return {months:result.rows.reverse(),explanation:"Latest 12 months with posted entries. Cash and bank movements include internal transfers; they are not external receipts and payments."};
+  return {expenseGroups:expense.rows,months:result.rows.reverse(),explanation:"Latest 12 months with posted entries. Cash and bank movements include internal transfers; they are not external receipts and payments."};
  }
  async summary(bearer:string,yearInput?:string,branchInput?:string,fromInput?:string,toInput?:string,projectInput?:string,modeInput?:string){
   const {project,mode}=voucherReportFilters(projectInput,modeInput);
