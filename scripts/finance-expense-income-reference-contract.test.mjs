@@ -98,7 +98,7 @@ const checks=[
     [
       "g.category::text=$12",
       "v.mode,v.category",
-      "LIMIT $14 OFFSET $13",
+      "LIMIT $17 OFFSET $16",
       "finance.reports.view"
     ]
   ],
