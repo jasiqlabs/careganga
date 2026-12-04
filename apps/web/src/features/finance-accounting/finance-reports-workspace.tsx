@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {FinanceDashboardTransactions} from "./finance-dashboard-transactions";
+import {dashboardMonths,isMinor} from "../../../../../packages/api-contracts/src/finance-dashboard-preview";
 type OwnerPanel={title:string;fields:{label:string;value:string}[];failed?:boolean;note?:string};
 const metric=(raw:unknown,key:string)=>{if(!raw||typeof raw!=="object"||!("cards" in raw)||!raw.cards||typeof raw.cards!=="object")throw Error("Source unavailable");const value=(raw.cards as Record<string,unknown>)[key];if(typeof value==="number"&&Number.isSafeInteger(value)&&value>=0)return String(value);if(typeof value==="string"&&/^-?\d+$/.test(value))return value;throw Error("Source unavailable");};
 import {payrollDashboardPanel} from "../../../../../packages/api-contracts/src/finance-payroll-preview";
@@ -9,7 +11,7 @@ function readTrends(raw:unknown):Trend[]{
   !raw.months.every((m:unknown)=>{if(!m||typeof m!=="object")return false;const r=m as Record<string,unknown>;return typeof r.month==="string"&&/^\d{4}-\d{2}$/.test(r.month)&&["incomeMinor","expenseMinor","cashInMinor","cashOutMinor"].every(k=>typeof r[k]==="string"&&/^-?\d+$/.test(r[k] as string));}))throw Error("Posted trends unavailable.");
  return raw.months as Trend[];
 }
-type Year={ref:string;name:string};
+type Year={ref:string;name:string;startOn?:string;endOn?:string};
 type Account={ref:string;name:string;code:string;kind:string};
 type LedgerMonthly={month:string;debitMinor:string;creditMinor:string};
 type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly?:LedgerMonthly[]};
@@ -45,8 +47,8 @@ function csvCell(s:string){
  const clean=s.replace(/[\r\n]/g," ").replace(/"/g,'""');
  return '"'+(/^\s*[=+\-@]/.test(clean)?"'"+clean:clean)+'"';
 }
-export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],canOpenJournal=false,showPayroll=false,initialView="summary",entryTitle="Financial Statements & Ledger",incomeOnly=false}:{
- canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];canOpenJournal?:boolean;showPayroll?:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string;incomeOnly?:boolean}){
+export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStatement,quickActions=[],canOpenJournal=false,showPayroll=false,showSalarySetup=false,showClaimApprovals=false,initialView="summary",entryTitle="Financial Statements & Ledger",incomeOnly=false}:{
+ canReconcile:boolean;canVerify:boolean;canUploadStatement:boolean;quickActions?:{label:string;href:string}[];canOpenJournal?:boolean;showPayroll?:boolean;showSalarySetup?:boolean;showClaimApprovals?:boolean;initialView?:"summary"|"general-ledger";entryTitle?:string;incomeOnly?:boolean}){
  const [view,setView]=useState<View>(initialView);
  const [ledgerCategory,setLedgerCategory]=useState(incomeOnly?"INCOME":"");
  const showVoucher=quickActions.some(x=>x.href==="/admin/finance/vouchers"),showInvoice=quickActions.some(x=>x.href==="/admin/finance/invoices"),showBudget=quickActions.some(x=>x.href==="/admin/finance/budgets");
@@ -73,8 +75,12 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  const [trendIssue,setTrendIssue]=useState(false);
  const [ownerPanels,setOwnerPanels]=useState<OwnerPanel[]>([]);
  const [ledgerDetail,setLedgerDetail]=useState<Ledger|null>(null);
- const [recent,setRecent]=useState<Ledger[]|null>(null);
- const [recentIssue,setRecentIssue]=useState(false);
+ const [expenseBreakdown,setExpenseBreakdown]=useState<{label:string;amountMinor:string}[]|null>(null);
+ const [budgetProjects,setBudgetProjects]=useState<{label:string;ceilingMinor:string;utilizedMinor:string}[]|null>(null);
+ const [transactionRevision,setTransactionRevision]=useState(0);
+ const [filterOpen,setFilterOpen]=useState(true);
+ const [filterDraft,setFilterDraft]=useState({from:"",to:"",branch:"",projectRef:"",paymentMode:""});
+ const [incomeInterval,setIncomeInterval]=useState("monthly"),[cashInterval,setCashInterval]=useState("monthly");
  const [trialTotal,setTrialTotal]=useState<{debit:string;credit:string;balanced:boolean}|null>(null);
  const [banks,setBanks]=useState<Bank[]>([]);
  const [bank,setBank]=useState("");
@@ -106,8 +112,8 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(!Array.isArray(data.years)||!Array.isArray(data.accounts)||!Array.isArray(data.branches))
      throw Error("Current report options unavailable.");
     if(live){setYears(data.years);setAccounts(data.accounts);setBranches(data.branches);setProjects(data.projects??[]);
-      setAllBranches(data.allBranches===true);setOptionsReady(true);
-      if(data.allBranches!==true)setBranch(current=>data.branches!.some(x=>x.branchRef===current)?current:(data.branches![0]?.branchRef??""));
+      setAllBranches(data.allBranches===true);const today=new Date(Date.now()+19800000).toISOString().slice(0,10);const matches=data.years.filter(y=>y.startOn&&y.endOn&&y.startOn<=today&&today<=y.endOn);if(initialView==="summary"&&matches.length===1){const y=matches[0];setYear(y.ref);setFrom(y.startOn??"");setTo(y.endOn??"");setFilterDraft(old=>({...old,from:y.startOn??"",to:y.endOn??""}));}setOptionsReady(true);
+      if(data.allBranches!==true){const first=data.branches![0]?.branchRef??"";setBranch(first);setFilterDraft(old=>({...old,branch:first}));}
      }
    }catch(e){if(live)setError(e instanceof Error?e.message:"Financial period options unavailable.");}
   })();return()=>{live=false;};
@@ -116,7 +122,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   if(!optionsReady)return;
   const generation=++reportGeneration.current;
   const current=()=>generation===reportGeneration.current;
-  setBusy(true);setError("");setLedgerTotals(null);setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setRecent(null);setRecentIssue(false);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
+  setBusy(true);setError("");setLedgerTotals(null);setTrialTotal(null);setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setExpenseBreakdown(null);setBudgetProjects(null);setLedgerDetail(null);setRows([]);setNext(null);setMatches([]);setBanks([]);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("No permitted branch is available for this report.");
    if(view==="reconciliation"){
@@ -145,13 +151,14 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      if(current()){setSummary(data);setRows([]);setNext(null);}
     })();
     const ownerTasks:{title:string;path:string;fields:[string,string,boolean][]}[]=[];
-    if(showVoucher)ownerTasks.push({title:"Voucher approvals",path:"/api/finance/vouchers/dashboard",fields:[["Pending review","pending",false],["Payment requested","paymentRequested",false]]});
+    if(showVoucher)ownerTasks.push({title:"Voucher approvals",path:"/api/finance/vouchers/dashboard",fields:[["Pending review","pending",false],["Payment requested","paymentRequested",false],["Due payments","duePaymentMinor",true]]});
     if(showInvoice)ownerTasks.push({title:"Invoice approvals",path:"/api/finance/invoices/dashboard",fields:[["Pending review","pending",false],["Partially paid","partiallyPaid",false]]});
     const budgetQuery=new URLSearchParams();if(year)budgetQuery.set("yearRef",year);if(branch)budgetQuery.set("branchRef",branch);if(projectRef)budgetQuery.set("projectRef",projectRef);
+    if(showClaimApprovals)ownerTasks.push({title:"Expense approvals",path:"/api/finance/claims/dashboard",fields:[["Pending review","pending",false]]});
     if(showBudget)ownerTasks.push({title:"Project & Budget Utilization",path:"/api/finance/budgets/dashboard?"+budgetQuery,fields:[["Approved ceiling","totalCeilingMinor",true],["Utilized","utilizedMinor",true],["Outstanding commitments","committedOutstandingMinor",true],["Pending review","submitted",false]]});
     const ownerReads:Promise<OwnerPanel>[] = ownerTasks.map(async (t):Promise<OwnerPanel>=>{
      try{const r=await fetch(t.path,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");
-      const raw:unknown=await r.json();return {title:t.title,fields:t.fields.map(([label,key,money])=>({label,value:money?format(metric(raw,key)):metric(raw,key)}))};
+      const raw:unknown=await r.json();if(t.title==="Project & Budget Utilization"&&current()&&raw&&typeof raw==="object"&&"topProjects" in raw&&Array.isArray(raw.topProjects)){setBudgetProjects(raw.topProjects.filter((x:unknown)=>!!x&&typeof x==="object"&&"label" in x&&typeof x.label==="string"&&"ceilingMinor" in x&&isMinor(x.ceilingMinor)&&"utilizedMinor" in x&&isMinor(x.utilizedMinor)));}return {title:t.title,fields:t.fields.map(([label,key,money])=>({label,value:money?format(metric(raw,key)):metric(raw,key)}))};
      }catch{return {title:t.title,fields:[],failed:true};}
     });
     if(showPayroll)ownerReads.push((async():Promise<OwnerPanel>=>{
@@ -159,11 +166,11 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
       if(!r.ok)throw Error("Unavailable");return payrollDashboardPanel(await r.json(),format);
      }catch{return {title:"Payroll summary",fields:[],failed:true};}
     })());
+    if(showSalarySetup)ownerReads.push((async():Promise<OwnerPanel>=>{try{const r=await fetch("/api/payroll/employee-options?"+new URLSearchParams(branch?{branchRef:branch}:{}),{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const d=await r.json(),s=d.summary;if(!s||![s.total,s.active,s.configured].every((n:unknown)=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0)||!isMinor(s.gross))throw Error("Unavailable");return {title:"Salary Structure Overview",fields:[{label:"Total Employees",value:String(s.total)},{label:"Active Employees",value:String(s.active)},{label:"With Salary Structure",value:String(s.configured)},{label:"Monthly payroll budget",value:format(s.gross)}]};}catch{return {title:"Salary Structure Overview",fields:[],failed:true};}})());
     const owners=Promise.all(ownerReads).then(p=>{if(current())setOwnerPanels(p);});
     await Promise.all([
      summaryTask,
-     (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}})(),
-     (async()=>{try{const r=await fetch("/api/finance/reports/recent-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})(),
+     (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const raw=await tr.json();const months=readTrends(raw);if(current()){setTrends(months);if(Array.isArray(raw.expenseGroups))setExpenseBreakdown(raw.expenseGroups.filter((x:unknown)=>!!x&&typeof x==="object"&&"label" in x&&typeof x.label==="string"&&"amountMinor" in x&&isMinor(x.amountMinor)));}}catch{if(current())setTrendIssue(true);}})(),
      owners
     ]);
    }else{
@@ -197,7 +204,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   }catch(e){if(current()){setError(e instanceof Error?e.message:"Original posted report unavailable.");
    setRows([]);setSummary(null);setTrialTotal(null);setNext(null);}}
   finally{if(current())setBusy(false);}
- },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,ledgerCategory,projectRef,paymentMode,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget,showPayroll]);
+ },[view,year,branch,account,from,to,ledgerSearch,ledgerSide,ledgerCategory,projectRef,paymentMode,offset,optionsReady,allBranches,showVoucher,showInvoice,showBudget,showPayroll,showClaimApprovals,showSalarySetup]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),view==="general-ledger"?220:0);return()=>{clearTimeout(timer);reportGeneration.current++;};},[load,view]);
  useEffect(()=>{
   let live=true;setStatementFiles([]);setStatementFileRef("");setInspectedStatement(false);
@@ -335,15 +342,27 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
   a.href=href;a.download="CareGanga-"+view+"-visible-page.csv";a.click();
   URL.revokeObjectURL(href);
  }
+ const ledgerQuery=new URLSearchParams();if(year)ledgerQuery.set("yearRef",year);if(branch)ledgerQuery.set("branchRef",branch);if(from)ledgerQuery.set("from",from);if(to)ledgerQuery.set("to",to);if(projectRef)ledgerQuery.set("projectRef",projectRef);if(paymentMode)ledgerQuery.set("paymentMode",paymentMode);
+ const panel=(title:string)=>ownerPanels.find(p=>p.title===title||p.title.startsWith(title+" ·"));
+ const panelValue=(title:string,label:string)=>panel(title)?.fields.find(x=>x.label===label)?.value;
+ const pendingRows=[["Voucher Approval",panelValue("Voucher approvals","Pending review")],["Invoice Approval",panelValue("Invoice approvals","Pending review")],["Salary Approval",panelValue("Payroll summary","Pending approvals")??(panel("Payroll summary")?.fields.some(f=>f.label==="Payroll runs")?"0":undefined)],["Budget Approval",panelValue("Project & Budget Utilization","Pending review")],["Expense Approval",panelValue("Expense approvals","Pending review")],["Payments to Release",panelValue("Voucher approvals","Payment requested")]] as const;
+ const approvalTotal=pendingRows.slice(0,5).every(([,v])=>v!==undefined)?pendingRows.slice(0,5).reduce((n,[,v])=>n+Number(v),0):null;
+ const reportView=(v:View)=>{setView(v);setOffset(0);};
+ const chooseYear=(value:string)=>{const y=years.find(x=>x.ref===value);setYear(value);setFrom(y?.startOn??"");setTo(y?.endOn??"");setFilterDraft(old=>({...old,from:y?.startOn??"",to:y?.endOn??""}));};
+ const resetDashboard=()=>{const y=years.find(x=>x.ref===year);const initial={from:y?.startOn??"",to:y?.endOn??"",branch:allBranches?"":branches[0]?.branchRef??"",projectRef:"",paymentMode:""};setFilterDraft(initial);setFrom(initial.from);setTo(initial.to);setBranch(initial.branch);setProjectRef("");setPaymentMode("");};
+ const applyDashboard=()=>{if(filterDraft.from&&filterDraft.to&&filterDraft.from>filterDraft.to){setError("Date From must not be after Date To.");return;}setFrom(filterDraft.from);setTo(filterDraft.to);setBranch(filterDraft.branch);setProjectRef(filterDraft.projectRef);setPaymentMode(filterDraft.paymentMode);setOffset(0);};
+ const moneyField=(key:string)=>summary&&isMinor(summary[key])?format(summary[key]):"—";
+ const salaryPanel=panel("Payroll summary"),structurePanel=panel("Salary Structure Overview");
+ const fields=(p:OwnerPanel|undefined)=>p?.failed?<p role="alert">Source unavailable.</p>:p?p.fields.map(f=><div className="cg-fd-field-row" key={f.label}><span>{f.label}</span><strong>{f.value}</strong></div>):<p>Not available for this role or still loading.</p>;
  return <section className="cg-fin-manual cg-reference-reports" data-view={view}>
   <div className="cg-fin-toolbar"><div><h1>{incomeOnly?entryTitle:view==="summary"?"Finance Dashboard":view==="general-ledger"?"Ledger":view.replaceAll("-"," ").replace(/\b\w/g,x=>x.toUpperCase())}</h1>
-   <p>{incomeOnly?"Posted income accounts, including reversing debit entries. These are ledger-recognized amounts, not necessarily cash receipts.":"Track posted income, expenses, account movements and financial statements."}</p></div>
-   <div className="cg-fin-toolbar-actions"><button type="button" disabled={busy||!optionsReady} onClick={()=>void load()}>Refresh</button>{view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}</div></div>
+   <p>{incomeOnly?"Posted income accounts, including reversing debit entries. These are ledger-recognized amounts, not necessarily cash receipts.":view==="summary"?"Dashboard › Finance & Accounts › Finance Dashboard":"Track posted income, expenses, account movements and financial statements."}</p></div>
+   <div className="cg-fin-toolbar-actions">{view==="summary"&&<select aria-label="Financial year" value={year} onChange={e=>chooseYear(e.target.value)}><option value="">All financial years</option>{years.map(y=><option key={y.ref} value={y.ref}>{y.name}{y.startOn&&y.endOn?" ("+y.startOn+" – "+y.endOn+")":""}</option>)}</select>}<button type="button" disabled={busy||!optionsReady} onClick={()=>{setTransactionRevision(n=>n+1);void load();}}>Refresh</button>{view==="summary"&&summary&&<button type="button" disabled={busy} onClick={()=>void exportFull()}>Export summary (CSV)</button>}</div></div>
   {error&&<p className="cg-fin-notice" role="alert">{error}</p>}
   {notice&&<p className="cg-fin-notice" role="status">{notice}</p>}
   {pending&&<p role="alert" className="cg-fin-card">
    Previous reconciliation command unconfirmed. Do not submit another statement match until verified.</p>}
-  {incomeOnly?<nav className="cg-fin-toolbar-actions"><a href="/admin/finance/reports">Finance Dashboard</a><a href="/admin/finance/reports?view=general-ledger">Full Ledger</a></nav>:<div className="cg-fin-toolbar-actions">
+  {view==="summary"?null:incomeOnly?<nav className="cg-fin-toolbar-actions"><a href="/admin/finance/reports">Finance Dashboard</a><a href="/admin/finance/reports?view=general-ledger">Full Ledger</a></nav>:<div className="cg-fin-toolbar-actions">
    {([
     ["summary","Finance Dashboard"],["general-ledger","General Ledger"],
     ["day-book","Day Book"],["cash-book","Cash Book"],["bank-book","Bank Book"],
@@ -353,15 +372,10 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     aria-current={key===view?"page":undefined} disabled={busy||!!pending||!!uploadRef} onClick={()=>{setView(key);setOffset(0);}}>
     {name}</button>)}
   </div>}
-  {view==="summary"&&summary&&<div className="cg-fin-voucher-tiles">
-   {([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
-    ["Recognized surplus",summary.surplusMinor],["Fund balances",summary.fundsMinor],
-    ["Cash + Bank net",summary.cashBankMinor],["Assets (net movement)",summary.assetMinor],["Liabilities (net movement)",summary.liabilityMinor],["Cash (net movement)",summary.cashMinor],["Bank (net movement)",summary.bankMinor]] as [string,string][]).map(([name,amt])=>
-    <article className="cg-fin-voucher-tile cg-reference-fin-metric" key={name}>
-     <span aria-hidden="true" className="cg-fin-metric-icon">{name.includes("income")?"↗":name.includes("expenses")?"↘":"₹"}</span><div><p>{name}</p><strong>{format(amt)}</strong></div></article>)}
-  </div>}
+  {view==="summary"&&<div className="cg-fin-voucher-tiles cg-fd-metrics">{[["Total cash / bank movement",moneyField("cashBankMinor"),"Posted net movement"],["Total Income (Period)",moneyField("incomeMinor"),"Recognized income"],["Total Expense (Period)",moneyField("expenseMinor"),"Recognized expense"],["Net Surplus (Period)",moneyField("surplusMinor"),"Income less expense"],["Pending Approvals",approvalTotal===null?"—":String(approvalTotal),"Permitted owner queues"],["Due Payments",panelValue("Voucher approvals","Due payments")??"—","Approved unpaid payment vouchers"],["Cash in Hand (Net)",moneyField("cashMinor"),"Posted cash movement"]].map(([name,amt,note],i)=><article className="cg-fin-voucher-tile cg-reference-fin-metric" key={name}><span aria-hidden="true" className={"cg-fin-metric-icon cg-fd-icon-"+i}>{["₹","↗","↘","%","◷","▣","₹"][i]}</span><div><p>{name}</p><strong>{amt}</strong><small>{note}</small></div></article>)}</div>}
+  {view==="summary"&&<section className="cg-fd-filter"><div className="cg-fd-card-heading"><h3>Advanced Search &amp; Filters</h3><button type="button" onClick={()=>setFilterOpen(v=>!v)} aria-expanded={filterOpen}>{filterOpen?"Hide Filters":"Show Filters"}</button></div>{filterOpen&&<><div className="cg-fd-filter-fields"><label className="cg-fin-field">Date From<input type="date" value={filterDraft.from} onChange={e=>setFilterDraft(d=>({...d,from:e.target.value}))}/></label><label className="cg-fin-field">Date To<input type="date" value={filterDraft.to} onChange={e=>setFilterDraft(d=>({...d,to:e.target.value}))}/></label><label className="cg-fin-field">Branch / Location<select value={filterDraft.branch} onChange={e=>setFilterDraft(d=>({...d,branch:e.target.value,projectRef:""}))}>{allBranches&&<option value="">All branches</option>}{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label><label className="cg-fin-field">Project / Program<select value={filterDraft.projectRef} onChange={e=>setFilterDraft(d=>({...d,projectRef:e.target.value}))}><option value="">All projects</option>{projects.filter(p=>!filterDraft.branch||p.branchRef===filterDraft.branch).filter((p,i,a)=>a.findIndex(x=>x.ref===p.ref)===i).map(p=><option key={p.ref} value={p.ref}>{p.label}</option>)}</select></label><label className="cg-fin-field">Verified Payment Mode<select value={filterDraft.paymentMode} onChange={e=>setFilterDraft(d=>({...d,paymentMode:e.target.value}))}><option value="">All modes</option><option value="BANK_STATEMENT">Verified bank</option><option value="CASH_RECEIPT">Verified cash</option></select></label></div><div className="cg-fin-toolbar-actions"><button type="button" onClick={resetDashboard}>Reset</button><button type="button" className="primary" disabled={!optionsReady} onClick={applyDashboard}>Apply Filters</button></div>{(projectRef||paymentMode)&&<small>Project and payment mode filters apply to posted voucher provenance only.</small>}</>}</section>}
   {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-tiles">{[["Posted lines",ledgerTotals.lineCount],["Journals",ledgerTotals.journalCount],["Total debit",format(ledgerTotals.debitMinor)],["Total credit",format(ledgerTotals.creditMinor)],[incomeOnly?"Net recognized income":"Net debit movement",format((incomeOnly?BigInt(ledgerTotals.creditMinor)-BigInt(ledgerTotals.debitMinor):BigInt(ledgerTotals.debitMinor)-BigInt(ledgerTotals.creditMinor)).toString())],["Today (IST)",ledgerTotals.todayCount]].map(([label,value])=><article className="cg-fin-voucher-tile cg-reference-fin-metric" key={label}><span className="cg-fin-metric-icon" aria-hidden="true">{label.includes("debit")?"↗":label.includes("credit")?"↘":"▤"}</span><div><p>{label}</p><strong>{value}</strong></div></article>)}</div>}
-  {view!=="reconciliation"&&<div className="cg-fin-filters cg-reference-report-filters"><h3>Advanced Search &amp; Filters</h3>
+  {view!=="reconciliation"&&view!=="summary"&&<div className="cg-fin-filters cg-reference-report-filters"><h3>Advanced Search &amp; Filters</h3>
    {view==="general-ledger"&&<><label className="cg-fin-field">Search ledger<input maxLength={80} value={ledgerSearch} placeholder="Account or description" onChange={e=>{setLedgerSearch(e.target.value);setOffset(0);}}/></label><label className="cg-fin-field">Entry side<select value={ledgerSide} onChange={e=>{setLedgerSide(e.target.value);setOffset(0);}}><option value="">All entries</option><option value="DEBIT">Debit</option><option value="CREDIT">Credit</option></select></label><label className="cg-fin-field">Account category<select value={ledgerCategory} disabled={incomeOnly} onChange={e=>{setLedgerCategory(e.target.value);setOffset(0);}}><option value="">All categories</option>{["ASSET","LIABILITY","FUND","INCOME","EXPENSE"].map(x=><option key={x} value={x}>{x[0]+x.slice(1).toLowerCase()}</option>)}</select></label></>}
    <label className="cg-fin-field">Financial year
     <select value={year} onChange={e=>{setYear(e.target.value);setOffset(0);}}>
@@ -373,7 +387,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
      {branches.map(b=><option key={b.branchRef} value={b.branchRef}>
       {b.code} · {b.name}</option>)}
     </select></label>
-   {(view==="summary"||view==="general-ledger")&&<><label className="cg-fin-field">Project<select value={projectRef} onChange={e=>{setProjectRef(e.target.value);setOffset(0);}}><option value="">All projects</option>{projects.filter(p=>!branch||p.branchRef===branch).filter((p,i,a)=>a.findIndex(x=>x.ref===p.ref)===i).map(p=><option key={p.ref} value={p.ref}>{p.label}</option>)}</select></label><label className="cg-fin-field">Verified voucher payment mode<select value={paymentMode} onChange={e=>{setPaymentMode(e.target.value);setOffset(0);}}><option value="">All modes</option><option value="BANK_STATEMENT">Verified bank statement</option><option value="CASH_RECEIPT">Verified cash receipt</option></select></label>{(projectRef||paymentMode)&&<p className="cg-fin-help">Filtered posted vouchers and their reversals only. Project expenses and payment vouchers are separate sources.</p>}</>}
+   {view==="general-ledger"&&<><label className="cg-fin-field">Project<select value={projectRef} onChange={e=>{setProjectRef(e.target.value);setOffset(0);}}><option value="">All projects</option>{projects.filter(p=>!branch||p.branchRef===branch).filter((p,i,a)=>a.findIndex(x=>x.ref===p.ref)===i).map(p=><option key={p.ref} value={p.ref}>{p.label}</option>)}</select></label><label className="cg-fin-field">Verified voucher payment mode<select value={paymentMode} onChange={e=>{setPaymentMode(e.target.value);setOffset(0);}}><option value="">All modes</option><option value="BANK_STATEMENT">Verified bank statement</option><option value="CASH_RECEIPT">Verified cash receipt</option></select></label>{(projectRef||paymentMode)&&<p className="cg-fin-help">Filtered posted vouchers and their reversals only. Project expenses and payment vouchers are separate sources.</p>}</>}
    {["general-ledger","bank-book","cash-book","day-book","receivables"].includes(view)&&<label className="cg-fin-field">Account
     <select value={account} onChange={e=>{setAccount(e.target.value);setOffset(0);}}>
      <option value="">All permitted accounts</option>
@@ -386,17 +400,26 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     </label>)}
    <button type="button" onClick={()=>{setYear("");setAccount("");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setLedgerCategory(incomeOnly?"INCOME":"");setProjectRef("");setPaymentMode("");setBranch(allBranches?"":branches[0]?.branchRef??"");setOffset(0);}}>Reset filters</button>
   </div>}
-  {view==="summary"&&summary&&<p className="cg-fin-help">All amounts reflect the selected period and branch. Net movements are not opening or closing balances.</p>}
-  {view==="summary"&&summary&&<>
-   <div className="cg-fin-voucher-charts">
-    <TrendPanel title="Income vs Expenses Overview" data={trends} failed={trendIssue} series={[["incomeMinor","Income","#16a34a"],["expenseMinor","Expenses","#dc2626"]]}/>
-    <TrendPanel title="Cash & Bank Movements" data={trends} failed={trendIssue} series={[["cashInMinor","Debits","#2563eb"],["cashOutMinor","Credits","#9333ea"]]}/>
-    {quickActions.length>0&&<article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-quick-actions">{quickActions.map(a=><a key={a.href} href={a.href}>{a.label}</a>)}</div></article>}
-   </div>
-   {ownerPanels.length>0&&<div className="cg-fin-voucher-charts">{ownerPanels.map(p=><article key={p.title} className="cg-fin-voucher-chart"><h4>{p.title}</h4>{p.failed?<p role="alert">Source unavailable.</p>:p.fields.map(x=><div key={x.label} style={{display:"flex",justifyContent:"space-between",gap:8,marginBlock:8}}><span>{x.label}</span><strong>{x.value}</strong></div>)}{p.note&&<p className="cg-fin-help">{p.note}</p>}</article>)}</div>}
-   {ownerPanels.length>0&&<p className="cg-fin-help">Approval backlogs cover each permitted module scope, independent of date filters. Budget amounts use the selected year, branch and project. Payroll uses the current payroll period and permitted payroll scope.</p>}
-   <p className="cg-fin-help">Latest 12 months with posted entries. Cash and bank movements include internal transfers.</p>
-   <article className="cg-fin-table-wrap"><div className="cg-fin-toolbar"><h3>Recent Posted Transactions</h3><button type="button" onClick={()=>{setView("general-ledger");setOffset(0);}}>View ledger</button></div><p className="cg-fin-help">Journal lines, not a count of unique payments.</p>{recentIssue?<p role="alert">Recent ledger entries are unavailable.</p>:recent===null?<p role="status">Loading recent entries…</p>:!recent.length?<p>No posted entries in this selection.</p>:<table className="cg-fin-table"><thead><tr><th>Date</th><th>Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{recent.map((x,i)=><tr key={i}><td>{x.postingDate}</td><td>{x.accountName}</td><td>{x.description}</td><td>{format(x.debitMinor)}</td><td>{format(x.creditMinor)}</td></tr>)}</tbody></table>}</article>
+  {view==="summary"&&<><div className="cg-fd-top-grid">
+   <TrendPanel title="Income vs Expense Overview" data={trends===null?null:dashboardMonths(trends,from,to,incomeInterval==="quarterly")} failed={trendIssue} series={[["incomeMinor","Income","#49ad73"],["expenseMinor","Expense","#e44661"]]} interval={incomeInterval} onInterval={setIncomeInterval}/>
+   <TrendPanel title="Cash Flow Overview" data={trends===null?null:dashboardMonths(trends,from,to,cashInterval==="quarterly")} failed={trendIssue} series={[["cashInMinor","Inflow","#49ad73"],["cashOutMinor","Outflow","#e44661"],["netCashMinor","Net Cash Flow","#245ce4"]]} interval={cashInterval} onInterval={setCashInterval}/>
+   <article className="cg-fin-voucher-chart"><div className="cg-fd-card-heading"><h4>Project Budget Utilization</h4>{showBudget&&<a href="/admin/finance/budgets">View All</a>}</div>{budgetProjects?.length?budgetProjects.map((p,i)=><div className="cg-fd-budget" key={p.label+i}><div className="cg-fd-field-row"><span>{p.label}</span><strong>{format(p.utilizedMinor)}</strong></div><progress max={100} value={Number(BigInt(p.ceilingMinor)>0n?BigInt(p.utilizedMinor)*100n/BigInt(p.ceilingMinor):0n)}/><small>Approved ceiling {format(p.ceilingMinor)}</small></div>):budgetProjects?<p className="cg-fd-empty">No approved project budgets in this selection.</p>:<p className="cg-fd-empty">Budget source unavailable or loading.</p>}{fields(panel("Project & Budget Utilization"))}</article>
+   <article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fd-quick-actions">{canOpenJournal&&<a href="/admin/finance?view=journals">＋ Add Entry</a>}{quickActions.map((a,i)=><a key={a.href+"-"+a.label} href={a.href} className={"cg-fd-action-"+i%4}><span aria-hidden="true">{["▤","✓","▣","↗"][i%4]}</span>{a.label}</a>)}<button type="button" disabled={busy||!summary} onClick={()=>void exportFull()}>↓ Export Summary</button></div></article>
+  </div>
+  <div className="cg-fd-secondary-grid">
+   <article className="cg-fin-voucher-chart"><div className="cg-fd-card-heading"><h4>Balance by Account Mode</h4>{quickActions.some(a=>a.href==="/admin/finance")&&<a href="/admin/finance">View All</a>}</div><div className="cg-fd-field-row"><span>Cash movement</span><strong>{moneyField("cashMinor")}</strong></div><div className="cg-fd-field-row"><span>Bank movement</span><strong>{moneyField("bankMinor")}</strong></div><div className="cg-fd-field-row cg-fd-total"><span>Total</span><strong>{moneyField("cashBankMinor")}</strong></div><small>Account movement, not provider payment-mode balance.</small></article>
+   <article className="cg-fin-voucher-chart"><div className="cg-fd-card-heading"><h4>Salary Summary (This Month)</h4>{showPayroll&&<a href="/admin/payroll">View All</a>}</div>{fields(salaryPanel)}{showPayroll&&<a className="cg-fd-bottom-link" href="/admin/payroll">Manage Payroll</a>}</article>
+   <article className="cg-fin-voucher-chart"><h4>Pending Approvals</h4>{pendingRows.map(([label,value])=><div className="cg-fd-field-row" key={label}><span>{label}</span><strong className="cg-fd-status">{value??"—"}</strong></div>)}<small>Owner queue counts; not filtered by ledger period.</small></article>
+   <article className="cg-fin-voucher-chart"><div className="cg-fd-card-heading"><h4>Expense Summary (Period)</h4><button type="button" onClick={()=>{setLedgerCategory("EXPENSE");reportView("general-ledger");}}>View All</button></div><ExpenseBreakdown rows={expenseBreakdown} format={format}/><div className="cg-fd-field-row cg-fd-total"><span>Total Expense</span><strong>{moneyField("expenseMinor")}</strong></div></article>
+   {optionsReady&&(allBranches||!!branch)&&<FinanceDashboardTransactions key={ledgerQuery.toString()} query={ledgerQuery.toString()} revision={transactionRevision} format={format} onLedger={()=>{setLedgerCategory("");reportView("general-ledger");}}/>}
+  </div>
+  <div className="cg-fd-top-grid cg-fd-bottom-grid">
+   <article className="cg-fin-voucher-chart"><h4>Salary Structure Overview</h4>{fields(structurePanel)}{showSalarySetup&&<a className="cg-fd-bottom-link" href="/admin/payroll?view=setup">Manage Salary Structure</a>}</article>
+   <article className="cg-fin-voucher-chart"><h4>Payroll Status (This Month)</h4>{fields(salaryPanel)}{showPayroll&&<a className="cg-fd-bottom-link" href="/admin/payroll">Salary Approval</a>}</article>
+   <article className="cg-fin-voucher-chart"><h4>Audit Trail (Recent)</h4><p className="cg-fd-empty">Open the authorized audit register for recorded events.</p>{quickActions.some(a=>a.href==="/admin/audit")&&<a className="cg-fd-bottom-link" href="/admin/audit">View Audit Logs</a>}</article>
+   <article className="cg-fin-voucher-chart"><h4>Reports Center</h4><div className="cg-fd-report-links">{([["general-ledger","Ledger Book"],["trial-balance","Trial Balance"],["day-book","Day Book"],["cash-book","Cash Book"],["bank-book","Bank Book"],["receivables","Invoice Receivables"],["reconciliation","Bank Reconciliation"]] as [View,string][]).map(([k,label])=><button type="button" key={k} onClick={()=>{setLedgerCategory("");reportView(k);}}>{label}</button>)}{showPayroll&&<a href="/admin/payroll">Payroll Reports & Salary Slips</a>}{quickActions.some(a=>a.href==="/admin/mis")&&<a href="/admin/mis">MIS Reports</a>}</div></article>
+  </div><div className="cg-fd-footer"><span>All amounts in INR. Posted ledger only; drafts, rejected and unposted entries are excluded. Owner queues and payroll have independent scope.</span><span>Period: {from||"All dates"} – {to||"All dates"}</span></div>
+  {summary&&<details><summary>Additional accounting totals</summary>{[["Fund balances","fundsMinor"],["Assets (net movement)","assetMinor"],["Liabilities (net movement)","liabilityMinor"]].map(([label,key])=><div className="cg-fd-field-row" key={key}><span>{label}</span><strong>{moneyField(key)}</strong></div>)}</details>}
   </>}
   {view==="trial-balance"&&trialTotal&&<p role="status">
    Total debit {format(trialTotal.debit)} · total credit {format(trialTotal.credit)} ·
@@ -545,12 +568,12 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  </section>;
 }
 
-function TrendPanel<T extends {month:string}>({title,data,failed,series}:{title:string;data:T[]|null;failed:boolean;series:[Exclude<Extract<keyof T,string>,"month">,string,string][]}){
+function TrendPanel<T extends {month:string}>({title,data,failed,series,interval,onInterval}:{title:string;data:T[]|null;failed:boolean;series:[Exclude<Extract<keyof T,string>,"month">,string,string][];interval?:string;onInterval?:(v:string)=>void}){
  const values=(data??[]).flatMap(m=>series.map(([key])=>Number(m[key])));
  const min=Math.min(0,...values),max=Math.max(1,...values),span=max-min;
  const x=(i:number)=>44+i*244/Math.max(1,(data?.length??1)-1);
  const y=(v:number)=>12+(max-v)*122/span;
- return <article className="cg-fin-voucher-chart"><h4>{title}</h4>{failed?<p role="alert">Trend unavailable. Refresh the report.</p>:!data?<p role="status">Loading posted trends…</p>:!data.length?<p>No posted transactions in this selection.</p>:<>
+ return <article className="cg-fin-voucher-chart"><div className="cg-fd-card-heading"><h4>{title}</h4>{onInterval&&<select aria-label={title+" interval"} value={interval} onChange={e=>onInterval(e.target.value)}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select>}</div>{failed?<p role="alert">Trend unavailable. Refresh the report.</p>:!data?<p role="status">Loading posted trends…</p>:!data.length?<p>No posted transactions in this selection.</p>:<>
  <div className="cg-fin-chart-legend">{series.map(([,label,color])=><span key={label} style={{color}}>{label} </span>)}</div>
  <svg viewBox="0 0 304 162" role="img" aria-label={title+" by month"} style={{width:"100%",height:"auto"}}>
  {[0,1,2,3].map(i=>{const v=max-span*i/3;return <g key={i}><line x1="44" x2="288" y1={y(v)} y2={y(v)} stroke="#e2e8f0"/><text x="40" y={y(v)+3} textAnchor="end" fontSize="8" fill="#64748b">{Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:1}).format(v/100)}</text></g>})}
@@ -558,4 +581,12 @@ function TrendPanel<T extends {month:string}>({title,data,failed,series}:{title:
  {series.map(([key,label,color])=><g key={key}><polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" points={data.map((m,i)=>x(i)+","+y(Number(m[key]))).join(" ")}/>{data.map((m,i)=><circle key={m.month} cx={x(i)} cy={y(Number(m[key]))} r="2.8" fill={color}><title>{m.month+" "+label+": "+format(String(m[key]))}</title></circle>)}</g>)}
  {data.map((m,i)=>(i===0||i===data.length-1||i%Math.ceil(data.length/5)===0)&&<text key={m.month} x={x(i)} y="150" textAnchor="middle" fontSize="8" fill="#64748b">{m.month.slice(2)}</text>)}
  </svg><details><summary>View monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{series.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{data.map(m=><tr key={m.month}><td>{m.month}</td>{series.map(([key])=><td key={key}>{format(String(m[key]))}</td>)}</tr>)}</tbody></table></details></>}</article>;
+}
+
+function ExpenseBreakdown({rows,format}:{rows:{label:string;amountMinor:string}[]|null;format:(v:string)=>string}){
+ if(!rows)return <p className="cg-fd-empty">Expense breakdown unavailable or loading.</p>;
+ if(!rows.length)return <p className="cg-fd-empty">No expenses in this period.</p>;
+ const positive=rows.filter(r=>BigInt(r.amountMinor)>0n),total=positive.reduce((n,r)=>n+BigInt(r.amountMinor),0n);let at=0;const colors=["#4cb481","#2862db","#edab4c","#935eea","#e35b73"];
+ const stops=positive.map((r,i)=>{const start=at;at+=Number(BigInt(r.amountMinor)*10000n/(total||1n))/100;return colors[i%colors.length]+" "+start+"% "+at+"%";}).join(",");
+ return <div className="cg-fd-expense-breakdown">{total>0n&&<div className="cg-fd-expense-donut" role="img" aria-label="Positive net expenses by group" style={{background:"conic-gradient("+stops+")"}}/>}<div>{rows.map((r,i)=><div className="cg-fd-field-row" key={r.label+i}><span>{r.label}</span><strong>{format(r.amountMinor)}</strong></div>)}</div><small>Includes reversals. Ring shows positive groups only; up to 30 groups.</small></div>;
 }
