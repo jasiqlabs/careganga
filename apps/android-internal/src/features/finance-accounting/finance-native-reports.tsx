@@ -100,18 +100,19 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     if(!current())return;
     setBanks(b.banks);setMatches(m.items);setNext(m.nextOffset);
    }else if(view==="summary"){
-    const value=await request<typeof summary>(token,
-     "/api/finance-accounting/reports/summary?"+new URLSearchParams({
-      ...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{}),...(projectRef?{projectRef}:{}),...(paymentMode?{paymentMode}:{})}).toString());
-    if(!current())return;
-    setSummary(value);setRows([]);setNext(null);
+    const query=new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{}),...(projectRef?{projectRef}:{}),...(paymentMode?{paymentMode}:{})}).toString();
+    const summaryTask=(async()=>{const value=await request<typeof summary>(token,"/api/finance-accounting/reports/summary?"+query);if(current()){setSummary(value);setRows([]);setNext(null);}})();
     const ownerTasks:{title:string;path:string;fields:[string,string,boolean][]}[]=[];
     if(showVoucher)ownerTasks.push({title:"Voucher approvals",path:"/api/finance-accounting/vouchers/dashboard",fields:[["Pending review","pending",false],["Payment requested","paymentRequested",false]]});
     if(showInvoice)ownerTasks.push({title:"Invoice approvals",path:"/api/finance-accounting/invoices/dashboard",fields:[["Pending review","pending",false],["Partially paid","partiallyPaid",false]]});
     if(showBudget)ownerTasks.push({title:"Project & Budget Utilization",path:"/api/finance-accounting/budgets/dashboard?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(projectRef?{projectRef}:{})}),fields:[["Approved ceiling","totalCeilingMinor",true],["Utilized","utilizedMinor",true],["Outstanding commitments","committedOutstandingMinor",true],["Pending review","submitted",false]]});
-    const panels=await Promise.all(ownerTasks.map(async (t):Promise<OwnerPanel>=>{try{const raw=await request<unknown>(token,t.path);return {title:t.title,fields:t.fields.map(([label,key,isMoney])=>({label,value:isMoney?money(metric(raw,key)):metric(raw,key)}))};}catch(e){if(current()&&e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();return {title:t.title,fields:[],failed:true};}}));if(showPayroll){try{const raw=await request<unknown>(token,"/api/v1/payroll/runs/dashboard?"+new URLSearchParams(branch?{branchRef:branch}:{}));panels.push(payrollDashboardPanel(raw,money));}catch(e){if(current()&&e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();panels.push({title:"Payroll summary",fields:[],failed:true});}}if(current())setOwnerPanels(panels);
-    try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{}),...(projectRef?{projectRef}:{}),...(paymentMode?{paymentMode}:{})}).toString());const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
-    try{const raw=await request<{lines:Ledger[]}>(token,"/api/finance-accounting/reports/general-ledger?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{}),...(projectRef?{projectRef}:{}),...(paymentMode?{paymentMode}:{})}).toString());if(!Array.isArray(raw.lines))throw Error("UNKNOWN");if(current())setRecent(raw.lines.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}
+    const ownerReads:Promise<OwnerPanel>[]=ownerTasks.map(async (t):Promise<OwnerPanel>=>{try{const raw=await request<unknown>(token,t.path);return {title:t.title,fields:t.fields.map(([label,key,isMoney])=>({label,value:isMoney?money(metric(raw,key)):metric(raw,key)}))};}catch(e){if(current()&&e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();return {title:t.title,fields:[],failed:true};}});
+    if(showPayroll)ownerReads.push((async():Promise<OwnerPanel>=>{try{return payrollDashboardPanel(await request<unknown>(token,"/api/v1/payroll/runs/dashboard?"+new URLSearchParams(branch?{branchRef:branch}:{})),money);}catch(e){if(current()&&e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();return {title:"Payroll summary",fields:[],failed:true};}})());
+    const owners=Promise.all(ownerReads).then(p=>{if(current())setOwnerPanels(p);});
+    await Promise.all([summaryTask,owners,
+     (async()=>{try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+query);const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}})(),
+     (async()=>{try{const raw=await request<{lines:Ledger[]}>(token,"/api/finance-accounting/reports/recent-ledger?"+query);if(!Array.isArray(raw.lines))throw Error("UNKNOWN");if(current())setRecent(raw.lines.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}})()
+    ]);
    }else{
     if(view==="trial-balance"&&!year){setRows([]);setTrial(null);
      setError("Select the financial year before calculating a trial balance.");return;}
@@ -141,7 +142,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
   }catch(e){if(current()){problemView(e);setRows([]);}}
   finally{if(current())setBusy(false);}
  },[token,view,year,branch,account,from,to,ledgerSearch,ledgerSide,projectRef,paymentMode,offset,onExpired,optionsReady,allBranches,showVoucher,showInvoice,showBudget,showPayroll]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{void load();return()=>{loadGeneration.current++;};},[load]);
  useEffect(()=>{let alive=true;void(async()=>{
   try{
    const opts=await request<{years:Year[];accounts:Account[];branches:Branch[];projects?:{ref:string;label:string;branchRef:string|null}[];allBranches:boolean}>(token,
