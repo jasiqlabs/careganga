@@ -155,3 +155,25 @@
 @media(max-width:900px){.shell > .workspace .cg-fin-register-grid{grid-template-columns:minmax(0,1fr)}.cg-fin-register-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.shell > .workspace .cg-voucher-full-form .cg-fin-editor-strip,.cg-fin-register-side{grid-template-columns:minmax(0,1fr)}.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}.cg-fin-item-heading button{min-height:44px}}
 @media(max-width:390px){.cg-fin-item-register .cg-fin-item-row .cg-fin-journal-amounts{grid-template-columns:minmax(0,1fr)}}
+
+/* Separate invoice editor and branch location section, matching reference grouping. */
+.cg-fin-invoice-editor {min-width:0;max-width:100%}
+.cg-fin-invoice-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,30%);gap:14px;align-items:start}
+.cg-fin-invoice-layout fieldset.cg-fin-invoice-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0;padding:14px;min-width:0;border:1px solid #e2e8f0;border-radius:8px;background:white}
+.cg-fin-invoice-form > :is(.cg-fin-card,button,p) {grid-column:1/-1}
+.cg-fin-invoice-form > .cg-fin-field:has(textarea) {grid-column:1/-1}
+.cg-fin-invoice-form[data-stage="ITEMS"] > .cg-fin-card {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:9px;align-items:end;padding:10px}
+.cg-fin-invoice-form[data-stage="ITEMS"] > .cg-fin-card button {min-height:34px}
+.cg-fin-invoice-side {display:grid;gap:12px;min-width:0}
+.cg-fin-invoice-side .cg-fin-rail-card h3 {margin:0 0 12px;font-size:14px;color:#243b64}
+.cg-fin-invoice-side dl {display:grid;gap:10px;margin:0}
+.cg-fin-invoice-side dl div {display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px}
+.cg-fin-invoice-side dd {margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.cg-fin-invoice-side .cg-fin-rail-card:nth-child(2) dl div:last-child {padding:10px;border-radius:6px;background:#e7f6ec;color:#166534;font-weight:700}
+.cg-fin-invoice-side .cg-fin-rail-card p {font-size:12px;overflow-wrap:anywhere}
+.cg-branch-basic-location {padding-top:12px;border-top:1px solid #e2e8f0;min-width:0}
+.cg-branch-basic-location h3 {font-size:14px;margin:0 0 6px;color:#243b64}
+.cg-branch-location-fields {display:grid;gap:12px;min-width:0}
+.cg-branch-location-fields .cg-field-group {min-width:0}
+@media(max-width:1100px){.cg-fin-invoice-form[data-stage="ITEMS"] > .cg-fin-card{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.cg-fin-invoice-layout,.cg-fin-invoice-layout fieldset.cg-fin-invoice-form,.cg-fin-invoice-form[data-stage="ITEMS"] > .cg-fin-card{grid-template-columns:minmax(0,1fr)}}
