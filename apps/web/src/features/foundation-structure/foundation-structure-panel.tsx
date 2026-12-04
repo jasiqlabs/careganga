@@ -325,7 +325,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     setError("");
     setDetailRevision(x=>x+1);
     const work: Promise<void>[] = [];
-    if (can("foundation.profile.view")) {
+    if (tab==="profile"&&can("foundation.profile.view")) {
       work.push(
         json<{ profile: Profile | null }>("/profile")
           .then((x) => {
@@ -358,7 +358,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
           })
       );
     }
-    if (can("foundation.geography.view")) {
+    if ((tab==="geography"||tab==="departments"&&(departmentRoute!=="detail"||departmentEditorOpen))&&can("foundation.geography.view")) {
       work.push(
         json<{ areas: Area[]; nextOffset: number | null }>("/geography")
           .then((x) => {
@@ -372,7 +372,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
           })
       );
     }
-    if (can("foundation.departments.view")) {
+    if (tab==="departments"&&(departmentRoute!=="detail"||departmentEditorOpen)&&can("foundation.departments.view")) {
       work.push(
         json<{ departments: Dept[]; summary: DeptSummary; nextOffset: number | null; recentActivities?: RecentActivity[] }>("/departments"+(appliedDepartmentQuery?"?"+appliedDepartmentQuery:""))
           .then((x) => {
@@ -391,23 +391,23 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
             throw err;
           })
       );
-      work.push(
+      if(departmentEditorOpen&&can("foundation.departments.manage"))work.push(
         json<CreationOptions>("/department-approvals/creation-options")
           .then((x) => setCreationOptions(x))
           .catch(() => setCreationOptions({ eligibleBranches: [], eligibleProjects: [], stageReviewerOptions: [[], [], []] }))
       );
     }
-    if (can("foundation.departments.view") && appliedDepartmentQuery) {
+    if (tab==="departments"&&departmentRoute!=="detail"&&can("foundation.departments.view") && appliedDepartmentQuery) {
       work.push(json<{departments:Dept[]}>("/departments").then(x=>setDepartmentOptions(x.departments)).catch(()=>setDepartmentOptions([])));
     }
-    if (can("foundation.branches.view")) {
+    if (tab==="departments"&&departmentRoute!=="detail"&&can("foundation.branches.view")) {
       work.push(
         json<{ branches: BranchOption[] }>("/operating-branches")
           .then((x) => setBranchOptions(x.branches ?? []))
           .catch(() => setBranchOptions([]))
       );
     }
-    if (can("foundation.departments.assign")) {
+    if (tab==="departments"&&(departmentRoute!=="detail"||departmentEditorOpen||detailTab==="team")&&can("foundation.departments.assign")) {
       work.push(
         json<{ options: Officeholder[] }>("/officeholders/options")
           .then((x) => setOfficeholders(x.options))
@@ -423,7 +423,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
       setError("Some Foundation information could not be verified. Try refreshing the section.");
     }
     setLoading(false);
-  }, [actions.join(","),appliedDepartmentQuery,departmentFilterRequest]);
+  }, [actions.join(","),appliedDepartmentQuery,departmentFilterRequest,tab,departmentRoute,departmentEditorOpen,detailTab==="team"]);
 
   useEffect(() => {
     void reload();
@@ -438,7 +438,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
   },[focusedDept,detailRevision,actions.join(",")]);
 
   useEffect(() => {
-    if (!focusedDept || !can("foundation.departments.view")) {
+    if (!focusedDept || detailTab!=="team" || !can("foundation.departments.view")) {
       setParticipants([]);
       return;
     }
@@ -458,7 +458,7 @@ export function FoundationStructurePanel({ actions,departmentRoute,initialDepart
     return () => {
       active = false;
     };
-  }, [focusedDept, detailRevision, actions.join(",")]);
+  }, [focusedDept, detailRevision, actions.join(","),detailTab]);
 
 
 
