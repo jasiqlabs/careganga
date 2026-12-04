@@ -481,6 +481,55 @@ export function BranchRegistrationScreen({
     }
   }
 
+  function renderLocationFields(){return (<View style={{ gap: 10, marginTop: 6 }}><NativeCustomDropdown label="State" options={areas.filter(a=>a.level==="STATE").map(a=>({value:a.areaRef,label:a.name}))} value={effectiveState} onChange={v=>{if(editable&&!busy&&!pending){setWizardState(v);setWizardDistrict("");setArea("");}}}/>
+                  <NativeCustomDropdown label="District" options={areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===effectiveState).map(a=>({value:a.areaRef,label:a.name}))} value={effectiveDistrict} onChange={v=>{if(editable&&!busy&&!pending){setWizardDistrict(v);setArea("");}}}/>
+                  <NativeCustomDropdown label="Foundation block" options={eligibleBlocks.map(a=>({value:a.areaRef,label:[a.name,ancestor(a.areaRef,"DISTRICT")?.name].filter(Boolean).join(", ")}))} value={area} onChange={v=>{if(editable&&!busy&&!pending)setArea(v);}}/><Pressable style={styles.button} disabled={busy||!editable} onPress={()=>void captureLocation()}><Text style={styles.buttonText}>Use device location</Text></Pressable><Text style={styles.help}>Confirm GPS coordinates or enter them manually.</Text>
+                    <View style={styles.field}>
+                      <Text style={styles.label}>Full Postal Address *</Text>
+                      <TextInput
+                        style={[styles.input, { height: 72, textAlignVertical: "top" }]}
+                        value={address}
+                        onChangeText={setAddress}
+                        multiline
+                        placeholder="Complete street address, landmark, building name..."
+                        placeholderTextColor="#94A3B8"
+                      />
+                    </View>
+                    <View style={styles.field}>
+                      <Text style={styles.label}>PIN Code *</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={pin}
+                        onChangeText={setPin}
+                        keyboardType="numeric"
+                        placeholder="6-digit PIN code"
+                        placeholderTextColor="#94A3B8"
+                      />
+                    </View>
+                    <View style={styles.field}>
+                      <Text style={styles.label}>Latitude</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={latitude}
+                        onChangeText={setLatitude}
+                        placeholder="e.g. 23.3441"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    <View style={styles.field}>
+                      <Text style={styles.label}>Longitude</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={longitude}
+                        onChangeText={setLongitude}
+                        placeholder="e.g. 85.3096"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="numeric"
+                      />
+                    </View>
+                  </View>);}
+  function locationStage():Record<string,unknown>{return {geographyRef:area||null,postalAddress:address,pinCode:pin,latitude:latitude.trim()?Number(latitude):null,longitude:longitude.trim()?Number(longitude):null};}
   function stage(): Record<string, unknown> {
     if (step === 1)
       return {
@@ -492,14 +541,7 @@ export function BranchRegistrationScreen({
         photoFiles: photos,
         logoFiles: logos
       };
-    if (step === 2)
-      return {
-        geographyRef: area || null,
-        postalAddress: address,
-        pinCode: pin,
-        latitude: latitude.trim() ? Number(latitude) : null,
-        longitude: longitude.trim() ? Number(longitude) : null
-      };
+    if (step === 2) return locationStage();
     if (step === 3) return { registrationFiles };
     if (step === 4) return { agreementFiles, photoFiles: extraPhotos };
     if (step === 5) return { managerRef: manager || null };
@@ -521,9 +563,9 @@ export function BranchRegistrationScreen({
   async function write(advance=false){
     if(pending||busy||!editable)return null;
     if(!selected&&step!==1){setMessage("Save basic information first.");return null;}
-    if(step===2&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setMessage("Enter valid coordinates.");return null;}
+    if((step===1||step===2)&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setMessage("Enter valid coordinates.");return null;}
     const requestKey=Crypto.randomUUID();
-    return performDraft({action:selected?"BRANCH_DRAFT_SAVE":"BRANCH_DRAFT_CREATE",requestKey,path:selected?"branches/drafts/"+encodeURIComponent(selected.recordRef):"branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:stage()},nextStep:advance?Math.min(7,step+1):step});
+    return performDraft({action:selected?"BRANCH_DRAFT_SAVE":"BRANCH_DRAFT_CREATE",requestKey,path:selected?"branches/drafts/"+encodeURIComponent(selected.recordRef):"branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:stage(),...(step===1?{locationStage:locationStage()}:{})},nextStep:advance?Math.min(7,step+1):step});
   }
   async function checkOriginal(){
     if(!pending||busy)return;const command=pending;setBusy(true);
@@ -1194,60 +1236,12 @@ export function BranchRegistrationScreen({
                         placeholderTextColor="#94A3B8"
                       />
                     </View>
+                    <Text style={styles.label}>Location & Address</Text><Text style={styles.help}>Saved with Basic Information; confirm in the next stage.</Text>{renderLocationFields()}
                     <View style={styles.field}><Text style={styles.label}>Branch photo / logo</Text>{selected&&editable?<><BranchNativeUploader token={token} onExpired={onExpired} registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_PHOTO" disabled={busy||!!pending} onVerified={ref=>setPhotos(old=>old.includes(ref)?old:[...old,ref])}/><BranchNativeUploader token={token} onExpired={onExpired} registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_LOGO" disabled={busy||!!pending} onVerified={ref=>setLogos(old=>old.includes(ref)?old:[...old,ref])}/></>:<Text>Save basic information as a draft first to attach private images.</Text>}<Text>Verified attachments selected: {photos.length+logos.length}</Text></View>
                   </View>
                 )}
 
-                {step === 2 && (
-                  <View style={{ gap: 10, marginTop: 6 }}><NativeCustomDropdown label="State" options={areas.filter(a=>a.level==="STATE").map(a=>({value:a.areaRef,label:a.name}))} value={effectiveState} onChange={v=>{if(editable&&!busy&&!pending){setWizardState(v);setWizardDistrict("");setArea("");}}}/>
-                  <NativeCustomDropdown label="District" options={areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===effectiveState).map(a=>({value:a.areaRef,label:a.name}))} value={effectiveDistrict} onChange={v=>{if(editable&&!busy&&!pending){setWizardDistrict(v);setArea("");}}}/>
-                  <NativeCustomDropdown label="Foundation block" options={eligibleBlocks.map(a=>({value:a.areaRef,label:[a.name,ancestor(a.areaRef,"DISTRICT")?.name].filter(Boolean).join(", ")}))} value={area} onChange={v=>{if(editable&&!busy&&!pending)setArea(v);}}/><Pressable style={styles.button} disabled={busy||!editable} onPress={()=>void captureLocation()}><Text style={styles.buttonText}>Use device location</Text></Pressable><Text style={styles.help}>Confirm GPS coordinates or enter them manually.</Text>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>Full Postal Address *</Text>
-                      <TextInput
-                        style={[styles.input, { height: 72, textAlignVertical: "top" }]}
-                        value={address}
-                        onChangeText={setAddress}
-                        multiline
-                        placeholder="Complete street address, landmark, building name..."
-                        placeholderTextColor="#94A3B8"
-                      />
-                    </View>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>PIN Code *</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={pin}
-                        onChangeText={setPin}
-                        keyboardType="numeric"
-                        placeholder="6-digit PIN code"
-                        placeholderTextColor="#94A3B8"
-                      />
-                    </View>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>Latitude</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={latitude}
-                        onChangeText={setLatitude}
-                        placeholder="e.g. 23.3441"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="numeric"
-                      />
-                    </View>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>Longitude</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={longitude}
-                        onChangeText={setLongitude}
-                        placeholder="e.g. 85.3096"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="numeric"
-                      />
-                    </View>
-                  </View>
-                )}
+                {step===2&&renderLocationFields()}
 
                 {step === 3 && selected && (
                   <View style={{ marginTop: 6 }}>
