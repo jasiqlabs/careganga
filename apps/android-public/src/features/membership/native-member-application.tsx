@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import type { CG04ApplicantOptions, CG04Application, CG04PublicTier } from "@careganga/api-contracts";
 import { memberInvoke } from "./member-native-api";
@@ -104,6 +104,12 @@ export function NativeMemberApplication({
   const pending = useRef<Command | null>(null);
   const postalSeq = useRef(0);
   const [postalNote, setPostalNote] = useState("");
+  const [pickerKind, setPickerKind] = useState<"state" | "district" | "branch" | null>(null);
+  const [pickerSearch, setPickerSearch] = useState("");
+
+  useEffect(() => {
+    setPickerSearch("");
+  }, [pickerKind]);
 
   const useGuestEndpoint = isGuest && !application;
 
@@ -477,22 +483,48 @@ export function NativeMemberApplication({
           {postalNote}
         </Text>
       )}
-      {selector("State *", draft.stateRef, options?.states ?? [], (v) => {
-        postalSeq.current++;
-        setPostalNote("");
-        setDraft((d) => ({ ...d, stateRef: v, districtRef: "" }));
-      })}
-      {selector("District *", draft.districtRef, options?.districts ?? [], (v) => {
-        postalSeq.current++;
-        setPostalNote("");
-        setDraft((d) => ({ ...d, districtRef: v }));
-      })}
-      {selector(
-        "Optional branch preference",
-        draft.branchRef,
-        [{ value: "", label: "None" }, ...(options?.branches ?? [])],
-        (v) => setDraft((d) => ({ ...d, branchRef: v })),
-      )}
+      <View style={s.field}>
+        <Text style={s.label}>State *</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setPickerKind("state")}
+          style={s.dropdown}
+        >
+          <Text style={{ color: draft.stateRef ? "#12324d" : "#7a93a6", fontWeight: "600" }}>
+            {options?.states.find((x) => x.value === draft.stateRef)?.label ?? "Select state"}
+          </Text>
+          <Text style={{ color: "#64748b" }}>▾</Text>
+        </Pressable>
+      </View>
+
+      <View style={s.field}>
+        <Text style={s.label}>District *</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setPickerKind("district")}
+          style={s.dropdown}
+        >
+          <Text style={{ color: draft.districtRef ? "#12324d" : "#7a93a6", fontWeight: "600" }}>
+            {options?.districts.find((x) => x.value === draft.districtRef)?.label ??
+              (draft.stateRef ? "Select district" : "Select state first")}
+          </Text>
+          <Text style={{ color: "#64748b" }}>▾</Text>
+        </Pressable>
+      </View>
+
+      <View style={s.field}>
+        <Text style={s.label}>Optional branch preference</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setPickerKind("branch")}
+          style={s.dropdown}
+        >
+          <Text style={{ color: "#12324d", fontWeight: "600" }}>
+            {options?.branches.find((x) => x.value === draft.branchRef)?.label ?? "None"}
+          </Text>
+          <Text style={{ color: "#64748b" }}>▾</Text>
+        </Pressable>
+      </View>
       {field("Referral code (optional)", "referral", "Enter referral code if any")}
       <NativeReferralCodeCheck code={draft.referral} />
 
@@ -527,6 +559,84 @@ export function NativeMemberApplication({
           </Pressable>
         </View>
       )}
+
+      <Modal
+        visible={Boolean(pickerKind)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPickerKind(null)}
+      >
+        <View style={s.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPickerKind(null)} />
+          <View style={s.modalSheet}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>
+                {pickerKind === "state"
+                  ? "Select State"
+                  : pickerKind === "district"
+                    ? "Select District"
+                    : "Select Branch Preference"}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => setPickerKind(null)} style={s.modalCloseBtn}>
+                <Text style={s.modalCloseText}>Close</Text>
+              </Pressable>
+            </View>
+            <TextInput
+              value={pickerSearch}
+              onChangeText={setPickerSearch}
+              placeholder="Type to search..."
+              placeholderTextColor="#7a93a6"
+              style={s.modalSearchInput}
+              autoCorrect={false}
+            />
+            <ScrollView style={{ maxHeight: 340, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+              {(() => {
+                const items =
+                  pickerKind === "state"
+                    ? options?.states ?? []
+                    : pickerKind === "district"
+                      ? options?.districts ?? []
+                      : [{ value: "", label: "None" }, ...(options?.branches ?? [])];
+                const q = pickerSearch.trim().toLowerCase();
+                const filtered = q ? items.filter((it) => it.label.toLowerCase().includes(q)) : items;
+                if (!filtered.length) {
+                  return (
+                    <Text style={s.modalEmptyText}>
+                      {pickerKind === "district" && !draft.stateRef
+                        ? "Please select a State first."
+                        : items.length === 0
+                          ? "No options available right now."
+                          : "No matching options found."}
+                    </Text>
+                  );
+                }
+                return filtered.map((item) => (
+                  <Pressable
+                    key={item.value || "__none__"}
+                    onPress={() => {
+                      if (pickerKind === "state") {
+                        postalSeq.current++;
+                        setPostalNote("");
+                        setDraft((d) => ({ ...d, stateRef: item.value, districtRef: "" }));
+                      } else if (pickerKind === "district") {
+                        postalSeq.current++;
+                        setPostalNote("");
+                        setDraft((d) => ({ ...d, districtRef: item.value }));
+                      } else {
+                        setDraft((d) => ({ ...d, branchRef: item.value }));
+                      }
+                      setPickerKind(null);
+                    }}
+                    style={s.pickerRow}
+                  >
+                    <Text style={s.pickerText}>{item.label}</Text>
+                  </Pressable>
+                ));
+              })()}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -587,4 +697,50 @@ const s = StyleSheet.create({
   },
   alert: { padding: 10, borderRadius: 8, backgroundColor: "#fdf2f2", color: "#993b28", fontWeight: "600" },
   note: { fontSize: 12, color: "#2d5a46" },
+  dropdown: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: "#bdcfda",
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    backgroundColor: "#fff",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.45)", justifyContent: "flex-end" },
+  modalSheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 18,
+    maxHeight: "75%",
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
+  },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  modalTitle: { fontSize: 16, fontWeight: "700", color: "#064E3B" },
+  modalCloseBtn: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    borderRadius: 8,
+    backgroundColor: "#eff6f1",
+  },
+  modalCloseText: { fontSize: 13, fontWeight: "700", color: "#064E3B" },
+  modalSearchInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: "#bdcfda",
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: "#12324d",
+    backgroundColor: "#f8fafc",
+    marginBottom: 10,
+  },
+  modalEmptyText: { paddingVertical: 20, textAlign: "center", color: "#64748b", fontSize: 13, fontWeight: "600" },
+  pickerRow: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "#f1f5f9", minHeight: 48, justifyContent: "center" },
+  pickerText: { fontSize: 14, fontWeight: "600", color: "#12324d" },
 });

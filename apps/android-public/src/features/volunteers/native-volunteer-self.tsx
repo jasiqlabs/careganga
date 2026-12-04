@@ -254,6 +254,10 @@ export function NativeVolunteerSelf({ onExit }: { onExit: () => void }) {
     | "location"
     | "days"
   >(null);
+  const [pickerSearch, setPickerSearch] = useState("");
+  useEffect(() => {
+    setPickerSearch("");
+  }, [pickerKind]);
 
   const guestSessionRef = useRef<string | null>(null);
   const pendingRef = useRef<{
@@ -1352,32 +1356,93 @@ export function NativeVolunteerSelf({ onExit }: { onExit: () => void }) {
         <View style={s.modalBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setPickerKind(null)} />
           <View style={s.modalSheet}>
-            <ScrollView style={{ maxHeight: 380 }}>
-              {pickerItems.map(item => (
-                <Pressable
-                  key={item.value}
-                  onPress={() => {
-                    if (pickerKind === "dobMonth") change("dobMonth", item.value);
-                    else if (pickerKind === "dobDay") change("dobDay", item.value);
-                    else if (pickerKind === "dobYear") change("dobYear", item.value);
-                    else if (pickerKind === "gender") change("gender", item.value);
-                    else if (pickerKind === "blood") change("bloodGroup", item.value);
-                    else if (pickerKind === "tshirt") change("tshirtSize", item.value);
-                    else if (pickerKind === "state") change("state", item.value);
-                    else if (pickerKind === "district") change("district", item.value);
-                    else if (pickerKind === "identity") change("identity", item.value);
-                    else if (pickerKind === "education") change("education", item.value);
-                    else if (pickerKind === "occupation") change("occupation", item.value);
-                    else if (pickerKind === "department") change("department", item.value);
-                    else if (pickerKind === "location") change("location", item.value);
-                    else if (pickerKind === "days") change("days", item.value);
-                    setPickerKind(null);
-                  }}
-                  style={s.pickerRow}
-                >
-                  <Text style={s.pickerText}>{item.label}</Text>
-                </Pressable>
-              ))}
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>
+                {pickerKind === "state"
+                  ? "Select State"
+                  : pickerKind === "district"
+                  ? "Select District"
+                  : pickerKind === "dobMonth"
+                  ? "Select Month"
+                  : pickerKind === "dobDay"
+                  ? "Select Day"
+                  : pickerKind === "dobYear"
+                  ? "Select Year"
+                  : pickerKind === "gender"
+                  ? "Select Gender"
+                  : pickerKind === "blood"
+                  ? "Select Blood Group"
+                  : pickerKind === "tshirt"
+                  ? "Select T-shirt Size"
+                  : pickerKind === "identity"
+                  ? "Select ID Proof Type"
+                  : pickerKind === "education"
+                  ? "Select Education"
+                  : pickerKind === "occupation"
+                  ? "Select Occupation"
+                  : pickerKind === "department"
+                  ? "Select Department"
+                  : pickerKind === "location"
+                  ? "Select Preferred Location"
+                  : "Select Availability"}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => setPickerKind(null)} style={s.modalCloseBtn}>
+                <Text style={s.modalCloseText}>Close</Text>
+              </Pressable>
+            </View>
+            {(pickerItems.length > 6 || pickerKind === "state" || pickerKind === "district") && (
+              <TextInput
+                value={pickerSearch}
+                onChangeText={setPickerSearch}
+                placeholder="Type to search..."
+                placeholderTextColor="#94A3B8"
+                style={s.modalSearchInput}
+                autoCorrect={false}
+              />
+            )}
+            <ScrollView style={{ maxHeight: 340, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+              {(() => {
+                const q = pickerSearch.trim().toLowerCase();
+                const filtered = q
+                  ? pickerItems.filter(item => item.label.toLowerCase().includes(q))
+                  : pickerItems;
+                if (!filtered.length) {
+                  return (
+                    <Text style={s.modalEmptyText}>
+                      {pickerKind === "district" && !d.state
+                        ? "Please select a State first."
+                        : pickerItems.length === 0
+                        ? "No options available right now. Check connection."
+                        : "No matching options found."}
+                    </Text>
+                  );
+                }
+                return filtered.map(item => (
+                  <Pressable
+                    key={item.value}
+                    onPress={() => {
+                      if (pickerKind === "dobMonth") change("dobMonth", item.value);
+                      else if (pickerKind === "dobDay") change("dobDay", item.value);
+                      else if (pickerKind === "dobYear") change("dobYear", item.value);
+                      else if (pickerKind === "gender") change("gender", item.value);
+                      else if (pickerKind === "blood") change("bloodGroup", item.value);
+                      else if (pickerKind === "tshirt") change("tshirtSize", item.value);
+                      else if (pickerKind === "state") change("state", item.value);
+                      else if (pickerKind === "district") change("district", item.value);
+                      else if (pickerKind === "identity") change("identity", item.value);
+                      else if (pickerKind === "education") change("education", item.value);
+                      else if (pickerKind === "occupation") change("occupation", item.value);
+                      else if (pickerKind === "department") change("department", item.value);
+                      else if (pickerKind === "location") change("location", item.value);
+                      else if (pickerKind === "days") change("days", item.value);
+                      setPickerKind(null);
+                    }}
+                    style={s.pickerRow}
+                  >
+                    <Text style={s.pickerText}>{item.label}</Text>
+                  </Pressable>
+                ));
+              })()}
             </ScrollView>
           </View>
         </View>
@@ -1625,8 +1690,45 @@ const s = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 18
+    padding: 18,
+    maxHeight: "75%",
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center"
   },
-  pickerRow: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12
+  },
+  modalTitle: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
+  modalCloseBtn: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    borderRadius: 8,
+    backgroundColor: "#F1F5F9"
+  },
+  modalCloseText: { fontSize: 13, fontWeight: "700", color: "#334155" },
+  modalSearchInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: "#0F172A",
+    backgroundColor: "#F8FAFC",
+    marginBottom: 10
+  },
+  modalEmptyText: {
+    paddingVertical: 20,
+    textAlign: "center",
+    color: "#64748B",
+    fontSize: 13,
+    fontWeight: "600"
+  },
+  pickerRow: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "#F1F5F9", minHeight: 48, justifyContent: "center" },
   pickerText: { fontSize: 14, fontWeight: "600", color: "#0F172A" }
 });
