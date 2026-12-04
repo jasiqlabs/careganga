@@ -11,9 +11,10 @@ type Voucher=VoucherWorkflowRow&{type:string;postingDate:string;
  payeeName:string;purpose:string;totalMinor:string;version:number;projectLabel?:string|null;expenseCategory?:string|null};
 type Item={description:string;quantity:string;unitRate:string;unit:string};
 type ClaimOption={claimRef:string;claimNumber:string;version:number;category:string;purpose:string;amountMinor:string};
+type VoucherEmployee={name:string;employeeCode:string;department:string|null;designation:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type Detail={voucherRef:string;voucherNumber:string;version:number;status:string;
- header:{details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
+ header:{preparedByEmployee?:{name:string;employeeCode:string;department:string|null;designation:string};details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
   postingDate?:string;payeeName?:string;purpose?:string;paymentAccountRef?:string|null;
   debitAccountRef?:string|null;creditAccountRef?:string|null;
   expenseClaimRef?:string|null;expenseClaimVersion?:number|null};
@@ -79,8 +80,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
  const [accountSearch,setAccountSearch]=useState("");
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
  const [accountError,setAccountError]=useState("");
+ const [employee,setEmployee]=useState<VoucherEmployee|null>(null),[employeeSourceReady,setEmployeeSourceReady]=useState(false);
  const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
- useEffect(()=>{let live=true;setProjects([]);setProjectError("");void fetch("/api/finance/vouchers/options",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[]);
+ useEffect(()=>{let live=true;setProjects([]);setEmployee(null);setEmployeeSourceReady(false);setProjectError("");void fetch("/api/finance/vouchers/options",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setEmployee(v.employee??null);setEmployeeSourceReady(true);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[]);
  const [accountMore,setAccountMore]=useState(false);
  const [paymentError,setPaymentError]=useState("");
  const [paymentMore,setPaymentMore]=useState(false);
@@ -430,6 +432,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
       <p className="cg-fin-help">Selecting an account does not transfer funds or confirm payment.</p>
      </div>
      </section>
+     <section className="cg-fin-editor-group"><h3>Employee / Creator Information</h3>{employee?<div className="cg-fin-filters"><label className="cg-fin-field">Employee<input readOnly value={employee.name}/></label><label className="cg-fin-field">Employee ID<input readOnly value={employee.employeeCode}/></label><label className="cg-fin-field">Department<input readOnly value={employee.department??"Not assigned"}/></label><label className="cg-fin-field">Designation<input readOnly value={employee.designation}/></label></div>:<p className="cg-fin-help">{employeeSourceReady?"No active HR employee assignment for this account.":"Employee information unavailable."}</p>}<p className="cg-fin-help">Recorded from the signed-in account for this revision.</p></section>
      <section className="cg-fin-editor-group"><h3>Vendor / Payee Details</h3>
 <label className="cg-fin-field">Vendor type (optional)<input maxLength={60} value={form.vendorType} onChange={e=>field("vendorType",e.target.value)}/></label>
 <label className="cg-fin-field">GST No. (optional)<input maxLength={15} value={form.gstNumber} onChange={e=>field("gstNumber",e.target.value)}/></label>
