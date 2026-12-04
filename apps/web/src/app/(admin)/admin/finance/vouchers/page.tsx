@@ -56,6 +56,7 @@ export default async function VoucherDraftsPage(){
     canViewVouchers={true}/>
    <main className="workspace">
     <FinanceVoucherDraftWorkspace years={data.years} branches={data.branches}
+      initialOptions={data as unknown as Parameters<typeof FinanceVoucherDraftWorkspace>[0]["initialOptions"]}
       canManage={actions.includes("finance.vouchers.manage")}
       canLinkClaims={actions.includes("finance.claims.manage")}
       canViewEvidence={actions.includes("documents.files.view")}
