@@ -25,6 +25,9 @@ export class FinanceReportsController{
  receivables(@Headers("authorization")auth:string,@Query()q:Record<string,string>){
   return this.reports.receivables(auth,q);
  }
+ @Get("dashboard-transactions")
+ @Header("Cache-Control","private, no-store")
+ dashboardTransactions(@Headers("authorization")auth:string,@Query()q:Record<string,string>){return this.reports.dashboardTransactions(auth,q);}
  @Get("recent-ledger")
  @Header("Cache-Control","private, no-store")
  recentLedger(@Headers("authorization")auth:string,@Query()q:Record<string,string>){return this.reports.recentLedger(auth,q);}
