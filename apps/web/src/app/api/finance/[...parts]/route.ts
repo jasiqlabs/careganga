@@ -91,7 +91,7 @@ function allowed(parts:string[],method:string):boolean{
  if(parts.length===2&&parts[0]==="claims"&&parts[1]==="approved-options")return method==="GET";
  if(parts.length===3&&parts[0]==="claims"&&parts[1]==="workflow-commands"&&UUID.test(parts[2]))return method==="GET";
  if(parts.length===3&&parts[0]==="claims"&&UUID.test(parts[1])&&
-   parts[2]==="eligible-vouchers")return method==="GET";
+   ["eligible-vouchers","managed-detail"].includes(parts[2]))return method==="GET";
  if(parts.length===3&&parts[0]==="claims"&&UUID.test(parts[1])&&
    ["correct","submit","reconcile","link-voucher"].includes(parts[2]))return method==="POST";
  if(parts.length===2&&parts[0]==="claims"&&UUID.test(parts[1]))return method==="GET";
@@ -200,6 +200,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
   target.searchParams.set("q",query);
  }
  if(method==="GET"&&parts[0]==="claims"&&["dashboard","managed"].includes(parts[1])){
+  const month=request.nextUrl.searchParams.get("month")??"";if(month&&!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(month))return NextResponse.json({message:"Choose a valid expense month."},{status:400});if(month)target.searchParams.set("month",month);
   const source=request.nextUrl.searchParams.get("source")??"ALL";if(!["ALL","HR_ALLOWANCE"].includes(source))return NextResponse.json({message:"Choose a valid claim source."},{status:400});target.searchParams.set("source",source);
  }
  if(method==="GET"&&parts[0]==="claims"&&["mine","managed"].includes(parts[1])){
@@ -211,6 +212,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
    const status=request.nextUrl.searchParams.get("status")??"ALL",q=request.nextUrl.searchParams.get("q")??"";
    if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].includes(status)||q.length>80)return NextResponse.json({message:"Choose a valid expense claim filter."},{status:400});
    target.searchParams.set("status",status);target.searchParams.set("q",q);
+   const category=request.nextUrl.searchParams.get("category")??"";if(category.length>80)return NextResponse.json({message:"Choose a valid expense type."},{status:400});if(category)target.searchParams.set("category",category);
   }
   if(parts[1]==="mine"){
    const source=request.nextUrl.searchParams.get("source")??"GENERAL";
