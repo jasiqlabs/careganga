@@ -31,18 +31,18 @@ type Receipt={paymentVerified:boolean;status:string;totalMinor:string;paidMinor:
 type ReceiptOption={reconciliationRef:string;bankName:string;statementDate:string;
  amountMinor:string;statementHint:string};
 type DocumentState={status:string;canDownload?:boolean;documentRef?:string};
-type Line={description:string;quantity:string;unitRate:string};
+type Line={description:string;quantity:string;unitRate:string;unit?:string;category?:string};
 type Form={financialYearRef:string;branchRef:string;branchVersion:number|null;
  invoiceDate:string;dueDate:string;category:string;purpose:string;
  counterpartyName:string;counterpartyAddress:string;replacesInvoiceRef:string;inventoryReceiptRef:string;inventoryReceiptLabel:string;lines:Line[];
  tax:string;charges:string;receivableAccountRef:string;incomeAccountRef:string;
- taxAccountRef:string;terms:string;notes:string};
+ taxAccountRef:string;terms:string;notes:string;expectedPaymentMethod:string};
 const empty=():Form=>({financialYearRef:"",branchRef:"",branchVersion:null,invoiceDate:"",
  dueDate:"",category:"",purpose:"",counterpartyName:"",counterpartyAddress:"",
  replacesInvoiceRef:"",inventoryReceiptRef:"",inventoryReceiptLabel:"",
  lines:[{description:"",quantity:"1",unitRate:""}],tax:"0.00",charges:"0.00",
  receivableAccountRef:"",incomeAccountRef:"",taxAccountRef:"",
- terms:"Payment due per invoice",notes:""});
+ terms:"Payment due per invoice",notes:"",expectedPaymentMethod:""});
 type Pending={key:string;path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
 const key=()=>Crypto.randomUUID();
 export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCancel,canViewAllowance=false,canManageAllowance=false,canRequestAllowance=false,canUploadAllowanceBill=false,onExit,onExpired}:{
@@ -183,14 +183,14 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
     replacesInvoiceRef:String(i.replacesInvoiceRef??""),
     inventoryReceiptRef:String(i.inventoryReceiptRef??""),inventoryReceiptLabel:[i.inventoryReceiptNumber,i.inventorySupplierName].filter(v=>typeof v==="string").join(" · "),
     lines:lines.length?lines.map(r=>({description:String(r.description??""),
-     quantity:String(r.quantity??"1"),unitRate:minorToRupees(String(r.unitRateMinor??"0"))})):
+     quantity:String(r.quantity??"1"),unit:String(r.unit??""),category:String(r.category??""),unitRate:minorToRupees(String(r.unitRateMinor??"0"))})):
       [{description:"",quantity:"1",unitRate:""}],
     tax:minorToRupees(String(m.taxMinor??"0")),
     charges:minorToRupees(String(m.chargesMinor??"0")),
     receivableAccountRef:String(p.receivableAccountRef??""),
     incomeAccountRef:String(p.incomeAccountRef??""),
     taxAccountRef:String(p.taxAccountRef??""),
-    terms:String(p.terms??"Payment due per invoice"),notes:String(p.notes??"")});
+    terms:String(p.terms??"Payment due per invoice"),notes:String(p.notes??""),expectedPaymentMethod:String(p.expectedPaymentMethod??"")});
    setReceipt(null);setDocument(null);setReceiptOptions([]);setReceiptDocs({});
    if(["ISSUED","CREDITED","POSTED"].includes(detail.status))void receiptRefresh(detail.invoiceRef);
   }catch(e){setError(problem(e));expire(e);}
@@ -204,11 +204,11 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
    counterpartyAddress:form.counterpartyAddress||null,
    replacesInvoiceRef:form.replacesInvoiceRef||null,inventoryReceiptRef:form.inventoryReceiptRef||null};
   if(stage==="ITEMS")return {rows:form.lines.map(r=>({
-   description:r.description,quantity:Number(r.quantity),unitRate:r.unitRate})),
+   description:r.description,quantity:Number(r.quantity),unitRate:r.unitRate,...(r.unit?{unit:r.unit}:{}),...(r.category?{category:r.category}:{})})),
    tax:form.tax,charges:form.charges};
   return {receivableAccountRef:form.receivableAccountRef,
    incomeAccountRef:form.incomeAccountRef,taxAccountRef:form.taxAccountRef||null,
-   terms:form.terms,notes:form.notes||null};
+   terms:form.terms,notes:form.notes||null,...(form.expectedPaymentMethod?{expectedPaymentMethod:form.expectedPaymentMethod}:{})};
  }
  async function execute(command:Pending){
   if(busy)return;
@@ -392,6 +392,8 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
         onChange={v=>setForm(f=>({...f,lines:f.lines.map((x,j)=>j===i?{...x,description:v}:x)}))}/>
        <Field label="Quantity" value={line.quantity} keyboardType="number-pad"
         onChange={v=>setForm(f=>({...f,lines:f.lines.map((x,j)=>j===i?{...x,quantity:v}:x)}))}/>
+       <Field label="Item category (optional)" value={line.category??""} onChange={v=>setForm(f=>({...f,lines:f.lines.map((x,j)=>j===i?{...x,category:v}:x)}))}/>
+       <Field label="Unit (optional)" value={line.unit??""} onChange={v=>setForm(f=>({...f,lines:f.lines.map((x,j)=>j===i?{...x,unit:v}:x)}))}/>
        <Field label="Final unit rate after discount (₹)" value={line.unitRate} keyboardType="decimal-pad"
         onChange={v=>setForm(f=>({...f,lines:f.lines.map((x,j)=>j===i?{...x,unitRate:v}:x)}))}/>
        {form.lines.length>1&&<Action label="Remove item" secondary
@@ -412,6 +414,7 @@ export function FinanceNativeInvoices({token,canManage,canPost,canIssue,canCance
          a.category===(k==="receivableAccountRef"?"ASSET":k==="incomeAccountRef"?"INCOME":"LIABILITY"))
          .map(a=>({ref:a.accountRef,label:a.code+" · "+a.name}))]}
         onChange={v=>change(k,v)}/>)}
+      <Text style={s.text}>Expected payment method (not payment proof)</Text><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[["","Not specified"],["BANK_TRANSFER","Bank transfer"],["UPI","UPI"],["CASH","Cash"],["CHEQUE","Cheque"],["OTHER","Other"]].map(([v,l])=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:form.expectedPaymentMethod===v}} onPress={()=>change("expectedPaymentMethod",v)} style={{padding:10,borderWidth:1,borderColor:form.expectedPaymentMethod===v?"#2259e8":"#dce4ef",borderRadius:8}}><Text style={s.text}>{l}</Text></Pressable>)}</View>
       <Field label="Payment terms" value={form.terms} onChange={v=>change("terms",v)}/>
       <Field label="Invoice notes" value={form.notes} multiline onChange={v=>change("notes",v)}/>
      </>}
