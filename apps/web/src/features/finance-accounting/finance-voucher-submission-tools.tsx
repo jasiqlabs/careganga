@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 
 export type VoucherWorkflowRow={voucherRef:string;voucherNumber:string;version:number;
  status:string;approvalCaseRef:string|null;type:string;paymentAccountKind:"CASH"|"BANK"|null};
@@ -28,9 +28,13 @@ function typedUpload(raw:unknown){
   uploadHeaders:x.uploadHeaders as Record<string,string>};
 }
 export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUploadEvidence,
- onUpdated}:{voucher:VoucherWorkflowRow;canViewEvidence:boolean;canUploadEvidence:boolean;
- onUpdated:()=>void}){
+ onUpdated,onLockChange}:{voucher:VoucherWorkflowRow;canViewEvidence:boolean;canUploadEvidence:boolean;
+ onUpdated:()=>void;onLockChange?:(locked:boolean)=>void}){
  const [files,setFiles]=useState<Proof[]>([]);
+ const [checked,setChecked]=useState(false);
+ const [confirmedUpload,setConfirmedUpload]=useState(false);
+ const uploadInput=useRef<HTMLInputElement>(null);
+ const lock=useRef(false);
  const [selected,setSelected]=useState("");
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
@@ -41,8 +45,9 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
  const [file,setFile]=useState<File|null>(null);
  const selectable=files.find(f=>f.fileRef===selected);
  useEffect(()=>{setFiles([]);setSelected("");setFile(null);setIntentRef("");setUploadKey("");
-  setPending(null);setNotice("");setConfirmNoResult(false);},
+  setPending(null);setNotice("");setConfirmNoResult(false);setChecked(false);setConfirmedUpload(false);},
   [voucher.voucherRef,voucher.version]);
+ useEffect(()=>{onLockChange?.(busy||Boolean(pending)||Boolean(intentRef&&!confirmedUpload));return()=>onLockChange?.(false);},[busy,pending,intentRef,confirmedUpload,onLockChange]);
  async function checkFiles(){
   if(!canViewEvidence||busy)return;
   setBusy(true);setNotice("");
@@ -55,13 +60,14 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
     throw Error("Verified voucher attachments are unavailable. Check again.");
    const found=(value.files as Proof[]).filter(f=>typeof f.fileRef==="string"&&UUID.test(f.fileRef)&&
     Number.isSafeInteger(f.fileVersion)&&f.fileVersion>0);
-   setFiles(found);setSelected(s=>found.some(f=>f.fileRef===s)?s:found[0]?.fileRef??"");
+   setChecked(true);setFiles(found);setSelected(s=>found.some(f=>f.fileRef===s)?s:found[0]?.fileRef??"");
    setNotice(found.length?found.length+" currently verified file(s) for this voucher revision.":
     "No verified voucher attachment exists. Upload and verify one before submitting.");
-  }catch(e){setFiles([]);setSelected("");setNotice(
+  }catch(e){setChecked(false);setFiles([]);setSelected("");setNotice(
    e instanceof Error?e.message:"Could not confirm private evidence.");}
   finally{setBusy(false);}
  }
+ useEffect(()=>{if(voucher.status==="DRAFT"&&canViewEvidence)void checkFiles();},[voucher.voucherRef,voucher.version,canViewEvidence]);
  async function confirm(ref:string){
   const r=await fetch("/api/finance-evidence/intents/"+ref+"/confirm",{
    method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store"});
@@ -96,7 +102,7 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
     body:content,cache:"no-store"});
    if(!sent.ok)throw Error("Private file storage did not confirm the upload. Check the original file verification.");
    const verified=await confirm(request.uploadRef);
-   setSelected(verified.fileRef);setFile(null);setUploadKey("");
+   setSelected(verified.fileRef);setFile(null);setUploadKey("");setChecked(true);setConfirmedUpload(true);if(uploadInput.current)uploadInput.current.value="";
    setFiles([{
     fileRef:verified.fileRef,fileVersion:verified.fileVersion,mime:file.type,
     sizeBytes:String(file.size)}]);
@@ -110,7 +116,7 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
   setBusy(true);setNotice("");
   try{
    const verified=await confirm(intentRef);
-   setSelected(verified.fileRef);
+   setSelected(verified.fileRef);setChecked(true);setConfirmedUpload(true);
    setFiles([{fileRef:verified.fileRef,fileVersion:verified.fileVersion,
     mime:file?.type??"application/pdf",sizeBytes:String(file?.size??0)}]);
    setNotice("Original private attachment passed verification.");
@@ -119,6 +125,7 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
   finally{setBusy(false);}
  }
  async function send(action:Unconfirmed){
+  if(lock.current)return;lock.current=true;
   setBusy(true);setNotice("");setConfirmNoResult(false);
   const path=action.method==="submit"?
     "/api/finance/vouchers/drafts/"+voucher.voucherRef+"/submit":
@@ -139,7 +146,7 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
    onUpdated();
   }catch{setPending(action);
    setNotice("The original voucher action result is unconfirmed. Check it before retrying.");}
-  finally{setBusy(false);}
+  finally{lock.current=false;setBusy(false);}
  }
  function submit(){
   if(voucher.status!=="DRAFT"||!selectable||busy||pending)return;
@@ -171,39 +178,19 @@ export function FinanceVoucherSubmissionTools({voucher,canViewEvidence,canUpload
   finally{setBusy(false);}
  }
  const editable=voucher.status==="DRAFT";
- return <div className="cg-fin-voucher-actions">
-  {editable&&canViewEvidence&&<button type="button" disabled={busy}
-    onClick={()=>void checkFiles()}>Check verified attachments</button>}
-  {editable&&canUploadEvidence&&<label className="cg-fin-voucher-attach">
-   Add private voucher evidence (PDF or image)
-   <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-    disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);setUploadKey("");setIntentRef("");}}/>
-  </label>}
-  {editable&&canUploadEvidence&&file&&<button type="button"
-    disabled={busy} onClick={()=>void upload()}>Upload & verify attachment</button>}
-  {editable&&intentRef&&<button type="button" disabled={busy}
-    onClick={()=>void checkExistingUpload()}>Check original file verification</button>}
-  {editable&&files.length>0&&<label className="cg-fin-voucher-attach">
-   Choose currently verified attachment
-   <select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}>
-    {files.map((f,i)=><option key={f.fileRef} value={f.fileRef}>
-     Verified attachment {i+1} ({f.mime})</option>)}
-   </select>
-  </label>}
-  {editable&&<button type="button" disabled={busy||!selectable||Boolean(pending)}
-    onClick={submit}>Submit for actual approval</button>}
-  {voucher.status==="SUBMITTED"&&<button type="button"
-    disabled={busy||!voucher.approvalCaseRef||Boolean(pending)}
-    onClick={settle}>Check & apply reviewer outcome</button>}
-  {pending&&<div role="status" className="cg-fin-pending">
-   <p>The last voucher action has an unconfirmed result. Avoid a second action.</p>
-   <button type="button" disabled={busy} onClick={()=>void checkOriginal()}>
-    Check original action</button>
-   {confirmNoResult&&<button type="button" disabled={busy}
-    onClick={()=>void send(pending)}>Retry exact original request</button>}
-  </div>}
+ return <div className="cg-voucher-guided-actions">
+  {editable&&<><div className="cg-approval-steps" aria-label="Approval progress"><div data-done="true"><b>1</b><span>Draft saved</span></div><div data-done={Boolean(selectable)}><b>2</b><span>Verify evidence</span></div><div><b>3</b><span>Submit for review</span></div><div><b>4</b><span>Reviewer decision</span></div></div>
+  <section className="cg-approval-evidence"><div className="cg-approval-heading"><h3>Supporting evidence</h3>{canViewEvidence&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>void checkFiles()}>Refresh attachments</button>}</div>
+   <p>{selectable?"Verified attachment available. You can submit this voucher for review.":busy?"Checking or verifying your evidence…":checked?"No verified attachment yet. Add a supporting document below.":"Check or upload verified evidence before submission."}</p>
+   {canUploadEvidence&&<label className="cg-approval-upload"><span aria-hidden="true">⇧</span><strong>{file?file.name:"Choose supporting document"}</strong><small>PDF, JPEG, PNG or WebP · up to 10 MB</small><input ref={uploadInput} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={busy||Boolean(pending)||Boolean(intentRef&&!confirmedUpload)} onChange={e=>{setFile(e.target.files?.[0]??null);setUploadKey("");setIntentRef("");setConfirmedUpload(false);}}/></label>}
+   {canUploadEvidence&&file&&<button type="button" className="primary" disabled={busy||Boolean(pending)} onClick={()=>void upload()}>{busy?"Verifying…":"Upload & verify attachment"}</button>}
+   {intentRef&&!confirmedUpload&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>void checkExistingUpload()}>Check original file verification</button>}
+   {files.length>0&&<label className="cg-fin-field">Verified attachment<select value={selected} disabled={busy||Boolean(pending)} onChange={e=>setSelected(e.target.value)}>{files.map((f,i)=><option key={f.fileRef} value={f.fileRef}>Verified attachment {i+1} ({f.mime})</option>)}</select></label>}
+   {!canUploadEvidence&&!selectable&&<p className="cg-fin-help">Ask an administrator for private-evidence access, or select an existing verified attachment if permitted.</p>}
+  </section>
+  <section className="cg-approval-next"><h3>{selectable?"Ready to submit":"Next step: verify evidence"}</h3><p>Submission sends this saved revision to an independent authorized reviewer. It does not approve, pay or post the voucher.</p><button type="button" className="primary" disabled={busy||!selectable||Boolean(pending)} onClick={submit}>{busy?"Processing…":"Submit for Approval"}</button></section></>}
+  {voucher.status==="SUBMITTED"&&<section className="cg-approval-next"><h3>Awaiting reviewer decision</h3><p>An authorized reviewer must approve, return or reject this submission. After their decision, use the button below to synchronize its confirmed outcome.</p><button type="button" className="primary" disabled={busy||!voucher.approvalCaseRef||Boolean(pending)} onClick={settle}>Check reviewer decision</button></section>}
+  {pending&&<div role="status" className="cg-fin-pending"><p>The last voucher action has an unconfirmed result. Avoid a second action.</p><button type="button" disabled={busy} onClick={()=>void checkOriginal()}>Check original action</button>{confirmNoResult&&<button type="button" disabled={busy} onClick={()=>void send(pending)}>Retry exact original request</button>}</div>}
   {notice&&<p role="status" className="cg-fin-help">{notice}</p>}
-  {editable&&!canUploadEvidence&&<p className="cg-fin-help">To submit a voucher,
-   an Administrator must grant the required private-evidence permissions.</p>}
  </div>;
 }
