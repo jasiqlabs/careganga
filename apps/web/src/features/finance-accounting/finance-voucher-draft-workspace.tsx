@@ -12,7 +12,7 @@ type Voucher=VoucherWorkflowRow&{type:string;postingDate:string;
 type Item={description:string;quantity:string;unitRate:string;unit:string};
 type ClaimOption={claimRef:string;claimNumber:string;version:number;category:string;purpose:string;amountMinor:string};
 type VoucherEmployee={name:string;employeeCode:string;department:string|null;designation:string};
-type ProjectChoice={value:string;label:string;branchRef:string|null};
+type ProjectChoice={value:string;label:string;branchRef:string|null;code?:string};
 type Detail={voucherRef:string;voucherNumber:string;version:number;status:string;
  header:{preparedByEmployee?:{name:string;employeeCode:string;department:string|null;designation:string};details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
   postingDate?:string;payeeName?:string;purpose?:string;paymentAccountRef?:string|null;
@@ -376,7 +376,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,canManage,canLinkCl
        {branches.map(b=><option key={b.branchRef} value={b.branchRef}>
         {b.name} — {b.code}</option>)}
       </select></label>
-     {form.type==="EXPENSE"&&<label className="cg-fin-field">Project (optional)<select value={form.projectRef} onChange={e=>field("projectRef",e.target.value)}><option value="">No project</option>{projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}{form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<option value={form.projectRef} disabled>Previous project unavailable</option>}</select>{projectError&&<small>{projectError}</small>}</label>}
+     {form.type==="EXPENSE"&&<label className="cg-fin-field">Project / ITPA code (optional)<select value={form.projectRef} onChange={e=>field("projectRef",e.target.value)}><option value="">No project</option>{projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}{form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<option value={form.projectRef} disabled>Previous project unavailable</option>}</select>{form.projectRef&&projects.find(p=>p.value===form.projectRef)?.code&&<small>Project code: {projects.find(p=>p.value===form.projectRef)?.code}</small>}{projectError&&<small>{projectError}</small>}</label>}
      </section>
      <section className="cg-fin-editor-group"><h3>Expense & Account Details</h3>
      <div className="cg-fin-field">
