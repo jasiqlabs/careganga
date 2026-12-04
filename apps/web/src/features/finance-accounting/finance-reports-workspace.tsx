@@ -133,19 +133,37 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     if(year)q.set("yearRef",year);
     if(branch)q.set("branchRef",branch);
     if(from)q.set("from",from);if(to)q.set("to",to);if(projectRef)q.set("projectRef",projectRef);if(paymentMode)q.set("paymentMode",paymentMode);
-    const res=await fetch("/api/finance/reports/summary?"+q,{cache:"no-store"});
-    if(!res.ok)throw Error(await message(res));
-    const data=await res.json() as Record<string,string>;
-    if(!data||typeof data.incomeMinor!=="string")throw Error("Posted GL summary unavailable.");
-    if(!current())return;
-    setSummary(data);setRows([]);setNext(null);
+    // Independent, authorized read requests: start the primary summary, trends and
+    // recent ledger together. Secondary owner panels never delay the first render.
+    const summaryTask=(async()=>{
+     const res=await fetch("/api/finance/reports/summary?"+q,{cache:"no-store"});
+     if(!res.ok)throw Error(await message(res));
+     const data=await res.json() as Record<string,string>;
+     if(!data||typeof data.incomeMinor!=="string")throw Error("Posted GL summary unavailable.");
+     if(current()){setSummary(data);setRows([]);setNext(null);}
+    })();
     const ownerTasks:{title:string;path:string;fields:[string,string,boolean][]}[]=[];
     if(showVoucher)ownerTasks.push({title:"Voucher approvals",path:"/api/finance/vouchers/dashboard",fields:[["Pending review","pending",false],["Payment requested","paymentRequested",false]]});
     if(showInvoice)ownerTasks.push({title:"Invoice approvals",path:"/api/finance/invoices/dashboard",fields:[["Pending review","pending",false],["Partially paid","partiallyPaid",false]]});
     const budgetQuery=new URLSearchParams();if(year)budgetQuery.set("yearRef",year);if(branch)budgetQuery.set("branchRef",branch);if(projectRef)budgetQuery.set("projectRef",projectRef);
     if(showBudget)ownerTasks.push({title:"Project & Budget Utilization",path:"/api/finance/budgets/dashboard?"+budgetQuery,fields:[["Approved ceiling","totalCeilingMinor",true],["Utilized","utilizedMinor",true],["Outstanding commitments","committedOutstandingMinor",true],["Pending review","submitted",false]]});
-    const owners=Promise.all(ownerTasks.map(async (t):Promise<OwnerPanel>=>{try{const r=await fetch(t.path,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const raw:unknown=await r.json();return {title:t.title,fields:t.fields.map(([label,key,money])=>({label,value:money?format(metric(raw,key)):metric(raw,key)}))};}catch{return {title:t.title,fields:[],failed:true};}})).then(async p=>{if(showPayroll){try{const r=await fetch("/api/payroll/runs/dashboard?"+new URLSearchParams(branch?{branchRef:branch}:{}),{cache:"no-store"});if(!r.ok)throw Error("Unavailable");p.push(payrollDashboardPanel(await r.json(),format));}catch{p.push({title:"Payroll summary",fields:[],failed:true});}}if(current())setOwnerPanels(p);});
-    await Promise.all([ (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}})(),(async()=>{try{const r=await fetch("/api/finance/reports/general-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})(),owners]);
+    const ownerReads:Promise<OwnerPanel>[] = ownerTasks.map(async (t):Promise<OwnerPanel>=>{
+     try{const r=await fetch(t.path,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");
+      const raw:unknown=await r.json();return {title:t.title,fields:t.fields.map(([label,key,money])=>({label,value:money?format(metric(raw,key)):metric(raw,key)}))};
+     }catch{return {title:t.title,fields:[],failed:true};}
+    });
+    if(showPayroll)ownerReads.push((async():Promise<OwnerPanel>=>{
+     try{const r=await fetch("/api/payroll/runs/dashboard?"+new URLSearchParams(branch?{branchRef:branch}:{}),{cache:"no-store"});
+      if(!r.ok)throw Error("Unavailable");return payrollDashboardPanel(await r.json(),format);
+     }catch{return {title:"Payroll summary",fields:[],failed:true};}
+    })());
+    const owners=Promise.all(ownerReads).then(p=>{if(current())setOwnerPanels(p);});
+    await Promise.all([
+     summaryTask,
+     (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}})(),
+     (async()=>{try{const r=await fetch("/api/finance/reports/general-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})(),
+     owners
+    ]);
    }else{
     if(view==="trial-balance"&&!year){
      setRows([]);setNext(null);setError("Select a financial year to calculate the trial balance.");return;
