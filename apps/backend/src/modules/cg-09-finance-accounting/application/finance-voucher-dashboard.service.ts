@@ -53,19 +53,30 @@ export class FinanceVoucherDashboardService{
      AND ($2::boolean OR v.branch_id=ANY($3::uuid[]))
    GROUP BY g.id,g.name ORDER BY sum(v.total_minor) DESC,g.name LIMIT 8`,
    [actor.realmId,scope.all,scope.branchRefs]);
-  const periodRead=this.db.query<{period:string;total:number;pending:number;approved:number;rejected:number;paid:number;totalMinor:string}>(`
+  const periodRead=this.db.query<{period:string;total:number;pending:number;approved:number;rejected:number;paid:number;totalMinor:string;draft:number;returned:number;approvedOnly:number;paymentRequested:number;paidOnly:number;posted:number}>(`
     SELECT to_char(date_trunc('month',posting_date),'YYYY-MM') AS period,count(*)::int AS total,
      count(*) FILTER(WHERE status='SUBMITTED')::int AS pending,
      count(*) FILTER(WHERE status IN('APPROVED','PAYMENT_REQUESTED','PAID_VERIFIED','POSTED'))::int AS approved,
      count(*) FILTER(WHERE status='REJECTED')::int AS rejected,
+     count(*) FILTER(WHERE status='DRAFT')::int AS draft,count(*) FILTER(WHERE status='RETURNED')::int AS returned,
+     count(*) FILTER(WHERE status='APPROVED')::int AS "approvedOnly",count(*) FILTER(WHERE status='PAYMENT_REQUESTED')::int AS "paymentRequested",
+     count(*) FILTER(WHERE status='PAID_VERIFIED')::int AS "paidOnly",count(*) FILTER(WHERE status='POSTED')::int AS posted,
      count(*) FILTER(WHERE status IN('PAID_VERIFIED','POSTED') AND voucher_type IN('PAYMENT','CONTRA'))::int AS paid,
      COALESCE(sum(total_minor),0)::text AS "totalMinor"
     FROM finance_voucher WHERE root_realm_id=$1 AND ($2::boolean OR branch_id=ANY($3::uuid[]))
      AND posting_date>=date_trunc('month',(now() AT TIME ZONE 'Asia/Kolkata')::date)-interval '1 month'
      AND posting_date<date_trunc('month',(now() AT TIME ZONE 'Asia/Kolkata')::date)+interval '1 month'
     GROUP BY 1`,[actor.realmId,scope.all,scope.branchRefs]);
-  const [totals,months,expense,periods]=await Promise.all([totalsRead,monthsRead,expenseRead,periodRead]);
-  return {cards:totals.rows[0],monthly:months.rows,categories:expense.rows,periods:periods.rows,
+  const categoryPeriodsRead=this.db.query<{period:string;category:string;count:number;totalMinor:string}>(`
+    SELECT to_char(date_trunc('month',v.posting_date),'YYYY-MM') AS period,g.name AS category,count(*)::int AS count,COALESCE(sum(v.total_minor),0)::text AS "totalMinor"
+    FROM finance_voucher v JOIN finance_account a ON a.id=v.debit_account_id AND a.root_realm_id=v.root_realm_id
+    JOIN account_group g ON g.id=a.group_id AND g.root_realm_id=v.root_realm_id
+    WHERE v.root_realm_id=$1 AND v.voucher_type='EXPENSE' AND ($2::boolean OR v.branch_id=ANY($3::uuid[]))
+     AND v.posting_date>=date_trunc('month',(now() AT TIME ZONE 'Asia/Kolkata')::date)-interval '1 month' AND v.posting_date<date_trunc('month',(now() AT TIME ZONE 'Asia/Kolkata')::date)+interval '1 month'
+    GROUP BY 1,g.id,g.name ORDER BY 1,sum(v.total_minor) DESC,g.name`,[actor.realmId,scope.all,scope.branchRefs]);
+  const [totals,months,expense,periods,categoryPeriods]=await Promise.all([totalsRead,monthsRead,expenseRead,periodRead,categoryPeriodsRead]);
+  const current=new Date(Date.now()+19800000);const rollingStart=new Date(Date.UTC(current.getUTCFullYear(),current.getUTCMonth()-11,1)).toISOString().slice(0,7);const rollingEnd=current.toISOString().slice(0,7);
+  return {cards:totals.rows[0],monthly:months.rows.filter(m=>m.month>=rollingStart&&m.month<=rollingEnd),calendarMonthly:months.rows,categories:expense.rows,periods:periods.rows,categoryPeriods:categoryPeriods.rows,
    updatedFrom:"ORIGINAL_FINANCE_VOUCHERS"};
  }
 }
