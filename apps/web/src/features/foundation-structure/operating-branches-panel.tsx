@@ -1,5 +1,7 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {useRouter} from "next/navigation";
 import {
   Building2,
   GitBranch,
@@ -166,11 +168,16 @@ const key = () => crypto.randomUUID();
 
 export function OperatingBranchesPanel({
   canManage,
-  canAdmin
+  canAdmin,
+  initialRef,
+  dedicatedRoutes=false
 }: {
   canManage: boolean;
   canAdmin: boolean;
+  initialRef?: string;
+  dedicatedRoutes?: boolean;
 }) {
+  const router=useRouter();
   // Main Data States
   const [rows, setRows] = useState<Branch[]>([]);
   const [next, setNext] = useState<number | null>(null);
@@ -279,7 +286,9 @@ export function OperatingBranchesPanel({
   );
 
   useEffect(() => {
+    if(initialRef)return;
     let live = true;
+    setLoading(true);
     void load(0)
       .catch(() => {
         if (live) {
@@ -292,12 +301,13 @@ export function OperatingBranchesPanel({
       });
     return () => {
       live = false;
+      branchReadGeneration.current++;
     };
-  }, [load]);
+  }, [load,initialRef]);
 
   // Load options for managers, areas, foundation depts
   useEffect(() => {
-    if (!canManage) return;
+    if (!canManage || !selected) return;
     let live = true;
     void Promise.allSettled([
       req<{ options: Option[] }>("/branches/managers/options").then((x) => {
@@ -316,7 +326,7 @@ export function OperatingBranchesPanel({
     return () => {
       live = false;
     };
-  }, [canManage]);
+  }, [canManage,selected?.branchRef]);
 
   function hydrate(branch: BranchDetail) {
     setDepartmentDrawerOpen(false);
@@ -368,9 +378,11 @@ export function OperatingBranchesPanel({
     }
   }
 
+  useEffect(()=>{if(initialRef)void open(initialRef);},[initialRef]);
+
   async function refresh() {
-    await load(0);
     if (selected) await open(selected.branchRef);
+    if(!initialRef)await load(0);
   }
 
   async function mutate(method: "PATCH" | "POST", route: string, data: Record<string, unknown>) {
@@ -454,6 +466,8 @@ export function OperatingBranchesPanel({
 
   const statesSummary=(analytics?.stateSummary??[]).slice(0,5).map(s=>[s.label,s.total] as const);
 
+  if(initialRef&&!selected)return <div className="cg-branches-page"><header className="cg-branches-header"><h1>Branch Details</h1><Link href="/admin/foundation/branches">Back to Branches</Link></header>{error?<p role="alert">{error}</p>:<p role="status">Loading branch information…</p>}{error&&<button type="button" disabled={busy} onClick={()=>void open(initialRef)}>Retry</button>}</div>;
+
   // If + Add New Branch is clicked, toggle the 7-stage wizard
   if (isWizardOpen) {
     return (
@@ -513,7 +527,7 @@ export function OperatingBranchesPanel({
           <button
             type="button"
             className="cg-btn-close-pill"
-            onClick={() => setSelected(null)}
+            disabled={busy||unknown} onClick={() => {if(dedicatedRoutes)router.push("/admin/foundation/branches");else setSelected(null);}}
           >
             <X size={14} /> Close
           </button>
@@ -1375,7 +1389,7 @@ export function OperatingBranchesPanel({
                   <button
                     type="button"
                     className="cg-btn-add"
-                    onClick={() => setIsWizardOpen(true)}
+                    onClick={() => {if(dedicatedRoutes)router.push("/admin/foundation/branches/new");else setIsWizardOpen(true);}}
                   >
                     <Plus size={14} /> Add New Branch
                   </button>
@@ -1415,12 +1429,10 @@ export function OperatingBranchesPanel({
                         <tr
                           key={branch.branchRef}
                           className="cg-table-row"
-                          onClick={() => void open(branch.branchRef)}
+                          onClick={() => {if(dedicatedRoutes)router.push("/admin/foundation/branches/"+encodeURIComponent(branch.branchRef));else void open(branch.branchRef);}}
                         >
                           <td>
-                            <span className="cg-branch-code-link">
-                              {branch.branchCode || "Pending approval"}
-                            </span>
+                            {dedicatedRoutes?<Link className="cg-branch-code-link" href={"/admin/foundation/branches/"+encodeURIComponent(branch.branchRef)} onClick={e=>e.stopPropagation()} prefetch={false}>{branch.branchCode||"Pending approval"}</Link>:<button type="button" className="cg-branch-code-link" onClick={e=>{e.stopPropagation();void open(branch.branchRef);}}>{branch.branchCode||"Pending approval"}</button>}
                           </td>
                           <td>
                             <div className="cg-branch-name-cell">
