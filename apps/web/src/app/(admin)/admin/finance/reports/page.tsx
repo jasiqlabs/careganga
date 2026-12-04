@@ -54,10 +54,10 @@ export default async function FinanceReportsPage({searchParams}:{searchParams:Pr
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={actions.includes("finance.claims.view")}
     canViewFinanceReports={true}/>
-   <main className="workspace"><FinanceReportsWorkspace key={entry.initialView} initialView={entry.initialView} entryTitle={entry.title}
+   <main className="workspace"><FinanceReportsWorkspace key={entry.title} initialView={entry.initialView} entryTitle={entry.title} incomeOnly={entry.incomeOnly}
      showPayroll={actions.includes("payroll.runs.view")&&actions.includes("payroll.compensation.view")}
      canOpenJournal={actions.includes("finance.accounts.view")&&actions.includes("finance.journals.post")}
-     quickActions={[...(actions.includes("finance.vouchers.view")?[{label:"Vouchers",href:"/admin/finance/vouchers"}]:[]),...(actions.includes("finance.accounts.view")?[{label:"Accounts",href:"/admin/finance"}]:[]),...(actions.includes("finance.invoices.view")?[{label:"Invoices & Receipts",href:"/admin/finance/invoices"}]:[]),...(actions.includes("finance.claims.view")||actions.includes("finance.claims.create")?[{label:"Expenses",href:"/admin/finance/claims"}]:[]),...(actions.includes("finance.budgets.view")?[{label:"Budgets",href:"/admin/finance/budgets"}]:[]),{label:"Ledger",href:"/admin/finance/reports?view=general-ledger"}]}
+     quickActions={[...(actions.includes("finance.vouchers.view")?[{label:"Vouchers",href:"/admin/finance/vouchers"}]:[]),...(actions.includes("finance.accounts.view")?[{label:"Accounts",href:"/admin/finance"}]:[]),...(actions.includes("finance.invoices.view")?[{label:"Invoices & Receipts",href:"/admin/finance/invoices"}]:[]),...(actions.includes("finance.claims.view")||actions.includes("finance.claims.create")?[{label:"Expenses",href:"/admin/finance/claims"}]:[]),...(actions.includes("finance.budgets.view")?[{label:"Budgets",href:"/admin/finance/budgets"}]:[]),{label:"Ledger",href:"/admin/finance/reports?view=general-ledger"},{label:"Income",href:"/admin/finance/reports?view=income"}]}
      canReconcile={actions.includes("finance.reconciliation.manage")&&actions.includes("documents.files.manage")}
      canUploadStatement={actions.includes("finance.reconciliation.manage")&&actions.includes("documents.files.manage")}
      canVerify={actions.includes("finance.reconciliation.review")&&actions.includes("approvals.review")&&actions.includes("documents.files.view")}/></main>
