@@ -9,6 +9,8 @@ function fixture(denied=false){
  const db={query:async(sql:string,params:unknown[]=[])=>{
   reads.push({sql,params});
   if(sql.startsWith("SELECT id FROM "))return {rowCount:1,rows:[{id:params[0]}]};
+  if(sql.includes("WITH grouped AS"))return {rows:[{lineCount:"51",journalCount:"26",debitMinor:"300",creditMinor:"300",todayCount:"2",monthly:[],topAccounts:[{label:"Cash",code:"CASH",amountMinor:"300"}]}]};
+  if(sql.includes("LIMIT $17 OFFSET $16"))return {rows:Array.from({length:51},(_,i)=>({lineRef:ref(i+20),debitMinor:"100",creditMinor:"0"}))};
   if(sql.includes("WITH page AS"))return {rows:Array.from({length:11},(_,i)=>({journalRef:ref(i+20),postingDate:"2026-12-04",postedAt:new Date("2026-12-04T05:00:00Z"),description:"Posted test journal",incomeMinor:"100",expenseMinor:"0",debitMinor:"100",creditMinor:"100"}))};
   if(sql.includes("count(DISTINCT j.id)"))return {rows:[{total:"11"}]};
   if(sql.includes("GROUP BY date_trunc('month'"))return {rows:[{month:"2026-12",incomeMinor:"100",expenseMinor:"10",cashInMinor:"100",cashOutMinor:"10"}]};
@@ -40,4 +42,20 @@ test("expense group and monthly trends share authorized date and project/payment
  const aggregate=h.reads.filter(x=>x.sql.includes("FROM journal j"));
  assert.equal(aggregate.length,2);
  for(const q of aggregate){assert.deepEqual(q.params,[realm,year,branch,"2026-12-01","2026-12-31",project,"CASH_RECEIPT"]);assert.ok(q.sql.includes("pv.status='VERIFIED'"));}
+});
+
+test("ledger group and exact decimal amount range are bound to both page and scoped aggregate",async()=>{
+ const h=fixture(),group=ref(9);
+ const out=await h.svc.ledger("test",{branchRef:branch,groupRef:group,min:"10.01",max:"20.99",offset:"0"});
+ assert.equal(out.lines.length,50);assert.equal(out.nextOffset,50);assert.equal(out.totals?.lineCount,"51");
+ const page=h.reads.find(x=>x.sql.includes("LIMIT $17 OFFSET $16"))!,totals=h.reads.find(x=>x.sql.includes("WITH grouped AS"))!;
+ assert.deepEqual(page.params.slice(12),[group,"1001","2099",0,51]);
+ assert.deepEqual(totals.params.slice(12),[group,"1001","2099"]);
+ for(const q of [page,totals]){assert.ok(q.sql.includes("g.id=$13"));assert.ok(q.sql.includes("GREATEST(l.debit_minor,l.credit_minor)>=$14::bigint"));assert.ok(q.sql.includes("GREATEST(l.debit_minor,l.credit_minor)<=$15::bigint"));}
+ assert.equal(out.totals?.topAccounts[0]?.label,"Cash");
+});
+test("ledger rejects malformed or reversed amount range before database reads",async()=>{
+ for(const extra of [{min:"-1"},{min:"0.001"},{min:"20",max:"10"},{groupRef:"bad"},{max:"1000000000000"}]){
+  const h=fixture();await assert.rejects(h.svc.ledger("test",{branchRef:branch,...extra}));assert.equal(h.reads.length,0);
+ }
 });
