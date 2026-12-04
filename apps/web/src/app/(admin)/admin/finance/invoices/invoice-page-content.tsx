@@ -52,7 +52,7 @@ export async function InvoicePageContent({create=false,invoiceRef}:{create?:bool
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={actions.includes("finance.claims.view")}
     canViewInvoices={true}/>
-   <main className="workspace"><FinanceInvoiceWorkspace canManage={canManage} initialCreate={create} initialRef={invoiceRef} dedicatedRoutes
+   <main className="workspace"><FinanceInvoiceWorkspace key={invoiceRef??(create?"create":"register")} canManage={canManage} initialCreate={create} initialRef={invoiceRef} dedicatedRoutes
      canViewAllowance={actions.includes("finance.claims.view")}
      canManageAllowance={actions.includes("finance.claims.manage")}
      canRequestAllowance={actions.includes("finance.claims.create")}
