@@ -124,8 +124,8 @@ export class FinanceReportsService{
   const actor=await this.actor(bearer);
   const scope=await this.branches.financeReportScope(bearer);
   const [years,accounts,branches,areas,projects,groups]=await Promise.all([
-   this.db.query<{ref:string;name:string;startOn:string;endOn:string}>(
-    "SELECT id AS ref,name,start_on::text AS \"startOn\",end_on::text AS \"endOn\" "+
+   this.db.query<{ref:string;name:string;startOn:string;endOn:string;status:string}>(
+    "SELECT id AS ref,name,start_on::text AS \"startOn\",end_on::text AS \"endOn\",status "+
     "FROM financial_year WHERE root_realm_id=$1 ORDER BY start_on DESC LIMIT 30",
     [actor.realmId]),
    this.db.query<{ref:string;name:string;code:string;kind:string}>(
