@@ -6,7 +6,7 @@ import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/ind
 import {identityRequest} from "../identity-access/http-client";
 import {FinanceVoucherNativeEvidence} from "./finance-voucher-native-evidence";
 import {FinanceVoucherNativePayment} from "./finance-voucher-native-payment";
-import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-preview";
+import {voucherPreview,voucherAmountWords} from "../../../../../packages/api-contracts/src/finance-preview";
 import type {FinanceYear,FinanceBranch} from "./finance-setup-editor";
 import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
 type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:string;payeeName:string;
@@ -76,32 +76,37 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
  const [editing,setEditing]=useState(false);
  const [busy,setBusy]=useState(false);
  const [target,setTarget]=useState<{ref:string;number:string;version:number}|null>(null);
- const [form,setForm]=useState(empty());
+ const fresh=()=>{const date=new Date(Date.now()+19800000).toISOString().slice(0,10);const open=years.filter(y=>y.status==="OPEN"&&y.startOn<=date&&y.endOn>=date);return {...empty(),postingDate:date,financialYearRef:open.length===1?open[0].yearRef:""};};
+ const [form,setForm]=useState(fresh);
+ const [expenseGroup,setExpenseGroup]=useState(""),[plannedMode,setPlannedMode]=useState("");
+ const [creatorName,setCreatorName]=useState("");
+ const [claimExpanded,setClaimExpanded]=useState(false);
+ const selectedAccountRefs=useRef<string[]>([]);selectedAccountRefs.current=[form.debitAccountRef,form.creditAccountRef,form.paymentAccountRef].filter(Boolean);
  const [items,setItems]=useState<Line[]>([line()]);
  const preview=voucherPreview(items,form.tax,form.charges,form.taxPercent);
  const [paymentSearch,setPaymentSearch]=useState("");
  const [accountSearch,setAccountSearch]=useState("");
- const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
+ const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;groupRef?:string;groupName?:string;branchRef:string|null;branchName:string|null}>>([]);
  const [accountError,setAccountError]=useState("");
  const [employee,setEmployee]=useState<VoucherEmployee|null>(null),[employeeSourceReady,setEmployeeSourceReady]=useState(false);
  const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
- useEffect(()=>{let live=true;setProjects([]);setEmployee(null);setEmployeeSourceReady(false);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setEmployee(v.employee??null);setEmployeeSourceReady(true);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[token,onExpired]);
+ useEffect(()=>{let live=true;setProjects([]);setEmployee(null);setEmployeeSourceReady(false);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setCreatorName(typeof v.creatorName==="string"?v.creatorName:"");setEmployee(v.employee??null);setEmployeeSourceReady(true);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[token,onExpired]);
  const [claimOptions,setClaimOptions]=useState<ClaimChoice[]>([]);
  const [claimSearch,setClaimSearch]=useState("");
  const [claimError,setClaimError]=useState("");
  useEffect(()=>{
-  if(!editing||!canLinkClaims)return;
+  if(!editing||!canLinkClaims||!claimExpanded)return;
   let live=true;
-  void(async()=>{try{
+  const timer=setTimeout(async()=>{try{
    const res=await identityRequest("/api/finance-accounting/claims/approved-options?q="+encodeURIComponent(claimSearch),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(res.status===401){onExpired();return;}
    if(!res.ok)throw Error(await reason(res));
    const raw=await res.json();
    if(!Array.isArray(raw?.claims))throw Error("Approved claim choices are unavailable.");
    if(live){setClaimOptions(raw.claims);setClaimError("");}
-  }catch(e){if(live){setClaimOptions([]);setClaimError(e instanceof Error?e.message:"Approved claim choices are unavailable.");}}})();
-  return()=>{live=false;};
- },[editing,canLinkClaims,claimSearch,token,onExpired]);
+  }catch(e){if(live){setClaimOptions([]);setClaimError(e instanceof Error?e.message:"Approved claim choices are unavailable.");}}},claimSearch?250:0);
+  return()=>{live=false;clearTimeout(timer);};
+ },[editing,canLinkClaims,claimSearch,token,onExpired,claimExpanded]);
  const [accountMore,setAccountMore]=useState(false);
  const [paymentAccounts,setPaymentAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;branchRef:string|null;branchName:string|null}>>([]);
  const [paymentError,setPaymentError]=useState("");
@@ -110,7 +115,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
  const [retryAllowed,setRetryAllowed]=useState(false);
  const fetchDrafts=useCallback(async()=>{
   const generation=++listGeneration.current;
-  setLoading(true);setProblem("");setDashboard(null);
+  setLoading(true);setProblem("");
   try{
    const res=await identityRequest("/api/finance-accounting/vouchers/drafts?"+new URLSearchParams({offset:String(offset),status:statusFilter,type:typeFilter,q:search,...registerFilters}),
     {headers:{Authorization:"Bearer "+token},cache:"no-store"});
@@ -122,26 +127,18 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
     throw Error("Voucher list could not be verified. Refresh and retry.");
    if(generation!==listGeneration.current)return;
    setDrafts(val.vouchers);setNextOffset(val.nextOffset);
-   try{
-    const counts=await identityRequest("/api/finance-accounting/vouchers/dashboard",{
-     cache:"no-store",headers:{Authorization:"Bearer "+token}});
-    if(generation!==listGeneration.current)return;
-    if(counts.status===401){onExpired();return;}
-    if(counts.ok){const summary:unknown=await counts.json();
-     if(summary&&typeof summary==="object"&&"cards" in summary&&summary.cards&&
-      typeof summary.cards==="object"&&"total" in summary.cards)
-      if(generation===listGeneration.current)setDashboard(summary.cards as typeof dashboard);
-    }else setDashboard(null);
-   }catch{if(generation===listGeneration.current)setDashboard(null);}
+
 
   }catch(e){if(generation===listGeneration.current){setDrafts([]);setNextOffset(null);setProblem(e instanceof Error?e.message:"Cannot load vouchers. Check the connection.");}}
   finally{if(generation===listGeneration.current)setLoading(false);}
  },[token,offset,statusFilter,typeFilter,search,registerFilters,onExpired]);
- useEffect(()=>{void fetchDrafts();},[fetchDrafts]);
+ useEffect(()=>{if(!editing)void fetchDrafts();return()=>{listGeneration.current++;};},[fetchDrafts,editing]);
+ const [dashboardRevision,setDashboardRevision]=useState(0);
+ useEffect(()=>{if(editing)return;let live=true;void(async()=>{try{const res=await identityRequest("/api/finance-accounting/vouchers/dashboard",{cache:"no-store",headers:{Authorization:"Bearer "+token}});if(res.status===401){if(live)onExpired();return;}if(!res.ok)throw Error("Dashboard unavailable");const raw=await res.json();if(live)setDashboard(raw.cards??null);}catch{if(live)setDashboard(null);}})();return()=>{live=false;};},[token,onExpired,dashboardRevision,editing]);
  useEffect(()=>{
   if(!editing)return;
   let active=true;
-  void(async()=>{
+  const timer=setTimeout(async()=>{
    try{
     const r=await identityRequest("/api/finance-accounting/vouchers/posting-accounts?q="+
      encodeURIComponent(accountSearch),{cache:"no-store",
@@ -152,16 +149,16 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
     if(!raw||typeof raw!=="object"||!("accounts" in raw)||!Array.isArray(raw.accounts)||
      !("hasMore" in raw)||typeof raw.hasMore!=="boolean")
      throw Error("The permitted debit and credit accounts could not be verified.");
-    if(active){setAccounts(raw.accounts);setAccountMore(raw.hasMore);setAccountError("");}
+    if(active){const choices=raw.accounts as typeof accounts;setAccounts(old=>[...choices,...old.filter(a=>selectedAccountRefs.current.includes(a.accountRef)&&!choices.some(x=>x.accountRef===a.accountRef))]);setAccountMore(raw.hasMore);setAccountError("");}
    }catch(e){if(active){setAccounts([]);setAccountMore(false);setAccountError(
      e instanceof Error?e.message:"The balancing account choices are unavailable.");}}
-  })();
-  return()=>{active=false;};
+  },accountSearch?250:0);
+  return()=>{active=false;clearTimeout(timer);};
  },[editing,accountSearch,token,onExpired]);
  useEffect(()=>{
   if(!editing)return;
   let active=true;
-  void(async()=>{
+  const timer=setTimeout(async()=>{
    try{
     const r=await identityRequest("/api/finance-accounting/vouchers/payment-accounts?q="+
      encodeURIComponent(paymentSearch),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
@@ -171,12 +168,12 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
     if(!raw||typeof raw!=="object"||!("accounts" in raw)||!Array.isArray(raw.accounts)||
      !("hasMore" in raw)||typeof raw.hasMore!=="boolean")
      throw Error("Permitted bank/cash accounts could not be verified.");
-    if(active){setPaymentAccounts(raw.accounts);setPaymentError("");setPaymentMore(raw.hasMore);}
+    if(active){const choices=raw.accounts as typeof paymentAccounts;setPaymentAccounts(old=>[...choices,...old.filter(a=>selectedAccountRefs.current.includes(a.accountRef)&&!choices.some(x=>x.accountRef===a.accountRef))]);setPaymentError("");setPaymentMore(raw.hasMore);}
    }catch(e){if(active){setPaymentAccounts([]);setPaymentMore(false);
     setPaymentError(e instanceof Error?e.message:
      "Bank and cash choices are unavailable. Check the connection and retry.");}}
-  })();
-  return()=>{active=false;};
+  },paymentSearch?250:0);
+  return()=>{active=false;clearTimeout(timer);};
  },[editing,paymentSearch,token,onExpired]);
 
  useEffect(()=>{
@@ -187,11 +184,11 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
   });
   return()=>subscription.remove();
  },[editing,busy,pending,workflowRef,onClose]);
- const update=(k:keyof ReturnType<typeof empty>,v:string)=>{setForm(f=>({...f,[k]:v,...(k==="branchRef"||k==="type"?{projectRef:""}:{})}));setProblem("");};
+ const update=(k:keyof ReturnType<typeof empty>,v:string)=>{if(busy||pending)return;if(k==="branchRef"||k==="type"){setExpenseGroup("");setPlannedMode("");}setForm(f=>({...f,[k]:v,...(k==="branchRef"||k==="type"?{projectRef:"",debitAccountRef:"",creditAccountRef:"",paymentAccountRef:""}:{}),...(k==="postingDate"?{financialYearRef:years.filter(y=>y.status==="OPEN"&&y.startOn<=v&&y.endOn>=v).length===1?years.find(y=>y.status==="OPEN"&&y.startOn<=v&&y.endOn>=v)!.yearRef:f.financialYearRef}:{})}));setProblem("");};
  const itemField=(i:number,k:keyof Line,v:string)=>{setItems(old=>old.map((row,j)=>i===j?{...row,[k]:v}:row));setProblem("");};
  function start(){
   if(!canManage)return;
-  setEditing(true);setTarget(null);setForm(empty());setItems([line()]);
+  setEditing(true);setTarget(null);setForm(fresh());setItems([line()]);setExpenseGroup("");setPlannedMode("");setClaimExpanded(false);
   setPending(null);setRetryAllowed(false);setProblem("");setSuccess("");
  }
  async function edit(v:Voucher){
@@ -206,7 +203,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
    if(!d||!["DRAFT","RETURNED"].includes(d.status)||!Array.isArray(d.lines))
     throw Error("This voucher is no longer editable. Refresh its latest status.");
    if(d.header.expenseClaimRef&&!canLinkClaims)throw Error("A finance claim manager must revise this linked voucher.");
-   setTarget({ref:d.voucherRef,number:d.voucherNumber,version:d.version});
+   setTarget({ref:d.voucherRef,number:d.voucherNumber,version:d.version});setExpenseGroup("");setPlannedMode("");setClaimExpanded(Boolean(d.header.expenseClaimRef));
    setForm({type:d.header.type??"EXPENSE",financialYearRef:d.header.financialYearRef??"",
     branchRef:d.header.branchRef??"",projectRef:d.header.projectRef??"",postingDate:d.header.postingDate??"",
     payeeName:d.header.payeeName??"",purpose:d.header.purpose??"",
@@ -264,7 +261,8 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
   if(busy||pending||!canManage)return;
   if(form.expenseClaimRef&&(!canLinkClaims||!["EXPENSE","PAYMENT"].includes(form.type))){setProblem("A linked reimbursement requires an expense or payment voucher and claim management permission.");return;}
   if(form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)){setProblem("Choose a currently available project or clear it.");return;}
-  if(items.some(it=>!/^[1-9][0-9]{0,5}$/.test(it.quantity)||Number(it.quantity)>1000000)){
+  if(preview.total===null){setProblem("Enter valid item quantities, rates, tax and charges.");return;}
+  if(items.some(it=>!/^([1-9][0-9]{0,5}|1000000)$/.test(it.quantity))){
    setProblem("Enter each item quantity as a whole number between 1 and 1,000,000.");return;
   }
   if(["PAYMENT","CONTRA"].includes(form.type)&&!form.paymentAccountRef){
@@ -308,7 +306,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
      <Text style={s.hint}>Posted journals: {dashboard.posted}</Text>
     </View>}
     <View style={s.actions}>
-     <Pressable style={s.button} onPress={()=>void fetchDrafts()}><Text style={s.plain}>Refresh</Text></Pressable>
+     <Pressable style={s.button} onPress={()=>{setDashboardRevision(n=>n+1);void fetchDrafts();}}><Text style={s.plain}>Refresh</Text></Pressable>
      {canManage&&<Pressable style={[s.button,s.primary]} onPress={start}>
       <Text style={s.primaryText}>+ Create New Voucher</Text></Pressable>}
     </View>
@@ -342,11 +340,11 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
      {workflowRef===v.voucherRef&&canManage&&["DRAFT","SUBMITTED"].includes(v.status)&&
       <FinanceVoucherNativeEvidence token={token}
        voucher={v} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence}
-       onExpired={onExpired} onUpdated={()=>{setWorkflowRef("");void fetchDrafts();}}/>}
+       onExpired={onExpired} onUpdated={()=>{setWorkflowRef("");setDashboardRevision(n=>n+1);void fetchDrafts();}}/>}
      {workflowRef===v.voucherRef&&["APPROVED","PAYMENT_REQUESTED","PAID_VERIFIED","POSTED"].includes(v.status)&&
       <FinanceVoucherNativePayment token={token} voucher={v} canManage={canManage}
        canPost={canPost} canUploadProof={canUploadEvidence} canVerifyPayment={canVerifyPayment}
-       onExpired={onExpired} onUpdated={()=>{setWorkflowRef("");void fetchDrafts();}}/>}
+       onExpired={onExpired} onUpdated={()=>{setWorkflowRef("");setDashboardRevision(n=>n+1);void fetchDrafts();}}/>}
     </View>)}
     <View style={s.actions}>
      <Pressable accessibilityRole="button" style={s.button}
@@ -372,15 +370,16 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
      options={[{value:"",label:"Foundation-wide"},...branches.map(b=>({value:b.branchRef,label:b.name+" · "+b.code}))]}
      onChange={v=>update("branchRef",v)}/>
     {form.type==="EXPENSE"&&<><Select label="Project / ITPA code (optional)" value={form.projectRef} options={[{value:"",label:"No project"},...projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=>({value:p.value,label:p.label}))]} onChange={v=>update("projectRef",v)}/>{!!form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<Text accessibilityRole="alert">Previous project unavailable. Choose again.</Text>}{!!form.projectRef&&!!projects.find(p=>p.value===form.projectRef)?.code&&<Text style={s.label}>Project code: {projects.find(p=>p.value===form.projectRef)?.code}</Text>}{!!projectError&&<Text accessibilityRole="alert">{projectError}</Text>}</>}
+    {["EXPENSE","PAYMENT"].includes(form.type)&&<Select label="Expense Category" value={expenseGroup||accounts.find(a=>a.accountRef===form.debitAccountRef)?.groupRef||""} options={[{value:"",label:"All permitted categories"},...expenseGroups.map(g=>({value:g.ref,label:g.label}))]} onChange={v=>{setExpenseGroup(v);update("debitAccountRef","");}}/>}
     <TextField label="Find debit and credit account" maxLength={80}
      value={accountSearch} update={setAccountSearch}
      placeholder="Search permitted account name or code"/>
     {!!accountError&&<Text accessibilityRole="alert" style={s.hint}>{accountError}</Text>}
-    <Select label="Debit account *" value={form.debitAccountRef}
+    <Select label={form.type==="EXPENSE"?"Sub Category / Expense account *":"Debit account *"} value={form.debitAccountRef}
      options={[{value:"",label:"Choose which account is debited"},
       ...accounts.filter(a=>(!a.branchRef||a.branchRef===form.branchRef)&&
        (form.type==="EXPENSE"?a.category==="EXPENSE":
-        form.type==="CONTRA"?["CASH","BANK"].includes(a.kind):true))
+        form.type==="CONTRA"?["CASH","BANK"].includes(a.kind):form.type==="PAYMENT"?["EXPENSE","LIABILITY","ASSET"].includes(a.category):true)&&(!expenseGroup||a.groupRef===expenseGroup))
        .map(a=>({value:a.accountRef,label:a.name+" · "+a.code+
         (a.branchName?" ("+a.branchName+")":"")}))]}
      onChange={v=>update("debitAccountRef",v)}/>
@@ -395,6 +394,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
       onChange={v=>update("creditAccountRef",v)}/>}
     {accountMore&&<Text style={s.hint}>More accounts exist. Search by name or code.</Text>}
     <Text style={s.hint}>Posting is separately controlled; this form does not transfer money.</Text>
+    <Select label="Payment Mode" value={plannedMode||paymentAccounts.find(a=>a.accountRef===form.paymentAccountRef)?.kind||""} options={[{value:"",label:"Select planned mode"},{value:"BANK",label:"Bank account"},{value:"CASH",label:"Cash"}]} onChange={v=>{setPlannedMode(v);update("paymentAccountRef","");}}/>
     <TextField label="Search permitted cash/bank account" maxLength={80}
      value={paymentSearch} update={setPaymentSearch}
      placeholder="Search by account name or code"/>
@@ -403,13 +403,13 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
       "Cash or bank account *":"Cash or bank account (optional)"}
      value={form.paymentAccountRef}
      options={[{value:"",label:"Choose a permitted account"},...paymentAccounts
-      .filter(a=>!a.branchRef||a.branchRef===form.branchRef)
+      .filter(a=>(!a.branchRef||a.branchRef===form.branchRef)&&(!plannedMode||a.kind===plannedMode))
       .map(a=>({value:a.accountRef,label:a.name+" · "+a.kind+
        (a.branchName?" ("+a.branchName+")":"")}))]}
      onChange={v=>update("paymentAccountRef",v)}/>
     {paymentMore&&<Text style={s.hint}>More accounts exist. Refine the search.</Text>}
     <Text style={s.hint}>This account choice does not confirm a payment or transfer.</Text>
-    <View style={s.card}><Text style={s.bold}>Employee / Creator Information</Text>{employee?<><Text style={s.label}>{employee.name} · {employee.employeeCode}</Text><Text style={s.label}>Department: {employee.department??"Not assigned"}</Text><Text style={s.label}>Designation: {employee.designation}</Text></>:<Text style={s.label}>{employeeSourceReady?"No active HR employee assignment for this account.":"Employee information unavailable."}</Text>}<Text style={s.label}>Recorded from the signed-in account for this revision.</Text></View>
+    <View style={s.card}><Text style={s.bold}>Employee / Created By</Text>{employee?<><Text style={s.label}>{employee.name} · {employee.employeeCode}</Text><Text style={s.label}>Department: {employee.department??"Not assigned"}</Text><Text style={s.label}>Designation: {employee.designation}</Text></>:<Text style={s.label}>{employeeSourceReady?(creatorName||"Signed-in account")+" · No active HR assignment":"Employee information unavailable."}</Text>}<Text style={s.label}>Recorded from the signed-in account for this revision.</Text></View>
     <View style={s.card}><Text style={s.bold}>Vendor / Payee Details</Text>
 <TextField label="Vendor type (optional)" maxLength={60} value={form.vendorType} update={v=>update("vendorType",v)}/>
 <TextField label="GST No. (optional)" maxLength={15} value={form.gstNumber} update={v=>update("gstNumber",v)}/>
@@ -420,14 +420,14 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
 <TextField label="Reference No. (optional)" maxLength={80} value={form.referenceNumber} update={v=>update("referenceNumber",v)}/>
 <TextField label="Invoice No. (optional)" maxLength={80} value={form.invoiceNumber} update={v=>update("invoiceNumber",v)}/>
 <TextField label="Reference date YYYY-MM-DD (optional)" maxLength={10} value={form.referenceDate} update={v=>update("referenceDate",v)}/>
-    {canLinkClaims&&(["EXPENSE","PAYMENT"].includes(form.type)||!!form.expenseClaimRef)&&<>
+    {canLinkClaims&&(["EXPENSE","PAYMENT"].includes(form.type)||!!form.expenseClaimRef)&&<><Pressable style={s.button} disabled={busy||Boolean(pending)} onPress={()=>setClaimExpanded(v=>!v)}><Text style={s.plain}>{claimExpanded?"Hide reimbursement link":"Link approved reimbursement"}</Text></Pressable>{claimExpanded&&<>
      <TextField label="Find approved reimbursement" maxLength={80} value={claimSearch} update={setClaimSearch} placeholder="Claim number, category or purpose"/>
      <Select label="Original approved claim (optional)" value={form.expenseClaimRef}
       options={[{value:"",label:"Independent voucher — no claim"},...(form.expenseClaimRef&&!claimOptions.some(c=>c.claimRef===form.expenseClaimRef)?[{value:form.expenseClaimRef,label:"Previously selected approved claim"}]:[]),...claimOptions.map(c=>({value:c.claimRef,label:c.claimNumber+" · "+c.category+" · "+money(c.amountMinor)}))]}
       onChange={v=>{if(v===form.expenseClaimRef)return;if(target&&form.expenseClaimRef){setProblem("The original claim source cannot be changed after saving.");return;}const c=claimOptions.find(x=>x.claimRef===v);setForm(old=>({...old,expenseClaimRef:c?.claimRef??"",expenseClaimVersion:c?String(c.version):""}));setProblem("");}}/>
      {!!claimError&&<Text accessibilityRole="alert" style={s.hint}>{claimError}</Text>}
      <Text style={s.hint}>The voucher amount must match the approved claim exactly. Approval and payment are separate.</Text>
-    </>}</View>
+    </>}</>}</View>
     <TextField label="Voucher purpose *" maxLength={500} value={form.purpose}
      update={v=>update("purpose",v)}/>
     <Text style={s.bold}>Item Details</Text>
@@ -449,7 +449,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
     <TextField label="Tax percentage (optional)" maxLength={6} value={form.taxPercent} update={v=>update("taxPercent",v)}/>
     {!form.taxPercent&&<TextField label="Tax amount (₹)" maxLength={16} value={form.tax} update={v=>update("tax",v)}/>}
     <TextField label="Other charges (₹)" maxLength={16} value={form.charges} update={v=>update("charges",v)}/>
-    <View style={s.card}><Text style={s.bold}>Amount Summary</Text>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><View key={String(label)} style={s.actions}><Text style={s.hint}>{String(label)}</Text><Text style={s.money}>{value===null?"Enter valid amounts":money(String(value))}</Text></View>)}<Text style={s.hint}>Preview only; Finance recalculates on save.</Text></View>
+    <View style={s.card}><Text style={s.bold}>Amount Summary</Text>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><View key={String(label)} style={s.actions}><Text style={s.hint}>{String(label)}</Text><Text style={s.money}>{value===null?"Enter valid amounts":money(String(value))}</Text></View>)}<Text style={s.label}>Amount in Words</Text><Text style={s.hint}>{voucherAmountWords(preview.total??(items.every(i=>!i.description&&!i.unitRate)?0n:null))}</Text><Text style={s.hint}>Preview only; Finance recalculates on save.</Text></View>
     <TextField label="Remarks (optional)" maxLength={500} value={form.remarks} update={v=>update("remarks",v)}/>
     <Text style={s.hint}>A saved draft is not an approved financial voucher or verified payment.</Text>
    </>}
