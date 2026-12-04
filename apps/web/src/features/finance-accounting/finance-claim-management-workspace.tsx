@@ -5,7 +5,7 @@ type Claim={claimRef:string;claimNumber:string;category:string;purpose:string;
  expenseDate:string;amountMinor:string;status:string;version:number;
  approvalCaseRef:string|null;payableVoucherNumber:string|null;payoutVoucherNumber:string|null};
 type ClaimDashboard={cards:{total:number;draft:number;pending:number;approved:number;
- returned:number;rejected:number;claimedMinor:string;approvedMinor:string;pendingMinor?:string;rejectedMinor?:string};
+ returned:number;rejected:number;claimedMinor:string;approvedMinor:string;pendingMinor?:string;rejectedMinor?:string;payableMinor?:string};
  monthly:{month:string;count:number;amountMinor:string}[];
  categories:{category:string;count:number;amountMinor:string}[];explanation:string};
 type Voucher={voucherRef:string;voucherNumber:string;type:string;
@@ -83,8 +83,8 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
  },[dashboardTick,source,month,initialRef]);
 
  function closeDetail(){detailGeneration.current++;setFocused(null);setVouchers([]);setSelection("");setDetailLoading(false);setDetailError("");}
- async function open(c:Claim){
-  if(busy||pending||writeInFlight.current)return;
+ async function open(c:Claim,fromDetailLoad=false){
+  if(!fromDetailLoad&&(busy||pending||writeInFlight.current))return;
   const current=++detailGeneration.current;
   setFocused(c);setVouchers([]);setSelection("");setFeedback("");setDetailError("");setDetailLoading(false);setKind("PAYABLE");
   if(c.status!=="APPROVED")return;
@@ -100,7 +100,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
    "Cannot load approved original voucher sources.");}
   finally{if(current===detailGeneration.current)setDetailLoading(false);}
  }
- useEffect(()=>{if(!initialRef)return;let live=true;setLoading(true);void(async()=>{try{const res=await fetch("/api/finance/claims/"+encodeURIComponent(initialRef)+"/managed-detail",{cache:"no-store"});if(!res.ok)throw Error(await failure(res));const c=await res.json() as Claim;if(c.claimRef!==initialRef)throw Error("Claim detail unavailable.");if(live)await open(c);}catch(e){if(live)setError(e instanceof Error?e.message:"Claim detail unavailable.");}finally{if(live)setLoading(false);}})();return()=>{live=false;};},[initialRef,dashboardTick]);
+ useEffect(()=>{if(!initialRef)return;let live=true;setLoading(true);void(async()=>{try{const res=await fetch("/api/finance/claims/"+encodeURIComponent(initialRef)+"/managed-detail",{cache:"no-store"});if(!res.ok)throw Error(await failure(res));const c=await res.json() as Claim;if(c.claimRef!==initialRef)throw Error("Claim detail unavailable.");if(live)await open(c,true);}catch(e){if(live)setError(e instanceof Error?e.message:"Claim detail unavailable.");}finally{if(live)setLoading(false);}})();return()=>{live=false;};},[initialRef,dashboardTick]);
  async function send(path:string,body:Record<string,unknown>){
   if(busy||writeInFlight.current)return;
   const key=pending?.key??crypto.randomUUID();
@@ -140,20 +140,20 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
   <div className="cg-fin-toolbar"><div><h2>{initialRef?"Expense Claim Details":allowanceMode?"Staff Allowance Requests":"Expense Management"}</h2>
    <p>Link only original approved claims to the matching posted expense payable and separately verified payout.</p>
   </div><div className="cg-fin-toolbar-actions">{initialRef?<button type="button" disabled={busy||Boolean(pending)} onClick={()=>router.push("/admin/finance/claims")}>Back to Expenses</button>:<>{!allowanceMode&&<label className="cg-fin-field">Expense month<input type="month" value={month} onChange={e=>{setMonth(e.target.value);setCategory("");setOffset(0);}}/></label>}<button type="button" disabled={loading} onClick={()=>{setDashboardTick(v=>v+1);void refresh();}}>Refresh</button>{canCreate&&!allowanceMode&&<button className="primary" type="button" onClick={()=>router.push("/admin/finance/claims/new")}>+ Create Expense Claim</button>}</>}</div></div>
+  {!initialRef&&!allowanceMode&&<p className="cg-fin-help">Summary period: {month||"All months"}. The payable card counts approved claims with a posted, non-reversed payable and no verified, non-reversed payout.</p>}
   {dashboardError&&<p role="alert" className="cg-fin-notice">{dashboardError}</p>}
   {!initialRef&&dashboard&&<div className="cg-fin-voucher-dashboard" aria-label="Actual reimbursement request trends">
    <div className="cg-fin-dashboard-title"><div><h3>{allowanceMode?"Staff allowance overview":"Expenses overview"}</h3>
     <p>{dashboard.explanation}</p></div></div>
    <div className="cg-fin-voucher-tiles">
     {[
-     {label:"Total claims",value:String(dashboard.cards.total)},
-     {label:"Draft",value:String(dashboard.cards.draft)},
-     {label:"Awaiting approval",value:String(dashboard.cards.pending)},
-     {label:"Approved requests",value:String(dashboard.cards.approved)},
-     {label:"Returned / Rejected",value:String(dashboard.cards.returned+dashboard.cards.rejected)},
-     {label:"Requested amount (not posted)",value:money(dashboard.cards.claimedMinor)},
-     ...(!allowanceMode?[{label:"Pending expense",value:money(dashboard.cards.pendingMinor??"")},{label:"Rejected expense",value:money(dashboard.cards.rejectedMinor??"")}]:[]),
-     {label:"Approved claim amount",value:money(dashboard.cards.approvedMinor)}
+     ...(allowanceMode?[{label:"Total claims",value:String(dashboard.cards.total)},{label:"Awaiting approval",value:String(dashboard.cards.pending)},{label:"Approved requests",value:String(dashboard.cards.approved)},{label:"Returned / Rejected",value:String(dashboard.cards.returned+dashboard.cards.rejected)}]:[
+      {label:"Total claimed (not posted)",value:money(dashboard.cards.claimedMinor)},
+      {label:"Total approved expense",value:money(dashboard.cards.approvedMinor)},
+      {label:"Linked unpaid payable",value:money(dashboard.cards.payableMinor??"")},
+      {label:"Pending expense",value:money(dashboard.cards.pendingMinor??"")},
+      {label:"Rejected expense",value:money(dashboard.cards.rejectedMinor??"")}
+     ])
     ].map(card=><article className="cg-fin-voucher-tile" key={card.label}>
       <h4>{card.label}</h4><strong>{card.value}</strong></article>)}
    </div>
@@ -203,7 +203,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
     <button type="button" disabled={next===null||loading}
     onClick={()=>setOffset(next??0)}>Next</button></div>
   </div>}
-  </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Awaiting approval",String(dashboard.cards.pending)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article></aside>}</div>
+  </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Pending expense",money(dashboard.cards.pendingMinor??"")],["Linked unpaid payable",money(dashboard.cards.payableMinor??"")]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article></aside>}</div>
   }
   {initialRef&&error&&<button type="button" disabled={loading} onClick={()=>setDashboardTick(v=>v+1)}>Retry details</button>}
   {focused&&<div className={initialRef?"cg-fin-card":"drawer-backdrop"}><div className={initialRef?"cg-fin-manual":"role-drawer cg-fin-drawer"}
