@@ -246,7 +246,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
    };
    setPending(null);setDrawer(null);setStatusConfirm(null);
    setSuccess(earlier?"Your earlier finance change was confirmed.":(done[request.kind]??"Finance change")+" successfully.");
-   setOffset(0);void load();
+   setRelatedRevision(n=>n+1);setOffset(0);void load();
   }catch{
    setPending(request);
    setFailure({message:"The result could not be confirmed because the connection was interrupted. Check the request status before retrying.",
@@ -276,7 +276,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
    if(result.confirmed===true){
     setPending(null);setDrawer(null);setStatusConfirm(null);
     setSuccess("Your original finance request was confirmed. The updated accounts have been loaded.");
-    setOffset(0);void load();
+    setRelatedRevision(n=>n+1);setOffset(0);void load();
    }else if(result.confirmed===false){
     setPendingNotFound(true);
     setFailure({message:"No completed change was found for this request. You may retry the same request without creating a duplicate.",field:null,uncertain:true});
@@ -420,7 +420,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
      <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method. Cash and bank movements include transfers and are not necessarily external receipts or payments.</p>
     </>}
 </div>}
-   {tab==="accounts"&&relatedAccess&&<FinanceAccountsRelatedPanels access={relatedAccess} year={appliedFilters.yearRef} branch={appliedFilters.branchRef} revision={relatedRevision} canPost={canPost} canManageVouchers={canManageVouchers} onJournal={()=>setTab("journals")} onBank={()=>{const next={...filters,kind:"BANK"};setFilters(next);setAppliedFilters(next);setOffset(0);}}/>}
+   {tab==="accounts"&&relatedAccess&&<FinanceAccountsRelatedPanels access={relatedAccess} year={appliedFilters.yearRef} branch={appliedFilters.branchRef} revision={relatedRevision} canPost={canPost} canManageVouchers={canManageVouchers} onJournal={()=>setTab("journals")} onBank={()=>{const next={...appliedFilters,kind:"BANK"};setFilters(next);setAppliedFilters(next);setOffset(0);}}/>}
    </div><aside className="cg-fin-side" aria-label="Accounts overview">
     <section className="cg-fin-rail-card">
      <h2>Account Overview</h2>
