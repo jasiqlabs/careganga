@@ -618,7 +618,7 @@ export class FinanceExpenseClaimService{
   const dateScope=" AND ($3::date IS NULL OR (expense_date >= $3::date AND expense_date < ($3::date + interval '1 month')))";
   const [totals,months,categories]=await Promise.all([
    this.db.query<{total:number;draft:number;pending:number;approved:number;
-    returned:number;rejected:number;claimedMinor:string;approvedMinor:string;pendingMinor:string;rejectedMinor:string}>(
+    returned:number;rejected:number;claimedMinor:string;approvedMinor:string;pendingMinor:string;rejectedMinor:string;payableMinor:string}>(
     "SELECT COUNT(*)::int AS total,"+
     "COUNT(*) FILTER (WHERE status='DRAFT')::int AS draft,"+
     "COUNT(*) FILTER (WHERE status='SUBMITTED')::int AS pending,"+
@@ -627,7 +627,8 @@ export class FinanceExpenseClaimService{
     "COUNT(*) FILTER (WHERE status='REJECTED')::int AS rejected,"+
     "COALESCE(SUM(amount_minor),0)::text AS \"claimedMinor\","+
     "COALESCE(SUM(amount_minor) FILTER (WHERE status='APPROVED'),0)::text "+
-    "AS \"approvedMinor\",COALESCE(SUM(amount_minor) FILTER (WHERE status='SUBMITTED'),0)::text AS \"pendingMinor\",COALESCE(SUM(amount_minor) FILTER (WHERE status='REJECTED'),0)::text AS \"rejectedMinor\" FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2)"+dateScope,
+    "AS \"approvedMinor\",COALESCE(SUM(amount_minor) FILTER (WHERE status='SUBMITTED'),0)::text AS \"pendingMinor\",COALESCE(SUM(amount_minor) FILTER (WHERE status='REJECTED'),0)::text AS \"rejectedMinor\", "+
+    "COALESCE(SUM(amount_minor) FILTER (WHERE status='APPROVED' AND EXISTS(SELECT 1 FROM expense_claim_voucher_link l JOIN finance_voucher v ON v.id=l.voucher_id AND v.root_realm_id=l.root_realm_id AND v.status='POSTED' WHERE l.root_realm_id=expense_claim.root_realm_id AND l.claim_id=expense_claim.id AND l.link_kind='PAYABLE' AND NOT EXISTS(SELECT 1 FROM finance_manual_journal_reversal rev WHERE rev.root_realm_id=l.root_realm_id AND rev.original_journal_id=l.ledger_journal_id)) AND NOT EXISTS(SELECT 1 FROM expense_claim_voucher_link l JOIN finance_voucher v ON v.id=l.voucher_id AND v.root_realm_id=l.root_realm_id AND v.status='POSTED' JOIN finance_voucher_payment_verification p ON p.voucher_id=v.id AND p.root_realm_id=v.root_realm_id AND p.status='VERIFIED' WHERE l.root_realm_id=expense_claim.root_realm_id AND l.claim_id=expense_claim.id AND l.link_kind='PAYOUT' AND p.voucher_revision=v.version AND v.expense_claim_id=expense_claim.id AND v.expense_claim_version=expense_claim.version AND NOT EXISTS(SELECT 1 FROM finance_manual_journal_reversal rev WHERE rev.root_realm_id=l.root_realm_id AND rev.original_journal_id=l.ledger_journal_id))),0)::text AS \"payableMinor\" FROM expense_claim WHERE root_realm_id=$1 AND ($2::text='ALL' OR source_kind=$2)"+dateScope,
     [actor.realmId,source,period]),
    this.db.query<{month:string;count:number;amountMinor:string}>(
     "SELECT to_char(date_trunc('month',created_at),'YYYY-MM') AS month,"+
