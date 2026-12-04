@@ -11,6 +11,7 @@ import {financeNativeStyles as s,NativeFinanceAction as Action,NativeFinanceCard
  formatFinanceMoney as money,minorToRupees} from "./finance-native-source-kit";
 type OwnerPanel={title:string;fields:{label:string;value:string}[];failed?:boolean;note?:string};
 const metric=(raw:unknown,key:string)=>{if(!raw||typeof raw!=="object"||!("cards" in raw)||!raw.cards||typeof raw.cards!=="object")throw Error("Source unavailable");const value=(raw.cards as Record<string,unknown>)[key];if(typeof value==="number"&&Number.isSafeInteger(value)&&value>=0)return String(value);if(typeof value==="string"&&/^-?\d+$/.test(value))return value;throw Error("Source unavailable");};
+import {dashboardMonths,dashboardTransactionAmount,isMinor,type FinanceDashboardTransaction} from "../../../../../packages/api-contracts/src/finance-dashboard-preview";
 import {payrollDashboardPanel} from "../../../../../packages/api-contracts/src/finance-payroll-preview";
 type Trend={month:string;incomeMinor:string;expenseMinor:string;cashInMinor:string;cashOutMinor:string};
 function readTrends(raw:unknown):Trend[]{
@@ -26,7 +27,7 @@ type Ledger={accountName?:string;accountCode?:string;account?:string;category?:s
  invoiceNumber?:string;invoiceDate?:string;dueDate?:string;
  counterpartyName?:string;status?:string;totalMinor?:string;verifiedMinor?:string;
  outstandingMinor?:string};
-type Year={ref:string;name:string};type Account={ref:string;code:string;name:string;kind:string};
+type Year={ref:string;name:string;startOn?:string;endOn?:string};type Account={ref:string;code:string;name:string;kind:string};
 type Bank={accountRef:string;name:string;code:string};
 type Branch={branchRef:string;name:string;code:string;version:number};
 type BankLine={journalRef:string;financialYearRef:string;postingDate:string;description:string;amountMinor:string};
@@ -67,7 +68,8 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const [trends,setTrends]=useState<Trend[]|null>(null);
  const [trendIssue,setTrendIssue]=useState(false);
  const [ownerPanels,setOwnerPanels]=useState<OwnerPanel[]>([]);
- const [recent,setRecent]=useState<Ledger[]|null>(null),[recentIssue,setRecentIssue]=useState(false);
+ const [recent,setRecent]=useState<FinanceDashboardTransaction[]|null>(null),[recentIssue,setRecentIssue]=useState(false);
+ const [expenseBreakdown,setExpenseBreakdown]=useState<{label:string;amountMinor:string}[]|null>(null);
  const loadGeneration=useRef(0);
  const [trial,setTrial]=useState<{totalDebitMinor:string;totalCreditMinor:string;balanced:boolean}|null>(null);
  const [banks,setBanks]=useState<Bank[]>([]);
@@ -90,7 +92,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const load=useCallback(async()=>{
   if(!optionsReady)return;
   const generation=++loadGeneration.current,current=()=>generation===loadGeneration.current;
-  setBusy(true);setError("");setLedgerTotals(null);setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setRecent(null);setRecentIssue(false);setRows([]);setDetailIndex(null);
+  setBusy(true);setError("");setLedgerTotals(null);setSummary(null);setTrends(null);setTrendIssue(false);setOwnerPanels([]);setExpenseBreakdown(null);setRecent(null);setRecentIssue(false);setRows([]);setDetailIndex(null);
   try{
    if(view!=="reconciliation"&&!allBranches&&!branch)throw Error("DENIED");
    if(view==="reconciliation"){
@@ -104,15 +106,15 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     const query=new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(from?{from}:{}),...(to?{to}:{}),...(projectRef?{projectRef}:{}),...(paymentMode?{paymentMode}:{})}).toString();
     const summaryTask=(async()=>{const value=await request<typeof summary>(token,"/api/finance-accounting/reports/summary?"+query);if(current()){setSummary(value);setRows([]);setNext(null);}})();
     const ownerTasks:{title:string;path:string;fields:[string,string,boolean][]}[]=[];
-    if(showVoucher)ownerTasks.push({title:"Voucher approvals",path:"/api/finance-accounting/vouchers/dashboard",fields:[["Pending review","pending",false],["Payment requested","paymentRequested",false]]});
+    if(showVoucher)ownerTasks.push({title:"Voucher approvals",path:"/api/finance-accounting/vouchers/dashboard",fields:[["Pending review","pending",false],["Payment requested","paymentRequested",false],["Due payments","duePaymentMinor",true]]});
     if(showInvoice)ownerTasks.push({title:"Invoice approvals",path:"/api/finance-accounting/invoices/dashboard",fields:[["Pending review","pending",false],["Partially paid","partiallyPaid",false]]});
     if(showBudget)ownerTasks.push({title:"Project & Budget Utilization",path:"/api/finance-accounting/budgets/dashboard?"+new URLSearchParams({...(year?{yearRef:year}:{}),...(branch?{branchRef:branch}:{}),...(projectRef?{projectRef}:{})}),fields:[["Approved ceiling","totalCeilingMinor",true],["Utilized","utilizedMinor",true],["Outstanding commitments","committedOutstandingMinor",true],["Pending review","submitted",false]]});
     const ownerReads:Promise<OwnerPanel>[]=ownerTasks.map(async (t):Promise<OwnerPanel>=>{try{const raw=await request<unknown>(token,t.path);return {title:t.title,fields:t.fields.map(([label,key,isMoney])=>({label,value:isMoney?money(metric(raw,key)):metric(raw,key)}))};}catch(e){if(current()&&e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();return {title:t.title,fields:[],failed:true};}});
     if(showPayroll)ownerReads.push((async():Promise<OwnerPanel>=>{try{return payrollDashboardPanel(await request<unknown>(token,"/api/v1/payroll/runs/dashboard?"+new URLSearchParams(branch?{branchRef:branch}:{})),money);}catch(e){if(current()&&e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();return {title:"Payroll summary",fields:[],failed:true};}})());
     const owners=Promise.all(ownerReads).then(p=>{if(current())setOwnerPanels(p);});
     await Promise.all([summaryTask,owners,
-     (async()=>{try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+query);const months=readTrends(raw);if(current())setTrends(months);}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}})(),
-     (async()=>{try{const raw=await request<{lines:Ledger[]}>(token,"/api/finance-accounting/reports/recent-ledger?"+query);if(!Array.isArray(raw.lines))throw Error("UNKNOWN");if(current())setRecent(raw.lines.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}})()
+     (async()=>{try{const raw=await request<unknown>(token,"/api/finance-accounting/reports/dashboard-trends?"+query);const months=readTrends(raw);if(current()){setTrends(months);const v=raw as {expenseGroups?:{label:string;amountMinor:string}[]};if(Array.isArray(v.expenseGroups))setExpenseBreakdown(v.expenseGroups.filter(x=>typeof x.label==="string"&&isMinor(x.amountMinor)));}}catch(e){if(current()){setTrendIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}})(),
+     (async()=>{try{const raw=await request<{transactions:FinanceDashboardTransaction[]}>(token,"/api/finance-accounting/reports/dashboard-transactions?"+query);if(!Array.isArray(raw.transactions)||raw.transactions.some(x=>![x.incomeMinor,x.expenseMinor,x.debitMinor,x.creditMinor].every(isMinor)))throw Error("UNKNOWN");if(current())setRecent(raw.transactions.slice(0,10));}catch(e){if(current()){setRecentIssue(true);if(e instanceof Error&&e.message==="SESSION_EXPIRED")onExpired();}}})()
     ]);
    }else{
     if(view==="trial-balance"&&!year){setRows([]);setTrial(null);
@@ -149,7 +151,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    const opts=await request<{years:Year[];accounts:Account[];branches:Branch[];projects?:{ref:string;label:string;branchRef:string|null}[];allBranches:boolean}>(token,
     "/api/finance-accounting/reports/options");
    if(alive){setYears(opts.years);setAccounts(opts.accounts);setBranches(opts.branches);setProjects(opts.projects??[]);
-     setAllBranches(opts.allBranches===true);setOptionsReady(true);
+     setAllBranches(opts.allBranches===true);const today=new Date(Date.now()+19800000).toISOString().slice(0,10);const matching=opts.years.filter(y=>y.startOn&&y.endOn&&y.startOn<=today&&today<=y.endOn);if(matching.length===1){setYear(matching[0].ref);setFrom(matching[0].startOn??"");setTo(matching[0].endOn??"");}setOptionsReady(true);
      if(opts.allBranches!==true)setBranch(current=>opts.branches.some(x=>x.branchRef===current)?current:(opts.branches[0]?.branchRef??""));
     }
   }catch(e){if(alive)problemView(e);}})();return()=>{alive=false;};
@@ -391,9 +393,10 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     <Action label="Export financial summary (CSV)" secondary disabled={busy}
      onPress={()=>void exportFull()}/>
    </Card>}
-   {view==="summary"&&summary&&<Card title="Monthly posted trends">{trendIssue?<Text style={s.alert}>Trend unavailable. Refresh the report.</Text>:!trends?<Text style={s.muted}>Loading trends…</Text>:!trends.length?<Text style={s.muted}>No posted transactions in this selection.</Text>:trends.map(m=><View key={m.month} style={s.card}><Text style={s.heading}>{m.month}</Text><Text style={s.text}>Income {money(m.incomeMinor)} · Expenses {money(m.expenseMinor)}</Text><Text style={s.text}>Cash/bank debits {money(m.cashInMinor)} · Credits {money(m.cashOutMinor)}</Text></View>)}<Text style={s.muted}>Latest 12 active months. Cash and bank movements include internal transfers.</Text></Card>}
+   {view==="summary"&&summary&&<Card title="Monthly posted trends">{trendIssue?<Text style={s.alert}>Trend unavailable. Refresh the report.</Text>:!trends?<Text style={s.muted}>Loading trends…</Text>:!trends.length?<Text style={s.muted}>No posted transactions in this selection.</Text>:dashboardMonths(trends,from,to).map(m=><View key={m.month} style={s.card}><Text style={s.heading}>{m.month}</Text><Text style={s.text}>Income {money(m.incomeMinor)} · Expenses {money(m.expenseMinor)}</Text><Text style={s.text}>Cash/bank debits {money(m.cashInMinor)} · Credits {money(m.cashOutMinor)}</Text><Text style={s.text}>Net cash movement {money(m.netCashMinor)}</Text></View>)}<Text style={s.muted}>Latest 12 active months. Cash and bank movements include internal transfers.</Text></Card>}
    {view==="summary"&&summary&&ownerPanels.map(p=><Card key={p.title} title={p.title}>{p.failed?<Text style={s.alert}>Source unavailable.</Text>:p.fields.map(x=><View key={x.label} style={s.row}><Text style={s.muted}>{x.label}</Text><Text style={s.heading}>{x.value}</Text></View>)}<Text style={s.muted}>{p.note??(p.title.includes("Budget")?"Selected year, branch and project; budget authorizations are not cash.":"Current permitted module backlog, independent of date filters.")}</Text></Card>)}
-   {view==="summary"&&summary&&<Card title="Recent Posted Transactions">{recentIssue?<Text style={s.alert}>Recent ledger entries are unavailable.</Text>:recent===null?<Text style={s.muted}>Loading recent entries…</Text>:!recent.length?<Text style={s.muted}>No posted entries in this selection.</Text>:recent.map((x,i)=><View key={i} style={s.card}><Text style={s.heading}>{x.accountName}</Text><Text style={s.muted}>{x.postingDate} · {x.description}</Text><Text style={s.text}>Debit {money(x.debitMinor)} · Credit {money(x.creditMinor)}</Text></View>)}<Action label="View ledger" secondary onPress={()=>{setView("general-ledger");setOffset(0);}}/></Card>}
+   {view==="summary"&&summary&&<Card title="Expense Summary (Period)">{expenseBreakdown===null?<Text style={s.muted}>Expense breakdown unavailable.</Text>:expenseBreakdown.length?expenseBreakdown.map((x,i)=><View key={x.label+i} style={s.row}><Text style={s.muted}>{x.label}</Text><Text style={s.heading}>{money(x.amountMinor)}</Text></View>):<Text style={s.muted}>No expenses in this selection.</Text>}<Text style={s.heading}>Total {money(summary.expenseMinor)}</Text></Card>}
+   {view==="summary"&&summary&&<Card title="Recent Posted Transactions">{recentIssue?<Text style={s.alert}>Recent ledger entries are unavailable.</Text>:recent===null?<Text style={s.muted}>Loading recent entries…</Text>:!recent.length?<Text style={s.muted}>No posted entries in this selection.</Text>:recent.map(x=>{const a=dashboardTransactionAmount(x);return <View key={x.journalRef} style={s.card}><Text style={s.heading}>{x.voucherNumber??x.postingKind} · {a.type}</Text><Text style={s.muted}>{x.postingDate} · {x.description}</Text><Text style={s.text}>{a.amountMinor===null?"Debit "+money(x.debitMinor)+" · Credit "+money(x.creditMinor):money(a.amountMinor)}</Text><Text style={s.muted}>Project: {x.projectLabel??"—"} · {x.paymentMode==="BANK_STATEMENT"?"Verified bank":x.paymentMode==="CASH_RECEIPT"?"Verified cash":"Mode unavailable"}</Text></View>;})}<Action label="View ledger" secondary onPress={()=>{setView("general-ledger");setOffset(0);}}/></Card>}
    {view==="trial-balance"&&trial&&<Card title="Original balanced trial">
     <Text style={s.text}>Total debits: {money(trial.totalDebitMinor)}</Text>
     <Text style={s.text}>Total credits: {money(trial.totalCreditMinor)}</Text>
