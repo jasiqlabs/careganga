@@ -1,11 +1,12 @@
 import {cookies} from "next/headers";
 import {redirect} from "next/navigation";
 import {FoundationAdminNav} from "../../../../../shared/foundation-admin-nav";
+import {FinanceVoucherDetailPage} from "../../../../../features/finance-accounting/finance-voucher-detail-page";
 import {FinanceVoucherDraftWorkspace} from "../../../../../features/finance-accounting/finance-voucher-draft-workspace";
 import {UnavailablePage} from "../../../../../shared/unavailable-page";
 import {AccessDeniedView} from "../../../../../shared/access-denied-view";
 
-export async function VoucherPageContent({initialCreate=false}:{initialCreate?:boolean}){
+export async function VoucherPageContent({initialCreate=false,voucherRef}:{initialCreate?:boolean;voucherRef?:string}){
  const token=(await cookies()).get("cg_staff_session")?.value;
  if(!token)redirect("/admin/login");
  const backend=process.env.BACKEND_URL;
@@ -30,12 +31,12 @@ export async function VoucherPageContent({initialCreate=false}:{initialCreate?:b
   if(!actions.includes("finance.vouchers.view"))
    return <AccessDeniedView reason="Your current role cannot view Finance voucher drafts. Ask an Administrator for voucher access if needed." />;
   if(initialCreate&&!actions.includes("finance.vouchers.manage"))return <AccessDeniedView reason="Your current role cannot create Finance voucher drafts." />;
-  const options=await fetch(new URL("/api/finance-accounting/vouchers/options",backend),{
+  const options=await fetch(new URL(voucherRef?"/api/finance-accounting/vouchers/drafts/"+encodeURIComponent(voucherRef):"/api/finance-accounting/vouchers/options",backend),{
    headers,cache:"no-store",signal:AbortSignal.timeout(9000)});
   if(!options.ok)throw Error("Voucher options unavailable");
   const data:unknown=await options.json();
-  if(!data||typeof data!=="object"||!("years" in data)||!("branches" in data)||
-    !Array.isArray(data.years)||!Array.isArray(data.branches))
+  if(!data||typeof data!=="object"||(!voucherRef&&(!("years" in data)||!("branches" in data)||
+    !Array.isArray(data.years)||!Array.isArray(data.branches))))
    throw Error("Voucher options could not be verified");
   return <div className="shell">
    <FoundationAdminNav initialActions={Array.from(actions)} active="financeVouchers" displayName={profile.displayName}
@@ -54,7 +55,7 @@ export async function VoucherPageContent({initialCreate=false}:{initialCreate?:b
     canViewFinance={actions.includes("finance.accounts.view")}
     canViewVouchers={true}/>
    <main className="workspace">
-    <FinanceVoucherDraftWorkspace years={data.years} branches={data.branches}
+    {voucherRef?<FinanceVoucherDetailPage raw={data}/>:<FinanceVoucherDraftWorkspace years={(data as Parameters<typeof FinanceVoucherDraftWorkspace>[0]).years} branches={(data as Parameters<typeof FinanceVoucherDraftWorkspace>[0]).branches}
       initialOptions={data as unknown as Parameters<typeof FinanceVoucherDraftWorkspace>[0]["initialOptions"]}
       initialCreate={initialCreate} dedicatedRoutes
       canManage={actions.includes("finance.vouchers.manage")}
@@ -62,7 +63,7 @@ export async function VoucherPageContent({initialCreate=false}:{initialCreate?:b
       canViewEvidence={actions.includes("documents.files.view")}
       canUploadEvidence={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")}
       canPost={actions.includes("finance.journals.post")}
-      canVerifyPayment={actions.includes("approvals.review")&&actions.includes("documents.files.view")}/>
+      canVerifyPayment={actions.includes("approvals.review")&&actions.includes("documents.files.view")}/> }
    </main>
   </div>;
  }catch(e){
