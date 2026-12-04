@@ -19,7 +19,7 @@ function readTrends(raw:unknown):Trend[]{
  return raw.months as Trend[];
 }
 type ViewKind="summary"|"general-ledger"|"trial-balance"|"day-book"|"cash-book"|"bank-book"|"receivables"|"reconciliation";
-type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string};
+type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly?:{month:string;debitMinor:string;creditMinor:string}[]};
 type Ledger={accountName?:string;accountCode?:string;account?:string;category?:string;
  code?:string;postingDate?:string;description?:string;postingKind?:string;
  debitMinor?:string;creditMinor?:string;netDebitMinor?:string;netCreditMinor?:string;
@@ -59,6 +59,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
  const [ledgerTotals,setLedgerTotals]=useState<LedgerTotals|null>(null);
  const [ledgerSearch,setLedgerSearch]=useState("");
  const [ledgerSide,setLedgerSide]=useState("");
+ const [ledgerCategory,setLedgerCategory]=useState("");
  const [rows,setRows]=useState<Ledger[]>([]);
  const [detailIndex,setDetailIndex]=useState<number|null>(null);
  const [summary,setSummary]=useState<{incomeMinor:string;expenseMinor:string;
@@ -122,7 +123,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     if(["general-ledger","cash-book","bank-book","day-book","receivables"].includes(view)&&account)params.set("accountRef",account);
     if(from&&view!=="trial-balance")params.set("from",from);
     if(to&&view!=="trial-balance")params.set("to",to);
-   if(view==="general-ledger"){if(ledgerSearch.trim())params.set("q",ledgerSearch.trim());if(ledgerSide)params.set("side",ledgerSide);}
+   if(view==="general-ledger"){if(ledgerSearch.trim())params.set("q",ledgerSearch.trim());if(ledgerSide)params.set("side",ledgerSide);if(ledgerCategory)params.set("category",ledgerCategory);}
    if(view==="general-ledger"){if(projectRef)params.set("projectRef",projectRef);if(paymentMode)params.set("paymentMode",paymentMode);}
     if(view!=="trial-balance")params.set("offset",String(offset));
     const response=await request<{lines?:Ledger[];accounts?:Ledger[];items?:Ledger[];
@@ -141,7 +142,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    }
   }catch(e){if(current()){problemView(e);setRows([]);}}
   finally{if(current())setBusy(false);}
- },[token,view,year,branch,account,from,to,ledgerSearch,ledgerSide,projectRef,paymentMode,offset,onExpired,optionsReady,allBranches,showVoucher,showInvoice,showBudget,showPayroll]);
+ },[token,view,year,branch,account,from,to,ledgerSearch,ledgerSide,ledgerCategory,projectRef,paymentMode,offset,onExpired,optionsReady,allBranches,showVoucher,showInvoice,showBudget,showPayroll]);
  useEffect(()=>{void load();return()=>{loadGeneration.current++;};},[load]);
  useEffect(()=>{let alive=true;void(async()=>{
   try{
@@ -302,7 +303,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
     params.set("accountRef",account);
    if(from&&view!=="trial-balance")params.set("from",from);
    if(to&&view!=="trial-balance")params.set("to",to);
-   if(view==="general-ledger"){if(ledgerSearch.trim())params.set("q",ledgerSearch.trim());if(ledgerSide)params.set("side",ledgerSide);}
+   if(view==="general-ledger"){if(ledgerSearch.trim())params.set("q",ledgerSearch.trim());if(ledgerSide)params.set("side",ledgerSide);if(ledgerCategory)params.set("category",ledgerCategory);}
    if(view==="summary"||view==="general-ledger"){if(projectRef)params.set("projectRef",projectRef);if(paymentMode)params.set("paymentMode",paymentMode);}
    const res=await identityRequest("/api/finance-accounting/reports/export/csv?"+params,{
     headers:{Authorization:"Bearer "+token},cache:"no-store"});
@@ -357,8 +358,9 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
    <Options label="Finance book" value={view} options={viewChoices}
     onChange={v=>{setView(v as ViewKind);setOffset(0);}}/>
    {view==="general-ledger"&&ledgerTotals&&<Card title="Ledger overview"><View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{[["Posted lines",ledgerTotals.lineCount],["Journals",ledgerTotals.journalCount],["Total debit",money(ledgerTotals.debitMinor)],["Total credit",money(ledgerTotals.creditMinor)],["Net debit movement",money((BigInt(ledgerTotals.debitMinor)-BigInt(ledgerTotals.creditMinor)).toString())],["Today (IST)",ledgerTotals.todayCount]].map(([label,value])=><View key={label} style={[s.card,{flexBasis:"46%",flexGrow:1,padding:10}]}><Text style={s.muted}>{label}</Text><Text style={s.heading}>{value}</Text></View>)}</View></Card>}
+   {view==="general-ledger"&&ledgerTotals&&<Card title="Monthly debit / credit trend">{Array.isArray(ledgerTotals.monthly)?ledgerTotals.monthly.length?ledgerTotals.monthly.map(m=><View key={m.month} style={s.card}><Text style={s.heading}>{m.month}</Text><Text style={s.text}>Debit {money(m.debitMinor)} · Credit {money(m.creditMinor)}</Text></View>):<Text style={s.muted}>No posted lines in this selection.</Text>:<Text style={s.muted}>Monthly breakdown unavailable.</Text>}</Card>}
    {view!=="reconciliation"&&<>
-    {view==="general-ledger"&&<><Field label="Search ledger" value={ledgerSearch} onChange={v=>{setLedgerSearch(v.slice(0,80));setOffset(0);}}/><Options label="Entry side" value={ledgerSide} options={[{ref:"",label:"All entries"},{ref:"DEBIT",label:"Debit"},{ref:"CREDIT",label:"Credit"}]} onChange={v=>{setLedgerSide(v);setOffset(0);}}/></>}
+    {view==="general-ledger"&&<><Field label="Search ledger" value={ledgerSearch} onChange={v=>{setLedgerSearch(v.slice(0,80));setOffset(0);}}/><Options label="Entry side" value={ledgerSide} options={[{ref:"",label:"All entries"},{ref:"DEBIT",label:"Debit"},{ref:"CREDIT",label:"Credit"}]} onChange={v=>{setLedgerSide(v);setOffset(0);}}/><Options label="Account category" value={ledgerCategory} options={[{ref:"",label:"All categories"},...["ASSET","LIABILITY","FUND","INCOME","EXPENSE"].map(ref=>({ref,label:ref[0]+ref.slice(1).toLowerCase()}))]} onChange={v=>{setLedgerCategory(v);setOffset(0);}}/></>}
     <Options label="Financial year" value={year}
      options={[{ref:"",label:"All years"},...years.map(y=>({ref:y.ref,label:y.name}))]}
      onChange={v=>{setYear(v);setOffset(0);}}/>
@@ -376,7 +378,7 @@ export function FinanceNativeReports({token,canReconcile,canUploadStatement,canR
      <Field label="Date to (YYYY-MM-DD)" value={to} onChange={setTo}/>
     </>}
    </>}
-   {view!=="reconciliation"&&<Action label="Reset filters" secondary disabled={busy} onPress={()=>{setYear("");setAccount("");setBranch(allBranches?"":branches[0]?.branchRef??"");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setProjectRef("");setPaymentMode("");setOffset(0);}}/>}
+   {view!=="reconciliation"&&<Action label="Reset filters" secondary disabled={busy} onPress={()=>{setYear("");setAccount("");setBranch(allBranches?"":branches[0]?.branchRef??"");setFrom("");setTo("");setLedgerSearch("");setLedgerSide("");setLedgerCategory("");setProjectRef("");setPaymentMode("");setOffset(0);}}/>}
    <Action label="Refresh original financial source" secondary onPress={()=>void load()}/>
    {view==="summary"&&summary&&<Card title="Posted finance dashboard">
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{([["Posted income",summary.incomeMinor],["Posted expenses",summary.expenseMinor],
