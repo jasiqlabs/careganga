@@ -127,9 +127,9 @@ export function NativePartnerPublicOffers({token,mode,centerRef,onExpired}:Props
    "Approve public partner services"}</Text>
   <Text style={styles.note}>Indicative names and prices only. No ERP, inventory,
    prescriptions, billing or guaranteed Foundation discount.</Text>
-  {!centerRef&&centers.map(c=>button(c.centerName??c.name??"Verified center",
+  {!centerRef&&centers.map(c=><View key={c.centerRef}>{button(c.centerName??c.name??"Verified center",
    ()=>{setCenter(c.centerRef);original.current=null;},
-   uncertain,center===c.centerRef))}
+   uncertain,center===c.centerRef)}</View>)}
   {!!error&&<Text accessibilityRole="alert" style={styles.note}>{error}</Text>}
   {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.note}>{notice}</Text>}
   {!!center&&button("Refresh current original offers",()=>{
@@ -140,9 +140,9 @@ export function NativePartnerPublicOffers({token,mode,centerRef,onExpired}:Props
   })}
   {mode==="partner"&&!!center&&!uncertain&&<View style={styles.block}>
    <Text style={styles.heading}>Propose indicative public service information</Text>
-   {(["PHARMACY","NURSING","OT"] as Kind[]).map(x=>button(
+   {(["PHARMACY","NURSING","OT"] as Kind[]).map(x=><View key={x}>{button(
     x==="OT"?"Procedure / OT":x,()=>{setKind(x);original.current=null;},
-    busy,kind===x))}
+    busy,kind===x)}</View>)}
    <Text style={styles.note}>Medicine or service name</Text>
    <TextInput accessibilityLabel="Partner service name" style={styles.input}
     maxLength={120} value={name} onChangeText={v=>changed(setName,v)}/>
