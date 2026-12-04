@@ -4,8 +4,8 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {FinanceVoucherSubmissionTools,type VoucherWorkflowRow} from "./finance-voucher-submission-tools";
 import {FinanceVoucherPaymentTools} from "./finance-voucher-payment-tools";
-import {FinanceVoucherDashboard} from "./finance-voucher-dashboard";
-import {voucherPreview} from "../../../../../packages/api-contracts/src/finance-preview";
+import {FinanceVoucherDashboard,type VoucherDashboardTotals} from "./finance-voucher-dashboard";
+import {voucherPreview,voucherAmountWords} from "../../../../../packages/api-contracts/src/finance-preview";
 
 type Year={yearRef:string;name:string;startOn:string;endOn:string;status:string};
 type Branch={branchRef:string;name:string;code:string;version:number};
@@ -64,6 +64,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
  const [search,setSearch]=useState("");
  const listGeneration=useRef(0);
  const [dashboardRevision,setDashboardRevision]=useState(0);
+ const [totals,setTotals]=useState<VoucherDashboardTotals|null>(null);
+ const [exporting,setExporting]=useState(false);
+ const [selectedRows,setSelectedRows]=useState<string[]>([]);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
@@ -113,12 +116,12 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
    if(!raw||typeof raw!=="object"||!("vouchers" in raw)||!Array.isArray(raw.vouchers)||
      !("nextOffset" in raw)||!(raw.nextOffset===null||typeof raw.nextOffset==="number"))
     throw Error("Voucher records could not be verified. Refresh and try again.");
-   if(generation===listGeneration.current){setData(raw.vouchers as Voucher[]);setNextOffset(raw.nextOffset);}
+   if(generation===listGeneration.current){setData(raw.vouchers as Voucher[]);setNextOffset(raw.nextOffset);setSelectedRows([]);}
   }catch(e){if(generation===listGeneration.current){setData([]);setNextOffset(null);setError(e instanceof Error?e.message:
    "Cannot load voucher drafts. Check your connection and retry.");}}
   finally{if(generation===listGeneration.current)setLoading(false);}
  },[offset,statusFilter,typeFilter,search,registerFilters]);
- useEffect(()=>{if(!editing&&!initialCreate)void refresh();return()=>{listGeneration.current++;};},[refresh,editing,initialCreate]);
+ useEffect(()=>{if(!editing&&!initialCreate&&!submitNext)void refresh();return()=>{listGeneration.current++;};},[refresh,editing,initialCreate,submitNext]);
  useEffect(()=>{
   if(!editing)return;
   let live=true;const controller=new AbortController();
@@ -270,6 +273,8 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
   if(form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)){setNotice("Choose a currently available project or clear it.");return;}
   const invalid=items.some(l=>!/^([1-9][0-9]{0,5}|1000000)$/.test(l.quantity));
   if(invalid){setNotice("Enter each item's whole-unit quantity between 1 and 1,000,000.");return;}
+  if(preview.total===null){setNotice("Enter valid item quantities, rates, tax and charges.");return;}
+  if(!accounts.some(a=>a.accountRef===form.debitAccountRef&&(!a.branchRef||a.branchRef===form.branchRef))){setNotice("Select a currently permitted debit or expense account.");return;}
   if(["PAYMENT","CONTRA"].includes(form.type)&&!form.paymentAccountRef){
    setNotice("Select an active cash or bank account for this payment voucher.");return;
   }
@@ -300,6 +305,27 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
    setNotice("The original voucher save cannot be confirmed. Check again before retrying.");
   }finally{setBusy(false);}
  }
+ async function exportRows(){
+  if(exporting||loading)return;setExporting(true);setNotice("");
+  try{
+   const rows:Voucher[]=[];let page=0;
+   if(selectedRows.length){rows.push(...data.filter(v=>selectedRows.includes(v.voucherRef)));}
+   else while(true){
+    const res=await fetch("/api/finance/vouchers/drafts?"+new URLSearchParams({offset:String(page),status:statusFilter,type:typeFilter,q:search,...registerFilters}),{cache:"no-store"});
+    if(!res.ok)throw Error(await failure(res));
+    const v=await res.json() as {vouchers:Voucher[];nextOffset:number|null};
+    if(!Array.isArray(v.vouchers))throw Error("Voucher export unavailable.");
+    rows.push(...v.vouchers);if(rows.length>2000)throw Error("Narrow your filters to export up to 2,000 vouchers.");
+    if(v.nextOffset===null)break;
+    if(typeof v.nextOffset!=="number"||!Number.isSafeInteger(v.nextOffset)||v.nextOffset<=page)throw Error("Voucher export page unavailable.");
+    page=v.nextOffset;
+   }
+   const csv=(v:unknown)=>{const s=String(v??"").replace(/[\r\n]/g," ").replace(/"/g,'""');return '"'+(/^\s*[=+\-@]/.test(s)?"'"+s:s)+'"';};
+   const lines=[["Voucher No.","Date","Type","Vendor / Payee","Expense Category","Project / Campaign","Amount (INR)","Status","Created By"],...rows.map(v=>[v.voucherNumber,v.postingDate,v.type,v.payeeName,v.expenseCategory,v.projectLabel,decimal(v.totalMinor),v.status,v.createdBy??v.preparedBy])].map(r=>r.map(csv).join(",")).join("\r\n");
+   const url=URL.createObjectURL(new Blob(["\uFEFF"+lines],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download="CareGanga-vouchers.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setSuccess("Voucher export downloaded.");
+  }catch(e){setNotice(e instanceof Error?e.message:"Voucher export could not be verified.");}finally{setExporting(false);}
+ }
+ const statusCounts:Record<string,number|undefined>={ALL:totals?.total,DRAFT:totals?.draft,SUBMITTED:totals?.pending,APPROVED:totals?.approvedOnly,RETURNED:totals?.returned,REJECTED:totals?.rejected,PAYMENT_REQUESTED:totals?.paymentRequested,PAID_VERIFIED:totals?.paidOnly,POSTED:totals?.posted};
  return <section className="cg-fin-manual cg-fin-voucher-workspace">
   {!editing&&saved&&submitNext&&<div className="cg-fin-card"><h2>Submit {saved.voucherNumber} for Approval</h2><p>Draft saved. Upload or select verified evidence to submit through the existing approval workflow.</p><FinanceVoucherSubmissionTools voucher={saved} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} onUpdated={()=>{setSubmitNext(false);setSaved(null);router.push("/admin/finance/vouchers");}}/><Link href="/admin/finance/vouchers">Back to vouchers</Link></div>}
   {initialCreate&&!editing&&!submitNext&&<div className="cg-fin-card"><h2>Voucher draft saved</h2><p role="status">{success}</p>{saved&&<Link href={"/admin/finance/vouchers/"+encodeURIComponent(saved.voucherRef)}>View voucher</Link>} <Link href="/admin/finance/vouchers">Back to vouchers</Link></div>}
@@ -310,16 +336,17 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
     <button type="button" disabled={loading} onClick={()=>{setDashboardRevision(n=>n+1);void refresh();}}>Refresh</button>
     {canManage&&(dedicatedRoutes?<Link className="primary cg-fin-create-link" href="/admin/finance/vouchers/new">+ Create New Voucher</Link>:<button className="primary" onClick={start} type="button">+ Create New Voucher</button>)}
    </div></div>
-  <FinanceVoucherDashboard refreshKey={dashboardRevision} onRefresh={()=>{setDashboardRevision(n=>n+1);void refresh();}}/>
+  <FinanceVoucherDashboard onTotals={setTotals} refreshKey={dashboardRevision} onRefresh={()=>{setDashboardRevision(n=>n+1);void refresh();}}/>
   <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setSearch(searchInput.trim());}}>
-   <label className="cg-fin-field">Search vouchers<input type="search" maxLength={80} value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="Voucher number, payee or purpose"/></label>
-   <label className="cg-fin-field">Voucher type<select value={typeFilter} onChange={e=>{setOffset(0);setTypeFilter(e.target.value);}}>{["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(v=><option key={v} value={v}>{v==="ALL"?"All types":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>
    <label className="cg-fin-field">Branch<select value={registerFilters.branchRef} onChange={e=>filterRegister("branchRef",e.target.value)}><option value="">All permitted branches</option>{branches.map(b=><option key={b.branchRef} value={b.branchRef}>{b.name}</option>)}</select></label>
-   <label className="cg-fin-field">Project / Program<select value={registerFilters.projectRef} onChange={e=>filterRegister("projectRef",e.target.value)}><option value="">All projects</option>{projects.filter(p=>!registerFilters.branchRef||p.branchRef===registerFilters.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
+   <label className="cg-fin-field">Project / Campaign<select value={registerFilters.projectRef} onChange={e=>filterRegister("projectRef",e.target.value)}><option value="">All projects</option>{projects.filter(p=>!registerFilters.branchRef||p.branchRef===registerFilters.branchRef).map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
    <label className="cg-fin-field">Expense category<select value={registerFilters.groupRef} onChange={e=>filterRegister("groupRef",e.target.value)}><option value="">All categories</option>{expenseGroups.map(g=><option key={g.ref} value={g.ref}>{g.label}</option>)}</select></label>{projectError&&<p role="alert">{projectError}</p>}
+   <label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{Object.keys(statusCounts).map(v=><option key={v} value={v}>{v==="ALL"?"All statuses":v.replaceAll("_"," ").toLowerCase()}</option>)}</select></label>
+   <label className="cg-fin-field">Search vouchers<input type="search" maxLength={80} value={searchInput} onChange={e=>setSearchInput(e.target.value)} placeholder="Search by voucher, vendor, remarks"/></label>
    <div className="cg-fin-toolbar-actions"><button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setSearchInput("");setSearch("");setStatusFilter("ALL");setTypeFilter("ALL");setRegisterFilters({branchRef:"",projectRef:"",groupRef:""});}}>Reset</button></div>
   </form>
-  <div className="cg-fin-toolbar-actions" role="group" aria-label="Voucher status filters">{[["ALL","All vouchers"],["DRAFT","Draft"],["SUBMITTED","Pending approval"],["APPROVED","Approved"],["RETURNED","Returned"],["REJECTED","Rejected"],["PAYMENT_REQUESTED","Payment requested"],["PAID_VERIFIED","Payment verified"],["POSTED","Posted"]].map(([value,label])=><button type="button" key={value} aria-pressed={statusFilter===value} className={statusFilter===value?"primary":undefined} onClick={()=>{setOffset(0);setStatusFilter(value);}}>{label}</button>)}</div>
+  <details className="cg-voucher-additional-filter"><summary>Additional filters</summary><label className="cg-fin-field">Voucher type<select value={typeFilter} onChange={e=>{setOffset(0);setTypeFilter(e.target.value);}}>{["ALL","PAYMENT","EXPENSE","CONTRA","GENERAL"].map(v=><option key={v} value={v}>{v==="ALL"?"All types":v==="GENERAL"?"Journal":v}</option>)}</select></label></details>
+  <div className="cg-fin-toolbar-actions" role="group" aria-label="Voucher status filters">{[["ALL","All vouchers"],["DRAFT","Draft"],["SUBMITTED","Pending approval"],["APPROVED","Approved"],["RETURNED","Returned"],["REJECTED","Rejected"],["PAYMENT_REQUESTED","Payment requested"],["PAID_VERIFIED","Payment verified"],["POSTED","Posted"]].map(([value,label])=><button type="button" key={value} aria-pressed={statusFilter===value} className={statusFilter===value?"primary":undefined} onClick={()=>{setOffset(0);setStatusFilter(value);}}>{label}{statusCounts[value]!==undefined?" ("+statusCounts[value]+")":""}</button>)}<button className="cg-voucher-export" type="button" disabled={exporting||loading} onClick={()=>void exportRows()}>{exporting?"Exporting…":selectedRows.length?"Export selected ("+selectedRows.length+")":"Export"}</button></div>
   {success&&<p role="status" className="cg-fin-success">{success}</p>}
   {(error||(!editing&&notice))&&<div className="cg-fin-notice" role="alert">
    <p>{error||notice}</p><button type="button" onClick={()=>void refresh()}>Retry</button></div>}
@@ -327,9 +354,9 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
   {loading&&<p role="status" className="cg-fin-empty cg-module-loading">Loading real voucher drafts…</p>}
   {!loading&&!error&&<div className="cg-fin-table-wrap">
    <table className="cg-fin-table"><thead><tr>
-    <th>#</th><th>Voucher No.</th><th>Date</th><th>Type</th><th>Vendor / Payee</th>
+    <th><input aria-label="Select displayed vouchers" type="checkbox" checked={data.length>0&&data.every(v=>selectedRows.includes(v.voucherRef))} onChange={e=>setSelectedRows(e.target.checked?data.map(v=>v.voucherRef):[])}/></th><th>#</th><th>Voucher No.</th><th>Date</th><th>Type</th><th>Vendor / Payee</th>
     <th>Expense Category</th><th>Project / Campaign</th><th>Amount (₹)</th><th>Status</th><th>Created By</th>{(canManage||canVerifyPayment||canPost)&&<th>Action</th>}</tr></thead>
-    <tbody>{data.map((v,i)=><tr key={v.voucherRef}><td>{offset+i+1}</td>
+    <tbody>{data.map((v,i)=><tr key={v.voucherRef}><td><input type="checkbox" aria-label={"Select "+v.voucherNumber} checked={selectedRows.includes(v.voucherRef)} onChange={e=>setSelectedRows(old=>e.target.checked?[...old,v.voucherRef]:old.filter(x=>x!==v.voucherRef))}/></td><td>{offset+i+1}</td>
      <td>{dedicatedRoutes?<Link prefetch={false} href={"/admin/finance/vouchers/"+encodeURIComponent(v.voucherRef)}>{v.voucherNumber}</Link>:<strong>{v.voucherNumber}</strong>}</td><td>{v.postingDate}</td><td>{v.type==="GENERAL"?"Journal":v.type}</td><td title={v.purpose}>{v.payeeName}</td><td>{v.expenseCategory??"—"}</td><td>{v.projectLabel??"—"}</td>
      <td className="cg-fin-money">{money(v.totalMinor)}</td>
      <td><span className="cg-fin-status">{v.status==="DRAFT"?"Draft — not posted":
@@ -355,13 +382,14 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
     </tr>)}</tbody>
    </table>{!data.length&&<p className="cg-fin-empty">No vouchers match the selected filters.
     {canManage&&statusFilter==="ALL"&&typeFilter==="ALL"&&!search?" Choose Create New Voucher to start.":""}</p>}
-   <div className="cg-fin-paging"><span>{data.length} vouchers displayed</span>
+   <div className="cg-fin-paging"><span>{data.length?"Showing "+(offset+1)+" to "+(offset+data.length):"Showing 0 to 0"}{totals&&statusFilter==="ALL"&&typeFilter==="ALL"&&!search&&!Object.values(registerFilters).some(Boolean)?" of "+totals.total+" entries":" entries"}</span>
     <button type="button" disabled={offset===0||loading}
       onClick={()=>setOffset(v=>Math.max(0,v-40))}>Previous</button>
     <button type="button" disabled={nextOffset===null||loading}
       onClick={()=>setOffset(nextOffset??0)}>Next</button>
    </div>
   </div>}
+  {totals&&<div className="cg-voucher-footer-totals">{[["Total Amount (All Vouchers)",money(totals.totalMinor)],["Pending Amount",money(totals.pendingMinor)],["Approved Amount",money(totals.approvedMinor)],["Verified Payment Amount",money(totals.paidMinor)],["Last Updated",totals.lastUpdated?new Date(totals.lastUpdated).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"—"]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>}
   </div>}
   {editing&&<section aria-labelledby="cg-fin-voucher-title" className="cg-fin-reference-editor cg-voucher-full-editor">
     <div className="cg-fin-drawer-header"><div><p>Finance Management / Voucher</p>
@@ -479,10 +507,10 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
        value={form.purpose} onChange={e=>field("purpose",e.target.value)}/></label>
      </section>
      <section className="cg-fin-editor-group cg-fin-editor-items cg-fin-item-register"><div className="cg-fin-item-heading"><h3>Item Details</h3>{items.length<40&&<button className="primary" type="button" onClick={()=>setItems(v=>[...v,item()])}>+ Add item</button>}</div>
-     <div className="cg-voucher-item-table"><table><thead><tr><th>#</th><th>Description *</th><th>Qty</th><th>Unit</th><th>Rate (₹)</th><th>Amount (₹)</th><th>Action</th></tr></thead><tbody>{items.map((it,index)=><tr key={index}><td>{index+1}</td><td><input aria-label={"Item "+(index+1)+" description"} placeholder="Item description" required minLength={2} maxLength={180} value={it.description} onChange={e=>updateItem(index,"description",e.target.value)}/></td><td><input aria-label={"Item "+(index+1)+" quantity"} required inputMode="numeric" maxLength={7} value={it.quantity} onChange={e=>updateItem(index,"quantity",e.target.value)}/></td><td><input aria-label={"Item "+(index+1)+" unit"} maxLength={30} value={it.unit} onChange={e=>updateItem(index,"unit",e.target.value)} placeholder="Pcs"/></td><td><input aria-label={"Item "+(index+1)+" rate"} required inputMode="decimal" maxLength={16} value={it.unitRate} onChange={e=>updateItem(index,"unitRate",e.target.value)} placeholder="0.00"/></td><td>{preview.lines[index]===null?"—":money(String(preview.lines[index]))}</td><td><button type="button" aria-label={"Remove item "+(index+1)} disabled={items.length===1} onClick={()=>setItems(v=>v.filter((_,i)=>i!==index))}>×</button></td></tr>)}</tbody></table></div></section>
+     <datalist id="cg-voucher-unit-options">{["Pcs","Nos","Kg","Litre","Hours","Days","Set","Box"].map(v=><option key={v} value={v}/>)}</datalist><div className="cg-voucher-item-table"><table><thead><tr><th>#</th><th>Description *</th><th>Qty</th><th>Unit</th><th>Rate (₹)</th><th>Amount (₹)</th><th>Action</th></tr></thead><tbody>{items.map((it,index)=><tr key={index}><td>{index+1}</td><td><input aria-label={"Item "+(index+1)+" description"} placeholder="Item description" required minLength={2} maxLength={180} value={it.description} onChange={e=>updateItem(index,"description",e.target.value)}/></td><td><input aria-label={"Item "+(index+1)+" quantity"} required inputMode="numeric" maxLength={7} value={it.quantity} onChange={e=>updateItem(index,"quantity",e.target.value)}/></td><td><input aria-label={"Item "+(index+1)+" unit"} maxLength={30} value={it.unit} onChange={e=>updateItem(index,"unit",e.target.value)} placeholder="Pcs" list="cg-voucher-unit-options"/></td><td><input aria-label={"Item "+(index+1)+" rate"} required inputMode="decimal" maxLength={16} value={it.unitRate} onChange={e=>updateItem(index,"unitRate",e.target.value)} placeholder="0.00"/></td><td>{preview.lines[index]===null?"—":money(String(preview.lines[index]))}</td><td><button type="button" aria-label={"Remove item "+(index+1)} disabled={items.length===1} onClick={()=>setItems(v=>v.filter((_,i)=>i!==index))}>×</button></td></tr>)}</tbody></table></div></section>
      <section className="cg-fin-editor-group cg-fin-editor-summary"><h3>Amount Summary</h3>
      <div className="cg-fin-journal-amounts">
-      <label className="cg-fin-field">Tax percentage (optional)<input maxLength={6} value={form.taxPercent} onChange={e=>field("taxPercent",e.target.value)}/></label>
+      <label className="cg-fin-field">Tax (GST %)<input aria-label="Tax percentage" inputMode="decimal" list="cg-voucher-tax-options" maxLength={6} value={form.taxPercent} onChange={e=>field("taxPercent",e.target.value)} placeholder="0"/></label><datalist id="cg-voucher-tax-options">{["0","5","12","18","28"].map(v=><option key={v} value={v}/>)}</datalist>
       <label className="cg-fin-field">Tax amount (₹)
        <input value={form.taxPercent?(preview.taxMinor===null?"":decimal(String(preview.taxMinor))):form.tax} disabled={!!form.taxPercent} maxLength={16} inputMode="decimal"
         onChange={e=>field("tax",e.target.value)}/></label>
@@ -490,7 +518,7 @@ export function FinanceVoucherDraftWorkspace({years,branches,initialOptions,init
        <input value={form.charges} maxLength={16} inputMode="decimal"
         onChange={e=>field("charges",e.target.value)}/></label>
      </div>
-     <section className="cg-fin-card" aria-label="Calculated amount summary"><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><p>Preview only. Finance recalculates the final amount when saving.</p></section></section>
+     <section className="cg-fin-card" aria-label="Calculated amount summary"><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total amount",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Enter valid amounts":money(String(value))}</dd></div>)}</dl><label className="cg-fin-field">Amount in Words<textarea readOnly rows={2} value={voucherAmountWords(preview.total??(items.every(i=>!i.description&&!i.unitRate) ?0n:null))}/></label><small className="cg-fin-help">Preview only. Finance recalculates the final amount when saving.</small></section></section>
      <section className="cg-fin-editor-group cg-fin-editor-remarks"><h3>Remarks</h3><label className="cg-fin-field">Remarks (optional)<textarea rows={2} placeholder="Enter additional remarks here…" maxLength={500} value={form.remarks} onChange={e=>field("remarks",e.target.value)}/></label></section>
      <div className="cg-fin-form-actions cg-voucher-editor-actions"><button type="button" onClick={leaveEditor}>Cancel</button><button type="submit" className="cg-voucher-save">{busy?"Saving…":"Save as Draft"}</button><button className="primary" type="submit" data-submit-intent="review" disabled={!canViewEvidence}>Submit for Approval</button></div>
      </fieldset><p className="cg-fin-help">Submission requires verified evidence and protected reviewer approval. Saving does not post or release money.</p>
