@@ -307,7 +307,7 @@ export class FinanceVoucherDraftService{
   if(safe.branch)await this.branches.financeActiveBranch(client,actor,safe.branch,
    safe.branchVersion??0,"finance.vouchers.manage");
   else await this.branches.requireFinanceRootScope(client,actor,"finance.vouchers.manage");
-  const projectLabel=safe.projectRef?(await assertFinanceProject(client,actor,safe.projectRef,safe.branch)).label:null;
+  const project=safe.projectRef?await assertFinanceProject(client,actor,safe.projectRef,safe.branch):null;
   if(safe.claimRef){
    await this.identity.assertCurrent(client,actor,"finance.claims.manage");
    if(!["EXPENSE","PAYMENT"].includes(safe.kind))
@@ -353,7 +353,7 @@ export class FinanceVoucherDraftService{
       found.rows[0].branch_id!==safe.branch))
     throw new ConflictException({code:"FINANCE_VOUCHER_PAYMENT_ACCOUNT_UNAVAILABLE",field:"paymentAccountRef"});
   }
-  return projectLabel;
+  return project;
  }
  private async commitDraft(client:PoolClient,actor:VerifiedFoundationActor,
   key:string,safe:SafeDraft,reference:string|null,expectedVersion:number|null){
@@ -367,7 +367,8 @@ export class FinanceVoucherDraftService{
     voucherNumber:existing.rows[0].voucher_number,
     version:existing.rows[0].version,confirmed:true as const,replayed:true};
   }
-  const projectLabel=await this.inspect(client,actor,safe);
+  const project=await this.inspect(client,actor,safe);
+  const projectLabel=project?.label??null;
   const preparedByEmployee=await currentVoucherEmployee(client,actor);
   let voucherRef:string,voucherNumber:string,version:number;
   if(reference){
@@ -416,7 +417,7 @@ export class FinanceVoucherDraftService{
   const header={financialYearRef:safe.year,branchRef:safe.branch,type:safe.kind,paymentAccountRef:safe.paymentAccount,
     debitAccountRef:safe.debitAccount,creditAccountRef:safe.creditAccount,
     expenseClaimRef:safe.claimRef,expenseClaimVersion:safe.claimVersion,
-    ...(safe.projectRef?{projectRef:safe.projectRef,projectLabel}:{}),
+    ...(safe.projectRef?{projectRef:safe.projectRef,projectLabel,projectCode:project?.code}:{}),
     postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose,...(safe.details?{details:safe.details}:{}),...(preparedByEmployee?{preparedByEmployee}:{})};
   await client.query(`
     INSERT INTO finance_voucher_draft_revision(root_realm_id,voucher_id,version,
