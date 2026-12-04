@@ -248,7 +248,7 @@ export class FinanceAccountsService{
     [actor.realmId,year,scope.all,scope.branchRefs]),
    this.db.query<{kind:string;label:string;balanceMinor:string}>(`
     WITH scoped AS (
-     SELECT a.account_kind,g.name AS group_name,g.category,
+     SELECT a.account_kind,g.name AS group_name,g.category,j.posting_date,l.debit_minor,l.credit_minor,
        CASE WHEN a.normal_side='DEBIT' THEN l.debit_minor-l.credit_minor ELSE l.credit_minor-l.debit_minor END AS amount
      FROM journal_line l JOIN journal j ON j.id=l.journal_id AND j.root_realm_id=l.root_realm_id
      JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
@@ -257,12 +257,25 @@ export class FinanceAccountsService{
        AND ($2::uuid IS NULL OR j.financial_year_id=$2)
        AND ($3::boolean OR l.branch_id=ANY($4::uuid[]))
        AND ($5::uuid IS NULL OR l.branch_id=$5)
+    ), recent_months AS (
+     SELECT date_trunc('month',posting_date)::date AS month FROM scoped GROUP BY 1 ORDER BY 1 DESC LIMIT 12
+    ), monthly AS (
+     SELECT to_char(m.month,'YYYY-MM') AS month,
+       COALESCE(SUM(s.credit_minor-s.debit_minor) FILTER(WHERE s.category='INCOME'),0)::text AS income,
+       COALESCE(SUM(s.debit_minor-s.credit_minor) FILTER(WHERE s.category='EXPENSE'),0)::text AS expense,
+       COALESCE(SUM(s.debit_minor) FILTER(WHERE s.account_kind IN('BANK','CASH')),0)::text AS cash_debit,
+       COALESCE(SUM(s.credit_minor) FILTER(WHERE s.account_kind IN('BANK','CASH')),0)::text AS cash_credit
+     FROM recent_months m JOIN scoped s ON date_trunc('month',s.posting_date)::date=m.month GROUP BY m.month
     ), expense_heads AS (
      SELECT 'EXPENSE_HEAD' AS kind,group_name AS label,SUM(amount)::text AS "balanceMinor"
      FROM scoped WHERE category='EXPENSE' GROUP BY group_name ORDER BY ABS(SUM(amount)) DESC,group_name LIMIT 8
     )
     SELECT * FROM expense_heads UNION ALL
     SELECT 'ACCOUNT_KIND',account_kind,SUM(amount)::text FROM scoped GROUP BY account_kind
+    UNION ALL SELECT 'MONTHLY_INCOME',month,income FROM monthly
+    UNION ALL SELECT 'MONTHLY_EXPENSE',month,expense FROM monthly
+    UNION ALL SELECT 'MONTHLY_CASH_DEBIT',month,cash_debit FROM monthly
+    UNION ALL SELECT 'MONTHLY_CASH_CREDIT',month,cash_credit FROM monthly
     `,[actor.realmId,year,scope.all,scope.branchRefs,branch])
   ]);
   const hasMore=accounts.rows.length>50;
