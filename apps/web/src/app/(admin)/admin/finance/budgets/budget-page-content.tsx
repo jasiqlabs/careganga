@@ -52,7 +52,7 @@ export async function BudgetPageContent({projectRef,create=false,budgetRef}:{pro
     canViewVouchers={actions.includes("finance.vouchers.view")}
     canViewClaims={actions.includes("finance.claims.view")}
     canViewBudgets={true}/>
-   <main className="workspace"><FinanceBudgetWorkspace key={budgetRef??(create?"create:"+String(initialProjectRef??""):(initialProjectRef??"default"))} canManage={canManage} initialProjectRef={canManage?initialProjectRef:undefined} initialCreate={create} initialRef={budgetRef} dedicatedRoutes/></main>
+   <main className="workspace"><FinanceBudgetWorkspace key={budgetRef??(create?"create:"+String(initialProjectRef??""):(initialProjectRef??"default"))} canManage={canManage} canRecordExpense={actions.includes("finance.claims.create")} initialProjectRef={canManage?initialProjectRef:undefined} initialCreate={create} initialRef={budgetRef} dedicatedRoutes/></main>
   </div>;
  }catch(e){
   if(e&&typeof e==="object"&&"digest" in e&&typeof e.digest==="string"&&
