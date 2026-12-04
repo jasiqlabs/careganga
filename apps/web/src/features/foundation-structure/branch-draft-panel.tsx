@@ -284,6 +284,7 @@ export function BranchDraftPanel({
     }
   }
 
+  function locationStage():Record<string,unknown>{return {geographyRef:geographyRef||null,postalAddress:address,pinCode:pin,latitude:latitude.trim()?Number(latitude):null,longitude:longitude.trim()?Number(longitude):null};}
   function currentStage(): Record<string, unknown> {
     if (step === 1) {
       return {
@@ -296,15 +297,7 @@ export function BranchDraftPanel({
         logoFiles: stageLogos
       };
     }
-    if (step === 2) {
-      return {
-        geographyRef: geographyRef || null,
-        postalAddress: address,
-        pinCode: pin,
-        latitude: latitude.trim() ? Number(latitude) : null,
-        longitude: longitude.trim() ? Number(longitude) : null
-      };
-    }
+    if (step === 2) return locationStage();
     if (step === 3) return { registrationFiles };
     if (step === 4) return { agreementFiles, photoFiles: documentPhotos };
     if (step === 5) return { managerRef: manager || null };
@@ -332,9 +325,9 @@ export function BranchDraftPanel({
   async function handleSaveStep(advanceToNext=false){
     if(!editable||pending||busy)return null;
     if(!selected&&step!==1){setError("Save basic information first.");return null;}
-    if(step===2&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setError("Enter valid coordinates.");return null;}
+    if((step===1||step===2)&&((latitude.trim()!==""&&(!Number.isFinite(Number(latitude))||Math.abs(Number(latitude))>90))||(longitude.trim()!==""&&(!Number.isFinite(Number(longitude))||Math.abs(Number(longitude))>180)))){setError("Enter valid coordinates.");return null;}
     const requestKey=fresh(),action=selected?"BRANCH_DRAFT_SAVE":"BRANCH_DRAFT_CREATE";
-    return performDraft({action,requestKey,path:selected?"/branches/drafts/"+encodeURIComponent(selected.recordRef):"/branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:currentStage()},nextStep:advanceToNext?Math.min(7,step+1):step});
+    return performDraft({action,requestKey,path:selected?"/branches/drafts/"+encodeURIComponent(selected.recordRef):"/branches/drafts",method:selected?"PATCH":"POST",body:{requestKey,...(selected?{expectedVersion:selected.version,step}:{}),stage:currentStage(),...(step===1?{locationStage:locationStage()}:{})},nextStep:advanceToNext?Math.min(7,step+1):step});
   }
   async function checkOriginal(){
     if(!pending||busy)return;
@@ -384,6 +377,32 @@ export function BranchDraftPanel({
 
   const activeStepMeta = WIZARD_STEPS.find((s) => s.id === step) || WIZARD_STEPS[0];
 
+  const locationFields=<div className="cg-branch-location-fields"><div className="cg-form-grid-2"><div className="cg-field-group"><label className="cg-field-label">State</label><CustomDropdown options={areas.filter(a=>a.level==="STATE").map(a=>({value:a.areaRef,label:a.name}))} value={effectiveState} placeholder="Select state" onChange={v=>{setSelectedState(v);setSelectedDistrict("");setGeographyRef("");}}/></div><div className="cg-field-group"><label className="cg-field-label">District</label><CustomDropdown options={areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===effectiveState).map(a=>({value:a.areaRef,label:a.name}))} value={effectiveDistrict} placeholder="Select district" onChange={v=>{setSelectedDistrict(v);setGeographyRef("");}}/></div></div>
+                <div className="cg-field-group"><label className="cg-field-label">Eligible Foundation Block</label><CustomDropdown options={blocks.map(a=>({value:a.areaRef,label:[a.name,ancestor(a.areaRef,"DISTRICT")?.name,ancestor(a.areaRef,"STATE")?.name].filter(Boolean).join(", ")}))} value={geographyRef} placeholder="Choose active block" onChange={setGeographyRef}/></div>
+                <div className="cg-field-group"><label className="cg-field-label">Full address</label><textarea className="cg-form-textarea" value={address} onChange={e=>setAddress(e.target.value)}/></div><div className="cg-field-group"><label className="cg-field-label">PIN code</label><input className="cg-form-input no-icon" value={pin} maxLength={6} onChange={e=>setPin(e.target.value)}/></div>
+                <div className="cg-field-group"><label className="cg-field-label">GPS / Map Location</label><button type="button" className="cg-btn-map-pick" disabled={busy||!editable} onClick={captureLocation}><MapPin size={14}/> Use device location</button><p>Confirm the coordinates below, or enter the branch coordinates manually.</p></div>
+                <div className="cg-form-grid-2">
+                  <div className="cg-field-group">
+                    <label className="cg-field-label">Latitude</label>
+                    <input
+                      type="text"
+                      className="cg-form-input no-icon"
+                      placeholder="23.3441"
+                      value={latitude}
+                      onChange={(e) => setLatitude(e.target.value)}
+                    />
+                  </div>
+                  <div className="cg-field-group">
+                    <label className="cg-field-label">Longitude</label>
+                    <input
+                      type="text"
+                      className="cg-form-input no-icon"
+                      placeholder="85.3096"
+                      value={longitude}
+                      onChange={(e) => setLongitude(e.target.value)}
+                    />
+                  </div>
+                </div></div>;
   return (
     <div className="cg-wizard-page">
       {/* Subtitle matching Image 1 */}
@@ -533,6 +552,7 @@ export function BranchDraftPanel({
                   </div>
                 </div>
 
+                <section className="cg-branch-basic-location"><h3>Location & Address</h3><p className="cg-field-helper">Saved with Basic Information; confirm the location in the next stage.</p>{locationFields}</section>
                 <div className="cg-field-group"><label className="cg-field-label">Branch photo / logo</label>{selected&&editable?<><BranchEvidenceUploader registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_PHOTO" disabled={busy||!!pending} onVerified={ref=>setStagePhotos(old=>old.includes(ref)?old:[...old,ref])}/><BranchEvidenceUploader registrationRef={selected.recordRef} draftVersion={selected.version} classification="BRANCH_LOGO" disabled={busy||!!pending} onVerified={ref=>setStageLogos(old=>old.includes(ref)?old:[...old,ref])}/></>:<p>Save the basic information as a draft first to attach private images.</p>}<p>Verified attachments selected: {stagePhotos.length+stageLogos.length}</p></div>
               </>
             )}
@@ -543,32 +563,8 @@ export function BranchDraftPanel({
                 <p style={{ fontSize: "0.875rem", color: "#475569" }}>
                   Confirm administrative Block / Subdivision geography and contact details for real-time field operations.
                 </p>
-                <div className="cg-form-grid-2"><div className="cg-field-group"><label className="cg-field-label">State</label><CustomDropdown options={areas.filter(a=>a.level==="STATE").map(a=>({value:a.areaRef,label:a.name}))} value={effectiveState} placeholder="Select state" onChange={v=>{setSelectedState(v);setSelectedDistrict("");setGeographyRef("");}}/></div><div className="cg-field-group"><label className="cg-field-label">District</label><CustomDropdown options={areas.filter(a=>a.level==="DISTRICT"&&a.parentRef===effectiveState).map(a=>({value:a.areaRef,label:a.name}))} value={effectiveDistrict} placeholder="Select district" onChange={v=>{setSelectedDistrict(v);setGeographyRef("");}}/></div></div>
-                <div className="cg-field-group"><label className="cg-field-label">Eligible Foundation Block</label><CustomDropdown options={blocks.map(a=>({value:a.areaRef,label:[a.name,ancestor(a.areaRef,"DISTRICT")?.name,ancestor(a.areaRef,"STATE")?.name].filter(Boolean).join(", ")}))} value={geographyRef} placeholder="Choose active block" onChange={setGeographyRef}/></div>
-                <div className="cg-field-group"><label className="cg-field-label">Full address</label><textarea className="cg-form-textarea" value={address} onChange={e=>setAddress(e.target.value)}/></div><div className="cg-field-group"><label className="cg-field-label">PIN code</label><input className="cg-form-input no-icon" value={pin} maxLength={6} onChange={e=>setPin(e.target.value)}/></div>
-                <div className="cg-field-group"><label className="cg-field-label">GPS / Map Location</label><button type="button" className="cg-btn-map-pick" disabled={busy||!editable} onClick={captureLocation}><MapPin size={14}/> Use device location</button><p>Confirm the coordinates below, or enter the branch coordinates manually.</p></div>
-                <div className="cg-form-grid-2">
-                  <div className="cg-field-group">
-                    <label className="cg-field-label">Latitude</label>
-                    <input
-                      type="text"
-                      className="cg-form-input no-icon"
-                      placeholder="23.3441"
-                      value={latitude}
-                      onChange={(e) => setLatitude(e.target.value)}
-                    />
-                  </div>
-                  <div className="cg-field-group">
-                    <label className="cg-field-label">Longitude</label>
-                    <input
-                      type="text"
-                      className="cg-form-input no-icon"
-                      placeholder="85.3096"
-                      value={longitude}
-                      onChange={(e) => setLongitude(e.target.value)}
-                    />
-                  </div>
-                </div>
+                {locationFields}
+
               </div>
             )}
 
