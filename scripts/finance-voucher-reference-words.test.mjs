@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {voucherAmountWords,voucherPreview} from "../packages/api-contracts/src/finance-preview.ts";
+test("zero and single rupee",()=>{assert.equal(voucherAmountWords(0n),"Zero Only");assert.equal(voucherAmountWords(100n),"One Rupee Only");});
+test("paise and singular paisa",()=>{assert.equal(voucherAmountWords(101n),"One Rupee and One Paisa Only");assert.equal(voucherAmountWords(125n),"One Rupee and Twenty Five Paise Only");});
+test("Indian grouping",()=>{assert.equal(voucherAmountWords(123456789n),"Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven Rupees and Eighty Nine Paise Only");assert.equal(voucherAmountWords(1000000000n),"One Crore Rupees Only");});
+test("reject invalid and excessive amounts",()=>{for(const v of [null,-1n,100000000000000n])assert.equal(voucherAmountWords(v),"Amount unavailable");});
+test("exact percentage tax preview and amount words",()=>{const p=voucherPreview([{quantity:"2",unitRate:"10.01"}],"0","0.25","18");assert.equal(p.gross,2002n);assert.equal(p.taxMinor,360n);assert.equal(p.total,2387n);assert.equal(voucherAmountWords(p.total),"Twenty Three Rupees and Eighty Seven Paise Only");});
+test("maximum whole-unit quantity and invalid quantity",()=>{assert.equal(voucherPreview([{quantity:"1000000",unitRate:"0.01"}],"0","0").total,1000000n);assert.equal(voucherPreview([{quantity:"1000001",unitRate:"0.01"}],"0","0").total,null);});
+test("invalid or blank amount never becomes a valid voucher",()=>{assert.equal(voucherPreview([{quantity:"1",unitRate:""}],"0","0").total,null);assert.equal(voucherPreview([{quantity:"1",unitRate:"0"}],"0","0").total,null);});
