@@ -11,7 +11,8 @@ function readTrends(raw:unknown):Trend[]{
 }
 type Year={ref:string;name:string};
 type Account={ref:string;name:string;code:string;kind:string};
-type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string};
+type LedgerMonthly={month:string;debitMinor:string;creditMinor:string};
+type LedgerTotals={lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string;monthly?:LedgerMonthly[]};
 type Ledger={journalRef?:string;lineRef?:string;accountName:string;accountCode:string;category:string;postingDate:string;
  description:string;postingKind:string;debitMinor:string;creditMinor:string};
 type Trial={accountName:string;code:string;category:string;netDebitMinor:string;netCreditMinor:string};
@@ -441,7 +442,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     <button type="button" disabled={next===null||busy} onClick={()=>setOffset(next??0)}>Next</button>
    </div>
   </div>}
-  {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-charts"><article className="cg-fin-voucher-chart"><h4>Debit vs Credit</h4><div className="cg-ledger-balance-bar" aria-label="Filtered debit and credit totals">{[["Debit",ledgerTotals.debitMinor],["Credit",ledgerTotals.creditMinor]].map(([label,value])=><div key={label}><span>{label}</span><strong>{format(value)}</strong><progress max={100} value={Number(BigInt(value)*10000n/(BigInt(ledgerTotals.debitMinor)+BigInt(ledgerTotals.creditMinor)||1n))/100}/></div>)}</div></article><article className="cg-fin-voucher-chart"><h4>Ledger Activity</h4><p>{ledgerTotals.journalCount} posted journals</p><p>{ledgerTotals.todayCount} posted lines today (IST)</p><p>{ledgerTotals.lineCount} matching lines</p></article><article className="cg-fin-voucher-chart"><h4>Quick Reports</h4><div className="cg-fin-toolbar-actions">{(["trial-balance","day-book","cash-book","bank-book"] as const).map(k=><button key={k} type="button" onClick={()=>{if(incomeOnly){window.location.assign("/admin/finance/reports?view=general-ledger");return;}setView(k);setOffset(0);}}>{k.replaceAll("-"," ")}</button>)}</div></article></div>}
+  {view==="general-ledger"&&ledgerTotals&&<div className="cg-fin-voucher-charts cg-ledger-analysis"><TrendPanel title="Monthly Trend" data={ledgerTotals.monthly??null} failed={!Array.isArray(ledgerTotals.monthly)} series={[["debitMinor","Debit","#2563eb"],["creditMinor","Credit","#16a34a"]]}/><article className="cg-fin-voucher-chart"><h4>Debit vs Credit</h4><div className="cg-ledger-balance-bar" aria-label="Filtered debit and credit totals">{[["Debit",ledgerTotals.debitMinor],["Credit",ledgerTotals.creditMinor]].map(([label,value])=><div key={label}><span>{label}</span><strong>{format(value)}</strong><progress max={100} value={Number(BigInt(value)*10000n/(BigInt(ledgerTotals.debitMinor)+BigInt(ledgerTotals.creditMinor)||1n))/100}/></div>)}</div></article><article className="cg-fin-voucher-chart"><h4>Ledger Activity</h4><p>{ledgerTotals.journalCount} posted journals</p><p>{ledgerTotals.todayCount} posted lines today (IST)</p><p>{ledgerTotals.lineCount} matching lines</p></article><article className="cg-fin-voucher-chart"><h4>Quick Reports</h4><div className="cg-fin-toolbar-actions">{(["trial-balance","day-book","cash-book","bank-book"] as const).map(k=><button key={k} type="button" onClick={()=>{if(incomeOnly){window.location.assign("/admin/finance/reports?view=general-ledger");return;}setView(k);setOffset(0);}}>{k.replaceAll("-"," ")}</button>)}</div></article></div>}
   {ledgerDetail&&view==="general-ledger"&&<div className="drawer-backdrop" role="presentation"><section className="role-drawer cg-fin-drawer" role="dialog" aria-modal="true" aria-label="Ledger entry details"><div className="cg-fin-drawer-header"><h2>Ledger Entry Details</h2><button type="button" aria-label="Close ledger details" onClick={()=>setLedgerDetail(null)}>×</button></div><dl>{[["Date",ledgerDetail.postingDate],["Account",ledgerDetail.accountCode+" · "+ledgerDetail.accountName],["Category",ledgerDetail.category],["Description",ledgerDetail.description],["Posting type",ledgerDetail.postingKind],["Debit",format(ledgerDetail.debitMinor)],["Credit",format(ledgerDetail.creditMinor)],["Status","Posted"]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p className="cg-fin-help">This posted journal line is immutable.</p></section></div>}
   {view==="reconciliation"&&<div className="cg-fin-card">
    <h3>Real Bank Statement Matching</h3>
@@ -544,7 +545,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
  </section>;
 }
 
-function TrendPanel({title,data,failed,series}:{title:string;data:Trend[]|null;failed:boolean;series:[keyof Omit<Trend,"month">,string,string][]}){
+function TrendPanel<T extends {month:string}>({title,data,failed,series}:{title:string;data:T[]|null;failed:boolean;series:[Exclude<Extract<keyof T,string>,"month">,string,string][]}){
  const values=(data??[]).flatMap(m=>series.map(([key])=>Number(m[key])));
  const min=Math.min(0,...values),max=Math.max(1,...values),span=max-min;
  const x=(i:number)=>44+i*244/Math.max(1,(data?.length??1)-1);
@@ -554,7 +555,7 @@ function TrendPanel({title,data,failed,series}:{title:string;data:Trend[]|null;f
  <svg viewBox="0 0 304 162" role="img" aria-label={title+" by month"} style={{width:"100%",height:"auto"}}>
  {[0,1,2,3].map(i=>{const v=max-span*i/3;return <g key={i}><line x1="44" x2="288" y1={y(v)} y2={y(v)} stroke="#e2e8f0"/><text x="40" y={y(v)+3} textAnchor="end" fontSize="8" fill="#64748b">{Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:1}).format(v/100)}</text></g>})}
  <line x1="44" x2="288" y1={y(0)} y2={y(0)} stroke="#94a3b8"/>
- {series.map(([key,label,color])=><g key={key}><polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" points={data.map((m,i)=>x(i)+","+y(Number(m[key]))).join(" ")}/>{data.map((m,i)=><circle key={m.month} cx={x(i)} cy={y(Number(m[key]))} r="2.8" fill={color}><title>{m.month+" "+label+": "+format(m[key])}</title></circle>)}</g>)}
+ {series.map(([key,label,color])=><g key={key}><polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" points={data.map((m,i)=>x(i)+","+y(Number(m[key]))).join(" ")}/>{data.map((m,i)=><circle key={m.month} cx={x(i)} cy={y(Number(m[key]))} r="2.8" fill={color}><title>{m.month+" "+label+": "+format(String(m[key]))}</title></circle>)}</g>)}
  {data.map((m,i)=>(i===0||i===data.length-1||i%Math.ceil(data.length/5)===0)&&<text key={m.month} x={x(i)} y="150" textAnchor="middle" fontSize="8" fill="#64748b">{m.month.slice(2)}</text>)}
- </svg><details><summary>View monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{series.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{data.map(m=><tr key={m.month}><td>{m.month}</td>{series.map(([key])=><td key={key}>{format(m[key])}</td>)}</tr>)}</tbody></table></details></>}</article>;
+ </svg><details><summary>View monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{series.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>{data.map(m=><tr key={m.month}><td>{m.month}</td>{series.map(([key])=><td key={key}>{format(String(m[key]))}</td>)}</tr>)}</tbody></table></details></>}</article>;
 }
