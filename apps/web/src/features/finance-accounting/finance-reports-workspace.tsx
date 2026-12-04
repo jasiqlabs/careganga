@@ -161,7 +161,7 @@ export function FinanceReportsWorkspace({canReconcile,canVerify,canUploadStateme
     await Promise.all([
      summaryTask,
      (async()=>{try{const tr=await fetch("/api/finance/reports/dashboard-trends?"+q,{cache:"no-store"});if(!tr.ok)throw Error("Unavailable");const months=readTrends(await tr.json());if(current())setTrends(months);}catch{if(current())setTrendIssue(true);}})(),
-     (async()=>{try{const r=await fetch("/api/finance/reports/general-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})(),
+     (async()=>{try{const r=await fetch("/api/finance/reports/recent-ledger?"+q,{cache:"no-store"});if(!r.ok)throw Error("Unavailable");const data=await r.json() as {lines?:Ledger[]};if(!Array.isArray(data.lines))throw Error("Unavailable");if(current())setRecent(data.lines.slice(0,10));}catch{if(current())setRecentIssue(true);}})(),
      owners
     ]);
    }else{
