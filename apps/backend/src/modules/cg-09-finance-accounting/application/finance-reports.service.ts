@@ -131,7 +131,8 @@ export class FinanceReportsService{
   return {years:years.rows,accounts:accounts.rows,branches,areas,projects:projects.rows,
    allBranches:scope.all};
  }
- async ledger(bearer:string,raw:Options,includeTotals=true){
+ async recentLedger(bearer:string,raw:Options){return this.ledger(bearer,{...raw,offset:"0"},false,10);}
+ async ledger(bearer:string,raw:Options,includeTotals=true,pageSize:10|50=50){
   const actor=await this.actor(bearer),v=this.filters(raw,true);
   const allowedAreaBranches=await this.verifyFilterScope(
    bearer,actor.realmId,v,v.areaRef);
@@ -151,12 +152,12 @@ export class FinanceReportsService{
   const rows=await this.db.query<{accountName:string;accountCode:string;category:string;postingDate:string;description:string;postingKind:string;debitMinor:string;creditMinor:string;normalSide:string;journalRef:string;lineRef:string}>(
    `SELECT a.name AS "accountName",a.code AS "accountCode",g.category,j.posting_date::text AS "postingDate",j.description,j.posting_kind AS "postingKind",
    l.debit_minor::text AS "debitMinor",l.credit_minor::text AS "creditMinor",a.normal_side AS "normalSide",j.id AS "journalRef",l.id AS "lineRef"
-   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT 51 OFFSET $12`,[...values,v.offset]);
+   ${scope} ORDER BY j.posting_date DESC,j.id DESC,l.id DESC LIMIT $13 OFFSET $12`,[...values,v.offset,pageSize+1]);
   const totals=includeTotals?await this.db.query<{lineCount:string;journalCount:string;debitMinor:string;creditMinor:string;todayCount:string}>(
    `SELECT count(*)::text AS "lineCount",count(DISTINCT j.id)::text AS "journalCount",
    coalesce(sum(l.debit_minor),0)::text AS "debitMinor",coalesce(sum(l.credit_minor),0)::text AS "creditMinor",
    count(*) FILTER (WHERE j.posting_date=(now() AT TIME ZONE 'Asia/Kolkata')::date)::text AS "todayCount" ${scope}`,values):null;
-  return {lines:rows.rows.slice(0,50),totals:totals?.rows[0]??null,nextOffset:rows.rows.length>50?v.offset+50:null,
+  return {lines:rows.rows.slice(0,pageSize),totals:totals?.rows[0]??null,nextOffset:rows.rows.length>pageSize?v.offset+pageSize:null,
    explanation:"All amounts are from immutable, posted journal lines. No inferred future sources."};
  }
  async trialBalance(bearer:string,yearInput:string,branchInput?:string){
