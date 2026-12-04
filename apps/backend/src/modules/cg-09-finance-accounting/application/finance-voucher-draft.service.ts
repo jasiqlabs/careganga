@@ -1,5 +1,6 @@
 import {BadRequestException,ConflictException,Inject,Injectable} from "@nestjs/common";
 import {createHash} from "node:crypto";
+import {currentVoucherEmployee} from "../../cg-10-human-resources/application/hr-voucher-creator-source";
 import {assertFinanceProject,financeProjectOptions} from "../../cg-05-projects-field-operations/application/project-finance-source";
 import type {Pool,PoolClient} from "pg";
 import {DATABASE} from "../../../core/infrastructure/database.module";
@@ -210,7 +211,8 @@ export class FinanceVoucherDraftService{
   const scope=await this.branches.financeReportScope(bearer,"finance.vouchers.view");
   const projects=await financeProjectOptions(this.db,actor.realmId,scope);
   const expenseGroups=await this.db.query<{ref:string;label:string}>(`SELECT id AS ref,name AS label FROM account_group WHERE root_realm_id=$1 AND category='EXPENSE' ORDER BY name,id LIMIT 100`,[actor.realmId]);
-  return {years:years.rows,branches,projects,expenseGroups:expenseGroups.rows};
+  const employee=await currentVoucherEmployee(this.db,actor);
+  return {years:years.rows,branches,projects,expenseGroups:expenseGroups.rows,employee};
  }
  async list(bearer:string,offsetInput?:string,statusInput="ALL",typeInput="ALL",queryInput="",filters:{branchRef?:string;projectRef?:string;groupRef?:string}={}){
   const actor=await this.actor(bearer,"finance.vouchers.view");
@@ -366,6 +368,7 @@ export class FinanceVoucherDraftService{
     version:existing.rows[0].version,confirmed:true as const,replayed:true};
   }
   const projectLabel=await this.inspect(client,actor,safe);
+  const preparedByEmployee=await currentVoucherEmployee(client,actor);
   let voucherRef:string,voucherNumber:string,version:number;
   if(reference){
    const old=await client.query<{id:string;voucher_number:string;version:number;
@@ -414,7 +417,7 @@ export class FinanceVoucherDraftService{
     debitAccountRef:safe.debitAccount,creditAccountRef:safe.creditAccount,
     expenseClaimRef:safe.claimRef,expenseClaimVersion:safe.claimVersion,
     ...(safe.projectRef?{projectRef:safe.projectRef,projectLabel}:{}),
-    postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose,...(safe.details?{details:safe.details}:{})};
+    postingDate:safe.date,payeeName:safe.payee,purpose:safe.purpose,...(safe.details?{details:safe.details}:{}),...(preparedByEmployee?{preparedByEmployee}:{})};
   await client.query(`
     INSERT INTO finance_voucher_draft_revision(root_realm_id,voucher_id,version,
      header_snapshot,line_snapshot,gross_minor,tax_minor,charges_minor,total_minor,
