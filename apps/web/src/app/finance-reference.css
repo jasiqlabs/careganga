@@ -193,3 +193,11 @@
 .cg-claim-editor-form > :is(p,button),.cg-claim-editor-form > label:has(textarea) {grid-column:1/-1}
 @media(max-width:1100px){.cg-reference-claims .cg-fin-voucher-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.cg-reference-claims .cg-claim-dashboard-charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.cg-voucher-detail-grid,.cg-claim-editor-form,.cg-reference-claims .cg-claim-dashboard-charts{grid-template-columns:minmax(0,1fr)}.cg-reference-claims .cg-fin-voucher-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Reference uses four analysis cards across wide Accounts and Ledger screens. */
+.shell > .workspace .cg-account-analysis,.shell > .workspace .cg-ledger-analysis {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.cg-account-analysis > .cg-fin-help {grid-column:1/-1}
+.cg-account-analysis > section,.cg-ledger-analysis > article {min-width:0;max-width:100%;overflow:auto}
+.cg-account-monthly-chart .cg-fin-chart-legend {display:flex;gap:9px;flex-wrap:wrap;font-size:11px}
+@media(max-width:1200px){.shell > .workspace .cg-account-analysis,.shell > .workspace .cg-ledger-analysis {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.shell > .workspace .cg-account-analysis,.shell > .workspace .cg-ledger-analysis {grid-template-columns:minmax(0,1fr)}}
