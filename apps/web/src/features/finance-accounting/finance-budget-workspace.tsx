@@ -243,7 +243,7 @@ export function FinanceBudgetWorkspace({canManage,initialProjectRef,initialCreat
   {editorOpen&&(canManage||selected)&&<section className="cg-fin-card cg-budget-editor">
    <div className="cg-fin-toolbar"><h3>{selected?selected.budgetNumber:"Create Budget"}</h3>
     {canManage&&<button type="button" disabled={busy||Boolean(pending)}
-     onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/budgets/new");else{setSelected(null);setForm(clean());setStage(0);setError("");}}}>
+     onClick={()=>{if(initialRef)router.push("/admin/finance/budgets/new");else{setSelected(null);setForm(clean());setStage(0);setError("");}}}>
      New budget</button>}</div>
    {canManage&&(!selected||["DRAFT","RETURNED"].includes(selected.status))&&<div className="cg-fin-toolbar-actions">
     {["Budget Information","Fund Allocation","Notes","Review & Submit"].map((name,i)=>
