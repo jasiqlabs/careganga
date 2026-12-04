@@ -138,6 +138,7 @@ export class FinanceReportsService{
   const {pageSize,...filters}=raw;
   if(pageSize!==undefined&&!["10","20","50"].includes(pageSize))throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"pageSize"});
   const limit=Number(pageSize??"10"),actor=await this.actor(bearer),v=this.filters(filters,false,true);
+  if(v.account)throw new BadRequestException({code:"FINANCE_REPORT_FILTER_INVALID",field:"accountRef"});
   const allowed=await this.verifyFilterScope(bearer,actor.realmId,v);
   const scope=`FROM journal j JOIN journal_line l ON l.journal_id=j.id AND l.root_realm_id=j.root_realm_id
    JOIN finance_account a ON a.id=l.account_id AND a.root_realm_id=l.root_realm_id
