@@ -201,3 +201,76 @@
 .cg-account-monthly-chart .cg-fin-chart-legend {display:flex;gap:9px;flex-wrap:wrap;font-size:11px}
 @media(max-width:1200px){.shell > .workspace .cg-account-analysis,.shell > .workspace .cg-ledger-analysis {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.shell > .workspace .cg-account-analysis,.shell > .workspace .cg-ledger-analysis {grid-template-columns:minmax(0,1fr)}}
+
+/* Voucher reference — scoped to this module, never changes the application shell. */
+.shell > .workspace .cg-fin-voucher-workspace {--voucher-border:#e4e5e8;--voucher-blue:#1859f5;color:#17233f;gap:14px;}
+.cg-fin-voucher-workspace .cg-fin-reference-register {background:#f3f3f1;padding:14px;border-radius:0;}
+.cg-fin-voucher-workspace .cg-fin-toolbar {padding:0 0 4px;border:0;}
+.cg-fin-voucher-workspace .cg-fin-toolbar h1 {font-size:23px;font-weight:750;margin:0 0 5px;color:#14254c;}
+.cg-fin-voucher-workspace .cg-fin-toolbar p {font-size:12px;color:#555;margin:0;}
+.cg-fin-voucher-workspace .cg-fin-create-link,.cg-fin-voucher-workspace .primary {background:var(--voucher-blue);color:white;border-radius:7px;}
+.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-tiles {grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;}
+.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-tile {border:1px solid var(--voucher-border);border-radius:14px;min-height:112px;padding:14px;align-items:flex-start;background:#fff;box-shadow:0 1px 3px #17233f09;}
+.cg-fin-voucher-workspace .cg-fin-tile-symbol {width:44px;height:44px;flex-shrink:0;border-radius:12px;font-size:21px;}
+.cg-fin-voucher-workspace .cg-fin-voucher-tile:nth-child(2) .cg-fin-tile-symbol{background:#fff3e4;color:#eb7737;}
+.cg-fin-voucher-workspace .cg-fin-voucher-tile:nth-child(3) .cg-fin-tile-symbol{background:#e8fbf0;color:#309565;}
+.cg-fin-voucher-workspace .cg-fin-voucher-tile:nth-child(4) .cg-fin-tile-symbol{background:#fff0f2;color:#e33950;}
+.cg-fin-voucher-workspace .cg-fin-voucher-tile:nth-child(5) .cg-fin-tile-symbol{background:#f3edff;color:#8047e9;}
+.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-charts {grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-chart {border-radius:14px;min-height:250px;padding:16px;border:1px solid var(--voucher-border);background:#fff;}
+.cg-fin-voucher-workspace .cg-fin-voucher-chart h4{font-size:15px;color:#222;}
+.cg-fin-voucher-workspace .cg-fin-reference-register > .cg-fin-filters{background:transparent;border:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(170px,1.4fr) auto;gap:10px;align-items:end;}
+.cg-fin-voucher-workspace .cg-fin-reference-register > [role=group]{border:1px solid var(--voucher-border);background:#fff;padding:9px 12px;margin-bottom:0;border-radius:12px 12px 0 0;gap:8px;flex-wrap:wrap;}
+.cg-fin-voucher-workspace .cg-fin-reference-register > [role=group] button{border:0;border-radius:0;background:transparent;color:#444;padding:10px 8px;font-size:11px;}
+.cg-fin-voucher-workspace .cg-fin-reference-register > [role=group] button[aria-pressed=true]{color:#1859f5;border-bottom:2px solid #1859f5;font-weight:700;}
+.shell > .workspace .cg-fin-voucher-workspace .cg-fin-table-wrap {border-radius:0 0 12px 12px;border:1px solid var(--voucher-border);}
+.cg-fin-voucher-workspace .cg-fin-table th{background:#f8f8f8;color:#222;font-weight:650;padding:12px 8px;}
+.cg-fin-voucher-workspace .cg-fin-table td{padding:10px 8px;}
+.cg-fin-voucher-workspace .cg-fin-empty{min-height:112px;display:grid;place-content:center;}
+.shell > .workspace .cg-fin-voucher-workspace .cg-voucher-full-form{display:block;background:transparent;border:0;}
+.cg-voucher-form-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;border:0;padding:0;margin:0;min-width:0;align-items:stretch;}
+.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-group{grid-column:span 4;display:flex;flex-direction:column;gap:9px;padding:15px;border-radius:14px;border:1px solid #e5e6e7;box-shadow:0 1px 2px #14254c08;background:#fff;}
+.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > :is(.cg-voucher-number,.cg-voucher-date){grid-column:span 3;}
+.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-voucher-type{grid-column:span 6;}
+.cg-voucher-form-grid .cg-fin-editor-group > h3{font-size:14px;font-weight:750;color:#1c2028;border:0;margin:0 0 3px;padding:0 0 5px;display:flex;align-items:center;gap:8px;}
+.cg-voucher-form-grid .cg-fin-editor-group > h3:before{content:"▤";display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#eff5ff;color:#1859f5;font-size:16px;}
+.cg-voucher-form-grid .cg-fin-field{display:grid;grid-template-columns:minmax(100px,42%) minmax(0,1fr);align-items:center;gap:8px;font-size:12px;line-height:1.4;color:#27272a;font-weight:500;margin:0;}
+.cg-voucher-form-grid div.cg-fin-field{display:flex;flex-direction:column;align-items:stretch;gap:5px;}
+.cg-voucher-form-grid .cg-fin-field:has(textarea){display:flex;flex-direction:column;align-items:stretch;}
+.cg-voucher-form-grid :is(input,select,textarea){width:100%;min-width:0;min-height:32px;border:1px solid #dedfe2;border-radius:5px;background:#fff;color:#202329;padding:6px 9px;font-size:12px;}
+.cg-voucher-form-grid input[readonly]{background:#f4f4f4;color:#333;}
+.cg-voucher-form-grid .cg-fin-help{font-size:10px;line-height:1.4;color:#68717c;margin:3px 0;}
+.cg-voucher-form-grid .cg-voucher-number-line{display:flex;align-items:center;gap:8px;}
+.cg-voucher-number-line small{white-space:nowrap;padding:4px 6px;background:#e9fbf2;color:#15805b;border:1px solid #b2ead5;border-radius:3px;font-size:10px;}
+.cg-voucher-type-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;}
+.cg-voucher-type-buttons button{font-size:12px;padding:8px 4px;border:1px solid #e1e3e6;border-radius:5px;background:#fff;color:#333;}
+.cg-voucher-type-buttons button[aria-pressed=true]{background:#1859f5;color:#fff;border-color:#1859f5;}
+.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-items{grid-column:span 8;min-height:245px;}
+.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-summary{grid-column:span 4;background:#f3fcf8;}
+.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-remarks{grid-column:span 8;}
+.cg-voucher-form-grid .cg-voucher-editor-actions{grid-column:span 4;display:flex;justify-content:flex-end;align-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;border:0;padding:8px;background:transparent;}
+.cg-voucher-editor-actions .cg-voucher-save{border:1px solid #f1b44a;background:#fff9ee;color:#bc591c;}
+.cg-voucher-item-table{overflow:auto;width:100%;}
+.cg-voucher-item-table table{border-collapse:collapse;width:100%;min-width:550px;font-size:12px;table-layout:fixed;}
+.cg-voucher-item-table th{font-size:11px;text-align:left;padding:9px 4px;border-bottom:1px solid #eee;}
+.cg-voucher-item-table td{padding:5px 3px;vertical-align:middle;}
+.cg-voucher-item-table th:nth-child(1){width:5%}.cg-voucher-item-table th:nth-child(2){width:35%}.cg-voucher-item-table th:nth-child(3){width:10%}.cg-voucher-item-table th:nth-child(4){width:12%}.cg-voucher-item-table th:nth-child(5){width:14%}.cg-voucher-item-table th:nth-child(6){width:16%}.cg-voucher-item-table th:nth-child(7){width:8%}
+.cg-voucher-item-table td:nth-child(6){text-align:right;font-weight:600;overflow-wrap:anywhere;}
+.cg-voucher-item-table td:last-child button{color:#c63854;padding:6px;border:0;background:transparent;}
+.cg-voucher-form-grid .cg-fin-editor-summary .cg-fin-journal-amounts{display:flex;flex-direction:column;gap:8px;}
+.cg-voucher-form-grid .cg-fin-editor-summary .cg-fin-card{border:0;padding:0;background:transparent;box-shadow:none;}
+.cg-voucher-form-grid .cg-fin-editor-summary dl div{padding:10px 0;border-bottom:1px solid #e5ebe7;}
+.cg-voucher-form-grid .cg-fin-editor-summary dl div:last-child{padding:12px 9px;background:#e3f9ed;color:#206f50;font-size:14px;}
+.cg-voucher-form-grid .cg-fin-editor-summary dl div:last-child dd{font-size:20px;}
+.cg-voucher-form-grid details summary{font-size:11px;color:#2750a6;cursor:pointer;}
+.cg-voucher-form-grid details[open]{display:grid;gap:8px;}
+.cg-voucher-full-editor > .cg-fin-drawer-header{border:0;background:transparent;margin-bottom:8px;}
+.cg-voucher-full-editor > .cg-fin-drawer-header h2{font-size:22px;color:#14254c;}
+.cg-voucher-full-editor > .cg-fin-drawer-header button{background:#e94343;color:white;border:0;border-radius:8px;}
+.cg-voucher-full-editor > .cg-fin-description{font-size:11px;border:0;padding:4px 0;background:transparent;}
+.cg-voucher-footer-totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid #e5e6e8;border-radius:12px;overflow:hidden;background:#fff;}
+.cg-voucher-footer-totals > div{padding:12px;border-right:1px solid #eee;min-width:0;}
+.cg-voucher-footer-totals small{display:block;font-size:11px;color:#555;}
+.cg-voucher-footer-totals strong{display:block;font-size:16px;overflow-wrap:anywhere;}
+@media(max-width:1100px){.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-tiles{grid-template-columns:repeat(3,minmax(0,1fr));}.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-charts{grid-template-columns:repeat(2,minmax(0,1fr));}.cg-fin-voucher-workspace .cg-fin-reference-register > .cg-fin-filters{grid-template-columns:repeat(3,minmax(0,1fr));}.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-group{grid-column:span 6;}.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > :is(.cg-voucher-number,.cg-voucher-date){grid-column:span 6;}.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-voucher-type{grid-column:span 12;}.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-items{grid-column:span 12;}.cg-voucher-form-grid .cg-voucher-editor-actions{grid-column:span 12;}}
+@media(max-width:700px){.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.shell > .workspace .cg-fin-voucher-workspace .cg-fin-voucher-charts,.cg-fin-voucher-workspace .cg-fin-reference-register > .cg-fin-filters{grid-template-columns:minmax(0,1fr);}.shell > .workspace .cg-voucher-full-form .cg-voucher-form-grid > .cg-fin-editor-group{grid-column:1/-1;}.cg-voucher-form-grid .cg-fin-field{grid-template-columns:1fr;}.cg-voucher-footer-totals{grid-template-columns:repeat(2,minmax(0,1fr));}.cg-voucher-type-buttons{grid-template-columns:repeat(2,minmax(0,1fr));}}
