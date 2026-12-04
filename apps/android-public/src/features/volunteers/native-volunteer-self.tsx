@@ -325,7 +325,7 @@ export function NativeVolunteerSelf({ onExit }: { onExit: () => void }) {
           const m = v.matches.length === 1 ? v.matches[0] : null;
           if (m) {
             setD(x =>
-              x.pin === d.pin && !x.state && !x.district
+              x.pin === d.pin
                 ? { ...x, state: m.stateRef, district: m.districtRef }
                 : x
             );

@@ -1,5 +1,5 @@
 import {Platform} from "react-native";
-const raw=process.env.EXPO_PUBLIC_API_URL;
+const raw=process.env.EXPO_PUBLIC_API_URL||(process.env.NODE_ENV!=="production"?"http://localhost:4000":"");
 export function memberEndpoint(path:string):string{
  if(!raw||!/^https?:\/\//.test(raw)||(process.env.NODE_ENV==="production"&&!raw.startsWith("https://")))
   throw new Error("Membership service is not configured.");
