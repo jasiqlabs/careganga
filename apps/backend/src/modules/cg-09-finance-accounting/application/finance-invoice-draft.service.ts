@@ -15,10 +15,10 @@ type Draft={info?:{
  invoiceDate:string;dueDate:string;category:string;purpose:string;
  counterpartyName:string;counterpartyAddress:string|null;replacesInvoiceRef?:string|null;inventoryReceiptRef?:string;inventoryReceiptNumber?:string;inventorySupplierRef?:string;inventorySupplierName?:string};
  items?:{rows:{description:string;quantity:number;unitRateMinor:string;
-  lineTotalMinor:string}[];grossMinor:string;taxMinor:string;chargesMinor:string;
+  lineTotalMinor:string;unit?:string;category?:string}[];grossMinor:string;taxMinor:string;chargesMinor:string;
   totalMinor:string};
  payment?:{receivableAccountRef:string;incomeAccountRef:string;
-  taxAccountRef:string|null;terms:string;notes:string|null}};
+  taxAccountRef:string|null;terms:string;notes:string|null;expectedPaymentMethod?:"BANK_TRANSFER"|"UPI"|"CASH"|"CHEQUE"|"OTHER"}};
 type Stored={id:string;root_realm_id:string;created_by:string;version:number;
  current_digest:string;invoice_number:string;status:string;draft_payload:Draft};
 type Previous={request_digest:string;invoice_id:string;source_version:number;result_status:string};
@@ -59,7 +59,7 @@ const valid=(body:unknown,keys:string[]):Record<string,unknown>=>{
   return reject("FINANCE_INVOICE_FORM_INVALID");
  return body as Record<string,unknown>;
 };
-function parseStage(stage:Stage,input:unknown):Draft[keyof Draft]{
+export function parseStage(stage:Stage,input:unknown):Draft[keyof Draft]{
  if(stage==="INFO"){
   const v=valid(input,["financialYearRef","branchRef","branchVersion",
    "invoiceDate","dueDate","category","purpose","counterpartyName","counterpartyAddress",
@@ -86,7 +86,7 @@ function parseStage(stage:Stage,input:unknown):Draft[keyof Draft]{
    return reject("FINANCE_INVOICE_ITEMS_INVALID","rows");
   let gross=0n;
   const rows=v.rows.map((raw:unknown)=>{
-   const x=valid(raw,["description","quantity","unitRate"]);
+   const x=valid(raw,["description","quantity","unitRate","unit","category"]);
    if(!Number.isSafeInteger(x.quantity)||Number(x.quantity)<1||Number(x.quantity)>1000000)
     return reject("FINANCE_INVOICE_ITEMS_INVALID","rows");
    const rate=money(x.unitRate,"rows",true),quantity=Number(x.quantity);
@@ -94,7 +94,7 @@ function parseStage(stage:Stage,input:unknown):Draft[keyof Draft]{
    if(subtotal>99999999999999n||gross>99999999999999n)
     return reject("FINANCE_INVOICE_AMOUNT_INVALID","rows");
    return {description:text(x.description,"rows",2,180),
-    quantity,unitRateMinor:rate.toString(),lineTotalMinor:subtotal.toString()};
+    quantity,unitRateMinor:rate.toString(),lineTotalMinor:subtotal.toString(),...(x.unit?{unit:text(x.unit,"unit",1,40)}:{}),...(x.category?{category:text(x.category,"category",2,80)}:{})};
   });
   const tax=money(v.tax??"0","tax"),charges=money(v.charges??"0","charges");
   const total=gross+tax+charges;
@@ -103,13 +103,15 @@ function parseStage(stage:Stage,input:unknown):Draft[keyof Draft]{
   return {rows,grossMinor:gross.toString(),taxMinor:tax.toString(),
    chargesMinor:charges.toString(),totalMinor:total.toString()};
  }
- const v=valid(input,["receivableAccountRef","incomeAccountRef","taxAccountRef","terms","notes"]);
+ const v=valid(input,["receivableAccountRef","incomeAccountRef","taxAccountRef","terms","notes","expectedPaymentMethod"]);
  const asset=ref(v.receivableAccountRef,"receivableAccountRef"),
   income=ref(v.incomeAccountRef,"incomeAccountRef");
  const tax=v.taxAccountRef?ref(v.taxAccountRef,"taxAccountRef"):null;
  if(asset===income||asset===tax||income===tax)
   return reject("FINANCE_INVOICE_ACCOUNT_INVALID","receivableAccountRef");
- return {receivableAccountRef:asset,incomeAccountRef:income,
+ const method=["BANK_TRANSFER","UPI","CASH","CHEQUE","OTHER"].find(x=>x===v.expectedPaymentMethod) as NonNullable<NonNullable<Draft["payment"]>["expectedPaymentMethod"]>|undefined;
+ if(v.expectedPaymentMethod!==undefined&&v.expectedPaymentMethod!==""&&!method)return reject("FINANCE_INVOICE_FORM_INVALID","expectedPaymentMethod");
+ return {receivableAccountRef:asset,incomeAccountRef:income,...(method?{expectedPaymentMethod:method}:{}),
   taxAccountRef:tax,terms:text(v.terms??"Payment due per invoice",
     "terms",3,300),
   notes:v.notes?text(v.notes,"notes",2,500):null};
@@ -344,12 +346,14 @@ export class FinanceInvoiceDraftService{
   const rows=await this.db.query<{total:number;drafts:number;pending:number;
    approved:number;issued:number;rejected:number;returned:number;
    paidVerified:number;partiallyPaid:number;faceValueMinor:string;issuedMinor:string;
-   receivedVerifiedMinor:string}>(
+   receivedVerifiedMinor:string;createdLast24h:number;postedOrIssued:number}>(
    "WITH receipt_sums AS (SELECT invoice_id,root_realm_id,"+
    "SUM(amount_minor) AS paid_minor FROM finance_invoice_receipt "+
    "WHERE root_realm_id=$1 GROUP BY invoice_id,root_realm_id) "+
    "SELECT COUNT(i.id)::int AS total,"+
    "COUNT(i.id) FILTER(WHERE i.status='DRAFT')::int AS drafts,"+
+   "COUNT(i.id) FILTER(WHERE i.created_at>=now()-interval '24 hours')::int AS \"createdLast24h\","+
+   "COUNT(i.id) FILTER(WHERE i.status IN('POSTED','ISSUED') AND c.invoice_id IS NULL AND n.invoice_id IS NULL)::int AS \"postedOrIssued\","+
    "COUNT(i.id) FILTER(WHERE i.status='SUBMITTED')::int AS pending,"+
    "COUNT(i.id) FILTER(WHERE i.status IN('APPROVED','POSTED') "+
    "AND c.invoice_id IS NULL)::int AS approved,"+
