@@ -66,6 +66,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  const [active,setActive]=useState<Active|null>(null);
  const [editorOpen,setEditorOpen]=useState(initialCreate&&canManage);
  const [stage,setStage]=useState<Stage>("INFO");
+ const [savedSections,setSavedSections]=useState<Partial<Record<Stage,string>>>({});
+ const commandLock=useRef(false);
  const [form,setForm]=useState<Form>(empty());
  const [notice,setNotice]=useState("");
  const [error,setError]=useState("");
@@ -155,7 +157,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
    if(!detail||detail.invoiceRef!==ref||typeof detail.invoiceNumber!=="string")throw Error("Invoice details unavailable.");
    setActive({ref:detail.invoiceRef,number:detail.invoiceNumber,version:detail.version,status:detail.status});
    const i=detail.draft?.info??{},j=detail.draft?.items??{},p=detail.draft?.payment??{};
-   setForm(v=>({...v,
+   const v=empty();const restored:Form={...v,
     financialYearRef:String(i.financialYearRef??""),branchRef:String(i.branchRef??""),
     branchVersion:typeof i.branchVersion==="number"?i.branchVersion:null,
     invoiceDate:String(i.invoiceDate??""),dueDate:String(i.dueDate??""),
@@ -174,45 +176,46 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
     incomeAccountRef:String(p.incomeAccountRef??""),
     taxAccountRef:String(p.taxAccountRef??""),
     terms:String(p.terms??v.terms),notes:String(p.notes??""),expectedPaymentMethod:String(p.expectedPaymentMethod??"")
-   }));
+   };setForm(restored);setSavedSections(Object.fromEntries((["INFO","ITEMS","PAYMENT"] as const).filter(s=>Boolean(detail.draft?.[s.toLowerCase() as "info"|"items"|"payment"])).map(s=>[s,JSON.stringify(payload(s,restored))])));
    setPending(null);setStage("INFO");setEditorOpen(true);return true;
   }catch(e){setError(errorMessage(e));return false;}
   finally{setBusy(false);}
  }
  useEffect(()=>{if(initialRef)void openInvoice(initialRef);},[initialRef]);
  const preview=voucherPreview(form.rows.map(x=>({quantity:String(x.quantity),unitRate:x.unitRate})),form.tax,form.charges);
- function payload():unknown{
-  if(stage==="INFO")return {
+ function payload(section:Stage=stage,formValue:Form=form):unknown{
+  const form=formValue;
+  if(section==="INFO")return {
    financialYearRef:form.financialYearRef,branchRef:form.branchRef||null,
    branchVersion:form.branchRef?form.branchVersion:null,invoiceDate:form.invoiceDate,
    dueDate:form.dueDate,category:form.category,purpose:form.purpose,
    counterpartyName:form.counterpartyName,counterpartyAddress:form.counterpartyAddress||null,
    replacesInvoiceRef:form.replacesInvoiceRef||null,inventoryReceiptRef:form.inventoryReceiptRef||null};
-  if(stage==="ITEMS")return {rows:form.rows,tax:form.tax,charges:form.charges};
+  if(section==="ITEMS")return {rows:form.rows,tax:form.tax,charges:form.charges};
   return {receivableAccountRef:form.receivableAccountRef,
    incomeAccountRef:form.incomeAccountRef,taxAccountRef:form.taxAccountRef||null,
    terms:form.terms,notes:form.notes||null,...(form.expectedPaymentMethod?{expectedPaymentMethod:form.expectedPaymentMethod}:{})};
  }
  async function command(url:string,method:"POST"|"PATCH",body:Record<string,unknown>,
    action:"SAVE"|"WORKFLOW"){
-  if(busy||pending)return;
-  const key=crypto.randomUUID();
+  if(busy||pending||commandLock.current)return;
+  commandLock.current=true;const key=crypto.randomUUID();
   const data={...body,requestKey:key};
   setPending({key,url,method,body:data});setBusy(true);setError("");setNotice("");
   try{
    const res=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
-   if(!res.ok)throw Error(await errorFor(res));
+   if(!res.ok){if(res.status===400||res.status===403)setPending(null);throw Error(await errorFor(res));}
    const result=await res.json() as {confirmed?:boolean;status?:string;
     invoiceRef?:string;invoiceNumber?:string;version?:number};
    if(!result.confirmed)throw Error("The original invoice command remains unconfirmed.");
    if(action==="SAVE"&&(!result.invoiceRef||!result.invoiceNumber||!result.version))throw Error("Save confirmed but invoice identity is unavailable. Check the original request.");
    setPending(null);setNotice("Original invoice status: "+result.status+". Approval, posting and payment are separate.");
-   if(action==="SAVE"&&result.invoiceRef&&result.invoiceNumber&&result.version)
-    setActive({ref:result.invoiceRef,number:result.invoiceNumber,version:result.version,status:result.status??"DRAFT"});
+   if(action==="SAVE"&&result.invoiceRef&&result.invoiceNumber&&result.version){
+    setActive({ref:result.invoiceRef,number:result.invoiceNumber,version:result.version,status:result.status??"DRAFT"});setSavedSections(old=>({...old,[String(body.stage)]:JSON.stringify(body.data)}));}
    else if(active)setActive({...active,status:result.status??active.status});
    void load();
   }catch(e){setError(errorMessage(e));}
-  finally{setBusy(false);}
+  finally{commandLock.current=false;setBusy(false);}
  }
  async function checkPending(){
   if(!pending||busy)return;
@@ -227,12 +230,14 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   }catch(e){setError(errorMessage(e));}
   finally{setBusy(false);}
  }
- function saveStage(){
-  if(stage==="REVIEW")return;
+ const sectionSaved=(s:Stage)=>savedSections[s]===JSON.stringify(payload(s));
+ const allSectionsSaved=(["INFO","ITEMS","PAYMENT"] as const).every(sectionSaved);
+ function saveStage(section:Stage){
+  if(section==="REVIEW")return;
   const ref=active?.ref;
   void command(ref?"/api/finance/invoices/drafts/"+ref+"/stages":
    "/api/finance/invoices/drafts",ref?"PATCH":"POST",{
-   stage,data:payload(),...(ref?{expectedVersion:active?.version}:{})
+   stage:section,data:payload(section),...(ref?{expectedVersion:active?.version}:{})
   },"SAVE");
  }
  async function cancelPosted(command:{invoiceRef:string;key:string;body:Record<string,unknown>}){
@@ -270,7 +275,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   finally{setBusy(false);}
  }
  function workflow(name:"submit"|"reconcile"|"post"|"issue"){
-  if(!active)return;
+  if(!active||name==="submit"&&!allSectionsSaved)return;
   void command("/api/finance/invoices/"+active.ref+"/"+name,"POST",
    name==="submit"?{expectedVersion:active.version}:
    {},"WORKFLOW");
@@ -284,7 +289,7 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
  <div hidden={allowanceTab}><section className="cg-fin-manual cg-invoice-reference">
   <div className="cg-fin-toolbar"><div><h1>{dedicatedEditor?(initialCreate?"Create Invoice":"Invoice Details"):"Invoices, Receipts & Staff Allowances"}</h1>
    <p>Original Foundation financial invoices. Approved, posted, issued and paid are different states.</p>
-  </div><div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={busy||listLoading} onClick={()=>{setRefreshVersion(n=>n+1);void load();}}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/new");else{setActive(null);setForm(empty());setStage("INFO");setEditorOpen(true);}}}>+ Create Invoice</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/invoices");else{setEditorOpen(false);setActive(null);}}}>Back to Invoices</button>}</div></div>
+  </div><div className="cg-fin-toolbar-actions">{!dedicatedEditor&&<button type="button" disabled={busy||listLoading} onClick={()=>{setRefreshVersion(n=>n+1);void load();}}>Refresh</button>}{canManage&&!editorOpen&&!dedicatedEditor&&<button className="primary" type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedRoutes)router.push("/admin/finance/invoices/new");else{setActive(null);setForm(empty());setSavedSections({});setStage("INFO");setEditorOpen(true);}}}>+ Create Invoice</button>}{(editorOpen||dedicatedEditor)&&<button type="button" disabled={busy||Boolean(pending)||Boolean(cancelPending)} onClick={()=>{if(dedicatedEditor)router.push("/admin/finance/invoices");else{setEditorOpen(false);setActive(null);}}}>Back to Invoices</button>}</div></div>
   {notice&&<p role="status" className="cg-fin-notice">{notice}</p>}
   {error&&<p role="alert" className="cg-fin-notice">{error}</p>}
   {pending&&<div className="cg-fin-card"><p>The previous invoice operation is unconfirmed.
@@ -323,15 +328,15 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
   {canManage&&editorOpen&&<section className="cg-fin-card cg-fin-invoice-editor">
    <div className="cg-fin-toolbar"><h3>{active?active.number:"Create invoice"}</h3>
     <button type="button" disabled={busy||Boolean(pending)} onClick={()=>{
-     if(initialRef){router.push("/admin/finance/invoices/new");return;}setActive(null);setForm(empty());setStage("INFO");setNotice("");setError("");}}>
+     if(initialRef){router.push("/admin/finance/invoices/new");return;}setActive(null);setForm(empty());setSavedSections({});setStage("INFO");setNotice("");setError("");}}>
      New invoice</button></div>
-   <div className="cg-fin-toolbar-actions">
+   <div className="cg-invoice-reference-steps">
     {(["INFO","ITEMS","PAYMENT","REVIEW"] as Stage[]).map((s,i)=><button key={s}
-     type="button" aria-current={s===stage?"step":undefined} onClick={()=>setStage(s)}>
-     {i+1}. {s==="INFO"?"Invoice Information":s==="ITEMS"?"Items & Amount":s==="PAYMENT"?"Payment & Tax":"Review & Submit"}</button>)}
+     type="button" aria-current={s===stage?"step":undefined} data-done={s!=="REVIEW"&&sectionSaved(s)} onClick={()=>{setStage(s);document.getElementById("cg-invoice-section-"+s)?.scrollIntoView({block:"start",behavior:"smooth"});}}>
+     <b>{i+1}</b> {s==="INFO"?"Invoice Information":s==="ITEMS"?"Items & Amount":s==="PAYMENT"?"Payment & Tax":"Review & Submit"}</button>)}
    </div>
    <div className="cg-fin-invoice-layout"><fieldset className="cg-fin-form cg-fin-invoice-form" data-stage={stage} disabled={busy||Boolean(pending)||Boolean(cancelPending)||!!active&&!["DRAFT","RETURNED"].includes(active.status)}>
-    {stage==="INFO"&&<>
+    <section id="cg-invoice-section-INFO" className="cg-invoice-section"><h3><b>1</b> Invoice Information</h3><div className="cg-invoice-section-fields">
      <label className="cg-fin-field">Financial year<select value={form.financialYearRef}
       onChange={e=>setForm(v=>({...v,financialYearRef:e.target.value}))}>
       <option value="">Select current year</option>
@@ -367,10 +372,9 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
         onChange={e=>setForm(v=>({...v,[field]:e.target.value}))}/></label>)}
      {([["category","Invoice category"],["purpose","Purpose"],["counterpartyName","Customer / organization"],["counterpartyAddress","Address (optional)"]] as const)
       .map(([field,label])=><label className="cg-fin-field" key={field}>{label}
-       <input maxLength={field==="purpose"?500:field==="counterpartyAddress"?250:150}
-        value={form[field]} onChange={e=>setForm(v=>({...v,[field]:e.target.value}))}/></label>)}
-    </>}
-    {stage==="ITEMS"&&<>
+       {field==="purpose"?<textarea rows={3} maxLength={500} value={form[field]} onChange={e=>setForm(v=>({...v,[field]:e.target.value}))}/>:<input maxLength={field==="counterpartyAddress"?250:field==="category"?80:150} value={form[field]} onChange={e=>setForm(v=>({...v,[field]:e.target.value}))}/>}</label>)}
+    </div>{(!active||["DRAFT","RETURNED"].includes(active.status))&&<button className="primary cg-invoice-section-save" type="button" onClick={()=>saveStage("INFO")}>{sectionSaved("INFO")?"Saved · Update information":"Save invoice information"}</button>}</section>
+    <section id="cg-invoice-section-ITEMS" className="cg-invoice-section"><h3><b>2</b> Invoice Items &amp; Amount</h3>
      <AdminDataTable label="Invoice items"><thead><tr><th>#</th><th>Description</th><th>Category</th><th>Unit</th><th>Quantity</th><th>Unit price (₹)</th><th>Amount (₹)</th><th>Action</th></tr></thead><tbody>{form.rows.map((line,i)=><tr key={i}><td>{i+1}</td><td>
       <label className="cg-fin-field">Item description
        <input maxLength={180} value={line.description} onChange={e=>setForm(v=>({
@@ -392,8 +396,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
       {k==="tax"?"Tax in rupees":"Other charges in rupees"}
       <input inputMode="decimal" value={form[k]}
        onChange={e=>setForm(v=>({...v,[k]:e.target.value}))}/></label>)}
-    </>}
-    {stage==="PAYMENT"&&<>
+    {(!active||["DRAFT","RETURNED"].includes(active.status))&&<button className="primary cg-invoice-section-save" type="button" disabled={!active||!sectionSaved("INFO")} onClick={()=>saveStage("ITEMS")}>{sectionSaved("ITEMS")?"Saved · Update items":"Save items & amount"}</button>}</section>
+    <section id="cg-invoice-section-PAYMENT" className="cg-invoice-section"><h3><b>3</b> Payment &amp; Tax Details</h3><div className="cg-invoice-section-fields">
      {(["receivableAccountRef","incomeAccountRef","taxAccountRef"] as const).map(key=>{
       const category=key==="receivableAccountRef"?"ASSET":
        key==="incomeAccountRef"?"INCOME":"LIABILITY";
@@ -413,8 +417,8 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      <label className="cg-fin-field">Notes
       <textarea value={form.notes} maxLength={500}
        onChange={e=>setForm(v=>({...v,notes:e.target.value}))}/></label>
-    </>}
-    {stage==="REVIEW"&&<div className="cg-fin-card">
+    </div>{(!active||["DRAFT","RETURNED"].includes(active.status))&&<button className="primary cg-invoice-section-save" type="button" disabled={!active||!sectionSaved("INFO")||!sectionSaved("ITEMS")} onClick={()=>saveStage("PAYMENT")}>{sectionSaved("PAYMENT")?"Saved · Update payment":"Save payment details"}</button>}</section>
+    <section id="cg-invoice-section-REVIEW" className="cg-invoice-section"><h3><b>4</b> Review &amp; Approval Workflow</h3><div className="cg-invoice-workflow"><span>Draft</span><span>Independent review</span><span>Finance posting</span><span>Issue PDF</span></div>
      <h4>Review original invoice draft before submission</h4>
      <p><strong>Customer / organization:</strong> {form.counterpartyName||"Not entered"}</p>{form.inventoryReceiptRef&&<p><strong>Inventory receipt:</strong> {form.inventoryReceiptLabel||"Previously linked receipt"}</p>}
      <p><strong>Category / purpose:</strong> {form.category||"Not entered"} · {form.purpose||"Not entered"}</p>
@@ -423,13 +427,10 @@ export function FinanceInvoiceWorkspace({canManage,canIssue,canPost,canCancel,ca
      <p><strong>Payment terms:</strong> {form.terms||"Not entered"}</p><p><strong>Expected payment:</strong> {form.expectedPaymentMethod.replaceAll("_"," ")||"Not specified"}</p><ul>{form.rows.map((r,i)=><li key={i}>{r.description||"Unspecified item"} · {r.quantity} {r.unit??""}{r.category?" · "+r.category:""}</li>)}</ul>
      <p className="cg-fin-help">Save the Information, Items and Payment stages first.
       Submission creates an immutable review case; approval, journal posting, PDF issuance and received payment remain separate.</p>
-    </div>}
-    {stage!=="REVIEW"&&(!active||["DRAFT","RETURNED"].includes(active.status))&&<button className="primary" disabled={busy||Boolean(pending)}
-     type="button" onClick={saveStage}>Save original draft or corrected revision</button>}
+    </section>
    </fieldset><aside className="cg-fin-invoice-side"><section className="cg-fin-rail-card"><h3>Invoice Summary</h3><dl>{[["Invoice number",active?.number??"Assigned on save"],["Status",active?.status??"Unsaved"],["Customer",form.counterpartyName||"Not entered"],["Invoice date",form.invoiceDate||"Not entered"],["Due date",form.dueDate||"Not entered"]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section><section className="cg-fin-rail-card"><h3>Items & Amount</h3><dl>{[["Subtotal",preview.gross],["Tax",preview.taxMinor],["Other charges",preview.chargesMinor],["Total",preview.total]].map(([label,value])=><div key={String(label)}><dt>{String(label)}</dt><dd>{value===null?"Not calculated":format(String(value))}</dd></div>)}</dl><p className="cg-fin-help">Preview only. Finance validates and freezes the original amounts.</p></section><section className="cg-fin-rail-card"><h3>Payment Terms</h3><p>{form.terms||"Not entered"}</p>{form.notes&&<p>{form.notes}</p>}</section></aside></div>
    <div className="cg-fin-toolbar-actions">
-    {active?.status==="DRAFT"&&stage==="REVIEW"&&<button className="primary" disabled={busy||Boolean(pending)}
-      type="button" onClick={()=>workflow("submit")}>Review & Submit</button>}
+    {active?.status==="DRAFT"&&<><button className="primary" disabled={busy||Boolean(pending)||!allSectionsSaved} type="button" onClick={()=>workflow("submit")}>Submit for Approval</button>{!allSectionsSaved&&<small>Save all three sections before submitting.</small>}</>}
     {active?.status==="SUBMITTED"&&<button type="button" disabled={busy||Boolean(pending)}
       onClick={()=>workflow("reconcile")}>Check original protected reviewer decision</button>}
     {active?.status==="APPROVED"&&canPost&&<button className="primary" type="button"
