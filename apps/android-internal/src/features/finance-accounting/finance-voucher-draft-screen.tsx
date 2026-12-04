@@ -13,10 +13,11 @@ type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:str
  purpose:string;totalMinor:string;version:number;status:string;approvalCaseRef:string|null;
  paymentAccountKind:"CASH"|"BANK"|null;projectLabel?:string|null;expenseCategory?:string|null};
 type Line={description:string;quantity:string;unitRate:string;unit:string};
+type VoucherEmployee={name:string;employeeCode:string;department:string|null;designation:string};
 type ProjectChoice={value:string;label:string;branchRef:string|null};
 type ClaimChoice={claimRef:string;claimNumber:string;category:string;amountMinor:string;version:number};
 type Draft={voucherRef:string;voucherNumber:string;version:number;status:string;
- header:{details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
+ header:{preparedByEmployee?:{name:string;employeeCode:string;department:string|null;designation:string};details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
  postingDate?:string;payeeName?:string;purpose?:string;paymentAccountRef?:string|null;
  debitAccountRef?:string|null;creditAccountRef?:string|null;expenseClaimRef?:string|null;expenseClaimVersion?:number|null};
  lines:{description:string;quantity:number;unitRateMinor:string;unit?:string}[];
@@ -82,8 +83,9 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
  const [accountSearch,setAccountSearch]=useState("");
  const [accounts,setAccounts]=useState<Array<{accountRef:string;name:string;code:string;kind:string;category:string;branchRef:string|null;branchName:string|null}>>([]);
  const [accountError,setAccountError]=useState("");
+ const [employee,setEmployee]=useState<VoucherEmployee|null>(null),[employeeSourceReady,setEmployeeSourceReady]=useState(false);
  const [projects,setProjects]=useState<ProjectChoice[]>([]),[projectError,setProjectError]=useState("");
- useEffect(()=>{let live=true;setProjects([]);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[token,onExpired]);
+ useEffect(()=>{let live=true;setProjects([]);setEmployee(null);setEmployeeSourceReady(false);setProjectError("");void identityRequest("/api/finance-accounting/vouchers/options",{cache:"no-store",headers:{Authorization:"Bearer "+token}}).then(async r=>{if(r.status===401){onExpired();return;}if(!r.ok)throw Error("Project options unavailable.");const v=await r.json();if(!Array.isArray(v.projects))throw Error("Project options unavailable.");if(live){setProjects(v.projects);setEmployee(v.employee??null);setEmployeeSourceReady(true);setExpenseGroups(Array.isArray(v.expenseGroups)?v.expenseGroups:[]);}}).catch(e=>{if(live)setProjectError(e.message);});return()=>{live=false;};},[token,onExpired]);
  const [claimOptions,setClaimOptions]=useState<ClaimChoice[]>([]);
  const [claimSearch,setClaimSearch]=useState("");
  const [claimError,setClaimError]=useState("");
@@ -407,6 +409,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
      onChange={v=>update("paymentAccountRef",v)}/>
     {paymentMore&&<Text style={s.hint}>More accounts exist. Refine the search.</Text>}
     <Text style={s.hint}>This account choice does not confirm a payment or transfer.</Text>
+    <View style={s.card}><Text style={s.bold}>Employee / Creator Information</Text>{employee?<><Text style={s.label}>{employee.name} · {employee.employeeCode}</Text><Text style={s.label}>Department: {employee.department??"Not assigned"}</Text><Text style={s.label}>Designation: {employee.designation}</Text></>:<Text style={s.label}>{employeeSourceReady?"No active HR employee assignment for this account.":"Employee information unavailable."}</Text>}<Text style={s.label}>Recorded from the signed-in account for this revision.</Text></View>
     <View style={s.card}><Text style={s.bold}>Vendor / Payee Details</Text>
 <TextField label="Vendor type (optional)" maxLength={60} value={form.vendorType} update={v=>update("vendorType",v)}/>
 <TextField label="GST No. (optional)" maxLength={15} value={form.gstNumber} update={v=>update("gstNumber",v)}/>
