@@ -392,6 +392,7 @@ export function BranchDraftPanel({
       {/* Notices */}
       {loading && <p role="status" className="cg-module-loading">Checking permitted Foundation branches...</p>}
       {pending&&<div role="alert"><p>Original save is unconfirmed.</p><button type="button" disabled={busy} onClick={()=>void checkOriginal()}>Check original save</button><button type="button" disabled={busy} onClick={()=>void performDraft(pending)}>Retry same request</button></div>}
+      {dedicatedRoute&&<div className="cg-fin-toolbar-actions"><button type="button" className="cg-btn-cancel-wizard" disabled={busy||!!pending||!!submitKey||submissionBusy} onClick={()=>router.push("/admin/foundation/branches")}><X size={14}/> Back to Branches</button></div>}
       <div className="cg-fin-toolbar-actions cg-reference-view-switch" role="group" aria-label="Branch registration views">
         {([["wizard","Register Branch"],["drafts","Saved Registrations"],...(canReview?[["approvals","Branch Approvals"]]:[])] as ["wizard"|"drafts"|"approvals",string][]).map(([key,label])=><button type="button" key={key} aria-pressed={registrationView===key} disabled={busy||!!pending||!!submitKey||submissionBusy} onClick={()=>setRegistrationView(key)}>{label}</button>)}
       </div>
