@@ -223,7 +223,7 @@ export class BranchRegistrationDraftService{
             throw new BadRequestException("Choose active Foundation departments");
         }
       }
-      const payload={...row.profile_payload,[String(step)]:stage,...(location?{"2":location}:{})};
+      const payload: Record<string, unknown>={...row.profile_payload,[String(step)]:stage,...(location?{"2":location}:{})};
       // A returned application must be explicitly reviewed again after any
       // corrected stage. Never carry old review consent into a new revision.
       if(row.status==="RETURNED"&&step!==7){
