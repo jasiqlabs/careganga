@@ -455,9 +455,11 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
     </section>
    </aside></div>
    {tab==="accounts"&&<div className="cg-fin-voucher-charts cg-account-analysis">    {Array.isArray(data.chartSummary)&&<>
+     <AccountMonthlyChart title="Income vs Expense" rows={data.chartSummary} kinds={["MONTHLY_INCOME","MONTHLY_EXPENSE"]} labels={["Income","Expense"]}/>
      <AccountAmountChart title="Expense by Head" rows={data.chartSummary.filter(x=>x.kind==="EXPENSE_HEAD")}/>
      <AccountAmountChart title="Balance by Account Type" rows={data.chartSummary.filter(x=>x.kind==="ACCOUNT_KIND")}/>
-     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method.</p>
+     <AccountMonthlyChart title="Cash Flow" rows={data.chartSummary} kinds={["MONTHLY_CASH_DEBIT","MONTHLY_CASH_CREDIT"]} labels={["Cash / bank debit","Cash / bank credit"]}/>
+     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method. Cash and bank movements include transfers and are not necessarily external receipts or payments.</p>
     </>}
 </div>}
   </>}
@@ -609,4 +611,20 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
 function AccountAmountChart({title,rows}:{title:string;rows:{label:string;balanceMinor:string}[]}){
  const max=Math.max(1,...rows.map(x=>Math.abs(Number(x.balanceMinor))).filter(Number.isFinite));
  return <section className="cg-fin-rail-card"><h2>{title}</h2>{rows.length?rows.map((x,i)=><div key={i} style={{marginBlock:10}}><div style={{display:"flex",justifyContent:"space-between",gap:8}}><span>{x.label==="GENERAL"?"General":x.label==="BANK"?"Bank":x.label==="CASH"?"Cash":x.label}</span><strong>{rupees(x.balanceMinor)}</strong></div><div style={{height:7,background:"#e2e8f0",borderRadius:4}}><div style={{height:7,borderRadius:4,background:Number(x.balanceMinor)<0?"#dc2626":"#2563eb",width:Math.min(100,Math.abs(Number(x.balanceMinor))/max*100)+"%"}}/></div></div>):<p>No posted entries for this selection.</p>}</section>;
+}
+
+function AccountMonthlyChart({title,rows,kinds,labels}:{title:string;rows:NonNullable<Setup["chartSummary"]>;kinds:[string,string];labels:[string,string]}){
+ const source=rows.filter(r=>kinds.includes(r.kind)&&/^\d{4}-\d{2}$/.test(r.label)&&/^-?\d+$/.test(r.balanceMinor));
+ const months=[...new Set(source.map(r=>r.label))].sort();
+ const series=kinds.map(k=>months.map(m=>source.find(r=>r.kind===k&&r.label===m)?.balanceMinor??null));
+ const values=series.flat().filter((v):v is string=>v!==null).map(Number);
+ const lo=Math.min(0,...values),hi=Math.max(1,...values),span=hi-lo;
+ const x=(i:number)=>42+i*242/Math.max(1,months.length-1),y=(v:number)=>10+(hi-v)*112/span;
+ const colors=["#15936c","#3158d8"];
+ return <section className="cg-fin-rail-card cg-account-monthly-chart"><h2>{title}</h2>{!months.length?<p>No posted transactions for this period.</p>:<>
+ <div className="cg-fin-chart-legend">{labels.map((label,i)=><span key={label} style={{color:colors[i]}}>{label}</span>)}</div>
+ <svg viewBox="0 0 300 148" role="img" aria-label={title+" by month"} style={{width:"100%",height:"auto"}}>{[0,1,2,3].map(i=>{const v=hi-span*i/3;return <g key={i}><line x1="42" x2="284" y1={y(v)} y2={y(v)} stroke="#e2e8f0"/><text x="38" y={y(v)+3} textAnchor="end" fontSize="8" fill="#64748b">{Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:1}).format(v/100)}</text></g>})}
+ {series.map((line,j)=><g key={kinds[j]}><polyline fill="none" stroke={colors[j]} strokeWidth="2" points={line.map((v,i)=>v===null?"":x(i)+","+y(Number(v))).filter(Boolean).join(" ")}/>{line.map((v,i)=>v===null?null:<circle key={months[i]} cx={x(i)} cy={y(Number(v))} r="2.5" fill={colors[j]}><title>{months[i]+" · "+labels[j]+": "+rupees(v)}</title></circle>)}</g>)}
+ {months.map((m,i)=>(i===0||i===months.length-1||i%Math.ceil(months.length/5)===0)&&<text key={m} x={x(i)} y="140" textAnchor="middle" fill="#64748b" fontSize="8">{m.slice(2)}</text>)}</svg>
+ <details><summary>Monthly amounts</summary><table className="cg-fin-table"><thead><tr><th>Month</th>{labels.map(l=><th key={l}>{l}</th>)}</tr></thead><tbody>{months.map((m,i)=><tr key={m}><td>{m}</td>{series.map((line,j)=><td key={kinds[j]}>{line[i]===null?"Unavailable":rupees(line[i]!)}</td>)}</tr>)}</tbody></table></details></>}</section>;
 }
