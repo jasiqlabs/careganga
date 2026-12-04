@@ -18,7 +18,7 @@ async function failure(res:Response):Promise<string>{
   res.status===409?"The original claim or posted voucher changed. Refresh before proceeding.":
   "The result cannot be confirmed. Check the existing claim state before repeating the request.";
 }
-const money=(x:string)=>{try{let n=BigInt(x);return "₹"+(n/100n).toLocaleString("en-IN")+
+const money=(x:string)=>{try{if(!/^-?\d+$/.test(x))throw Error("Invalid amount");let n=BigInt(x);return "₹"+(n/100n).toLocaleString("en-IN")+
  "."+(n%100n).toString().padStart(2,"0");}catch{return "Amount unavailable";}};
 export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,dedicatedRoutes=false,canCreate=false}:{allowanceMode?:boolean;initialRef?:string;dedicatedRoutes?:boolean;canCreate?:boolean}={}){
  const router=useRouter();
@@ -39,6 +39,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
  const [kind,setKind]=useState<"PAYABLE"|"PAYOUT">("PAYABLE");
  const [pending,setPending]=useState<{key:string;path:string;body:Record<string,unknown>}|null>(null);
  const [busy,setBusy]=useState(false);
+ const [exporting,setExporting]=useState(false);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [feedback,setFeedback]=useState("");
@@ -64,7 +65,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
  useEffect(()=>()=>{detailGeneration.current++;},[]);
  useEffect(()=>{
   if(initialRef)return;
-  let active=true;
+  let active=true;setDashboard(null);setDashboardError("");
   void(async()=>{
    try{
     const response=await fetch("/api/finance/claims/dashboard?"+new URLSearchParams({source,month}),{cache:"no-store"});
@@ -86,7 +87,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
  async function open(c:Claim,fromDetailLoad=false){
   if(!fromDetailLoad&&(busy||pending||writeInFlight.current))return;
   const current=++detailGeneration.current;
-  setFocused(c);setVouchers([]);setSelection("");setFeedback("");setDetailError("");setDetailLoading(false);setKind("PAYABLE");
+  setFocused(c);setVouchers([]);setSelection("");if(!fromDetailLoad)setFeedback("");setDetailError("");setDetailLoading(false);setKind("PAYABLE");
   if(c.status!=="APPROVED")return;
   setDetailLoading(true);
   try{
@@ -100,7 +101,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
    "Cannot load approved original voucher sources.");}
   finally{if(current===detailGeneration.current)setDetailLoading(false);}
  }
- useEffect(()=>{if(!initialRef)return;let live=true;setLoading(true);void(async()=>{try{const res=await fetch("/api/finance/claims/"+encodeURIComponent(initialRef)+"/managed-detail",{cache:"no-store"});if(!res.ok)throw Error(await failure(res));const c=await res.json() as Claim;if(c.claimRef!==initialRef)throw Error("Claim detail unavailable.");if(live)await open(c,true);}catch(e){if(live)setError(e instanceof Error?e.message:"Claim detail unavailable.");}finally{if(live)setLoading(false);}})();return()=>{live=false;};},[initialRef,dashboardTick]);
+ useEffect(()=>{if(!initialRef)return;let live=true;setLoading(true);setError("");void(async()=>{try{const res=await fetch("/api/finance/claims/"+encodeURIComponent(initialRef)+"/managed-detail",{cache:"no-store"});if(!res.ok)throw Error(await failure(res));const c=await res.json() as Claim;if(c.claimRef!==initialRef)throw Error("Claim detail unavailable.");if(live)await open(c,true);}catch(e){if(live)setError(e instanceof Error?e.message:"Claim detail unavailable.");}finally{if(live)setLoading(false);}})();return()=>{live=false;};},[initialRef,dashboardTick]);
  async function send(path:string,body:Record<string,unknown>){
   if(busy||writeInFlight.current)return;
   const key=pending?.key??crypto.randomUUID();
@@ -135,6 +136,29 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
    setFeedback(e instanceof Error?e.message:
     "The original update could not be confirmed. Check its request status.");
   }finally{writeInFlight.current=false;setBusy(false);}
+ }
+ async function exportClaims(){
+  if(exporting||loading||initialRef)return;
+  setExporting(true);setFeedback("");
+  try{
+   let pageOffset=0;const records:Claim[]=[];
+   while(true){
+    const r=await fetch("/api/finance/claims/managed?"+new URLSearchParams({offset:String(pageOffset),status:statusFilter,q:appliedQuery,source,month,category}),{cache:"no-store"});
+    if(!r.ok)throw Error(await failure(r));
+    const v=await r.json() as {claims:Claim[];nextOffset:number|null};
+    if(!Array.isArray(v.claims))throw Error("Expense export unavailable.");
+    records.push(...v.claims);
+    if(records.length>2000)throw Error("Narrow the filters to export up to 2,000 claims.");
+    if(v.nextOffset===null)break;
+    if(typeof v.nextOffset!=="number"||!Number.isSafeInteger(v.nextOffset)||v.nextOffset<=pageOffset)throw Error("Expense export page unavailable.");
+    pageOffset=v.nextOffset;
+   }
+   const cell=(x:unknown)=>{const raw=String(x??"").replace(/[\r\n]/g," ").replace(/"/g,'""');return '"'+(/^\s*[=+\-@]/.test(raw)?"'"+raw:raw)+'"';};
+   const lines=[["Claim ID","Expense date","Purpose","Expense type","Amount (minor units)","Status","Payable voucher","Payout voucher"],...records.map(r=>[r.claimNumber,r.expenseDate,r.purpose,r.category,r.amountMinor,r.status,r.payableVoucherNumber??"",r.payoutVoucherNumber??""])].map(row=>row.map(cell).join(",")).join("\r\n");
+   const url=URL.createObjectURL(new Blob([lines],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");
+   a.href=url;a.download="CareGanga-expense-claims.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setFeedback("Filtered expense claims exported.");
+  }catch(e){setFeedback(e instanceof Error?e.message:"Expense export could not be verified.");}
+  finally{setExporting(false);}
  }
  return <section className="cg-fin-manual cg-reference-claims" aria-label="Actual reimbursement finance register">
   <div className="cg-fin-toolbar"><div><h2>{initialRef?"Expense Claim Details":allowanceMode?"Staff Allowance Requests":"Expense Management"}</h2>
@@ -183,7 +207,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
   {loading&&<p role="status">Checking current reimbursement records…</p>}
   {!initialRef&&<div className={allowanceMode?"cg-fin-register-main":"cg-fin-register-grid"}><div className="cg-fin-register-main">
   {!allowanceMode&&dashboard&&<div className="cg-fin-toolbar-actions" role="group" aria-label="Expense approval status">{[["ALL","All Claims",dashboard.cards.total],["SUBMITTED","Pending",dashboard.cards.pending],["APPROVED","Approved",dashboard.cards.approved],["REJECTED","Rejected",dashboard.cards.rejected]].map(([key,label,count])=><button type="button" key={String(key)} aria-pressed={statusFilter===key} onClick={()=>{setStatusFilter(String(key));setOffset(0);}}>{label} ({count})</button>)}</div>}
-  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>{!allowanceMode&&<label className="cg-fin-field">Expense type<select value={category} onChange={e=>{setCategory(e.target.value);setOffset(0);}}><option value="">All expense types</option>{dashboard?.categories.map(c=><option key={c.category} value={c.category}>{c.category}</option>)}</select></label>}<button type="submit" className="primary">Search</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setCategory("");setQuery("");setAppliedQuery("");}}>Reset</button></form>
+  <form className="cg-fin-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setAppliedQuery(query.trim());}}><label className="cg-fin-field">{allowanceMode?"Search staff allowance requests":"Search expense claims"}<input type="search" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/></label><label className="cg-fin-field">Status<select value={statusFilter} onChange={e=>{setOffset(0);setStatusFilter(e.target.value);}}>{["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED"].map(v=><option key={v} value={v}>{v==="ALL"?"All":v[0]+v.slice(1).toLowerCase()}</option>)}</select></label>{!allowanceMode&&<label className="cg-fin-field">Expense type<select value={category} onChange={e=>{setCategory(e.target.value);setOffset(0);}}><option value="">All expense types</option>{dashboard?.categories.map(c=><option key={c.category} value={c.category}>{c.category}</option>)}</select></label>}<button type="submit" className="primary">Search</button><button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>{exporting?"Exporting…":"Export"}</button><button type="button" onClick={()=>{setOffset(0);setStatusFilter("ALL");setCategory("");setQuery("");setAppliedQuery("");}}>Reset</button></form>
   {!loading&&!error&&<div className="cg-fin-table-wrap">
    <table className="cg-fin-table"><thead><tr><th>Claim</th><th>Date</th><th>Category</th><th>Purpose</th>
     <th>Amount</th><th>Review</th><th>Payable</th><th>Payout</th><th>Action</th></tr></thead>
@@ -203,7 +227,7 @@ export function FinanceClaimManagementWorkspace({allowanceMode=false,initialRef,
     <button type="button" disabled={next===null||loading}
     onClick={()=>setOffset(next??0)}>Next</button></div>
   </div>}
-  </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Pending expense",money(dashboard.cards.pendingMinor??"")],["Linked unpaid payable",money(dashboard.cards.payableMinor??"")]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article></aside>}</div>
+  </div>{!allowanceMode&&<aside className="cg-fin-register-side"><article className="cg-fin-voucher-chart"><h4>Expense Summary</h4>{dashboard?<><dl>{[["Total requested",money(dashboard.cards.claimedMinor)],["Approved requests",money(dashboard.cards.approvedMinor)],["Pending expense",money(dashboard.cards.pendingMinor??"")],["Linked unpaid payable",money(dashboard.cards.payableMinor??"")]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Claim approval is separate from the posted payable and verified payout.</p></>:<p>Summary unavailable.</p>}</article><article className="cg-fin-voucher-chart"><h4>Approval Workflow</h4><p>Draft → Review → Approved → Posted payable → Verified payout.</p></article><article className="cg-fin-voucher-chart"><h4>Quick Actions</h4><div className="cg-fin-quick-actions">{canCreate&&<button type="button" onClick={()=>router.push("/admin/finance/claims/new")}>Create claim / attach bill</button>}<button type="button" onClick={()=>{setStatusFilter("SUBMITTED");setOffset(0);}}>Pending claims</button><button type="button" disabled={loading||exporting} onClick={()=>void exportClaims()}>Download expense sheet</button></div></article></aside>}</div>
   }
   {initialRef&&error&&<button type="button" disabled={loading} onClick={()=>setDashboardTick(v=>v+1)}>Retry details</button>}
   {focused&&<div className={initialRef?"cg-fin-card":"drawer-backdrop"}><div className={initialRef?"cg-fin-manual":"role-drawer cg-fin-drawer"}
