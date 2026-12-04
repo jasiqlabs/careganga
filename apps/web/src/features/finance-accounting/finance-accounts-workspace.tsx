@@ -1,5 +1,6 @@
 "use client";
 import {FormEvent,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {FinanceManualJournalWorkspace} from "./finance-manual-journal-workspace";
 import {FinanceVoucherDraftWorkspace} from "./finance-voucher-draft-workspace";
 
@@ -281,7 +282,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
   }catch(e){setFailure({message:e instanceof Error?e.message:"Cannot verify the request yet. Try checking again.",field:null,uncertain:true});}
   finally{setBusy(false);}
  }
- return <div className="cg-fin-workspace">
+ return <div className="cg-fin-workspace cg-accounts-reference">
   <header className="cg-fin-header">
    <div><div className="cg-fin-breadcrumb">Foundation / Finance Management</div>
     <h1>Accounts</h1><p>Foundation financial years, account groups, cash/bank accounts and opening balances.</p></div>
@@ -302,7 +303,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
      <div><p>{s.label}</p><strong>{s.value}</strong></div>
     </div>)}
    </div>
-   <div className="cg-fin-content-grid"><section className="cg-fin-panel">
+   <div className="cg-fin-content-grid cg-accounts-layout"><div className="cg-accounts-main"><section className="cg-fin-panel">
     <div className="cg-fin-toolbar">
      <div><h2>{tab==="journals"?"General Journal Entries":tab==="vouchers"?"Finance Voucher Drafts":"Financial accounts & opening setup"}</h2>
       <p>{tab==="journals"?"Posted journal is not proof of a payment or voucher approval.":tab==="vouchers"?"Voucher drafts are not approved, posted or paid.":"Amounts are shown only from confirmed, posted finance records."}</p></div>
@@ -368,8 +369,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
       type="button">{title}</button>)}
     </div>
     {tab==="accounts"&&<>
-     <div className="cg-fin-table-wrap"><table className="cg-fin-table">
-      <thead><tr><th>Account Name</th><th>Code</th><th>Group</th><th>Scope</th>
+     <AdminDataTable label="Financial accounts" empty={!data.accounts.length&&!loading} emptyMessage="No matching financial accounts."><thead><tr><th>Account Name</th><th>Code</th><th>Group</th><th>Scope</th>
        <th>Type</th><th>Opening balance</th><th>Current balance</th><th>Status</th>{canManage&&<th>Action</th>}</tr></thead>
       <tbody>{data.accounts.map(a=><tr key={a.accountRef}>
        <td><strong>{a.name}</strong>{a.bankLabel&&<small>{a.bankLabel}{a.maskedDetails?" — "+a.maskedDetails:""}</small>}</td>
@@ -377,27 +377,21 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
        <td>{a.kind==="GENERAL"?"General":a.kind==="CASH"?"Cash":"Bank"}</td>
        <td className="cg-fin-money">{rupees(a.openingMinor)}</td>
        <td className="cg-fin-money">{rupees(a.balanceMinor)}</td>
-       <td><span className={"cg-fin-status "+(a.status==="ACTIVE"?"is-active":"")}>{a.status==="ACTIVE"?"Active":"Inactive"}</span></td>
+       <td><AdminStatus tone={a.status==="ACTIVE"?"success":"neutral"}>{a.status==="ACTIVE"?"Active":"Inactive"}</AdminStatus></td>
        {canManage&&<td>{(canFoundation||a.scopeKind==="BRANCH")&&<button type="button" disabled={busy}
         onClick={()=>setStatusConfirm({type:"account",ref:a.accountRef,name:a.name,
          expectedVersion:a.version,nextStatus:a.status==="ACTIVE"?"INACTIVE":"ACTIVE"})}>
         {a.status==="ACTIVE"?"Deactivate":"Reactivate"}</button>}</td>}
       </tr>)}</tbody>
-     </table>{!data.accounts.length&&!loading&&<p className="cg-fin-empty">No matching financial accounts. {canManage?"Choose Add Account to create your first account.":"Ask your Finance Administrator to create accounts."}</p>}</div>
-     <div className="cg-fin-paging">
-      <span>{data.accounts.length} account{data.accounts.length===1?"":"s"} displayed</span>
-      <button type="button" disabled={offset===0||loading}
-       onClick={()=>setOffset(v=>Math.max(0,v-50))}>Previous</button>
-      <button type="button" disabled={data.nextOffset===null||loading}
-       onClick={()=>setOffset(data.nextOffset??0)}>Next</button>
-     </div>
+     </AdminDataTable>
+     <AdminTablePagination offset={offset} count={data.accounts.length} pageSize={50} nextOffset={data.nextOffset} busy={loading} onPage={setOffset}/>
     </>}
-    {tab==="groups"&&<div className="cg-fin-table-wrap"><table className="cg-fin-table">
+    {tab==="groups"&&<AdminDataTable label="Account groups" empty={!data.groups.length} emptyMessage="No account groups yet. Create one before adding accounts.">
      <thead><tr><th>Group</th><th>Code</th><th>Category</th></tr></thead><tbody>
       {data.groups.map(g=><tr key={g.groupRef}><td><strong>{g.name}</strong></td>
        <td>{g.code}</td><td>{g.category.charAt(0)+g.category.slice(1).toLowerCase()}</td></tr>)}
-     </tbody></table>{!data.groups.length&&<p className="cg-fin-empty">No account groups yet. Create one before adding accounts.</p>}</div>}
-    {tab==="years"&&<div className="cg-fin-table-wrap"><table className="cg-fin-table">
+     </tbody></AdminDataTable>}
+    {tab==="years"&&<AdminDataTable label="Financial years" empty={!data.years.length} emptyMessage="No financial year exists. Add a financial year to begin.">
      <thead><tr><th>Financial year</th><th>Start</th><th>End</th><th>Status</th>{canManage&&canFoundation&&<th>Action</th>}</tr></thead><tbody>
       {data.years.map(y=><tr key={y.yearRef}><td><strong>{y.name}</strong></td>
        <td>{y.startOn}</td><td>{y.endOn}</td>
@@ -405,18 +399,26 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
        {canManage&&canFoundation&&<td>{y.status==="OPEN"?<button type="button" disabled={busy}
         onClick={()=>setStatusConfirm({type:"year",ref:y.yearRef,name:y.name,
          expectedVersion:y.version,nextStatus:"CLOSED"})}>Close year</button>:"Closed"}</td>}</tr>)}
-     </tbody></table>{!data.years.length&&<p className="cg-fin-empty">No financial year exists. Add a financial year to begin.</p>}</div>}
+     </tbody></AdminDataTable>}
     {tab==="vouchers"&&canViewVouchers&&<FinanceVoucherDraftWorkspace years={data.years} branches={data.branches} canManage={canManageVouchers} canViewEvidence={canViewEvidence} canUploadEvidence={canUploadEvidence} canPost={canPost} canVerifyPayment={canVerifyPayment}/>}
     {tab==="journals"&&<FinanceManualJournalWorkspace years={data.years} canPost={canPost} canReverse={canReverse}
       onUpdated={()=>void load()}/>}
-    {tab==="opening"&&<div className="cg-fin-table-wrap"><table className="cg-fin-table">
+    {tab==="opening"&&<AdminDataTable label="Opening entries" empty={!data.openingJournals.length} emptyMessage="No opening entries posted. Select two eligible accounts and an open financial year.">
      <thead><tr><th>Date</th><th>Financial year</th><th>Balanced opening amount</th><th>Status</th></tr></thead><tbody>
       {data.openingJournals.map(j=><tr key={j.journalRef}><td>{j.postingDate}</td>
        <td>{j.yearName}</td><td className="cg-fin-money">{rupees(j.amountMinor)}</td>
        <td><span className="cg-fin-status is-active">Posted</span></td></tr>)}
-     </tbody></table>{!data.openingJournals.length&&<p className="cg-fin-empty">No opening entries posted. Select two eligible accounts and an open financial year.</p>}</div>}
+     </tbody></AdminDataTable>}
    </section>
-   <aside className="cg-fin-side" aria-label="Accounts overview">
+   {tab==="accounts"&&<div className="cg-fin-voucher-charts cg-account-analysis">    {Array.isArray(data.chartSummary)&&<>
+     <AccountMonthlyChart title="Income vs Expense" rows={data.chartSummary} kinds={["MONTHLY_INCOME","MONTHLY_EXPENSE"]} labels={["Income","Expense"]}/>
+     <AccountAmountChart title="Expense by Head" rows={data.chartSummary.filter(x=>x.kind==="EXPENSE_HEAD")}/>
+     <AccountAmountChart title="Balance by Account Type" rows={data.chartSummary.filter(x=>x.kind==="ACCOUNT_KIND")}/>
+     <AccountMonthlyChart title="Cash Flow" rows={data.chartSummary} kinds={["MONTHLY_CASH_DEBIT","MONTHLY_CASH_CREDIT"]} labels={["Cash / bank debit","Cash / bank credit"]}/>
+     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method. Cash and bank movements include transfers and are not necessarily external receipts or payments.</p>
+    </>}
+</div>}
+   </div><aside className="cg-fin-side" aria-label="Accounts overview">
     <section className="cg-fin-rail-card">
      <h2>Account Overview</h2>
      <p>Active and inactive account categories in this Foundation.</p>
@@ -443,7 +445,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
        </div><strong>{rupees(a.balanceMinor)}</strong></li>)}</ul>:
       <p className="cg-fin-empty">No bank or cash accounts on this page.</p>}
     </section>
-    <section className="cg-fin-rail-card"><h2>Quick Reports</h2><p>Open reports with the current user’s permissions.</p><div className="cg-fin-quick-actions">{canViewVouchers&&<a href="/admin/finance/vouchers">Vouchers</a>}<button type="button" disabled={busy||Boolean(pending)} onClick={()=>setTab("journals")}>Transactions</button><button type="button" disabled={busy||Boolean(pending)} onClick={()=>setTab("opening")}>Opening entries</button></div></section>
+    <section className="cg-fin-rail-card"><h2>Quick Actions</h2><p>Manage existing finance records.</p><div className="cg-fin-quick-actions">{canViewVouchers&&<a href="/admin/finance/vouchers">Vouchers</a>}<button type="button" disabled={busy||Boolean(pending)} onClick={()=>setTab("journals")}>Transactions</button><button type="button" disabled={busy||Boolean(pending)} onClick={()=>setTab("opening")}>Opening entries</button>{canManage&&(canFoundation||data.branches.length>0)&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>open("account")}>Add account</button>}{canPost&&<button type="button" disabled={busy||Boolean(pending)} onClick={()=>open("opening")}>Post opening entry</button>}</div></section>
     <section className="cg-fin-rail-card">
      <h2>Recent Opening Entries</h2>
      <p>Only confirmed source-backed entries are displayed.</p>
@@ -454,14 +456,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
       <p className="cg-fin-empty">No opening entries have been posted yet.</p>}
     </section>
    </aside></div>
-   {tab==="accounts"&&<div className="cg-fin-voucher-charts cg-account-analysis">    {Array.isArray(data.chartSummary)&&<>
-     <AccountMonthlyChart title="Income vs Expense" rows={data.chartSummary} kinds={["MONTHLY_INCOME","MONTHLY_EXPENSE"]} labels={["Income","Expense"]}/>
-     <AccountAmountChart title="Expense by Head" rows={data.chartSummary.filter(x=>x.kind==="EXPENSE_HEAD")}/>
-     <AccountAmountChart title="Balance by Account Type" rows={data.chartSummary.filter(x=>x.kind==="ACCOUNT_KIND")}/>
-     <AccountMonthlyChart title="Cash Flow" rows={data.chartSummary} kinds={["MONTHLY_CASH_DEBIT","MONTHLY_CASH_CREDIT"]} labels={["Cash / bank debit","Cash / bank credit"]}/>
-     <p className="cg-fin-help">Charts use posted journal movements for the chosen year and branch, not the current table page. Account type is not payment method. Cash and bank movements include transfers and are not necessarily external receipts or payments.</p>
-    </>}
-</div>}
+
   </>}
   {statusConfirm&&<div className="drawer-backdrop" role="presentation">
    <section className="role-drawer cg-fin-drawer" role="dialog" aria-modal="true"
@@ -488,7 +483,7 @@ export function FinanceAccountsWorkspace({canManage,canPost,canReverse,canViewVo
   {drawer&&<div className="drawer-backdrop" role="presentation" onMouseDown={e=>{
     if(e.target===e.currentTarget&&!busy&&!pending)setDrawer(null);}}>
    <div role="dialog" aria-modal="true" aria-labelledby="cg-fin-drawer-title"
-    className="role-drawer cg-fin-drawer">
+    className="role-drawer cg-fin-drawer cg-account-editor">
     <div className="cg-fin-drawer-header"><div><p>Finance Management</p>
      <h2 id="cg-fin-drawer-title">Create {friendlyKind[drawer]}</h2></div>
      <button type="button" aria-label="Close finance form" disabled={busy||Boolean(pending)}
