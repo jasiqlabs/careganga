@@ -504,3 +504,53 @@
 @media(max-width:1100px){.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters,.cg-volunteer-claim-intake .cg04-review-details{grid-template-columns:minmax(0,1fr)}}
+
+/* Client screenshot pass: reference workflow structure without replacing domain logic. */
+.cg-ledger-entry-drawer{width:min(100%,480px);max-width:100%;display:flex;flex-direction:column;gap:0;padding:0!important;overflow:hidden}
+.cg-ledger-entry-drawer .cg-fin-drawer-header{padding:18px 20px;border-bottom:1px solid #e6e6eb;margin:0}
+.cg-ledger-entry-drawer .cg-fin-drawer-header h2{font-size:17px;margin:0;color:#172036}
+.cg-ledger-entry-drawer .cg-fin-drawer-header p{font-size:12px;margin:4px 0 0;color:#6b7280}
+.cg-ledger-entry-drawer .cg-fin-drawer-header button{background:#dc3636;color:white;border:0;border-radius:8px;padding:7px 12px}
+.cg-ledger-stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:14px 18px;border-bottom:1px solid #e8e8ee;background:#fafafb}
+.cg-ledger-stepper>div{display:flex;align-items:center;gap:6px;padding:8px 6px;border:1px solid transparent;border-radius:8px;font-size:12px;color:#747985;min-width:0}
+.cg-ledger-stepper b,.cg-invoice-reference-steps b,.cg-invoice-section h3 b{display:inline-grid;place-items:center;border-radius:50%;width:25px;height:25px;flex:none;background:#e7e9f1;color:#39435c;font-size:12px}
+.cg-ledger-stepper [aria-current=step]{border-color:#bdb4ff;background:#fff;color:#4f46e5;box-shadow:0 1px 3px #3229a31a}
+.cg-ledger-stepper [aria-current=step] b,.cg-invoice-reference-steps [aria-current=step] b,.cg-invoice-section h3 b{background:#4f46e5;color:white}
+.cg-ledger-stepper [data-done=true] b,.cg-invoice-reference-steps [data-done=true] b{background:#16865a;color:white}
+.cg-ledger-entry-drawer .cg-ledger-step-form{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;gap:14px;padding:18px 20px 0}
+.cg-ledger-step-fields{border:0;padding:0;margin:0;min-width:0;display:grid;gap:16px}
+.cg-ledger-direction{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cg-ledger-direction button{display:grid;gap:5px;text-align:left;padding:14px 12px;border:1px solid #dedfe5;border-radius:10px;background:#fff;color:#374151}
+.cg-ledger-direction button[aria-pressed=true]{border-color:#22b573;background:#eafaf1;color:#116d49}
+.cg-ledger-direction small{font-size:11px}
+.cg-ledger-confirm{display:grid;gap:6px;padding:12px;border:1px solid #dce4ef;background:#f7f9fc;border-radius:9px;font-size:13px}
+.cg-ledger-step-form>.cg-fin-form-actions{position:sticky;bottom:0;background:#fff;border-top:1px solid #e7e7ed;margin-top:auto;padding:14px 0;display:flex;gap:8px;align-items:center}
+.cg-ledger-step-form>.cg-fin-form-actions>span{margin-right:auto;color:#697386;font-size:11px}
+.cg-ledger-trigger{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cg-invoice-reference .cg-fin-invoice-editor{background:transparent;border:0;padding:0;box-shadow:none}
+.cg-invoice-reference-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #dfe5ef;border-radius:12px;background:white;overflow:hidden;margin-bottom:14px}
+.cg-invoice-reference-steps button{border:0;border-radius:0;background:white;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 8px;font-weight:600;font-size:12px;color:#374151;border-bottom:2px solid transparent}
+.cg-invoice-reference-steps button[aria-current=step]{color:#4f46e5;border-bottom-color:#4f46e5}
+.cg-invoice-reference .cg-fin-invoice-form{display:flex;flex-direction:column;gap:14px;padding:0;background:transparent}
+.cg-invoice-section{padding:16px;border:1px solid #dce4ef;border-radius:12px;background:#fff;min-width:0;scroll-margin-top:90px;box-shadow:0 1px 2px #1e293b0a;display:grid;gap:12px}
+.cg-invoice-section h3{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#241b55}
+.cg-invoice-section-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.cg-invoice-section-fields .cg-fin-field:has(textarea){grid-column:1/-1}
+.cg-invoice-section-fields :is(input,select,textarea){width:100%;min-width:0}
+.cg-invoice-section-save{justify-self:end}
+.cg-invoice-workflow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cg-invoice-workflow span{background:#f8f9fd;border:1px solid #dce4ef;border-radius:8px;padding:10px;font-size:11px;text-align:center;color:#273858}
+.cg-invoice-reference .cg-fin-invoice-side{align-self:start;position:sticky;top:88px}
+.cg-invoice-reference .cg-fin-invoice-form .cg-admin-table .cg-fin-field{gap:4px;font-size:10px}
+.cg-invoice-reference .cg-fin-invoice-form .cg-admin-table input{min-width:66px}
+.cg-fin-reference-metric-symbol{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;background:#e9eeff;color:#4355d9;font-size:17px}
+.cg-fin-reference-metric-symbol[data-color="1"]{background:#e5f7ef;color:#128655}.cg-fin-reference-metric-symbol[data-color="2"]{background:#e5f4fe;color:#1680c5}.cg-fin-reference-metric-symbol[data-color="3"]{background:#fff3dd;color:#ad6906}.cg-fin-reference-metric-symbol[data-color="4"]{background:#ffebed;color:#cd343c}.cg-fin-reference-metric-symbol[data-color="5"]{background:#eeeaff;color:#5945bd}
+.cg-expense-reference .cg-fin-voucher-tile,.cg-budget-reference .cg-fin-voucher-tile,.cg-invoice-reference .cg-fin-voucher-tile{display:flex;align-items:center;gap:10px}
+.cg-fin-reference-filter-card{background:white;border:1px solid #e2e6ef;border-radius:12px;overflow:hidden}
+.cg-fin-reference-filter-card>summary{padding:14px 16px;font-size:13px;font-weight:700;cursor:pointer;color:#25324a}
+.shell > .workspace .cg-fin-reference-filter-card .cg-fin-filters{border:0;border-top:1px solid #eef0f5;border-radius:0}
+.cg-fin-reference-quick-panel{display:grid;gap:8px}
+.cg-fin-reference-quick-panel button{min-height:40px;border-radius:8px}
+.cg-fin-reference-quick-upload{border:1px dashed #bcb7ff;border-radius:10px;padding:20px;text-align:center;background:#f8f8fd;display:grid;gap:8px;justify-items:center}
+@media(max-width:850px){.cg-invoice-reference .cg-fin-invoice-side{position:static}.cg-invoice-reference-steps button{flex-direction:column;font-size:10px}.cg-invoice-workflow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.cg-invoice-section-fields{grid-template-columns:minmax(0,1fr)}.cg-invoice-section{padding:12px}.cg-ledger-stepper{padding:10px}.cg-ledger-stepper>div{flex-direction:column}.cg-ledger-entry-drawer .cg-ledger-step-form{padding:14px 12px 0}}
