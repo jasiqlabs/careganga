@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ledgerMinor,ledgerEntryTotals,ledgerSimpleLines} from "../packages/api-contracts/src/finance-ledger-entry-preview.ts";
+test("exact INR paise conversion",()=>{assert.equal(ledgerMinor("100.01"),10001n);assert.equal(ledgerMinor("0.1"),10n);assert.equal(ledgerMinor(""),0n);});
+test("reject invalid amounts",()=>{for(const v of ["-1","1.001","1e3","1,000","01","1000000000000"])assert.equal(ledgerMinor(v),null);});
+test("debit direction balances primary and offset account",()=>{const rows=ledgerSimpleLines("42.75","debit",["A","B"]);assert.deepEqual(rows,[{accountRef:"A",debit:"42.75",credit:""},{accountRef:"B",debit:"",credit:"42.75"}]);assert.equal(ledgerEntryTotals(rows).balanced,true);});
+test("credit direction balances primary and offset account",()=>{const rows=ledgerSimpleLines("42.75","credit",["A","B"]);assert.equal(rows[0].credit,"42.75");assert.equal(rows[1].debit,"42.75");assert.equal(ledgerEntryTotals(rows).balanced,true);});
+test("zero or invalid simple entry cannot be allocated",()=>{for(const v of ["","0","-1","12.345"])assert.equal(ledgerSimpleLines(v,"debit"),null);});
+test("missing account cannot submit",()=>assert.equal(ledgerEntryTotals(ledgerSimpleLines("12","debit",["A"])).balanced,false));
+test("unequal entries cannot submit",()=>assert.equal(ledgerEntryTotals([{accountRef:"A",debit:"1",credit:""},{accountRef:"B",debit:"",credit:"2"}]).balanced,false));
+test("dual-sided line cannot submit",()=>assert.equal(ledgerEntryTotals([{accountRef:"A",debit:"2",credit:"1"},{accountRef:"B",debit:"",credit:"1"}]).balanced,false));
+test("advanced multi-line exact balancing",()=>assert.equal(ledgerEntryTotals([{accountRef:"A",debit:"1.01",credit:""},{accountRef:"B",debit:"2.02",credit:""},{accountRef:"C",debit:"",credit:"3.03"}]).balanced,true));
+test("over-limit aggregate cannot submit",()=>assert.equal(ledgerEntryTotals([{accountRef:"A",debit:"999999999999.99",credit:""},{accountRef:"B",debit:"0.01",credit:""},{accountRef:"C",debit:"",credit:"999999999999.99"},{accountRef:"D",debit:"",credit:"0.01"}]).balanced,false));
