@@ -61,6 +61,7 @@ export async function VoucherPageContent({initialCreate=false,voucherRef}:{initi
       canManage={actions.includes("finance.vouchers.manage")}
       canLinkClaims={actions.includes("finance.claims.manage")}
       canViewBudget={actions.includes("finance.budgets.view")}
+      canReview={actions.includes("approvals.review")&&actions.includes("documents.files.view")}
       canViewEvidence={actions.includes("documents.files.view")}
       canUploadEvidence={actions.includes("documents.files.manage")&&actions.includes("documents.files.view")}
       canPost={actions.includes("finance.journals.post")}
