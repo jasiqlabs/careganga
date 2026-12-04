@@ -67,7 +67,8 @@ function normalize(input:unknown):SafeDraft{
   return fail("FINANCE_VOUCHER_FORM_INVALID");
  const details:VoucherDetails={};
  for(const [field,max] of [["vendorType",60],["gstNumber",15],["vendorAddress",250],["referenceNumber",80],["invoiceNumber",80],["remarks",500]] as const){
-  const val=optionalText(value[field],field,max);
+  const raw=value[field];
+  const val=optionalText(field==="remarks"&&typeof raw==="string"?raw.replace(/\r\n|\r|\n/g," "):raw,field,max);
   if(val)details[field]=val;
  }
  if(details.gstNumber){
@@ -234,7 +235,7 @@ export class FinanceVoucherDraftService{
       AND ($3::boolean OR v.branch_id=ANY($4::uuid[]))
       AND ($5::text='ALL' OR v.status::text=$5)
       AND ($6::text='ALL' OR v.voucher_type::text=$6)
-      AND ($7::text='' OR strpos(lower(v.voucher_number),lower($7))>0 OR strpos(lower(v.payee_name),lower($7))>0 OR strpos(lower(v.purpose),lower($7))>0)
+      AND ($7::text='' OR strpos(lower(v.voucher_number),lower($7))>0 OR strpos(lower(v.payee_name),lower($7))>0 OR strpos(lower(v.purpose),lower($7))>0 OR EXISTS(SELECT 1 FROM finance_voucher_draft_revision current_revision WHERE current_revision.root_realm_id=v.root_realm_id AND current_revision.voucher_id=v.id AND current_revision.version=v.version AND strpos(lower(COALESCE(current_revision.header_snapshot->'details'->>'remarks','')),lower($7))>0))
       AND ($8::uuid IS NULL OR v.branch_id=$8) AND ($9::uuid IS NULL OR v.project_ref=$9) AND ($10::uuid IS NULL OR g.id=$10)
     ORDER BY v.updated_at DESC,v.id DESC LIMIT 41 OFFSET $2`,[actor.realmId,offset,scope.all,scope.branchRefs,statusInput,typeInput,queryInput.trim(),branch,project,group]);
   return {vouchers:rows.rows.slice(0,40),nextOffset:rows.rows.length>40?offset+40:null,
@@ -531,11 +532,11 @@ export class FinanceVoucherDraftService{
  async lookup(bearer:string,requestInput:string){
   const actor=await this.actor(bearer,"finance.vouchers.manage");
   const key=uid(requestInput,"requestKey");
-  const records=await this.db.query<{voucher_number:string}>(`
-    SELECT v.voucher_number FROM finance_voucher_draft_revision r
+  const records=await this.db.query<{voucher_number:string;voucher_id:string;version:number}>(`
+    SELECT v.voucher_number,r.voucher_id,r.version FROM finance_voucher_draft_revision r
     JOIN finance_voucher v ON v.id=r.voucher_id AND v.root_realm_id=r.root_realm_id
     WHERE r.root_realm_id=$1 AND r.actor_ref=$2 AND r.request_key=$3 LIMIT 1`,
     [actor.realmId,actor.accountId,key]);
-  return {confirmed:Boolean(records.rows[0]),voucherNumber:records.rows[0]?.voucher_number??null};
+  return {confirmed:Boolean(records.rows[0]),voucherNumber:records.rows[0]?.voucher_number??null,voucherRef:records.rows[0]?.voucher_id??null,version:records.rows[0]?.version??null};
  }
 }
