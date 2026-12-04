@@ -1,4 +1,5 @@
 "use client";
+import {AdminDataTable,AdminTablePagination,AdminStatus} from "../../shared/admin-data-table";
 import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
@@ -129,7 +130,7 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
   }finally{writeInFlight.current=false;setSaving(false);}
  }
  const visible=claims;
- return <section className="cg-fin-manual" aria-label={allowanceMode?"Employee allowances":"Foundation expense claims"}>
+ return <section className="cg-fin-manual cg-claim-reference" aria-label={allowanceMode?"Employee allowances":"Foundation expense claims"}>
   <div className="cg-fin-toolbar"><div><h1>{initialCreate?"Create Expense Claim":initialRef?"Expense Claim Details":allowanceMode?"My Allowance Requests":"Expense Claims"}</h1>
    <p>{allowanceMode?"Request an allowance against your current approved employment and branch.":"Your actual Foundation reimbursements."} Saving a draft does not create an approved expense, payable or payment.</p>
    </div><div className="cg-fin-toolbar-actions">{!initialCreate&&<button type="button" disabled={loading} onClick={()=>void refresh()}>Refresh</button>}{dedicatedEditor&&<button type="button" disabled={saving||uncertain} onClick={()=>router.push("/admin/finance/claims")}>Back to Expenses</button>}{allowCreate&&!dedicatedEditor&&<button type="button" className="primary" disabled={saving||uncertain} onClick={()=>{if(dedicatedRoutes&&!drawer)router.push("/admin/finance/claims/new");else setDrawer(v=>!v);}}>{drawer?"Back to claims":allowanceMode?"Request Allowance":"+ Submit Expense Claim"}</button>}</div></div>
@@ -168,13 +169,13 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
    <h3>{allowanceMode?"My allowance requests":"My expense claims"}</h3>
    {!initialRef&&(!allowanceMode||eligible)&&<div className="cg-fin-filters">{allowanceMode&&<p>Totals cover all allowance records for your current employment; drafts are excluded from requested amounts.</p>}<label className="cg-fin-field">Search claims<input value={search} maxLength={80} onChange={e=>setSearch(e.target.value)} placeholder="Claim, category or purpose"/></label><button type="button" disabled={saving||uncertain} onClick={()=>{setOffset(0);setAppliedSearch(search);}}>Search</button><label className="cg-fin-field">Status<select value={filter} disabled={saving||uncertain} onChange={e=>{setOffset(0);setFilter(e.target.value);}}>{filters.map(v=><option key={v} value={v}>{filterLabel(v)}</option>)}</select></label></div>}
    {loading&&<p className="cg-module-loading" role="status">Loading current claim records…</p>}
-   {!loading&&<table className="cg-fin-table"><thead><tr>
+   {!loading&&<AdminDataTable label="My expense claims" empty={!visible.length&&!notice} emptyMessage="No matching claims."><thead><tr>
     <th>Claim No.</th><th>Expense date</th><th>Category</th><th>Purpose</th>
     <th>Amount</th><th>Status</th>{allowCreate&&<th>Action</th>}</tr></thead><tbody>
     {visible.map(c=><tr key={c.claimRef}><td>{dedicatedRoutes&&!initialRef?<Link href={"/admin/finance/claims/"+encodeURIComponent(c.claimRef)} prefetch={false}>{c.claimNumber}</Link>:<strong>{c.claimNumber}</strong>}</td>
      <td>{c.expenseDate}</td><td>{c.category}</td><td>{c.purpose}</td>
      <td className="cg-fin-money">{money(c.amountMinor)}</td>
-     <td><span className="cg-fin-status">{claimStatus(c)}</span></td>
+     <td><AdminStatus tone={c.status==="REJECTED"?"danger":c.status==="APPROVED"?"success":c.status==="DRAFT"||c.status==="RETURNED"?"warning":"info"}>{claimStatus(c)}</AdminStatus></td>
      {allowCreate&&<td>{c.status==="RETURNED"&&
        <button type="button" disabled={saving||uncertain} onClick={()=>{
         setDrawer(true);setCorrection({ref:c.claimRef,version:c.version,number:c.claimNumber});
@@ -187,15 +188,11 @@ export function FinanceExpenseClaimWorkspace({canCreate,canView,allowanceMode=fa
        onClick={()=>setOpenClaim(v=>v===c.claimRef?null:c.claimRef)}>
        {openClaim===c.claimRef?"Hide bill upload":"Upload verified bill"}</button>}
      </td>}</tr>)}
-   </tbody></table>}
+   </tbody></AdminDataTable>}
    {allowCreate&&canUploadBill&&visible.filter(c=>c.status==="DRAFT"&&c.claimRef===openClaim)
     .map(c=><FinanceClaimBillTools key={c.claimRef} claimRef={c.claimRef}
       version={c.version} onSubmitted={()=>{setOpenClaim(null);void refresh();}}/>)}
-   {!loading&&!visible.length&&!notice&&<p className="cg-fin-empty">{allowanceMode?"No matching allowance requests.":"No saved claims yet."}</p>}
-   {!initialRef&&<div className="cg-fin-paging"><button type="button" disabled={offset===0||loading}
-     onClick={()=>setOffset(v=>Math.max(0,v-30))}>Previous</button>
-    <button type="button" disabled={nextOffset===null||loading}
-     onClick={()=>setOffset(nextOffset??0)}>Next</button></div>}
+   {!initialRef&&<AdminTablePagination offset={offset} count={visible.length} pageSize={30} nextOffset={nextOffset} busy={loading} onPage={setOffset}/>}
   </div>}
  </section>;
 }
