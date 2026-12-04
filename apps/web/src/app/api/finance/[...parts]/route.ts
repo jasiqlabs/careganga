@@ -174,7 +174,7 @@ async function handler(request:NextRequest,parts:string[],method:string){
    return NextResponse.json({message:"Choose a valid budget list page."},{status:400});
   target.searchParams.set("offset",offset);
   const status=request.nextUrl.searchParams.get("status")??"ALL",q=request.nextUrl.searchParams.get("q")??"";
-  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED"].includes(status)||q.length>80)return NextResponse.json({message:"Choose a valid budget status or shorter search."},{status:400});
+  if(!["ALL","DRAFT","SUBMITTED","APPROVED","RETURNED","REJECTED","ARCHIVED","OVER_BUDGET"].includes(status)||q.length>80)return NextResponse.json({message:"Choose a valid budget status or shorter search."},{status:400});
   target.searchParams.set("status",status);target.searchParams.set("q",q);
  }
  if(method==="GET"&&parts[0]==="invoices"&&parts[1]==="drafts"){
