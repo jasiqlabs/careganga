@@ -468,3 +468,39 @@
 @media(max-width:1250px){.cg-accounts-related,.cg-accounts-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.cg-accounts-related,.cg-accounts-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.cg-accounts-related,.cg-accounts-quick-actions{grid-template-columns:minmax(0,1fr)}}
+
+/* Reference recording: invoices, allowances, expenses, budgets and manual journal. */
+.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference,.cg-claim-reference,.cg-journal-reference){display:grid;gap:14px;min-width:0}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference,.cg-claim-reference,.cg-journal-reference) .cg-fin-toolbar{padding:8px 0;align-items:center;flex-wrap:wrap;gap:12px}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference,.cg-claim-reference) .cg-fin-toolbar :is(h1,h2){font-size:21px;font-weight:700;letter-spacing:-.02em;color:#182747}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-voucher-tile{min-height:84px;padding:14px;border-radius:12px;background:white;border:1px solid #e2e6ef;box-shadow:0 1px 3px #21304a0a}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-voucher-tile strong{font-size:18px;color:#17233d}
+.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters{background:white;border:1px solid #e0e5ed;border-radius:12px;padding:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters :is(input,select){min-height:36px;width:100%;min-width:0;border-radius:6px;font-size:12px}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-toolbar-actions [aria-current=page],:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-toolbar-actions [aria-pressed=true]{border-bottom:2px solid #4f46e5;color:#4034d9;background:#f1efff}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-table-wrap{border-radius:12px;padding:0;background:#fff;min-width:0}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-table-wrap>.cg-fin-toolbar{padding:12px}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-register-main{min-width:0;display:grid;gap:10px}
+:is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-voucher-chart{border-radius:12px;padding:15px;background:#fff;border:1px solid #e2e6ef}
+.cg-invoice-reference .cg-fin-invoice-editor,.cg-claim-reference .cg-claim-editor{border-radius:12px;background:#fff;border:1px solid #e2e6ef;padding:16px}
+.cg-invoice-reference .cg-fin-invoice-form{min-width:0;border:0;display:grid;gap:12px}
+.cg-invoice-reference .cg-fin-invoice-form .cg-admin-table{grid-column:1/-1}
+.cg-invoice-reference .cg-fin-invoice-form .cg-admin-table input{width:100%;min-width:78px;min-height:34px;padding:7px}
+.cg-invoice-reference .cg-fin-invoice-form .cg-admin-table td:nth-child(2){min-width:180px}
+.cg-invoice-reference .cg-fin-invoice-form .cg-admin-table :is(td,th){padding:8px}
+.cg-invoice-reference .cg-fin-toolbar-actions [aria-current=step]{background:#4f46e5;color:white;border-color:#4f46e5}
+.cg-invoice-reference .cg-fin-invoice-side .cg-fin-rail-card,.cg-claim-reference .cg-fin-invoice-side .cg-fin-rail-card{border-radius:12px;padding:15px}
+.cg-fin-evidence{display:grid;gap:12px;padding:16px;border:1px solid #e2e6ef;border-radius:12px;background:white}
+.cg-expense-volunteer-action{display:flex;justify-content:flex-end;margin-bottom:8px}
+.cg-volunteer-claim-options{display:grid;gap:8px;margin-top:12px}
+.cg-volunteer-claim-options button{display:grid;text-align:left;gap:4px;background:#fff;border:1px solid #e0e5ed;border-radius:8px;padding:12px;color:#183456}
+.cg-volunteer-claim-options button small{color:#64748b;font-size:11px}
+.cg-volunteer-claim-intake .cg04-panel{display:grid;gap:10px}
+.cg-volunteer-claim-intake .cg04-review-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cg-volunteer-claim-intake .cg04-review-details label{display:grid;gap:5px;font-size:12px;color:#24364b}
+.cg-volunteer-claim-intake .cg04-review-details :is(input,select,textarea){width:100%;min-width:0;padding:8px;min-height:38px;border:1px solid #dce4ef;border-radius:7px;background:white}
+.cg-volunteer-claim-intake .cg04-review-details label:has(textarea){grid-column:1/-1}
+.cg-volunteer-claim-intake .cg04-review-details button{grid-column:1/-1;background:#175840;color:white;border:0;border-radius:8px;padding:12px}
+@media(max-width:1100px){.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.shell > .workspace :is(.cg-invoice-reference,.cg-budget-reference,.cg-expense-reference) .cg-fin-filters,.cg-volunteer-claim-intake .cg04-review-details{grid-template-columns:minmax(0,1fr)}}
