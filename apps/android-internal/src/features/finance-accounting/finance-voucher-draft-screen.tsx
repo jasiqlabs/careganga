@@ -14,7 +14,7 @@ type Voucher={voucherRef:string;voucherNumber:string;type:string;postingDate:str
  paymentAccountKind:"CASH"|"BANK"|null;projectLabel?:string|null;expenseCategory?:string|null};
 type Line={description:string;quantity:string;unitRate:string;unit:string};
 type VoucherEmployee={name:string;employeeCode:string;department:string|null;designation:string};
-type ProjectChoice={value:string;label:string;branchRef:string|null};
+type ProjectChoice={value:string;label:string;branchRef:string|null;code?:string};
 type ClaimChoice={claimRef:string;claimNumber:string;category:string;amountMinor:string;version:number};
 type Draft={voucherRef:string;voucherNumber:string;version:number;status:string;
  header:{preparedByEmployee?:{name:string;employeeCode:string;department:string|null;designation:string};details?:{vendorType?:string;gstNumber?:string;vendorAddress?:string;referenceNumber?:string;invoiceNumber?:string;referenceDate?:string;remarks?:string;taxPercent?:string};financialYearRef?:string;branchRef?:string|null;type?:string;projectRef?:string|null;projectLabel?:string|null;
@@ -371,7 +371,7 @@ export function FinanceVoucherDraftScreen({token,years,branches,canManage,canLin
     <Select label="Foundation or Active Branch" value={form.branchRef}
      options={[{value:"",label:"Foundation-wide"},...branches.map(b=>({value:b.branchRef,label:b.name+" · "+b.code}))]}
      onChange={v=>update("branchRef",v)}/>
-    {form.type==="EXPENSE"&&<><Select label="Project (optional)" value={form.projectRef} options={[{value:"",label:"No project"},...projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=>({value:p.value,label:p.label}))]} onChange={v=>update("projectRef",v)}/>{!!form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<Text accessibilityRole="alert">Previous project unavailable. Choose again.</Text>}{!!projectError&&<Text accessibilityRole="alert">{projectError}</Text>}</>}
+    {form.type==="EXPENSE"&&<><Select label="Project / ITPA code (optional)" value={form.projectRef} options={[{value:"",label:"No project"},...projects.filter(p=>(p.branchRef??"")===form.branchRef).map(p=>({value:p.value,label:p.label}))]} onChange={v=>update("projectRef",v)}/>{!!form.projectRef&&!projects.some(p=>p.value===form.projectRef&&(p.branchRef??"")===form.branchRef)&&<Text accessibilityRole="alert">Previous project unavailable. Choose again.</Text>}{!!form.projectRef&&!!projects.find(p=>p.value===form.projectRef)?.code&&<Text style={s.label}>Project code: {projects.find(p=>p.value===form.projectRef)?.code}</Text>}{!!projectError&&<Text accessibilityRole="alert">{projectError}</Text>}</>}
     <TextField label="Find debit and credit account" maxLength={80}
      value={accountSearch} update={setAccountSearch}
      placeholder="Search permitted account name or code"/>
