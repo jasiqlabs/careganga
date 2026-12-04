@@ -513,7 +513,6 @@ export function NativeVolunteerSelf({ onExit }: { onExit: () => void }) {
               education: d.education,
               occupation: d.occupation,
               identityType: d.identity,
-              tshirtSize: d.tshirtSize || undefined,
               workingLocation: locationLabel,
               workingDays: d.days,
               motivation: d.motivation.trim()

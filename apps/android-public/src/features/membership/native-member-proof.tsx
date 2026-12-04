@@ -1,10 +1,11 @@
 import * as Crypto from "expo-crypto";
+import * as DocumentPicker from "expo-document-picker";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {AppState,Pressable,StyleSheet,Text,View} from "react-native";
+import {AppState,Platform,Pressable,StyleSheet,Text,View} from "react-native";
 import {File,Paths,UploadType} from "expo-file-system";
 import {fetch as expoFetch} from "expo/fetch";
 import type {CG04MembershipEvidenceList,CG04MembershipEvidenceStatus} from "@careganga/api-contracts";
-import {memberEndpoint,memberInvoke} from "./member-native-api";
+import {devUploadUrl,memberEndpoint,memberInvoke} from "./member-native-api";
 type Kind="MEMBER_IDENTITY_PROOF"|"MEMBER_PORTRAIT"|"MEMBER_IDENTITY_BACK";
 export function NativeMemberProof({token,applicationRef,version,editable,onChange,onReady}:{token:string;applicationRef:string;version:number;editable:boolean;onChange:()=>void;onReady?:(ready:boolean)=>void}){
  const [busy,setBusy]=useState(false),[list,setList]=useState<CG04MembershipEvidenceList|null>(null),[message,setMessage]=useState("");
@@ -21,17 +22,40 @@ export function NativeMemberProof({token,applicationRef,version,editable,onChang
  const act=async(work:()=>Promise<void>)=>{if(busy)return;setBusy(true);setMessage("");try{await work();}catch(e){setMessage(e instanceof Error?e.message:"Document state is uncertain. Refresh before retrying.");}finally{setBusy(false);}};
  const upload=(kind:Kind)=>void act(async()=>{
   if(!editable)return;
-  setList(null);const pick=await File.pickFileAsync({mimeTypes:kind==="MEMBER_PORTRAIT"?["image/jpeg","image/png","image/webp"]:["application/pdf","image/jpeg","image/png","image/webp"]});
+  const allowed=kind==="MEMBER_PORTRAIT"?["image/jpeg","image/png","image/webp"]:["application/pdf","image/jpeg","image/png","image/webp"];
+  if(Platform.OS==="web"){
+   setList(null);
+   const pick=await DocumentPicker.getDocumentAsync({type:allowed,multiple:false,copyToCacheDirectory:true});
+   if(pick.canceled){await refresh();return;}
+   const asset=pick.assets?.[0];
+   if(!asset?.uri)throw Error("No file selected.");
+   const mime=asset.mimeType||"application/octet-stream";
+   const webFile=(asset as unknown as {file?:Blob}).file;
+   const bytes=webFile?new Uint8Array(await webFile.arrayBuffer()):new Uint8Array(await (await fetch(asset.uri)).arrayBuffer());
+   const size=bytes.byteLength;
+   if(!allowed.includes(mime)||size<1||size>10485760)throw Error("Select a supported private PDF or image under 10 MB.");
+   const digest=await globalThis.crypto.subtle.digest("SHA-256",bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) as ArrayBuffer);
+   const sha256=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+   const intent=await memberInvoke<CG04MembershipEvidenceStatus>("/api/documents/membership/intents","POST",{applicationRef,applicationVersion:version,requestKey:Crypto.randomUUID(),classification:kind,mime,sizeBytes:size,sha256},token);
+   if(intent.status!=="UPLOAD_READY"||!intent.uploadUrl||!intent.uploadHeaders)throw Error(`Private upload is not ready (${intent.status}). Check status before retrying.`);
+   const response=await fetch(devUploadUrl(intent.uploadUrl),{method:"PUT",headers:intent.uploadHeaders,body:(webFile??bytes) as BodyInit});
+   if(response.status<200||response.status>=300)throw Error("Document upload was not confirmed. Refresh before retrying.");
+   const status=await memberInvoke<CG04MembershipEvidenceStatus>("/api/documents/membership/intents/"+intent.uploadRef+"/confirm","POST",{},token);
+   if(!status.cleanVerified)throw Error(`Document verification failed (${status.status}).`);
+   await refresh();onChange();setMessage("Original document passed verification.");
+   return;
+  }
+  setList(null);const pick=await File.pickFileAsync({mimeTypes:allowed});
   if(pick.canceled){await refresh();return;}
   const f=pick.result,mime=f.type,size=f.size;
   if(!mime||!["application/pdf","image/jpeg","image/png","image/webp"].includes(mime)||kind==="MEMBER_PORTRAIT"&&mime==="application/pdf"||size<1||size>10485760)throw Error("Select a supported private PDF or image under 10 MB.");
   const sha256=await f.digest("SHA-256");
   const intent=await memberInvoke<CG04MembershipEvidenceStatus>("/api/documents/membership/intents","POST",{applicationRef,applicationVersion:version,requestKey:Crypto.randomUUID(),classification:kind,mime,sizeBytes:size,sha256},token);
-  if(intent.status!=="UPLOAD_READY"||!intent.uploadUrl||!intent.uploadHeaders)throw Error("Private upload is pending or unavailable. Check its status before retrying.");
+  if(intent.status!=="UPLOAD_READY"||!intent.uploadUrl||!intent.uploadHeaders)throw Error(`Private upload is not ready (${intent.status}). Check status before retrying.`);
   const response=await f.createUploadTask(intent.uploadUrl,{httpMethod:"PUT",uploadType:UploadType.BINARY_CONTENT,mimeType:mime,headers:intent.uploadHeaders}).uploadAsync();
   if(response.status<200||response.status>=300)throw Error("Document upload was not confirmed. Refresh before retrying.");
   const status=await memberInvoke<CG04MembershipEvidenceStatus>("/api/documents/membership/intents/"+intent.uploadRef+"/confirm","POST",{},token);
-  if(!status.cleanVerified)throw Error("The security scan has not accepted this document.");
+  if(!status.cleanVerified)throw Error(`Document verification failed (${status.status}).`);
   await refresh();onChange();setMessage("Original document passed verification.");
  });
  const revoke=(ref:string,expectedVersion:number)=>void act(async()=>{if(!editable)return;setList(null);await memberInvoke("/api/documents/membership/files/"+ref+"/revoke","POST",{expectedVersion},token);await refresh();onChange();setMessage("Previous proof revoked.");});

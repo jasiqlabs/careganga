@@ -85,27 +85,33 @@ server.on("error", (err) => {
   }
 });
 
-server.listen(PROXY_PORT, "127.0.0.1", () => {
+server.listen(PROXY_PORT, () => {
   console.log(`[dev-proxy] Forwarding http://localhost:${PROXY_PORT} -> ${TARGET_API}`);
 });
 
 const args = process.argv.slice(2);
-const expo = spawn("npx", ["expo", "start", ...args], {
-  stdio: "inherit",
-  env: {
-    ...process.env,
-    EXPO_PUBLIC_API_URL: `http://localhost:${PROXY_PORT}`,
-  },
-});
+if (args.includes("--proxy-only")) {
+  process.on("SIGINT", () => { server.close(); process.exit(0); });
+  process.on("SIGTERM", () => { server.close(); process.exit(0); });
+} else {
+  const expo = spawn("npx", ["expo", "start", ...args], {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      EXPO_PUBLIC_API_URL: `http://localhost:${PROXY_PORT}`,
+    },
+  });
 
-const shutdown = (sig) => {
-  server.close();
-  expo.kill(sig);
-  process.exit(0);
-};
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-expo.on("exit", (code) => {
-  server.close();
-  process.exit(code ?? 0);
-});
+  const shutdown = (sig) => {
+    server.close();
+    expo.kill(sig);
+    process.exit(0);
+  };
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  expo.on("exit", (code) => {
+    server.close();
+    process.exit(code ?? 0);
+  });
+}
+
