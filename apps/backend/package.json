@@ -56,7 +56,8 @@
     "db:upgrade": "node --env-file-if-exists=.env db/baseline.mjs upgrade",
     "db:release:check": "node db/baseline.mjs check",
     "bootstrap:root:release": "node --env-file-if-exists=.env dist/src/modules/cg-01-identity-access/infrastructure/bootstrap-root.js",
-    "test:db:baseline": "node --test db/baseline.test.mjs"
+    "test:db:baseline": "node --test db/baseline.test.mjs",
+    "test:cg09-finance-workflows": "tsx --test test/cg09-voucher-draft-workflow.test.ts test/cg09-finance-dashboard-workflow.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.5.0",
