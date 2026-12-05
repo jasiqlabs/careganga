@@ -9,7 +9,7 @@ import {FoundationStructureIdentityFacade} from "../../cg-01-identity-access/app
 import {BranchSourceFacade} from "../../cg-02-foundation-structure/application/branch-source.facade";
 import {FinanceBudgetApprovalService} from "../../cg-03-registration-approvals/application/finance-budget-approval.service";
 import type {VerifiedFoundationActor} from "../../cg-01-identity-access/public-api";
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id=(v:unknown,field="budgetRef"):string=>{
  if(typeof v!=="string"||!UUID.test(v))
   throw new BadRequestException({code:"FINANCE_BUDGET_SOURCE_INVALID",field});

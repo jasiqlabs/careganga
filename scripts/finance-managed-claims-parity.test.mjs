@@ -6,7 +6,7 @@ const checks=[
   [
     "Native trends use original API",
     "apps/android-internal/src/features/finance-accounting/finance-native-managed-claims.tsx",
-    "request<Dashboard>(token,base+\"/dashboard?source=\"+source)"
+    "request<Dashboard>(token,base+\"/dashboard?source=\"+source+\"&month=\"+encodeURIComponent(month))"
   ],
   [
     "Native monthly values use server data",
