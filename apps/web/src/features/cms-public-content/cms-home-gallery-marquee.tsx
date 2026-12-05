@@ -57,6 +57,7 @@ export function CmsHomeGalleryMarquee({
                     src={item.src}
                     alt={item.alt || item.title}
                     loading="lazy"
+                    decoding="async"
                     className="cg-home-gallery-img"
                   />
                   {item.category && (

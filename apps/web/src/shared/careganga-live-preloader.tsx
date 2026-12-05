@@ -11,7 +11,7 @@ const messages = [
 
 export function CareGangaLivePreloader({
   onFinish,
-  logoSrc = "/logo.png"
+  logoSrc = "/logo.webp"
 }: {
   onFinish?: () => void;
   logoSrc?: string;

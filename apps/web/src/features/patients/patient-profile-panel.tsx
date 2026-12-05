@@ -324,7 +324,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
      <div className={authStyles.leftTop}>
       <div className={authStyles.brandHeader}>
        <div className={authStyles.brandLogoWrap}>
-        <img src="/careganga-mark.png" alt="CareGanga Foundation" className={authStyles.brandMark}/>
+        <img src="/careganga-mark.webp" alt="CareGanga Foundation" className={authStyles.brandMark}/>
         <div className={authStyles.brandName}>
          <strong>CareGanga</strong>
          <span>FOUNDATION · Health · Service · Humanity</span>
@@ -375,7 +375,7 @@ export function PatientProfilePanel({returnTo=null}:{returnTo?:string|null}){
      </div>
 
      <div className={authStyles.clinicBackdrop}>
-      <img src="/images/health-network-clinic.jpg" alt="CareGanga Partner Healthcare Center" className={authStyles.clinicImg}/>
+      <img src="/images/health-network-clinic.webp" alt="CareGanga Partner Healthcare Center" className={authStyles.clinicImg}/>
      </div>
     </section>
 

@@ -142,13 +142,13 @@ export function AccessDeniedView({
         {/* Branding Section */}
         <header className="cg-access-denied-brand">
           <img
-            src="/careganga-mark.png"
+            src="/careganga-mark.webp"
             alt="CareGanga Foundation"
             width={46}
             height={46}
             className="cg-access-denied-brand-logo"
             onError={e => {
-              (e.currentTarget as HTMLImageElement).src = "/careganga-brand-header.png";
+              (e.currentTarget as HTMLImageElement).src = "/careganga-brand-header.webp";
             }}
           />
           <div className="cg-access-denied-brand-text">

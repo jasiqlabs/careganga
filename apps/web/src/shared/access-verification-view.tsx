@@ -172,13 +172,13 @@ export function AccessVerificationView({
       <header className="cg-access-verify-header">
         <Link href="/admin" className="cg-access-verify-brand" aria-label="CareGanga Foundation Home">
           <img
-            src="/careganga-mark.png"
+            src="/careganga-mark.webp"
             alt="CareGanga Foundation Mark"
             width={44}
             height={44}
             className="cg-access-verify-brand-logo"
             onError={e => {
-              (e.currentTarget as HTMLImageElement).src = "/careganga-brand-header.png";
+              (e.currentTarget as HTMLImageElement).src = "/careganga-brand-header.webp";
             }}
           />
           <div className="cg-access-verify-brand-text">

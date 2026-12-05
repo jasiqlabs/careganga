@@ -54,7 +54,7 @@ export interface AuthPresentationConfig {
 
 export const defaultAuthPresentationConfig: AuthPresentationConfig = {
   branding: {
-    logoSrc: "/careganga-mark.png",
+    logoSrc: "/careganga-mark.webp",
     logoAlt: "CareGanga Foundation logo",
     brandName: "CareGanga",
     foundationLabel: "FOUNDATION",
@@ -69,9 +69,9 @@ export const defaultAuthPresentationConfig: AuthPresentationConfig = {
       "A unified platform to manage, monitor and empower every initiative for a healthier, more inclusive tomorrow."
   },
   media: {
-    heroImageSrc: "/careganga-hero-community.jpg",
+    heroImageSrc: "/careganga-hero-community.webp",
     heroImageAlt: "CareGanga mentor and students in community learning program",
-    initiativeWheelSrc: "/careganga-initiative-wheel.png",
+    initiativeWheelSrc: "/careganga-initiative-wheel.webp",
     initiativeWheelAlt: "CareGanga Foundation core community initiative areas"
   },
   features: [

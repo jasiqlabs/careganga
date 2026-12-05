@@ -356,7 +356,7 @@ export default async function HealthcareDirectory({ searchParams }: Props) {
           <div className={styles.heroLeftStage}>
             <div className={styles.heroBuildingBg} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/images/health-network-clinic.jpg" alt="" />
+              <img src="/images/health-network-clinic.webp" alt="" />
             </div>
             <div className={styles.heroGreenOverlay} aria-hidden="true" />
 
@@ -735,7 +735,7 @@ export default async function HealthcareDirectory({ searchParams }: Props) {
                                       encodeURIComponent(c.slug) +
                                       "/photos/" +
                                       encodeURIComponent(c.photo.fileRef)
-                                    : "/images/health-network-clinic.jpg"
+                                    : "/images/health-network-clinic.webp"
                                 }
                                 alt={c.photo ? c.photo.altText : c.centerName}
                                 loading="lazy"

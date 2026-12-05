@@ -189,7 +189,7 @@ export function SiteFooter({data,navigation}:{data:Record<string,unknown>;
   <footer className="cg-site-footer">
    <div className="cg-site-footer-grid">
     <div className="cg-site-footer-brand-col"><Link href="/" className="cg-site-footer-brand">
-     <img src="/careganga-mark.png" width={46} height={46} alt=""/>
+     <img src="/careganga-mark.webp" width={46} height={46} alt=""/>
      <span className="cg-site-footer-brand-text"><strong>CareGanga</strong><small>FOUNDATION</small></span></Link>
      {!!text(data.mission)&&<p className="cg-site-footer-mission">{text(data.mission)}</p>}
      <address className="cg-site-footer-contact">

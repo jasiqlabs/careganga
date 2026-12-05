@@ -6,7 +6,7 @@ import {CmsHomeGalleryMarquee,type HomeGalleryPhoto} from "../features/cms-publi
 import {clientScreenshotHome} from "../features/cms-public-content/cms-client-screenshot-reference";
 import {CmsHeroCarousel} from "../features/cms-public-content/cms-hero-carousel";
 
-export const dynamic="force-dynamic";
+export const revalidate=60;
 
 export async function generateMetadata():Promise<Metadata>{
  const r=await publishedCmsPage("home");
@@ -75,7 +75,7 @@ export default async function PublicHome(){
  const aboutAsset = {
   role: "ABOUT",
   altText: "Volunteers and children high-five",
-  src: "/volunteer_highfive.jpg",
+  src: "/volunteer_highfive.webp",
   order: 0
  };
 
@@ -86,8 +86,8 @@ export default async function PublicHome(){
   cards: clientScreenshotHome.featureCards
  };
  const featureAssets = [
-  { role: "FEATURE", altText: "Flood Relief", src: "/images/Flood-Relief-Operations.jpg", order: 0 },
-  { role: "FEATURE", altText: "Education", src: "/careganga-hero-community.jpg", order: 1 },
+  { role: "FEATURE", altText: "Flood Relief", src: "/images/Flood-Relief-Operations.webp", order: 0 },
+  { role: "FEATURE", altText: "Education", src: "/careganga-hero-community.webp", order: 1 },
   { role: "FEATURE", altText: "Healthcare", src: "/images/donateUs.webp", order: 2 }
  ];
 
