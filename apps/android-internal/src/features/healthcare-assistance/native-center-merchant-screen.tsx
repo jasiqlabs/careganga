@@ -177,7 +177,7 @@ export function NativeCenterMerchantScreen({token,canPropose,canVerify,
      if(center)void refresh(center).catch(fail);
     },busy||!center)}
    </View>}
-   {center&&button("Refresh merchant binding",()=>{
+   {!!center&&button("Refresh merchant binding",()=>{
     void refresh(center).catch(fail);
    },busy||uncertain)}
   </ScrollView>

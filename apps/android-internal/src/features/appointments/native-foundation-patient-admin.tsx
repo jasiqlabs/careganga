@@ -216,17 +216,31 @@ export function NativeFoundationPatientAdmin({token,onExit,onExpired,canOverride
   button((value===selectedValue?"✓ ":"")+caption,fn,busy||overrideUncertain);
  return <SafeAreaView style={styles.page}>
   <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-   <Text accessibilityRole="header" style={styles.title}>Foundation patient management</Text>
-   <Text style={styles.note}>Protected original patient and consultation records.
-    Only authorized Foundation staff can view this information.</Text>
-   {button("Back to dashboard",onExit)}
+   <View style={styles.heroBanner}>
+    <View style={{flex:1}}>
+     <Text accessibilityRole="header" style={styles.heroTitle}>Patient &amp; Booking Management</Text>
+     <Text style={styles.heroSub}>Protected original patient and consultation records. Only authorized Foundation staff can view this information.</Text>
+    </View>
+    <Pressable accessibilityRole="button" onPress={onExit} style={styles.heroBackBtn}>
+     <Text style={styles.heroBackText}>Back</Text>
+    </Pressable>
+   </View>
    {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
    {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-   {!!result&&<View style={styles.panel}>
-    <Text style={styles.heading}>Foundation-wide metrics</Text>
-    <Text style={styles.text}>Patients: {result.metrics.totalPatients} · Active: {result.metrics.activePatients}</Text>
-    <Text style={styles.text}>Consultations: {result.metrics.totalBookings} · Today: {result.metrics.todayBookings}</Text>
-    <Text style={styles.text}>Completed: {result.metrics.completed} · Pending: {result.metrics.pending}</Text>
+   {!!result&&<View style={styles.kpiGrid}>
+    {([
+     ["Total Patients",result.metrics.totalPatients,"#EFF6FF","#BFDBFE","#2563EB"],
+     ["Active Patients",result.metrics.activePatients,"#ECFDF5","#A7F3D0","#047857"],
+     ["Total Bookings",result.metrics.totalBookings,"#FFFBEB","#FDE68A","#D97706"],
+     ["Today's Bookings",result.metrics.todayBookings,"#F5F3FF","#DDD6FE","#7C3AED"],
+     ["Completed",result.metrics.completed,"#F1F5F9","#CBD5E1","#475569"],
+     ["Pending",result.metrics.pending,"#FFF7ED","#FED7AA","#EA580C"]
+    ] as const).map(([label,val,bg,border,accent])=>(
+     <View key={label} style={[styles.kpiCard,{backgroundColor:bg,borderColor:border,borderLeftColor:accent}]}>
+      <Text style={styles.kpiLabel}>{label}</Text>
+      <Text style={styles.kpiVal}>{val.toLocaleString("en-IN")}</Text>
+     </View>
+    ))}
    </View>}
    <View style={styles.panel}>
     <Text style={styles.heading}>Find protected consultations</Text>
@@ -360,8 +374,17 @@ export function NativeFoundationPatientAdmin({token,onExit,onExpired,canOverride
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
+ page:{flex:1,backgroundColor:"#F3F8F5"},
  content:{padding:16,paddingBottom:96,gap:12},
+ heroBanner:{backgroundColor:"#064E3B",borderRadius:14,padding:14,flexDirection:"row",alignItems:"center",gap:10},
+ heroTitle:{fontSize:19,fontWeight:"700",color:"#FFFFFF"},
+ heroSub:{fontSize:12,color:"#D1FAE5",marginTop:3,lineHeight:17},
+ heroBackBtn:{backgroundColor:"rgba(255,255,255,0.16)",borderColor:"rgba(255,255,255,0.35)",borderWidth:1,borderRadius:8,paddingHorizontal:12,paddingVertical:8,minHeight:38,justifyContent:"center"},
+ heroBackText:{color:"#FFFFFF",fontSize:12,fontWeight:"700"},
+ kpiGrid:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ kpiCard:{width:"48.5%",borderWidth:1,borderLeftWidth:4,borderRadius:12,padding:11,gap:2},
+ kpiLabel:{fontSize:11,fontWeight:"600",color:"#334155"},
+ kpiVal:{fontSize:20,fontWeight:"700",color:"#0F172A"},
  title:{fontSize:21,fontWeight:"700",color:t.text},
  heading:{fontSize:17,fontWeight:"700",color:t.text,marginVertical:5},
  text:{fontSize:13,color:t.text,lineHeight:19},

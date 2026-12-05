@@ -1,9 +1,15 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,View}
+import {ActivityIndicator,Alert,ScrollView,StyleSheet,Text,View}
  from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
+import {IconBuilding,IconCheckCircle,IconClock,IconCoins,IconFileText,IconRefresh} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,HealthButton,HealthHeroHeader,HealthKpiGrid,
+ HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles
+} from "../health-network/native-health-theme";
 import {NativeFoundationJournalPanel} from "./native-foundation-journal-panel";
 import {NativePendingPartnerServiceClaims} from "./native-pending-partner-service-claims";
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -145,94 +151,102 @@ export function NativeCompletedConsultationLiabilities({token,canManage,canPost,
    setUncertain(code>=500);report(e);
   }finally{setBusy(false);}
  };
- const btn=(title:string,press:()=>void,disabled=false)=>
-  <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-   disabled={disabled} onPress={press}
-   style={[styles.button,disabled&&styles.disabled]}>
-   <Text style={styles.buttonText}>{title}</Text>
-  </Pressable>;
+ const totalReady=options.filter(x=>x.state==="READY_TO_RECOGNIZE").length;
+ const totalRecognized=options.filter(x=>x.state==="APPROVED_LIABILITY").length;
+ const totalShareMinor=options.reduce((sum,x)=>{
+  const n=Number(x.approvedSupportMinor);
+  return Number.isFinite(n)?sum+n:sum;
+ },0);
  return <SafeAreaView edges={["left","right"]} style={styles.page}>
-  <ScrollView contentContainerStyle={styles.content}>
-   {btn("Back to Foundation home",onExit,busy)}
-   <Text accessibilityRole="header" style={styles.title}>
-    Foundation Healthcare Obligations</Text>
-   <Text style={styles.note}>The Foundation share is recognized only after
-    an original clinician-completed consultation and approved patient
-    contribution. Money collected at the center is not Foundation revenue.</Text>
-   {loading&&<ActivityIndicator accessibilityLabel="Checking completed services"/>}
-   {!!message&&<Text accessibilityRole="alert" style={styles.note}>{message}</Text>}
-   <Text style={styles.heading}>Verified healthcare center</Text>
-   <View style={styles.options}>{centers.map(c=><View key={c.centerRef}>
-    {btn(c.name,()=>setCenter(c.centerRef),busy||loading||uncertain)}
-   </View>)}</View>
-   {center&&!loading&&options.length===0&&
-    <Text style={styles.note}>No approved support from a completed
-     consultation is ready for recognition at this center.</Text>}
-   {center&&!complete&&
-    <Text style={styles.note}>Only the first 50 original completed
-     consultations are displayed. No older liabilities are assumed.</Text>}
-   {options.map(x=><View style={styles.card} key={x.appointmentRef}>
-    <Text style={styles.heading}>{x.bookingLabel}</Text>
-    <Text style={styles.note}>Doctor: {x.doctorName}</Text>
-    <Text style={styles.note}>Completed: {
-     new Date(x.completedAt).toLocaleDateString("en-IN")}</Text>
-    <Text style={styles.amount}>Approved Foundation share: {
-     money(x.approvedSupportMinor)}</Text>
-    <Text style={styles.note}>{
-     x.state==="APPROVED_LIABILITY"?"Already recognized":
-     "Awaiting approved obligation"}</Text>
-    {btn("Review original service",()=>void open(x),busy||loading)}
-   </View>)}
-   {selected&&<View style={styles.card}>
-    <Text style={styles.heading}>Original service: {selected.bookingLabel}</Text>
-    <Text style={styles.amount}>Approved Foundation share: {
-     money(selected.approvedSupportMinor)}</Text>
-    {status&&<Text style={styles.note}>Liability: {status.state.replaceAll("_"," ")}.
-     CG09 posting: {status.correctedByOriginalReversal?"Corrected by offset journal":
-      status.foundationJournalPosted?"Posted":"Not confirmed"}.
-     Provider settlement: {status.providerSettled?"Verified settled":
-      status.providerSettlementState==="PARTIALLY_SETTLED"?"Partially settled":
-      status.providerSettlementState==="APPROVED"?"Approved, not paid":
-      status.providerSettlementState==="PROPOSED"?"Proposed, not approved":
-      "Not yet claimed"}.
-     {status.correctedByOriginalReversal?
-      " Effective Foundation payable: "+money(status.effectiveFoundationPayableMinor??"0")+".":""}</Text>}
-    {canManage&&status?.state==="NOT_RECOGNIZED"&&
-     selected.state==="READY_TO_RECOGNIZE"&&!uncertain&&
-     btn("Recognize approved Foundation liability",()=>
-      Alert.alert("Recognize genuine completed service?",
-       "This records the approved Foundation share only. "+
-       "It does not collect patient money or pay the healthcare center.",[
-        {text:"Cancel",style:"cancel"},
-        {text:"Recognize",onPress:()=>void save()}]),busy)}
-    {canPost&&status?.state==="APPROVED_LIABILITY"&&
-     status.liabilityRef&&
-     ID.test(status.liabilityRef)&&
-     <NativeFoundationJournalPanel key={status.liabilityRef}
-      token={token} centerRef={center} liabilityRef={status.liabilityRef}
-      onPosted={check} onExpired={onExpired}/>}
-    {btn("Check original obligation state",()=>void check(),busy)}
-    {uncertain&&<Text accessibilityRole="alert" style={styles.note}>
-     Outcome uncertain. Check this original appointment before retrying;
-     do not create a second obligation.</Text>}
-   </View>}
-   {!!center&&<NativePendingPartnerServiceClaims token={token}
-    centerRef={center} mode="foundation" onExpired={onExpired}/>}
+  <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+   <HealthHeroHeader
+    eyebrow="CareGanga Healthcare Obligations"
+    title="Foundation Healthcare Obligations"
+    subtitle="Recognize approved Foundation shares only after clinician-completed consultations and verified contributions. Center cash is never Foundation revenue."
+    onBack={onExit}
+   />
+   <HealthKpiGrid items={[
+    {label:"Approved Centers",value:centers.length,tone:"amber",icon:<IconBuilding size={16} color="#D97706"/>},
+    {label:"Recognized",value:totalRecognized,tone:"emerald",icon:<IconCheckCircle size={16} color="#0A5C2B"/>},
+    {label:"Ready to Recognize",value:totalReady,tone:"blue",icon:<IconClock size={16} color="#2563EB"/>},
+    {label:"Total Share",value:money(String(totalShareMinor)),tone:"purple",icon:<IconCoins size={16} color="#7C3AED"/>}
+   ]}/>
+   <HealthNotice text={message} error={message.toLowerCase().includes("unavailable")||message.toLowerCase().includes("cannot")}/>
+   {loading&&<ActivityIndicator accessibilityLabel="Checking completed services" color={CG_HEALTH_COLORS.greenPrimary}/>}
+   <HealthSectionCard title="Center Scope & Completed Consultations" icon={<IconBuilding size={16} color="#FFFFFF"/>}>
+    <NativeCustomDropdown
+     label="Verified healthcare center"
+     placeholder="Select an approved center"
+     searchable={centers.length>6}
+     disabled={busy||loading||uncertain}
+     value={center}
+     onChange={setCenter}
+     options={centers.map(c=>({value:c.centerRef,label:c.name}))}
+    />
+    {!center&&!loading&&(
+     <View style={cgHealthSharedStyles.emptyBox}>
+      <Text style={cgHealthSharedStyles.emptyTitle}>No Healthcare Center Selected</Text>
+      <Text style={cgHealthSharedStyles.emptySub}>Choose an approved center from the dropdown above to inspect completed consultations and recognize Foundation obligations.</Text>
+     </View>
+    )}
+    {!!center&&!loading&&options.length===0&&(
+     <View style={cgHealthSharedStyles.emptyBox}>
+      <Text style={cgHealthSharedStyles.emptyTitle}>No Pending Obligations</Text>
+      <Text style={cgHealthSharedStyles.emptySub}>No approved support from a completed consultation is ready for recognition at this center.</Text>
+     </View>
+    )}
+    {!!center&&!complete&&(
+     <Text style={styles.note}>Only the first 50 original completed consultations are displayed. No older liabilities are assumed.</Text>
+    )}
+    {options.map(x=>(
+     <View style={styles.itemCard} key={x.appointmentRef}>
+      <View style={styles.itemTopRow}>
+       <Text style={styles.heading}>{x.bookingLabel}</Text>
+       <HealthStatusBadge status={x.state==="APPROVED_LIABILITY"?"APPROVED":"PENDING"}/>
+      </View>
+      <Text style={styles.note}>Doctor: {x.doctorName} · Completed: {new Date(x.completedAt).toLocaleDateString("en-IN")}</Text>
+      <Text style={styles.amount}>Approved Foundation share: {money(x.approvedSupportMinor)}</Text>
+      <HealthButton label="Review original service" variant="outline" disabled={busy||loading} onPress={()=>void open(x)} icon={<IconFileText size={14} color={CG_HEALTH_COLORS.text}/>}/>
+     </View>
+    ))}
+   </HealthSectionCard>
+   {selected&&(
+    <HealthSectionCard title={`Original service: ${selected.bookingLabel}`} icon={<IconFileText size={16} color="#FFFFFF"/>}>
+     <Text style={styles.amount}>Approved Foundation share: {money(selected.approvedSupportMinor)}</Text>
+     {status&&(
+      <View style={styles.statusBox}>
+       <Text style={styles.note}>Liability: {status.state.replaceAll("_"," ")} · CG09 posting: {status.correctedByOriginalReversal?"Corrected by offset journal":status.foundationJournalPosted?"Posted":"Not confirmed"}</Text>
+       <Text style={styles.note}>Provider settlement: {status.providerSettled?"Verified settled":status.providerSettlementState==="PARTIALLY_SETTLED"?"Partially settled":status.providerSettlementState==="APPROVED"?"Approved, not paid":status.providerSettlementState==="PROPOSED"?"Proposed, not approved":"Not yet claimed"}</Text>
+       {status.correctedByOriginalReversal&&(
+        <Text style={styles.amount}>Effective Foundation payable: {money(status.effectiveFoundationPayableMinor??"0")}</Text>
+       )}
+      </View>
+     )}
+     {canManage&&status?.state==="NOT_RECOGNIZED"&&selected.state==="READY_TO_RECOGNIZE"&&!uncertain&&(
+      <HealthButton label="Recognize approved Foundation liability" disabled={busy} onPress={()=>
+       Alert.alert("Recognize genuine completed service?",
+        "This records the approved Foundation share only. It does not collect patient money or pay the healthcare center.",[
+         {text:"Cancel",style:"cancel"},
+         {text:"Recognize",onPress:()=>void save()}])}/>
+     )}
+     {canPost&&status?.state==="APPROVED_LIABILITY"&&status.liabilityRef&&ID.test(status.liabilityRef)&&(
+      <NativeFoundationJournalPanel key={status.liabilityRef} token={token} centerRef={center} liabilityRef={status.liabilityRef} onPosted={check} onExpired={onExpired}/>
+     )}
+     <HealthButton label="Check original obligation state" variant="outline" disabled={busy} onPress={()=>void check()} icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.text}/>}/>
+     {uncertain&&<HealthNotice error text="Outcome uncertain. Check this original appointment before retrying; do not create a second obligation."/>}
+    </HealthSectionCard>
+   )}
+   {!!center&&<NativePendingPartnerServiceClaims token={token} centerRef={center} mode="foundation" onExpired={onExpired}/>}
   </ScrollView>
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.background},
- content:{padding:16,gap:12,paddingBottom:36},
- title:{fontSize:22,fontWeight:"700",color:t.text},
- heading:{fontSize:15,fontWeight:"700",color:t.text},
- note:{fontSize:13,lineHeight:20,color:t.mutedText},
- amount:{fontSize:14,fontWeight:"600",color:t.text},
- options:{flexDirection:"row",flexWrap:"wrap",gap:8},
- card:{backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
-  padding:12,borderRadius:12,gap:8},
- button:{minHeight:48,justifyContent:"center",padding:10,
-  borderWidth:1,borderColor:t.border,borderRadius:10},
- buttonText:{fontSize:13,color:t.text,fontWeight:"600"},
- disabled:{opacity:0.45}
+ page:{flex:1,backgroundColor:CG_HEALTH_COLORS.canvas},
+ content:{padding:14,gap:12,paddingBottom:36},
+ heading:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text},
+ note:{fontSize:12,lineHeight:18,color:CG_HEALTH_COLORS.textMuted},
+ amount:{fontSize:13.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontVariant:["tabular-nums"]},
+ itemCard:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:CG_HEALTH_COLORS.border,padding:12,borderRadius:10,gap:6},
+ itemTopRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8},
+ statusBox:{backgroundColor:CG_HEALTH_COLORS.mintSoft,borderWidth:1,borderColor:CG_HEALTH_COLORS.borderMint,borderRadius:8,padding:10,gap:4}
 });

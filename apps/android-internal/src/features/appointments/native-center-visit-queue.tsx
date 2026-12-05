@@ -254,10 +254,15 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
   </Pressable>);
  return <SafeAreaView style={styles.page} edges={["left","right"]}>
   <ScrollView contentContainerStyle={styles.content}>
-   {button("Back to my Foundation account",onExit,busy)}
-   <Text accessibilityRole="header" style={styles.pageTitle}>My Consultation Queue</Text>
-   <Text style={styles.help}>Only current, assigned verified healthcare centers are shown.
-    Use real booked appointments; no private clinical reports.</Text>
+   <View style={styles.heroBanner}>
+    <View style={{flex:1}}>
+     <Text accessibilityRole="header" style={styles.heroTitle}>My Consultation Queue</Text>
+     <Text style={styles.heroSub}>Assigned verified healthcare centers · Use real booked appointments; no private clinical reports.</Text>
+    </View>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onExit} style={styles.heroBackBtn}>
+     <Text style={styles.heroBackText}>Back</Text>
+    </Pressable>
+   </View>
    {loading&&<ActivityIndicator accessibilityLabel="Checking assigned queue centers"/>}
    {!!message&&<Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
    {uncertain&&<View style={styles.card}>
@@ -276,7 +281,7 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
        setCancelPending(null);setCenter(c.centerRef);setUncertain(false);}}>
      <Text style={styles.buttonLabel}>{c.centerName}</Text>
     </Pressable>)}</View>
-   {center&&<View style={styles.card}>
+   {!!center&&<View style={styles.card}>
     <Text style={styles.title}>Verify my center's consultation QR</Text>
     <Text style={styles.help}>Enter the status-only QR code from the patient's
      actual slip. A different center's code cannot reveal their patient data.</Text>
@@ -294,7 +299,16 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
    {summary&&summary.centerRef===center&&summary.day===dateAt(offset,centerZone)&&
     <View style={styles.card} accessibilityLabel="Original complete-day consultation summary">
      <Text style={styles.title}>Daily consultations — {summary.day}</Text>
-     <View style={styles.row}>{([["Total",summary.total],["Confirmed",summary.confirmed],["Checked in",summary.arrived],["Waiting",summary.waiting],["With doctor",summary.inConsultation],["Completed",summary.completed],["Missed",summary.noShow],["Cancelled",summary.cancelled]] as const).map(([label,value])=><View key={label} style={styles.metric}><Text style={styles.title}>{value}</Text><Text style={styles.help}>{label}</Text></View>)}</View>
+     <View style={styles.row}>{([
+      ["Total",summary.total,"#EFF6FF","#BFDBFE","#2563EB"],
+      ["Confirmed",summary.confirmed,"#ECFDF5","#A7F3D0","#047857"],
+      ["Checked in",summary.arrived,"#F5F3FF","#DDD6FE","#7C3AED"],
+      ["Waiting",summary.waiting,"#FFFBEB","#FDE68A","#D97706"],
+      ["With doctor",summary.inConsultation,"#F1F5F9","#CBD5E1","#475569"],
+      ["Completed",summary.completed,"#ECFDF5","#A7F3D0","#047857"],
+      ["Missed",summary.noShow,"#FFF7ED","#FED7AA","#EA580C"],
+      ["Cancelled",summary.cancelled,"#FEF2F2","#FECACA","#DC2626"]
+     ] as const).map(([label,value,bg,border,accent])=><View key={label} style={[styles.metric,{backgroundColor:bg,borderColor:border,borderLeftColor:accent,borderLeftWidth:3}]}><Text style={styles.title}>{value}</Text><Text style={styles.help}>{label}</Text></View>)}</View>
      <Text style={styles.help}>These source totals include all same-day bookings,
       not just the visible 100 appointments on one page.</Text>
     </View>}
@@ -304,7 +318,7 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
     {button("Next day",()=>{seq.current++;setItems([]);setSummary(null);setCursor("");setNextCursor(null);setPreviousCursors([]);setVerifiedSlip(null);setQrToken("");setDoctorFilter("");setStatusFilter("");
      setSelectedSlip(null);setCancelPending(null);setOffset(n=>Math.min(30,n+1));},busy||offset>=30)}
    </View>
-   {center&&items.length>0&&<>
+   {!!center&&items.length>0&&<>
     <Text style={styles.help}>Filter by doctor</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false}
      contentContainerStyle={styles.row}>
@@ -321,9 +335,9 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
     </ScrollView>
    </>}
    {queueLoading&&<ActivityIndicator accessibilityLabel="Loading current queue"/>}
-   {center&&items.length===0&&!loading&&!queueLoading&&!message&&
+   {!!center&&items.length===0&&!loading&&!queueLoading&&!message&&
     <Text style={styles.help}>No consultations were returned for this date.</Text>}
-   {center&&items.length>0&&visible.length===0&&
+   {!!center&&items.length>0&&visible.length===0&&
     <Text style={styles.help}>No consultations match these filters.</Text>}
    {!queueLoading&&visible.map(a=><View key={a.appointmentRef} style={styles.card}>
     <Text style={styles.title}>{a.patientName}</Text>
@@ -393,7 +407,7 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
 
     </>}
    </View>)}
-   {center&&items.length>0&&<View style={styles.card}>
+   {!!center&&items.length>0&&<View style={styles.card}>
     <Text style={styles.help}>Page {previousCursors.length+1}. Showing {items.length} consultations.</Text>
     <Text style={styles.help}>Filters apply to this page.</Text>
     <View style={styles.row}>
@@ -413,8 +427,13 @@ export function NativeCenterVisitQueue({token,canCancel,canClinicalManage,onExit
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
+ page:{flex:1,backgroundColor:"#F3F8F5"},
  content:{padding:18,paddingBottom:56,gap:14,width:"100%",maxWidth:760,alignSelf:"center"},
+ heroBanner:{backgroundColor:"#064E3B",borderRadius:14,padding:14,flexDirection:"row",alignItems:"center",gap:10},
+ heroTitle:{fontSize:19,fontWeight:"700",color:"#FFFFFF"},
+ heroSub:{fontSize:12,color:"#D1FAE5",marginTop:3,lineHeight:17},
+ heroBackBtn:{backgroundColor:"rgba(255,255,255,0.16)",borderColor:"rgba(255,255,255,0.35)",borderWidth:1,borderRadius:8,paddingHorizontal:12,paddingVertical:8,minHeight:38,justifyContent:"center"},
+ heroBackText:{color:"#FFFFFF",fontSize:12,fontWeight:"700"},
  pageTitle:{fontSize:23,fontWeight:"800",color:t.sidebar,marginBottom:4},
  title:{fontSize:17,fontWeight:"700",color:t.text},
  help:{fontSize:13,lineHeight:19,color:t.mutedText},

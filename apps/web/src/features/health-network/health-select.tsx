@@ -1,5 +1,6 @@
 "use client";
-import {useEffect,useId,useRef,useState} from "react";
+import {useEffect,useId,useRef,useState,type ReactNode} from "react";
+import {Check,ChevronDown} from "lucide-react";
 
 export type HealthSelectOption={value:string;label:string};
 
@@ -10,7 +11,9 @@ export function HealthSelect({
   disabled=false,
   ariaLabel,
   compact=false,
-  size="md"
+  size="md",
+  icon,
+  placeholder
 }:{
   value:string;
   options:readonly HealthSelectOption[];
@@ -19,12 +22,17 @@ export function HealthSelect({
   ariaLabel?:string;
   compact?:boolean;
   size?:"sm"|"md";
+  icon?:ReactNode;
+  placeholder?:string;
 }){
   const [open,setOpen]=useState(false);
   const [openUp,setOpenUp]=useState(false);
   const rootRef=useRef<HTMLDivElement|null>(null);
   const listId=useId();
-  const current=options.find(o=>o.value===value)??options[0];
+  const matched=options.find(o=>o.value===value);
+  const current=matched??(placeholder?undefined:options[0]);
+  const displayLabel=current?.label??placeholder??value;
+  const isPlaceholder=!current&&Boolean(placeholder);
 
   function toggleOpen(){
     if(!open&&rootRef.current){
@@ -62,8 +70,11 @@ export function HealthSelect({
         aria-label={ariaLabel}
         onClick={toggleOpen}
       >
-        <span className="cg-hselect-value">{current?.label??value}</span>
-        <span className="cg-hselect-chevron" aria-hidden="true">▾</span>
+        <span className="cg-hselect-main">
+          {icon&&<span className="cg-hselect-icon" aria-hidden="true">{icon}</span>}
+          <span className={`cg-hselect-value${isPlaceholder?" is-placeholder":""}`}>{displayLabel}</span>
+        </span>
+        <span className="cg-hselect-chevron" aria-hidden="true"><ChevronDown size={15}/></span>
       </button>
       {open&&!disabled&&(
         <ul id={listId} role="listbox" className={`cg-hselect-menu${openUp?" cg-hselect-menu--up":""}`}>
@@ -80,7 +91,7 @@ export function HealthSelect({
                   }}
                 >
                   <span>{opt.label}</span>
-                  {selected&&<span aria-hidden="true">✓</span>}
+                  {selected&&<Check size={14} aria-hidden="true"/>}
                 </button>
               </li>
             );

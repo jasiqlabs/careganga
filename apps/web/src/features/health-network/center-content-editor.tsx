@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {ExternalLink,FileText,Info} from "lucide-react";
 import {CenterPhotoUploader} from "./center-photo-uploader";
 type Content={description:string;services:string[];facilities:string[];
  hoursNote:string;publicEmail:string;faqs:{question:string;answer:string}[];media:string[]};
@@ -92,85 +93,114 @@ export function CenterContentEditor({centerRef}:{centerRef:string}){
   }catch(e){setError(e instanceof Error?e.message:"Reopen outcome uncertain.");}
   finally{setBusy(false);}
  }
- return <section className="form-section" aria-labelledby="center-presentation-heading">
-  <h2 id="center-presentation-heading">My center presentation</h2>
-  <p>Describe services, facilities and center-specific FAQs. Drafts are private.
-   No change affects verified licensing, doctor fees, appointments or support policy.</p>
+ return <section className="cg14-settlement-card" aria-labelledby="center-presentation-heading">
+  <div className="cg14-settlement-head">
+    <div className="cg14-settlement-title">
+      <div className="cg14-settlement-title-icon" aria-hidden="true">
+        <FileText size={18} strokeWidth={2}/>
+      </div>
+      <h3 id="center-presentation-heading">My center presentation</h3>
+    </div>
+    {snapshot&&<span className={snapshot.approvedPresentationPublished?"cg-hbadge cg-hbadge--verified":"cg-hbadge cg-hbadge--pending"}>
+      {snapshot.state.replaceAll("_"," ")} · v{snapshot.version}
+    </span>}
+  </div>
+  <div className="cg14-status-banner" style={{marginBottom:"14px"}}>
+    <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+    <span>Describe services, facilities and center-specific FAQs. Drafts are private. No change affects verified licensing, doctor fees, appointments or support policy.</span>
+  </div>
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  {!snapshot?<button type="button" onClick={()=>void load()}>Recheck current content</button>:<>
-   <p>Draft: {snapshot.state.replaceAll("_"," ")} (version {snapshot.version}).
-    {snapshot.reviewStatus?" Original review: "+snapshot.reviewStatus.replaceAll("_"," "):""}.
-    {snapshot.approvedPresentationPublished?
-     " Independently approved presentation is currently public.":
-     " No independently approved presentation is currently public."}
-   </p>
-   {snapshot.approvedPresentationPublished&&snapshot.publicSlug&&
-    <p><a href={"/healthcare/centers/"+encodeURIComponent(snapshot.publicSlug)}
-      target="_blank" rel="noopener noreferrer">
-      Preview current published center page</a></p>}
-   <div className="form-grid">
-    <label>Center description
-     <textarea value={content.description} rows={5} maxLength={1600}
+  {!snapshot?<button type="button" className="cg-hbtn-outline" onClick={()=>void load()}>Recheck current content</button>:<>
+   <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:"10px",marginBottom:"14px"}}>
+    <span className="muted" style={{fontSize:"13px"}}>
+      {snapshot.reviewStatus?"Original review: "+snapshot.reviewStatus.replaceAll("_"," ")+" · ":""}
+      {snapshot.approvedPresentationPublished?
+       "Independently approved presentation is currently public.":
+       "No independently approved presentation is currently public."}
+    </span>
+    {snapshot.approvedPresentationPublished&&snapshot.publicSlug&&
+     <a className="cg-hbtn-outline" href={"/healthcare/centers/"+encodeURIComponent(snapshot.publicSlug)}
+       target="_blank" rel="noopener noreferrer">
+       <ExternalLink size={14} aria-hidden="true"/> Preview current published center page</a>}
+   </div>
+   <div className="cg14-form-grid-3">
+    <label className="cg14-field">Center description
+     <textarea value={content.description} rows={4} maxLength={1600}
+      placeholder="Describe your clinic, care focus, and patient support"
       disabled={busy||snapshot.state==="SUBMITTED"}
       onChange={e=>change({description:e.target.value})}/></label>
-    <label>Services offered (one per line, maximum 20)
-     <textarea value={content.services.join("\n")} rows={5} maxLength={2100}
+    <label className="cg14-field">Services offered (one per line, max 20)
+     <textarea value={content.services.join("\n")} rows={4} maxLength={2100}
+      placeholder={"General OPD\nPreventive Checkup"}
       disabled={busy||snapshot.state==="SUBMITTED"}
       onChange={e=>change({services:lines(e.target.value,20)})}/></label>
-    <label>Available facilities (one per line, maximum 20)
-     <textarea value={content.facilities.join("\n")} rows={5} maxLength={2100}
+    <label className="cg14-field">Available facilities (one per line, max 20)
+     <textarea value={content.facilities.join("\n")} rows={4} maxLength={2100}
+      placeholder={"Wheelchair Access\nPharmacy Counter"}
       disabled={busy||snapshot.state==="SUBMITTED"}
       onChange={e=>change({facilities:lines(e.target.value,20)})}/></label>
-    <label>Working hours note (subject to Foundation verification)
+   </div>
+   <div className="cg14-form-grid-2" style={{marginTop:"12px"}}>
+    <label className="cg14-field">Working hours note (subject to Foundation verification)
      <textarea value={content.hoursNote} rows={2} maxLength={320}
+      placeholder="Mon–Sat 9:00 AM – 6:00 PM"
       disabled={busy||snapshot.state==="SUBMITTED"}
       onChange={e=>change({hoursNote:e.target.value})}/></label>
-    <label>Public email address (optional)
+    <label className="cg14-field">Public email address (optional)
      <input type="email" value={content.publicEmail} maxLength={180}
+      placeholder="clinic@example.com"
       disabled={busy||snapshot.state==="SUBMITTED"}
       onChange={e=>change({publicEmail:e.target.value})}/></label>
    </div>
-   <CenterPhotoUploader key={centerRef} centerRef={centerRef}
-    version={snapshot.version} media={content.media??[]}
-    disabled={busy||snapshot.state==="SUBMITTED"}
-    onChange={media=>change({media})}/>
-   <h3>Center-specific questions and answers</h3>
-   {content.faqs.map((faq,i)=><div className="form-grid" key={i}>
-    <label>Question {i+1}
-     <input value={faq.question} maxLength={160}
-      disabled={busy||snapshot.state==="SUBMITTED"}
-      onChange={e=>change({faqs:content.faqs.map((f,j)=>
-       i===j?{...f,question:e.target.value}:f)})}/></label>
-    <label>Answer
-     <textarea value={faq.answer} rows={3} maxLength={800}
-      disabled={busy||snapshot.state==="SUBMITTED"}
-      onChange={e=>change({faqs:content.faqs.map((f,j)=>
-       i===j?{...f,answer:e.target.value}:f)})}/></label>
-    <button type="button" disabled={busy||snapshot.state==="SUBMITTED"}
-     onClick={()=>change({faqs:content.faqs.filter((_,j)=>i!==j)})}>
-     Remove question</button>
-   </div>)}
-   <div className="toolbar">
-    <button type="button" disabled={busy||snapshot.state==="SUBMITTED"||content.faqs.length>=15}
-     onClick={()=>change({faqs:[...content.faqs,{question:"",answer:""}]})}>
-     Add question</button>
+   <div style={{marginTop:"14px"}}>
+    <CenterPhotoUploader key={centerRef} centerRef={centerRef}
+     version={snapshot.version} media={content.media??[]}
+     disabled={busy||snapshot.state==="SUBMITTED"}
+     onChange={media=>change({media})}/>
+   </div>
+   <div className="cg14-subbox" style={{marginTop:"14px"}}>
+    <div className="cg14-subbox-head">
+      <h4>Center-specific questions and answers</h4>
+      <button type="button" className="cg-hbtn-outline" disabled={busy||snapshot.state==="SUBMITTED"||content.faqs.length>=15}
+       onClick={()=>change({faqs:[...content.faqs,{question:"",answer:""}]})}>
+       + Add question</button>
+    </div>
+    {content.faqs.length===0&&<p className="muted" style={{margin:0}}>No center FAQs added yet.</p>}
+    {content.faqs.map((faq,i)=><div className="cg14-form-grid-3" style={{alignItems:"end",marginTop:"10px"}} key={i}>
+     <label className="cg14-field">Question {i+1}
+      <input value={faq.question} maxLength={160}
+       disabled={busy||snapshot.state==="SUBMITTED"}
+       onChange={e=>change({faqs:content.faqs.map((f,j)=>
+        i===j?{...f,question:e.target.value}:f)})}/></label>
+     <label className="cg14-field">Answer
+      <textarea value={faq.answer} rows={2} maxLength={800}
+       disabled={busy||snapshot.state==="SUBMITTED"}
+       onChange={e=>change({faqs:content.faqs.map((f,j)=>
+        i===j?{...f,answer:e.target.value}:f)})}/></label>
+     <div className="toolbar">
+      <button type="button" className="cg-hbtn-outline" disabled={busy||snapshot.state==="SUBMITTED"}
+       onClick={()=>change({faqs:content.faqs.filter((_,j)=>i!==j)})}>
+       Remove question</button>
+     </div>
+    </div>)}
+   </div>
+   <div className="toolbar" style={{flexWrap:"wrap",gap:"10px",marginTop:"14px"}}>
     <button type="button" disabled={busy||uncertain||snapshot.state==="SUBMITTED"}
-     className="primary" onClick={()=>void save()}>{busy?"Saving…":"Save private draft"}</button>
-    {dirty&&<p role="status">Save your latest description, photos and questions before
-     submitting for Foundation approval.</p>}
+     className="cg14-btn-green" onClick={()=>void save()}>{busy?"Saving…":"Save private draft"}</button>
     {["DRAFT","RETURNED"].includes(snapshot.state)&&
-     <button type="button" disabled={busy||uncertain||dirty||
+     <button type="button" className="cg14-btn-green" disabled={busy||uncertain||dirty||
       content.description.trim().length<20||content.services.length===0}
       onClick={()=>void submit()}>
       Submit saved version for Foundation approval</button>}
     {snapshot.state==="SUBMITTED"&&
       ["RETURNED","REJECTED"].includes(snapshot.reviewStatus??"")&&
-      snapshot.reviewCaseRef&&<button type="button" disabled={busy||uncertain}
+      snapshot.reviewCaseRef&&<button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
        onClick={()=>void reopen()}>Reopen returned content for correction</button>}
-    <button type="button" disabled={busy} onClick={()=>void load()}>Reload saved version</button>
+    <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void load()}>Reload saved version</button>
    </div>
-   <p>Only an approved independent Foundation review can make a future version public.
+   {dirty&&<p role="status" className="notice" style={{marginTop:"10px"}}>Save your latest description, photos and questions before submitting for Foundation approval.</p>}
+   <p className="muted" style={{marginTop:"10px",marginBottom:0}}>Only an approved independent Foundation review can make a future version public.
     No photo is published without scanned media and verified publication rights.</p>
   </>}
  </section>;

@@ -10,7 +10,7 @@ import {CmsHeroCarousel} from "./cms-hero-carousel";
 import {CampaignPublicCards} from "../campaigns/campaign-public-cards";
 import type {PublicCampaign} from "../campaigns/campaign-public-source";
 import {CmsImpactGroup,CmsImpactPage,CmsCompliance,CmsGallery,CmsArticle,CmsHealthcare,CmsContactInfo} from "./cms-public-extended";
-import {CheckCircle2,ShieldCheck} from "lucide-react";
+import {CheckCircle2,Mail,MapPin,Phone,ShieldCheck} from "lucide-react";
 import {CmsAboutView} from "./cms-about-page";
 import {CmsPolicyPage} from "./cms-policy-page";
 const isFooterPolicy=(slug:string)=>["terms-and-conditions","privacy-policy","cookie-policy","disclaimer","refund-and-cancellation","grievance-redressal","copyright-and-intellectual-property"].includes(slug);
@@ -188,13 +188,15 @@ export function SiteFooter({data,navigation}:{data:Record<string,unknown>;
  return <>
   <footer className="cg-site-footer">
    <div className="cg-site-footer-grid">
-    <div><Link href="/" className="cg-site-footer-brand">
-     <img src="/careganga-mark.png" width={54} height={54} alt=""/>
-     <span><strong>CareGanga</strong><small>FOUNDATION</small></span></Link>
-     {!!text(data.mission)&&<p>{text(data.mission)}</p>}
-     <address>{text(data.address)}
-      {phone&&<a href={"tel:"+phone.replace(/[^+0-9]/g,"")}>{phone}</a>}
-      {email&&<a href={"mailto:"+email}>{email}</a>}</address>
+    <div className="cg-site-footer-brand-col"><Link href="/" className="cg-site-footer-brand">
+     <img src="/careganga-mark.png" width={46} height={46} alt=""/>
+     <span className="cg-site-footer-brand-text"><strong>CareGanga</strong><small>FOUNDATION</small></span></Link>
+     {!!text(data.mission)&&<p className="cg-site-footer-mission">{text(data.mission)}</p>}
+     <address className="cg-site-footer-contact">
+      {!!text(data.address)&&<span className="cg-site-footer-contact-row"><MapPin size={14} aria-hidden="true"/><span>{text(data.address)}</span></span>}
+      {phone&&<a className="cg-site-footer-contact-row" href={"tel:"+phone.replace(/[^+0-9]/g,"")}><Phone size={14} aria-hidden="true"/><span>{phone}</span></a>}
+      {email&&<a className="cg-site-footer-contact-row" href={"mailto:"+email}><Mail size={14} aria-hidden="true"/><span>{email}</span></a>}
+     </address>
     </div>
     <div><h3>QUICK LINKS</h3>
      {isPublished("/about")?<Link href="/about">About Us</Link>:<span aria-disabled="true" className="cg-site-unavailable">About Us <small>Not published yet</small></span>}
@@ -224,9 +226,31 @@ export function SiteFooter({data,navigation}:{data:Record<string,unknown>;
      </span>
     </div>
     <div className="cg-site-footer-socials">
-     <span aria-label="Facebook — not configured" aria-disabled="true">f</span>
-     <span aria-label="Instagram — not configured" aria-disabled="true">ig</span>
-     <span aria-label="YouTube — not configured" aria-disabled="true">yt</span>
+     {typeof data.facebookUrl==="string"&&/^https?:\/\//.test(data.facebookUrl)?
+      <a href={data.facebookUrl} target="_blank" rel="noopener noreferrer" aria-label="CareGanga Foundation on Facebook">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+      </a>:
+      <span aria-label="Facebook — not configured" aria-disabled="true">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+      </span>}
+     {typeof data.instagramUrl==="string"&&/^https?:\/\//.test(data.instagramUrl)?
+      <a href={data.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label="CareGanga Foundation on Instagram">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+      </a>:
+      <span aria-label="Instagram — not configured" aria-disabled="true">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+      </span>}
+     {typeof data.youtubeUrl==="string"&&/^https?:\/\//.test(data.youtubeUrl)?
+      <a href={data.youtubeUrl} target="_blank" rel="noopener noreferrer" aria-label="CareGanga Foundation on YouTube">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/></svg>
+      </a>:
+      <span aria-label="YouTube — not configured" aria-disabled="true">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/></svg>
+      </span>}
+     {number.length>=10&&number.length<=15&&
+      <a href={"https://wa.me/"+number} target="_blank" rel="noopener noreferrer" aria-label="CareGanga Foundation on WhatsApp">
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8 8 8 0 0 1-3.3-.7L4 20l1.2-4.5A8 8 0 1 1 20 11.5Z"/><path d="M8.8 8.1c.6 3 2.1 4.5 5.1 5.7l1.2-1.2 1.7 1.2c-.4 1.4-1.2 2-2.4 1.8-3.4-.7-6.5-3.7-7.2-7.1-.2-1.1.3-2 1.7-2.4l1.2 1.7-1.3 1.3"/></svg>
+      </a>}
     </div>
    </div>
   </footer>

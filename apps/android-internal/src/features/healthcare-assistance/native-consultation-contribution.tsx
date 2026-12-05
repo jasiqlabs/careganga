@@ -173,7 +173,7 @@ export function NativeConsultationContribution({holdRef,bookingRef,centerRef,
     token={staffToken} centerRef={centerRef} chargeRef={value.chargeRef}
     canRecord={canRecordCollections} canRefund={canRefundCollections}
     onExpired={onExpired??(()=>undefined)}/>}
-  {bookingRef&&staffToken&&centerRef&&ID.test(centerRef)&&
+  {!!bookingRef&&staffToken&&centerRef&&ID.test(centerRef)&&
    value?.accepted===true&&canViewCollections&&
    !["SOURCE_CANCELLED","SERVICE_NO_SHOW_REVIEW_REQUIRED",
      "SOURCE_CHANGED_REVIEW_REQUIRED"].includes(value.state)&&
@@ -181,7 +181,7 @@ export function NativeConsultationContribution({holdRef,bookingRef,centerRef,
     subject="currently selected center" status={merchantStatus}
     begin={merchantStart} reconcile={merchantRecover}
     canInitiate={canRecordCollections} onExpired={onExpired}/>}
-  {bookingRef&&btn("Check original contribution status",()=>void check(),busy)}
+  {!!bookingRef&&btn("Check original contribution status",()=>void check(),busy)}
   {uncertain&&<Text style={s.note}>Last acceptance may have succeeded.
    Do not generate another request. Checking uses this original appointment.</Text>}
  </View>;

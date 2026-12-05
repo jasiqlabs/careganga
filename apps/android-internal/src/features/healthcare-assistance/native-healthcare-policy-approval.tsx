@@ -1,9 +1,12 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Alert,Pressable,StyleSheet,Text,TextInput,View} from "react-native";
+import {Alert,StyleSheet,Text,TextInput,View} from "react-native";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t}
- from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {IconCheckCircle,IconFileText,IconLock,IconRefresh,IconShield} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,HealthButton,HealthNotice,HealthSectionCard,
+ HealthStatusBadge,cgHealthSharedStyles
+} from "../health-network/native-health-theme";
 type Case={caseRef:string;reference:string;title:string;
  status:string;revision:number};
 type Detail={caseRef:string;reference:string;title:string;status:string;
@@ -58,13 +61,6 @@ export function NativeHealthcarePolicyApproval({token,canManage,canReview,
   if(canReview)void refresh().catch(e=>{if(active)report(e)});
   return()=>{active=false};
  },[canReview,refresh,report]);
- const button=(label:string,fn:()=>void,disabled=false)=>{
-  return <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-   disabled={disabled} onPress={fn}
-   style={[s.button,disabled&&s.disabled]}>
-   <Text style={s.buttonText}>{label}</Text>
-  </Pressable>;
- };
  async function show(ref:string){
   setBusy(true);setMessage("");
   try{setDetail(await api<Detail>(token,base+"/"+ref));}
@@ -126,80 +122,94 @@ export function NativeHealthcarePolicyApproval({token,canManage,canReview,
  const ready=policies.filter(p=>p.status==="PENDING_APPROVAL"&&
   p.reviewStatus==="PENDING_OWNER"&&p.reviewCaseRef);
  if(!canReview&&!canManage)return null;
- return <View style={s.panel}>
-  <Text style={s.heading}>Protected healthcare contribution approval</Text>
-  <Text style={s.body}>Full consultation and pharmacy, nursing or OT support
-   are not activated by submission. Independent protected CG03 review and separate owner
-   finalization are both required.</Text>
-  {!!message&&<Text accessibilityRole="alert" style={s.notice}>{message}</Text>}
-  <Text style={s.label}>Current account password for protected action</Text>
-  <TextInput secureTextEntry autoComplete="current-password"
-   accessibilityLabel="Current password for protected healthcare approval"
-   value={password} maxLength={1024} editable={!busy&&!uncertain}
-   onChangeText={setPassword} style={s.input}/>
-  {uncertain&&<View style={s.panel}>
-   <Text style={s.notice}>Unknown result. Do not create another decision.</Text>
-   {button("Retry exactly the original approval request",()=>{
-    if(last.current)void send(last.current,true);
-   },busy||!last.current)}
-   {button("Check original case status",()=>void refresh().catch(report),busy)}
-  </View>}
-  {canReview&&<>
-   <Text style={s.heading}>Protected independent reviewer inbox</Text>
-   {button("Refresh original reviews",()=>void refresh().catch(report),busy||uncertain)}
-   {cases.length===0&&<Text style={s.body}>No original exception cases visible.</Text>}
-   {cases.map(v=><View key={v.caseRef} style={s.row}>
-    <Text style={s.body}>{v.reference} · {v.title}</Text>
-    <Text style={s.body}>Original state: {v.status.replaceAll("_"," ")}</Text>
-    {button("Inspect original case",()=>void show(v.caseRef),busy||uncertain)}
-   </View>)}
-   {detail&&<View style={s.row}>
-    <Text style={s.heading}>Review {detail.reference}</Text>
-    <Text style={s.body}>{detail.source.service} support:
-      {" "}{detail.source.mode==="PERCENT"&&detail.source.percentBasisPoints!==null?
-       (detail.source.percentBasisPoints/100).toFixed(2)+"%":
-       cash(detail.source.fixedMinor??"0")}
-     {" · Cap "+cash(detail.source.capMinor)}. Valid
-     {" "+new Date(detail.source.validFrom).toLocaleDateString("en-IN")} to
-     {" "+new Date(detail.source.validUntil).toLocaleDateString("en-IN")}.</Text>
-    <Text style={s.body}>Current source: {detail.status}. You cannot approve
-     your own original policy request.</Text>
-    {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&<>
-     <Text style={s.label}>Review remarks (optional)</Text>
-     <TextInput value={remarks} maxLength={500} multiline style={s.input}
-      editable={!busy&&!uncertain} onChangeText={setRemarks}/>
-     {button("Approve for separate owner finalization",
-      ()=>decide("APPROVE"),busy||uncertain||password.length<8)}
-     {button("Reject original contribution policy",
-      ()=>decide("REJECT"),busy||uncertain||password.length<8)}
-    </>}
-   </View>}
-  </>}
-  {canManage&&ready.length>0&&<>
-   <Text style={s.heading}>Foundation finalization ready</Text>
-   {ready.map(v=><View style={s.row} key={v.revisionRef}>
-    <Text style={s.body}>{v.serviceKind} ·
-     {" "+(v.percentBasisPoints===null?"—":(v.percentBasisPoints/100)+"%")}
-     {" · Cap "+cash(v.capMinor)}. Decision remains
-     pending Foundation application.</Text>
-    {button("Finalize independent CG03 approval",()=>activate(v),
-     busy||uncertain||password.length<8)}
-   </View>)}
-  </>}
+ return <View style={s.stack}>
+  <HealthSectionCard title="Protected Healthcare Contribution Approval" icon={<IconShield size={16} color="#FFFFFF"/>}>
+   <Text style={s.body}>Full consultation coverage and all pharmacy, nursing, and OT benefit policies require an independent protected CG03 reviewer decision followed by separate Foundation owner finalization.</Text>
+   <HealthNotice text={message} error={message.toLowerCase().includes("unavailable")||message.toLowerCase().includes("changed")||message.toLowerCase().includes("required")}/>
+   <View style={s.fieldWrap}>
+    <Text style={s.label}>Current account password for protected action</Text>
+    <TextInput secureTextEntry autoComplete="off" importantForAutofill="no" textContentType="none"
+     accessibilityLabel="Current password for protected healthcare approval"
+     value={password} maxLength={1024} editable={!busy&&!uncertain}
+     placeholder="Enter password to sign protected action" placeholderTextColor="#94A3B8"
+     onChangeText={setPassword} style={s.input}/>
+   </View>
+   {uncertain&&(
+    <View style={s.row}>
+     <HealthNotice error text="Unknown result. Do not create another decision."/>
+     <View style={s.actionRow}>
+      <HealthButton label="Retry original approval request" disabled={busy||!last.current} onPress={()=>{if(last.current)void send(last.current,true);}}/>
+      <HealthButton label="Check case status" variant="outline" disabled={busy} onPress={()=>void refresh().catch(report)}/>
+     </View>
+    </View>
+   )}
+   {canManage&&ready.length>0&&(
+    <View style={s.subStack}>
+     <Text style={s.heading}>Foundation finalization ready ({ready.length})</Text>
+     {ready.map(v=>(
+      <View style={s.row} key={v.revisionRef}>
+       <Text style={s.body}>{v.serviceKind} · {(v.percentBasisPoints===null?"—":(v.percentBasisPoints/100)+"%")} · Cap {cash(v.capMinor)}</Text>
+       <HealthButton label="Finalize independent CG03 approval" disabled={busy||uncertain||password.length<8} onPress={()=>activate(v)} icon={<IconLock size={14} color="#FFFFFF"/>}/>
+      </View>
+     ))}
+    </View>
+   )}
+  </HealthSectionCard>
+  {canReview&&(
+   <HealthSectionCard
+    title="Protected Reviewer Inbox"
+    icon={<IconCheckCircle size={16} color="#FFFFFF"/>}
+    rightSlot={<HealthButton label="Refresh reviews" variant="mint" disabled={busy||uncertain} onPress={()=>void refresh().catch(report)} icon={<IconRefresh size={13} color={CG_HEALTH_COLORS.greenDark}/>}/>}
+   >
+    {cases.length===0&&(
+     <View style={cgHealthSharedStyles.emptyBox}>
+      <Text style={cgHealthSharedStyles.emptyTitle}>No Pending Review Cases</Text>
+      <Text style={cgHealthSharedStyles.emptySub}>No protected contribution policy cases are awaiting independent review.</Text>
+     </View>
+    )}
+    {cases.map(v=>(
+     <View key={v.caseRef} style={s.row}>
+      <View style={s.rowTop}>
+       <Text style={s.heading}>{v.reference} · {v.title}</Text>
+       <HealthStatusBadge status={v.status}/>
+      </View>
+      <HealthButton label="Inspect original" variant="outline" disabled={busy||uncertain} onPress={()=>void show(v.caseRef)} icon={<IconFileText size={14} color={CG_HEALTH_COLORS.text}/>}/>
+     </View>
+    ))}
+    {detail&&(
+     <View style={s.detailBox}>
+      <Text style={s.heading}>Review {detail.reference}</Text>
+      <Text style={s.body}>{detail.source.service} support: {detail.source.mode==="PERCENT"&&detail.source.percentBasisPoints!==null?(detail.source.percentBasisPoints/100).toFixed(2)+"%":cash(detail.source.fixedMinor??"0")} · Cap {cash(detail.source.capMinor)}. Valid {new Date(detail.source.validFrom).toLocaleDateString("en-IN")} to {new Date(detail.source.validUntil).toLocaleDateString("en-IN")}.</Text>
+      <Text style={s.body}>Current source: {detail.status}. A protected reviewer may not approve their own submission.</Text>
+      {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&(
+       <>
+        <Text style={s.label}>Review remarks (optional)</Text>
+        <TextInput value={remarks} maxLength={500} multiline style={s.input}
+         autoComplete="off" importantForAutofill="no"
+         placeholder="Optional review notes" placeholderTextColor="#94A3B8"
+         editable={!busy&&!uncertain} onChangeText={setRemarks}/>
+        <View style={s.actionRow}>
+         <HealthButton label="Approve for owner finalization" disabled={busy||uncertain||password.length<8} onPress={()=>decide("APPROVE")}/>
+         <HealthButton label="Reject policy" variant="danger" disabled={busy||uncertain||password.length<8} onPress={()=>decide("REJECT")}/>
+        </View>
+       </>
+      )}
+     </View>
+    )}
+   </HealthSectionCard>
+  )}
  </View>;
 }
 const s=StyleSheet.create({
- panel:{backgroundColor:t.surface,borderWidth:1,borderColor:t.border,
-  borderRadius:14,padding:12,gap:10},
- row:{borderWidth:1,borderColor:t.border,borderRadius:10,padding:10,gap:8},
- heading:{fontSize:16,fontWeight:"700",color:t.text},
- body:{fontSize:13,lineHeight:20,color:t.text},
- label:{fontSize:13,fontWeight:"600",color:t.text},
- notice:{fontSize:13,lineHeight:20,color:t.error},
- input:{minHeight:48,padding:12,borderWidth:1,borderColor:t.border,
-  borderRadius:10,color:t.text},
- button:{minHeight:48,padding:12,justifyContent:"center",
-  borderWidth:1,borderColor:t.border,borderRadius:10},
- buttonText:{fontSize:14,fontWeight:"600",color:t.text},
- disabled:{opacity:0.5}
+ stack:{gap:12},
+ subStack:{gap:8},
+ fieldWrap:{gap:5},
+ row:{borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:10,padding:12,gap:8,backgroundColor:"#FFFFFF"},
+ rowTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8},
+ detailBox:{backgroundColor:CG_HEALTH_COLORS.mintSoft,borderWidth:1,borderColor:CG_HEALTH_COLORS.borderMint,borderRadius:10,padding:12,gap:8},
+ actionRow:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ heading:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text},
+ body:{fontSize:12,lineHeight:18,color:CG_HEALTH_COLORS.textMuted},
+ label:{fontSize:12,fontWeight:"700",color:CG_HEALTH_COLORS.textMuted},
+ input:{minHeight:46,paddingHorizontal:12,paddingVertical:10,borderWidth:1,borderColor:"#CBD5E1",borderRadius:8,color:CG_HEALTH_COLORS.text,backgroundColor:"#FFFFFF"}
 });

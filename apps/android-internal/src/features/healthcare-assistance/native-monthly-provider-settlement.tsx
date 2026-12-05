@@ -1,11 +1,16 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {
- ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View
+ ActivityIndicator,Alert,ScrollView,StyleSheet,Text,TextInput,View
 } from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
+import {IconBuilding,IconCheckCircle,IconCoins,IconFileText,IconRefresh} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,HealthButton,HealthHeroHeader,HealthKpiGrid,
+ HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles
+} from "../health-network/native-health-theme";
 import {NativeVerifiedProviderPayout} from "./native-verified-provider-payout";
 type Props={token:string;canPropose:boolean;canReview:boolean;canPay:boolean;
  onExit:()=>void;onExpired:()=>void};
@@ -143,120 +148,136 @@ export function NativeMonthlyProviderSettlement({token,canPropose,canReview,canP
    report(e);
   }finally{setBusy(false);}
  }
- const button=(title:string,press:()=>void,disabled=false)=>
-  <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-   disabled={disabled} onPress={press} style={[styles.button,
-    disabled&&styles.disabled]}><Text style={styles.buttonText}>{title}</Text></Pressable>;
+ const claimedMinor=source?source.state==="NOT_PREPARED"?source.eligibleAccruedMinor:source.state==="PROPOSED"?source.proposedClaimMinor:source.approvedFoundationMinor:undefined;
  return <SafeAreaView edges={["left","right"]} style={styles.page}>
-  <ScrollView contentContainerStyle={styles.content}>
-   {button("Back to Foundation home",onExit,busy)}
-   <Text accessibilityRole="header" style={styles.title}>
-    Healthcare Provider Settlements</Text>
-   <Text style={styles.note}>Only source-approved Foundation obligations
-    recorded in Foundation accounts are eligible. Patient center cash is separate.
-    Preparing or approving a claim does not pay the provider.</Text>
-   {loading&&<ActivityIndicator accessibilityLabel="Checking original settlement"/>}
-   {!!error&&<Text accessibilityRole="alert" style={styles.note}>{error}</Text>}
-   {!!notice&&<Text accessibilityRole="alert" style={styles.note}>{notice}</Text>}
-   <Text style={styles.heading}>Verified healthcare center</Text>
-   <View style={styles.centerRow}>{centers.map(x=><View key={x.centerRef}>
-    {button(x.name,()=>setCenter(x.centerRef),busy||loading||uncertain)}
-   </View>)}</View>
-   <Text style={styles.heading}>Original liability month (YYYY-MM)</Text>
-   <TextInput accessibilityLabel="Original monthly period" style={styles.input}
-    placeholder="2026-11" value={month} editable={!busy&&!uncertain} maxLength={7}
-    autoCapitalize="none" onChangeText={setMonth}/>
-   {source&&<View style={styles.card}>
-    <Text accessibilityRole="header" style={styles.heading}>Settlement overview — {source.month}</Text>
-    <View style={styles.centerRow}>
-     {[["Verified patient collections",source.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"?money(source.patientCollectedVerifiedMinor):"Not available"],["Foundation claim status",(source.effectiveState??source.state).replaceAll("_"," ")],["Verified provider payout",money(source.actualPaidMinor)],["Outstanding approved claim",["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(source.state)?money(source.outstandingMinor):"Not yet approved"]].map(([label,value])=><View key={label} style={[styles.card,{flexGrow:1,flexBasis:"45%"}]}><Text style={styles.note}>{label}</Text><Text style={styles.amount}>{value}</Text></View>)}
+  <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+   <HealthHeroHeader
+    eyebrow="CareGanga Provider Settlements"
+    title="Healthcare Provider Settlements"
+    subtitle="Claims use approved completed services and original posted Foundation obligations. Center-collected patient money is never Foundation income."
+    onBack={onExit}
+   />
+   <HealthKpiGrid items={[
+    {label:"Approved Centers",value:centers.length,tone:"amber",icon:<IconBuilding size={16} color="#D97706"/>},
+    {label:"Claim / Eligible",value:source?money(claimedMinor):"—",tone:"emerald",icon:<IconFileText size={16} color="#0A5C2B"/>},
+    {label:"Verified Payout",value:source?money(source.actualPaidMinor):"—",tone:"blue",icon:<IconCheckCircle size={16} color="#2563EB"/>},
+    {label:"Outstanding Due",value:source&&["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(source.state)?money(source.outstandingMinor):"—",tone:"purple",icon:<IconCoins size={16} color="#7C3AED"/>}
+   ]}/>
+   <HealthNotice text={error} error/>
+   <HealthNotice text={notice}/>
+   {loading&&<ActivityIndicator accessibilityLabel="Checking original settlement" color={CG_HEALTH_COLORS.greenPrimary}/>}
+   <HealthSectionCard title="Center & Liability Period" icon={<IconBuilding size={16} color="#FFFFFF"/>}>
+    <NativeCustomDropdown
+     label="Verified healthcare center"
+     placeholder="Select a center"
+     searchable={centers.length>6}
+     disabled={busy||loading||uncertain}
+     value={center}
+     onChange={setCenter}
+     options={centers.map(x=>({value:x.centerRef,label:x.name}))}
+    />
+    <View style={styles.fieldWrap}>
+     <Text style={styles.label}>Original liability month (YYYY-MM)</Text>
+     <TextInput
+      accessibilityLabel="Original monthly period"
+      style={styles.input}
+      placeholder="2026-11"
+      placeholderTextColor="#94A3B8"
+      value={month}
+      editable={!busy&&!uncertain}
+      maxLength={7}
+      autoCapitalize="none"
+      autoComplete="off"
+      importantForAutofill="no"
+      onChangeText={setMonth}
+     />
     </View>
-    <Text style={styles.note}>Original claim: {source.state.replaceAll("_"," ")}</Text>
-    {source.effectiveState&&source.effectiveState!==source.state&&
-     <Text style={styles.note}>Current verified payable status: {
-      source.effectiveState.replaceAll("_"," ")}</Text>}
-    <Text style={styles.amount}>{source.state==="NOT_PREPARED"?
-     "Eligible posted Foundation liabilities":source.state==="PROPOSED"?
-     "Prepared claim awaiting approval":"Approved monthly Foundation claim"}: {
-     money(source.state==="NOT_PREPARED"?source.eligibleAccruedMinor:
-      source.state==="PROPOSED"?source.proposedClaimMinor:
-      source.approvedFoundationMinor)}</Text>
-    {source.adjustedFoundationMinor&&BigInt(source.adjustedFoundationMinor)>0n&&<>
-     <Text style={styles.note}>Original approved claim: {
-      money(source.originalApprovedFoundationMinor)}</Text>
-     <Text style={styles.note}>Verified liability correction: {
-      money(source.adjustedFoundationMinor)}</Text>
-     <Text style={styles.note}>Original gross bank payout: {
-      money(source.grossFoundationPaidMinor)}</Text>
-     <Text style={styles.note}>Actually recovered incoming bank money: {
-      money(source.verifiedProviderRecoveryMinor)}</Text>
-    </>}
-    <Text style={styles.amount}>Actual verified provider payout: {
-     money(source.actualPaidMinor)}</Text>
-    <Text style={styles.amount}>Claim still due: {
-     ["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(source.state)?
-      money(source.outstandingMinor):"Not yet approved"}</Text>
-    {source.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"&&
-     source.centerGrossServicesMinor!==undefined&&<View style={styles.card}>
-     <Text style={styles.heading}>Original completed-service financial breakdown</Text>
-     <Text style={styles.amount}>Gross service value: {
-      money(source.centerGrossServicesMinor)}</Text>
-     <Text style={styles.note}>Patient payable: {
-      money(source.patientPayableMinor)}</Text>
-     <Text style={styles.note}>Center collections verified to date: {
-      money(source.patientCollectedVerifiedMinor)}</Text>
-     <Text style={styles.note}>Partner-attested patient collections for approved
-      pharmacy/nursing/OT: {money(source.partnerPatientCollectedAttestedMinor)}</Text>
-     <Text style={styles.note}>Center refunds/corrections to date: {
-      money(source.patientRefundedMinor)}</Text>
-     <Text style={styles.amount}>Original Foundation obligation: {
-      money(source.foundationApprovedLiabilityMinor)}</Text>
-     <Text style={styles.note}>These are separate source amounts. Patient
-      receipts and refunds may occur after the service month and are never
-      Foundation bank income.</Text>
-    </View>}
-    <Text style={styles.note}>No unverified payment or bank credit is inferred.</Text>
-    {source.state==="NOT_PREPARED"&&canPropose&&
-     button("Prepare original monthly claim",()=>
-      Alert.alert("Prepare completed-service claim?",
-       "The claim contains only the original posted Foundation liability. "+
-       "No cash or provider transfer occurs.",[
-        {text:"Cancel",style:"cancel"},
-        {text:"Prepare",onPress:()=>void write("propose")}
-       ]),busy||uncertain||!source.postedLiabilities)}
-    {source.state==="PROPOSED"&&canReview&&
-     button("Independently approve claim",()=>
-      Alert.alert("Approve protected monthly claim?",
-       "Independently approve the original evidence only. "+
-       "This does not send money.",[
-        {text:"Cancel",style:"cancel"},
-        {text:"Approve",onPress:()=>void write("review")}
-       ]),busy||uncertain)}
-    {uncertain&&<Text accessibilityRole="alert" style={styles.note}>
-     Last outcome uncertain. Check this original claim before another action.</Text>}
-    {canPay&&!uncertain&&["APPROVED","PARTIALLY_SETTLED"].includes(source.state)&&
-     <NativeVerifiedProviderPayout key={source.settlementRef}
-      token={token} centerRef={center} month={month}
-      onExpired={onExpired} onApplied={refresh}/>}
-    {button("Refresh original claim state",()=>void refresh(),busy)}
-   </View>}
+    {!source&&!loading&&(
+     <View style={cgHealthSharedStyles.emptyBox}>
+      <Text style={cgHealthSharedStyles.emptyTitle}>Select Center &amp; Liability Month</Text>
+      <Text style={cgHealthSharedStyles.emptySub}>Choose an approved healthcare center and enter a liability month (YYYY-MM) to inspect claims and verified payouts.</Text>
+     </View>
+    )}
+   </HealthSectionCard>
+   {source&&(
+    <HealthSectionCard
+     title={`Settlement Overview — ${source.month}`}
+     icon={<IconFileText size={16} color="#FFFFFF"/>}
+     rightSlot={<HealthStatusBadge status={source.effectiveState??source.state}/>}
+    >
+     <View style={styles.kvRow}>
+      <Text style={styles.note}>{source.state==="NOT_PREPARED"?"Eligible posted Foundation liabilities":source.state==="PROPOSED"?"Prepared claim awaiting approval":"Approved monthly Foundation claim"}</Text>
+      <Text style={styles.amount}>{money(claimedMinor)}</Text>
+     </View>
+     <View style={styles.kvRow}>
+      <Text style={styles.note}>Actual verified provider payout</Text>
+      <Text style={styles.amount}>{money(source.actualPaidMinor)}</Text>
+     </View>
+     <View style={styles.kvRow}>
+      <Text style={styles.note}>Claim still due</Text>
+      <Text style={styles.amount}>{["APPROVED","PARTIALLY_SETTLED","SETTLED"].includes(source.state)?money(source.outstandingMinor):"Not yet approved"}</Text>
+     </View>
+     <View style={styles.kvRow}>
+      <Text style={styles.note}>Verified patient collections</Text>
+      <Text style={styles.amount}>{source.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"?money(source.patientCollectedVerifiedMinor):"Not available"}</Text>
+     </View>
+     {source.adjustedFoundationMinor&&BigInt(source.adjustedFoundationMinor)>0n&&(
+      <View style={styles.breakdownBox}>
+       <Text style={styles.note}>Original approved claim: {money(source.originalApprovedFoundationMinor)}</Text>
+       <Text style={styles.note}>Verified liability correction: {money(source.adjustedFoundationMinor)}</Text>
+       <Text style={styles.note}>Original gross bank payout: {money(source.grossFoundationPaidMinor)}</Text>
+       <Text style={styles.note}>Actually recovered incoming bank money: {money(source.verifiedProviderRecoveryMinor)}</Text>
+      </View>
+     )}
+     {source.collectionsScope==="VERIFIED_TO_DATE_FOR_COMPLETED_SERVICES"&&source.centerGrossServicesMinor!==undefined&&(
+      <View style={styles.breakdownBox}>
+       <Text style={styles.heading}>Original completed-service financial breakdown</Text>
+       <Text style={styles.amount}>Gross service value: {money(source.centerGrossServicesMinor)}</Text>
+       <Text style={styles.note}>Patient payable: {money(source.patientPayableMinor)}</Text>
+       <Text style={styles.note}>Center collections verified to date: {money(source.patientCollectedVerifiedMinor)}</Text>
+       <Text style={styles.note}>Partner-attested patient collections: {money(source.partnerPatientCollectedAttestedMinor)}</Text>
+       <Text style={styles.note}>Center refunds/corrections to date: {money(source.patientRefundedMinor)}</Text>
+       <Text style={styles.amount}>Original Foundation obligation: {money(source.foundationApprovedLiabilityMinor)}</Text>
+      </View>
+     )}
+     <View style={styles.actionsRow}>
+      {source.state==="NOT_PREPARED"&&canPropose&&(
+       <HealthButton label="Prepare original monthly claim" disabled={busy||uncertain||!source.postedLiabilities} onPress={()=>
+        Alert.alert("Prepare completed-service claim?",
+         "The claim contains only the original posted Foundation liability. No cash or provider transfer occurs.",[
+          {text:"Cancel",style:"cancel"},
+          {text:"Prepare",onPress:()=>void write("propose")}
+         ])}/>
+      )}
+      {source.state==="PROPOSED"&&canReview&&(
+       <HealthButton label="Independently approve claim" disabled={busy||uncertain} onPress={()=>
+        Alert.alert("Approve protected monthly claim?",
+         "Independently approve the original evidence only. This does not send money.",[
+          {text:"Cancel",style:"cancel"},
+          {text:"Approve",onPress:()=>void write("review")}
+         ])}/>
+      )}
+      <HealthButton label="Refresh claim state" variant="outline" disabled={busy} onPress={()=>void refresh()} icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.text}/>}/>
+     </View>
+     {uncertain&&<HealthNotice error text="Last outcome uncertain. Check this original claim before another action."/>}
+     {canPay&&!uncertain&&["APPROVED","PARTIALLY_SETTLED"].includes(source.state)&&(
+      <NativeVerifiedProviderPayout key={source.settlementRef} token={token} centerRef={center} month={month} onExpired={onExpired} onApplied={refresh}/>
+     )}
+    </HealthSectionCard>
+   )}
   </ScrollView>
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:t.background},
- content:{padding:16,gap:12,paddingBottom:42},
- title:{fontSize:22,fontWeight:"700",color:t.text},
- heading:{fontSize:15,fontWeight:"700",color:t.text},
- amount:{fontSize:14,fontWeight:"600",color:t.text},
- note:{fontSize:13,lineHeight:20,color:t.mutedText},
- centerRow:{flexDirection:"row",flexWrap:"wrap",gap:8},
- card:{gap:9,padding:12,borderWidth:1,borderColor:t.border,
-  borderRadius:12,backgroundColor:t.surface},
- input:{minHeight:48,borderWidth:1,borderColor:t.border,borderRadius:9,
-  backgroundColor:t.surface,padding:10,color:t.text},
- button:{minHeight:48,borderWidth:1,borderColor:t.border,borderRadius:9,
-  padding:10,justifyContent:"center"},
- buttonText:{color:t.text,fontWeight:"600",fontSize:13},
- disabled:{opacity:0.45}
+ page:{flex:1,backgroundColor:CG_HEALTH_COLORS.canvas},
+ content:{padding:14,gap:12,paddingBottom:42},
+ fieldWrap:{gap:5},
+ label:{fontSize:12,fontWeight:"700",color:CG_HEALTH_COLORS.textMuted},
+ heading:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text},
+ amount:{fontSize:13.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontVariant:["tabular-nums"]},
+ note:{fontSize:12,lineHeight:18,color:CG_HEALTH_COLORS.textMuted},
+ kvRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,paddingVertical:6,borderBottomWidth:1,borderBottomColor:"#F1F5F9"},
+ breakdownBox:{backgroundColor:CG_HEALTH_COLORS.mintSoft,borderWidth:1,borderColor:CG_HEALTH_COLORS.borderMint,borderRadius:10,padding:12,gap:5},
+ actionsRow:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:4},
+ input:{minHeight:46,borderWidth:1,borderColor:"#CBD5E1",borderRadius:8,backgroundColor:"#FFFFFF",paddingHorizontal:12,color:CG_HEALTH_COLORS.text,fontSize:14}
 });

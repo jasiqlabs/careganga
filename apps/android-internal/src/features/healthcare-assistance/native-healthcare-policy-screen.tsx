@@ -5,6 +5,12 @@ import {SafeAreaView} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
 import {identityRequest} from "../identity-access/http-client";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
+import {IconBuilding,IconCheckCircle,IconClock,IconRefresh,IconSliders,IconUsers} from "../dashboard/dashboard-icons";
+import {
+ CG_HEALTH_COLORS,HealthButton,HealthHeroHeader,HealthKpiGrid,
+ HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles
+} from "../health-network/native-health-theme";
 import {NativeHealthcarePolicyApproval} from "./native-healthcare-policy-approval";
 
 type Center={centerRef:string;name:string};
@@ -237,121 +243,151 @@ export function NativeHealthcarePolicyScreen({token,canView,canManage,canReview,
     last.current=attempt;void submitOriginal(attempt);
    }}]);
  }
+ const effectiveCount=policies.filter(p=>p.status==="ACTIVE"&&p.current).length;
+ const pendingCount=policies.filter(p=>p.status==="PENDING_APPROVAL").length;
  return <SafeAreaView style={s.page} edges={["left","right"]}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.container}>
-   {button("Back to Foundation home",onExit,busy||uncertain)}
-   <Text accessibilityRole="header" style={s.title}>Foundation Contribution Policies</Text>
-   <Text style={s.note}>Only currently verified centers and doctors. The 50%
-    standard is eligible-policy dependent, not an unconditional patient discount.
-    No funds are collected here.</Text>
-   {!!message&&<Text accessibilityRole="alert" style={s.notice}>{message}</Text>}
-   {loading&&<ActivityIndicator accessibilityLabel="Checking policy source"/>}
-   {canView&&!loading&&centers.length===0&&<Text style={s.note}>
-    No currently approved provider centers available.</Text>}
-   {canView&&centers.map(c=><View key={c.centerRef}>{button(c.name,()=>setCenter(c.centerRef),
-    busy||uncertain,center===c.centerRef)}</View>)}
-   {uncertain&&<View style={s.panel}>
-    <Text style={s.notice}>The last command might have succeeded. Check the
-     original revision or retry the exact same command, never a new one.</Text>
-    {button("Retry exact original command",()=>{
-     if(last.current)void submitOriginal(last.current,true);
-    },busy||!last.current)}
-    {button("Check existing policy history",()=>void refresh(center).catch(error),busy||!center)}
-   </View>}
-   {canManage&&canView&&!!center&&!uncertain&&!loading&&<View style={s.panel}>
-    <Text style={s.heading}>{revision?"Revise approved support":"Configure support"}</Text>
-    <Text accessibilityRole="header" style={s.heading}>1. Service &amp; eligibility scope</Text>
-    <Text style={s.note}>Service type</Text>
-    {KINDS.map(k=><View key={k}>{button(k,()=>{
-       setService(k);if(k!=="CONSULTATION")setDoctor("");},
-     busy||!!revision,service===k)}</View>)}
-    {service==="CONSULTATION"&&<Text style={s.note}>Doctor-specific policy (optional)</Text>}
-    {service==="CONSULTATION"&&button("Center-wide verified eligibility",()=>setDoctor(""),
-     busy||!!revision,doctor==="")}
-    {service==="CONSULTATION"&&doctors.map(d=><View key={d.doctorRef}>
-     {button(d.name,()=>setDoctor(d.doctorRef),
-      busy||!!revision,doctor===d.doctorRef)}</View>)}
-    {!!doctor&&<View style={s.panel}>
-     <Text style={s.heading}>Current approved fee estimate</Text>
-     <Text style={s.note}>Estimate based on the approved consultation fee and current policy. Not a patient award
-      or accepted payment.</Text>
-     {button("Check real fee and capped support",
-      ()=>void preview(),busy||uncertain)}
-     {estimate&&<Text accessibilityRole="alert" style={s.note}>
-      {estimate.state==="POLICY_ESTIMATE_ONLY"?
-       "Gross "+money(estimate.grossMinor??null)+
-       " · estimated Foundation support "+money(estimate.estimatedSupportMinor??null)+
-       " · estimated patient due "+money(estimate.estimatedPatientDueMinor??null)+
-       ". Patient eligibility NOT verified.":
-       estimate.state==="NO_EFFECTIVE_POLICY"?
-       "Approved consultation fee exists but no current support policy.":
-       "No approved current consultation fee is available."}
-     </Text>}
-    </View>}
-    {service!=="CONSULTATION"&&<View style={s.panel}>
-     <Text style={s.heading}>Estimated partner service contribution</Text>
-     <Text style={s.note}>Partner-quoted amount only. The original invoice,
-      patient consent, completed service and bank collection have not been
-      verified. This does not approve any payment or Foundation payable.</Text>
-     <Text style={s.fieldLabel}>Partner-quoted gross amount (₹)</Text>
-     <TextInput accessibilityLabel="Partner-quoted gross amount in rupees"
-      value={quotedGross} onChangeText={setQuotedGross} editable={!busy}
-      keyboardType="decimal-pad" maxLength={14} style={s.input}
-      placeholder="1000.00" placeholderTextColor={t.mutedText}/>
-     {button("Calculate provisional Foundation share",
-      ()=>void previewPartnerService(),busy||uncertain||!quotedGross)}
-     {serviceEstimate&&<Text accessibilityLiveRegion="polite" style={s.note}>
-      {serviceEstimate.state==="POLICY_ESTIMATE_ONLY"?
-       "Quoted gross "+money(serviceEstimate.grossMinor)+
-       " · estimated Foundation share "+money(serviceEstimate.estimatedSupportMinor)+
-       " · estimated patient payable "+money(serviceEstimate.estimatedPatientDueMinor):
-       "No active approved contribution. Patient-quoted total "+
-        money(serviceEstimate.grossMinor)}.
-      {" "}{serviceEstimate.caution}
-     </Text>}
-    </View>}
-    <Text accessibilityRole="header" style={s.heading}>2. Contribution &amp; maximum support</Text>
-    <Text style={s.note}>Assistance type</Text>
-    {button("Percentage",()=>setMode("PERCENT"),busy,mode==="PERCENT")}
-    {button("Fixed rupee support",()=>setMode("FIXED"),busy,mode==="FIXED")}
-    {mode==="PERCENT"?input("Foundation support percentage (e.g. 50.00)",
-     percent,setPercent):input("Foundation fixed support in rupees",fixed,setFixed)}
-    {input("Support cap in rupees",cap,setCap)}
-    <Text accessibilityRole="header" style={s.heading}>3. Effective dates</Text>
-    <Text style={s.note}>Dates in your local time (YYYY-MM-DDTHH:mm), end exclusive.</Text>
-    {input("Valid from (local)",from,setFrom)}
-    {input("Valid until (local)",until,setUntil)}
-    <Text style={s.note}>Patient identity and care consent are checked when a service is accepted. All pharmacy, nursing, OT and 100% consultation policies need a
-     independent review and Foundation approval.
-     No unverified service discount
-     becomes active from this screen.</Text>
-    {button(busy?"Checking original…":revision?"Save policy revision":"Create policy",submit,busy)}
-    {revision&&button("Cancel revision",reset,busy)}
-   </View>}
-   {canView&&!!center&&<View style={s.panel}>
-    <Text style={s.heading}>Actual policy revisions</Text>
-    {button("Refresh history",()=>void refresh(center).catch(error),busy||uncertain||loading)}
-    {policies.length===0&&!loading&&<Text style={s.note}>
-     No assistance policy is configured for this center.</Text>}
-    {policies.map(p=><View key={p.revisionRef} style={s.row}>
-     <Text style={s.heading}>{p.serviceKind} · {p.doctorRef?
-      doctors.find(d=>d.doctorRef===p.doctorRef)?.name??"Previously verified doctor":
-      "Center-wide"}</Text>
-     <Text style={s.note}>{p.mode==="PERCENT"?
-      ((p.percentBasisPoints??0)/100)+"%":money(p.fixedMinor)}
-      {" · Cap "+money(p.capMinor)}</Text>
-     <Text style={s.note}>From {new Date(p.validFrom).toLocaleDateString("en-IN")}
-      {" through "+new Date(p.validUntil).toLocaleDateString("en-IN")}</Text>
-     <Text style={s.note}>State: {p.status==="ACTIVE"&&p.current?
-      "effective (requires patient eligibility)":p.status==="ACTIVE"?
-      "approved, outside effective dates":p.status==="PENDING_APPROVAL"?
-      "pending — not effective":p.status.toLowerCase().replaceAll("_"," ")}</Text>
-     {canManage&&p.status==="ACTIVE"&&<>
-      {button("Revise this policy",()=>edit(p),busy||uncertain)}
-      {button("Withdraw policy",()=>withdraw(p),busy||uncertain)}
-     </>}
-    </View>)}
-   </View>}
+   <HealthHeroHeader
+    eyebrow="CareGanga Assistance Policies"
+    title="Foundation Contribution Policies"
+    subtitle="Configure assistance for a genuine approved center and verified doctor. A 50% value is an editable starting point; no patient receives support until an effective policy and eligibility are verified."
+    onBack={onExit}
+    rightAction={<HealthButton label="Reset" variant="mint" onPress={reset} disabled={busy||uncertain} icon={<IconRefresh size={14} color={CG_HEALTH_COLORS.greenDark}/>}/>}
+   />
+   <HealthKpiGrid items={[
+    {label:"Approved Centers",value:centers.length,tone:"amber",icon:<IconBuilding size={16} color="#D97706"/>},
+    {label:"Effective Policies",value:effectiveCount,tone:"emerald",icon:<IconCheckCircle size={16} color="#0A5C2B"/>},
+    {label:"Pending Approvals",value:pendingCount,tone:"blue",icon:<IconClock size={16} color="#2563EB"/>},
+    {label:"Verified Doctors",value:doctors.length,tone:"purple",icon:<IconUsers size={16} color="#7C3AED"/>}
+   ]}/>
+   <HealthNotice text={message} error={message.toLowerCase().includes("unavailable")||message.toLowerCase().includes("cannot")||message.toLowerCase().includes("changed")}/>
+   {loading&&<ActivityIndicator accessibilityLabel="Checking policy source" color={CG_HEALTH_COLORS.greenPrimary}/>}
+   {canView&&(
+    <HealthSectionCard title="Policy Configuration & Center Scope" icon={<IconSliders size={16} color="#FFFFFF"/>}>
+     <NativeCustomDropdown
+      label="Verified healthcare center"
+      placeholder="Select an approved center"
+      searchable={centers.length>6}
+      disabled={busy||uncertain||loading}
+      value={center}
+      onChange={setCenter}
+      options={centers.map(c=>({value:c.centerRef,label:c.name}))}
+     />
+     {!center&&!loading&&(
+      <View style={cgHealthSharedStyles.emptyBox}>
+       <Text style={cgHealthSharedStyles.emptyTitle}>No Healthcare Center Selected</Text>
+       <Text style={cgHealthSharedStyles.emptySub}>Choose an approved center from the dropdown above to view or configure its active contribution percentages and doctor-level policies.</Text>
+      </View>
+     )}
+    </HealthSectionCard>
+   )}
+   {uncertain&&(
+    <HealthSectionCard title="Uncertain Outcome — Verify Before Retrying">
+     <HealthNotice error text="The last command might have succeeded. Check the original revision or retry the exact same command, never a new one."/>
+     <View style={s.actionRow}>
+      <HealthButton label="Retry exact original command" disabled={busy||!last.current} onPress={()=>{if(last.current)void submitOriginal(last.current,true);}}/>
+      <HealthButton label="Check existing policy history" variant="outline" disabled={busy||!center} onPress={()=>void refresh(center).catch(error)}/>
+     </View>
+    </HealthSectionCard>
+   )}
+   {canManage&&canView&&!!center&&!uncertain&&!loading&&(
+    <HealthSectionCard title={revision?"Revise Approved Support":"Configure Support"} icon={<IconSliders size={16} color="#FFFFFF"/>}>
+     <Text accessibilityRole="header" style={s.heading}>1. Service &amp; eligibility scope</Text>
+     <View style={s.chipRow}>
+      {KINDS.map(k=>(
+       <HealthButton key={k} label={k} variant={service===k?"primary":"outline"} disabled={busy||!!revision}
+        onPress={()=>{setService(k);if(k!=="CONSULTATION")setDoctor("");}}/>
+      ))}
+     </View>
+     {service==="CONSULTATION"&&(
+      <NativeCustomDropdown
+       label="Doctor-specific policy (optional)"
+       placeholder="Center-wide verified eligibility"
+       searchable={doctors.length>6}
+       disabled={busy||!!revision}
+       value={doctor}
+       onChange={setDoctor}
+       options={[{value:"",label:"Center-wide verified eligibility"},...doctors.map(d=>({value:d.doctorRef,label:d.name}))]}
+      />
+     )}
+     {!!doctor&&(
+      <View style={s.subPanel}>
+       <Text style={s.heading}>Current approved fee estimate</Text>
+       <Text style={s.note}>Estimate based on the approved consultation fee and current policy. Not a patient award or accepted payment.</Text>
+       <HealthButton label="Check real fee and capped support" variant="mint" disabled={busy||uncertain} onPress={()=>void preview()}/>
+       {estimate&&(
+        <HealthNotice text={estimate.state==="POLICY_ESTIMATE_ONLY"?
+         "Gross "+money(estimate.grossMinor??null)+" · estimated Foundation support "+money(estimate.estimatedSupportMinor??null)+" · estimated patient due "+money(estimate.estimatedPatientDueMinor??null)+". Patient eligibility NOT verified.":
+         estimate.state==="NO_EFFECTIVE_POLICY"?
+         "Approved consultation fee exists but no current support policy.":
+         "No approved current consultation fee is available."}/>
+       )}
+      </View>
+     )}
+     {service!=="CONSULTATION"&&(
+      <View style={s.subPanel}>
+       <Text style={s.heading}>Estimated partner service contribution</Text>
+       <Text style={s.note}>Partner-quoted amount only. This does not approve any payment or Foundation payable.</Text>
+       <Text style={s.fieldLabel}>Partner-quoted gross amount (₹)</Text>
+       <TextInput accessibilityLabel="Partner-quoted gross amount in rupees"
+        value={quotedGross} onChangeText={setQuotedGross} editable={!busy}
+        keyboardType="decimal-pad" maxLength={14} style={s.input}
+        placeholder="1000.00" placeholderTextColor={t.mutedText}/>
+       <HealthButton label="Calculate provisional Foundation share" variant="mint" disabled={busy||uncertain||!quotedGross} onPress={()=>void previewPartnerService()}/>
+       {serviceEstimate&&(
+        <HealthNotice text={(serviceEstimate.state==="POLICY_ESTIMATE_ONLY"?
+         "Quoted gross "+money(serviceEstimate.grossMinor)+" · estimated Foundation share "+money(serviceEstimate.estimatedSupportMinor)+" · estimated patient payable "+money(serviceEstimate.estimatedPatientDueMinor):
+         "No active approved contribution. Patient-quoted total "+money(serviceEstimate.grossMinor))+" "+serviceEstimate.caution}/>
+       )}
+      </View>
+     )}
+     <Text accessibilityRole="header" style={s.heading}>2. Contribution &amp; maximum support</Text>
+     <View style={s.chipRow}>
+      <HealthButton label="Percentage" variant={mode==="PERCENT"?"primary":"outline"} disabled={busy} onPress={()=>setMode("PERCENT")}/>
+      <HealthButton label="Fixed rupee support" variant={mode==="FIXED"?"primary":"outline"} disabled={busy} onPress={()=>setMode("FIXED")}/>
+     </View>
+     {mode==="PERCENT"?input("Foundation support percentage (e.g. 50.00)",percent,setPercent):input("Foundation fixed support in rupees",fixed,setFixed)}
+     {input("Support cap in rupees",cap,setCap)}
+     <Text accessibilityRole="header" style={s.heading}>3. Effective dates</Text>
+     <Text style={s.note}>Dates in your local time (YYYY-MM-DDTHH:mm), end exclusive.</Text>
+     {input("Valid from (local)",from,setFrom)}
+     {input("Valid until (local)",until,setUntil)}
+     <View style={s.actionRow}>
+      <HealthButton label={busy?"Checking original…":revision?"Save policy revision":"Create policy"} disabled={busy} onPress={submit}/>
+      {revision&&<HealthButton label="Cancel revision" variant="outline" disabled={busy} onPress={reset}/>}
+     </View>
+    </HealthSectionCard>
+   )}
+   {canView&&!!center&&(
+    <HealthSectionCard
+     title="Actual Policy Revisions"
+     icon={<IconCheckCircle size={16} color="#FFFFFF"/>}
+     rightSlot={<HealthButton label="Refresh" variant="mint" disabled={busy||uncertain||loading} onPress={()=>void refresh(center).catch(error)} icon={<IconRefresh size={13} color={CG_HEALTH_COLORS.greenDark}/>}/>}
+    >
+     {policies.length===0&&!loading&&(
+      <View style={cgHealthSharedStyles.emptyBox}>
+       <Text style={cgHealthSharedStyles.emptyTitle}>No Policies Configured</Text>
+       <Text style={cgHealthSharedStyles.emptySub}>No assistance policy is configured for this center yet.</Text>
+      </View>
+     )}
+     {policies.map(p=>(
+      <View key={p.revisionRef} style={s.row}>
+       <View style={s.rowTop}>
+        <Text style={s.heading}>{p.serviceKind} · {p.doctorRef?doctors.find(d=>d.doctorRef===p.doctorRef)?.name??"Previously verified doctor":"Center-wide"}</Text>
+        <HealthStatusBadge status={p.status==="ACTIVE"&&p.current?"APPROVED":p.status}/>
+       </View>
+       <Text style={s.amount}>{p.mode==="PERCENT"?((p.percentBasisPoints??0)/100)+"%":money(p.fixedMinor)} · Cap {money(p.capMinor)}</Text>
+       <Text style={s.note}>From {new Date(p.validFrom).toLocaleDateString("en-IN")} through {new Date(p.validUntil).toLocaleDateString("en-IN")}</Text>
+       {canManage&&p.status==="ACTIVE"&&(
+        <View style={s.actionRow}>
+         <HealthButton label="Revise this policy" variant="outline" disabled={busy||uncertain} onPress={()=>edit(p)}/>
+         <HealthButton label="Withdraw policy" variant="danger" disabled={busy||uncertain} onPress={()=>withdraw(p)}/>
+        </View>
+       )}
+      </View>
+     ))}
+    </HealthSectionCard>
+   )}
    <NativeHealthcarePolicyApproval token={token} canReview={canReview}
     canManage={canManage} policies={policies} onExpired={onExpired}
     onChanged={async()=>{if(center)await refresh(center);}}/>
@@ -359,21 +395,20 @@ export function NativeHealthcarePolicyScreen({token,canView,canManage,canReview,
  </SafeAreaView>;
 }
 const s=StyleSheet.create({
- page:{flex:1,backgroundColor:t.adminCanvas},
- container:{padding:16,paddingBottom:110,gap:12},
- title:{fontSize:22,fontWeight:"700",color:t.text},
- heading:{fontSize:16,fontWeight:"700",color:t.text},
- note:{fontSize:13,lineHeight:20,color:t.mutedText},
- notice:{fontSize:13,lineHeight:20,color:t.error},
- panel:{padding:14,gap:10,backgroundColor:t.surface,
-  borderRadius:14,borderWidth:1,borderColor:t.border},
- row:{padding:10,gap:8,borderWidth:1,borderRadius:12,borderColor:t.border},
- field:{gap:5},fieldLabel:{fontSize:13,fontWeight:"600",color:t.text},
- input:{minHeight:48,borderColor:t.border,borderWidth:1,
-  borderRadius:10,padding:12,color:t.text},
- button:{minHeight:48,padding:11,borderColor:t.border,borderWidth:1,
-  borderRadius:10,justifyContent:"center"},
- buttonLabel:{fontSize:14,fontWeight:"600",color:t.text},
- active:{borderColor:t.primary,backgroundColor:t.selectedSurface},
+ page:{flex:1,backgroundColor:CG_HEALTH_COLORS.canvas},
+ container:{padding:14,paddingBottom:110,gap:12},
+ heading:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text},
+ amount:{fontSize:13.5,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontVariant:["tabular-nums"]},
+ note:{fontSize:12,lineHeight:18,color:CG_HEALTH_COLORS.textMuted},
+ subPanel:{padding:12,gap:8,backgroundColor:CG_HEALTH_COLORS.mintSoft,borderRadius:10,borderWidth:1,borderColor:CG_HEALTH_COLORS.borderMint},
+ row:{padding:12,gap:6,borderWidth:1,borderRadius:10,borderColor:CG_HEALTH_COLORS.border,backgroundColor:"#FFFFFF"},
+ rowTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8},
+ chipRow:{flexDirection:"row",flexWrap:"wrap",gap:8},
+ actionRow:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:4},
+ field:{gap:5},fieldLabel:{fontSize:12,fontWeight:"700",color:CG_HEALTH_COLORS.textMuted},
+ input:{minHeight:46,borderColor:"#CBD5E1",borderWidth:1,borderRadius:8,paddingHorizontal:12,color:CG_HEALTH_COLORS.text,backgroundColor:"#FFFFFF"},
+ button:{minHeight:46,padding:11,borderColor:CG_HEALTH_COLORS.border,borderWidth:1,borderRadius:8,justifyContent:"center"},
+ buttonLabel:{fontSize:13,fontWeight:"600",color:CG_HEALTH_COLORS.text},
+ active:{borderColor:CG_HEALTH_COLORS.greenPrimary,backgroundColor:CG_HEALTH_COLORS.mintBg},
  disabled:{opacity:0.5}
 });

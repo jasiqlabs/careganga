@@ -1247,11 +1247,14 @@ export function FoundationAdminNav({
               <input
                 ref={sidebarSearchRef}
                 id="foundation-menu-filter"
+                name="admin-sidebar-menu-search"
                 type="search"
                 value={query}
                 onChange={event => setQuery(event.target.value)}
                 placeholder="Search menu..."
                 autoComplete="off"
+                data-lpignore="true"
+                data-form-type="other"
               />
             </div>
           </div>

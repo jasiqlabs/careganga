@@ -1,7 +1,9 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Pressable,StyleSheet,Text,TextInput,View} from "react-native";
 import * as Crypto from "expo-crypto";
-import {careGangaTheme as t} from "../../../../../packages/design-tokens/src/index";
+import {NativeCustomDropdown} from "../../shared/native-custom-dropdown";
+import {IconCheckCircle,IconFileText,IconRefresh,IconSliders,IconXCircle} from "../dashboard/dashboard-icons";
+import {CG_HEALTH_COLORS,CG_HEALTH_FONT,HealthButton,HealthNotice,HealthSectionCard,HealthStatusBadge,cgHealthSharedStyles,useHealthResponsive} from "./native-health-theme";
 import {identityRequest} from "../identity-access/http-client";
 type Mode="partner"|"foundation";
 type Center={centerRef:string;centerName?:string;name?:string};
@@ -125,9 +127,9 @@ export function NativePartnerPublicOffers({token,mode,centerRef,onExpired}:Props
    "Approve public partner services"}</Text>
   <Text style={styles.note}>Indicative names and prices only. No ERP, inventory,
    prescriptions, billing or guaranteed Foundation discount.</Text>
-  {!centerRef&&centers.map(c=>button(c.centerName??c.name??"Verified center",
+  {!centerRef&&centers.map(c=><View key={c.centerRef}>{button(c.centerName??c.name??"Verified center",
    ()=>{setCenter(c.centerRef);original.current=null;},
-   uncertain,center===c.centerRef))}
+   uncertain,center===c.centerRef)}</View>)}
   {!!error&&<Text accessibilityRole="alert" style={styles.note}>{error}</Text>}
   {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.note}>{notice}</Text>}
   {!!center&&button("Refresh current original offers",()=>{
@@ -138,9 +140,9 @@ export function NativePartnerPublicOffers({token,mode,centerRef,onExpired}:Props
   })}
   {mode==="partner"&&!!center&&!uncertain&&<View style={styles.block}>
    <Text style={styles.heading}>Propose indicative public service information</Text>
-   {(["PHARMACY","NURSING","OT"] as Kind[]).map(x=>button(
+   {(["PHARMACY","NURSING","OT"] as Kind[]).map(x=><View key={x}>{button(
     x==="OT"?"Procedure / OT":x,()=>{setKind(x);original.current=null;},
-    busy,kind===x))}
+    busy,kind===x)}</View>)}
    <Text style={styles.note}>Medicine or service name</Text>
    <TextInput accessibilityLabel="Partner service name" style={styles.input}
     maxLength={120} value={name} onChangeText={v=>changed(setName,v)}/>
@@ -148,58 +150,78 @@ export function NativePartnerPublicOffers({token,mode,centerRef,onExpired}:Props
    <TextInput accessibilityLabel="Service description" style={styles.input}
     maxLength={500} multiline value={description}
     onChangeText={v=>changed(setDescription,v)}/>
-   <Text style={styles.note}>Indicative price in rupees (optional)</Text>
-   <TextInput accessibilityLabel="Indicative rupee price" style={styles.input}
+   <Text style={cgHealthSharedStyles.fieldLabel}>Indicative price in rupees (optional)</Text>
+   <TextInput accessibilityLabel="Indicative rupee price" style={cgHealthSharedStyles.input}
+    placeholderTextColor={CG_HEALTH_COLORS.textLight}
     keyboardType="decimal-pad" maxLength={13} value={price}
     onChangeText={v=>changed(setPrice,v)}/>
-   {button("Submit for independent publication approval",()=>void save("PROPOSE"),
-    busy||name.trim().length<3)}
+   <HealthButton label="Submit for independent publication approval" variant="primary"
+    disabled={busy||name.trim().length<3}
+    icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+    onPress={()=>void save("PROPOSE")}/>
   </View>}
   {mode==="foundation"&&!!center&&!uncertain&&<View style={styles.block}>
-   <Text style={styles.heading}>Independent Foundation publication review</Text>
-   <Text style={styles.note}>Reason for decision (12+ characters)</Text>
+   <View style={styles.rowTitle}>
+    <IconSliders size={15} color={CG_HEALTH_COLORS.greenPrimary}/>
+    <Text style={styles.heading}>Independent Foundation publication review</Text>
+   </View>
+   <Text style={cgHealthSharedStyles.fieldLabel}>Reason for decision (12+ characters)</Text>
    <TextInput accessibilityLabel="Independent publication reason"
-    multiline style={styles.input} maxLength={500} value={reason}
+    multiline style={[cgHealthSharedStyles.input,styles.multilineInput]} maxLength={500} value={reason}
+    placeholderTextColor={CG_HEALTH_COLORS.textLight}
     onChangeText={v=>changed(setReason,v)}/>
-   <Text style={styles.note}>Current protected Foundation password</Text>
+   <Text style={cgHealthSharedStyles.fieldLabel}>Current protected Foundation password</Text>
    <TextInput accessibilityLabel="Foundation current password" secureTextEntry
-    style={styles.input} value={password}
+    style={cgHealthSharedStyles.input} value={password}
+    placeholderTextColor={CG_HEALTH_COLORS.textLight}
     onChangeText={v=>changed(setPassword,v)}/>
   </View>}
-  {!!center&&rows.length===0&&<Text style={styles.note}>No partner services submitted.</Text>}
+  {!!center&&rows.length===0&&<HealthNotice text="No partner services submitted."/>}
   {rows.map(row=><View key={row.offerCode} style={styles.item}>
-   <Text style={styles.heading}>{row.name} · {
-    row.serviceKind==="OT"?"Procedure":row.serviceKind}</Text>
+   <View style={styles.rowBetween}>
+    <Text style={styles.heading}>{row.name} · {
+     row.serviceKind==="OT"?"Procedure":row.serviceKind}</Text>
+    <HealthStatusBadge status={row.status}/>
+   </View>
    <Text style={styles.note}>{row.description}</Text>
-   <Text style={styles.note}>{amount(row.indicativePriceMinor)} · {
-    row.status.replaceAll("_"," ").toLowerCase()}</Text>
-   {mode==="foundation"&&row.status==="PENDING_REVIEW"&&<>
-    {button("Approve and publish information",()=>void save("APPROVE",row),
-     uncertain||reason.trim().length<12||password.length<8)}
-    {button("Reject unsupported information",()=>void save("REJECT",row),
-     uncertain||reason.trim().length<12||password.length<8)}
-   </>}
+   <Text style={styles.priceText}>{amount(row.indicativePriceMinor)}</Text>
+   {mode==="foundation"&&row.status==="PENDING_REVIEW"&&<View style={styles.actionRow}>
+    <HealthButton label="Approve and publish information" variant="primary"
+     disabled={uncertain||reason.trim().length<12||password.length<8}
+     icon={<IconCheckCircle size={15} color="#FFFFFF"/>}
+     onPress={()=>void save("APPROVE",row)}/>
+    <HealthButton label="Reject unsupported information" variant="danger"
+     disabled={uncertain||reason.trim().length<12||password.length<8}
+     icon={<IconXCircle size={15} color={CG_HEALTH_COLORS.danger}/>}
+     onPress={()=>void save("REJECT",row)}/>
+   </View>}
    {mode==="foundation"&&row.status==="APPROVED"&&
-    button("Withdraw published information",()=>void save("WITHDRAW",row),
-     uncertain||reason.trim().length<12||password.length<8)}
+    <HealthButton label="Withdraw published information" variant="danger"
+     disabled={uncertain||reason.trim().length<12||password.length<8}
+     icon={<IconXCircle size={15} color={CG_HEALTH_COLORS.danger}/>}
+     onPress={()=>void save("WITHDRAW",row)}/>}
   </View>)}
-  {uncertain&&<Text accessibilityRole="alert" style={styles.note}>Previous
-   action may have succeeded. Check original status before a new request.</Text>}
+  {uncertain&&<HealthNotice error text="Previous action may have succeeded. Check original status before a new request."/>}
  </View>;
 }
 const styles=StyleSheet.create({
- panel:{padding:12,borderWidth:1,borderColor:t.border,borderRadius:12,
-  backgroundColor:t.surface,gap:10},
- title:{fontSize:16,fontWeight:"700",color:t.text},
- heading:{fontSize:14,fontWeight:"700",color:t.text},
- note:{fontSize:12,lineHeight:19,color:t.mutedText},
- label:{fontSize:13,fontWeight:"600",color:t.text},
- input:{borderWidth:1,borderColor:t.border,borderRadius:8,padding:10,
-  minHeight:44,color:t.text},
- button:{borderWidth:1,borderColor:t.border,borderRadius:8,minHeight:44,
-  justifyContent:"center",padding:10},
- active:{borderColor:t.primary,borderWidth:2},
+ panel:{padding:14,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:14,
+  backgroundColor:CG_HEALTH_COLORS.surface,gap:12,shadowColor:"#0B3D24",shadowOpacity:0.05,shadowRadius:8,elevation:2},
+ title:{fontSize:16,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT},
+ heading:{fontSize:14,fontWeight:"700",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT,flexShrink:1},
+ note:{fontSize:12.5,lineHeight:19,color:CG_HEALTH_COLORS.textMuted,fontFamily:CG_HEALTH_FONT},
+ priceText:{fontSize:13,fontWeight:"700",color:CG_HEALTH_COLORS.greenDark,fontFamily:CG_HEALTH_FONT},
+ label:{fontSize:13,fontWeight:"600",color:CG_HEALTH_COLORS.text,fontFamily:CG_HEALTH_FONT},
+ input:{borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:10,paddingHorizontal:12,paddingVertical:10,
+  minHeight:44,color:CG_HEALTH_COLORS.text,backgroundColor:CG_HEALTH_COLORS.surface,fontFamily:CG_HEALTH_FONT},
+ multilineInput:{minHeight:88,textAlignVertical:"top"},
+ button:{borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:10,minHeight:44,
+  justifyContent:"center",paddingHorizontal:12,paddingVertical:10,backgroundColor:CG_HEALTH_COLORS.surface},
+ active:{borderColor:CG_HEALTH_COLORS.greenPrimary,backgroundColor:CG_HEALTH_COLORS.mintBg,borderWidth:1.5},
  disabled:{opacity:0.5},
- item:{borderTopWidth:1,borderColor:t.border,paddingVertical:9,gap:5},
- block:{gap:8}
+ item:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:12,padding:12,gap:8},
+ block:{backgroundColor:CG_HEALTH_COLORS.canvas,borderWidth:1,borderColor:CG_HEALTH_COLORS.border,borderRadius:12,padding:12,gap:8},
+ rowBetween:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"},
+ rowTitle:{flexDirection:"row",alignItems:"center",gap:7},
+ actionRow:{gap:8}
 });

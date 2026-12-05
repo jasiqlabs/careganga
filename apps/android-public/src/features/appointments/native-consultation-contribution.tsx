@@ -172,16 +172,16 @@ export function NativeConsultationContribution({holdRef,bookingRef,
     !["SOURCE_CANCELLED","SERVICE_NO_SHOW_REVIEW_REQUIRED","SOURCE_CHANGED_REVIEW_REQUIRED"].includes(value.state)&&
     btn("Accept original contribution split",()=>void accept(),busy||uncertain)}
   </View>}
-  {bookingRef&&ID.test(bookingRef)&&value?.accepted===true&&
+  {!!bookingRef&&ID.test(bookingRef)&&value?.accepted===true&&
    <NativePatientCenterCollectionSummary bookingRef={bookingRef}
     onExpired={onExpired}/>}
-  {bookingRef&&value?.accepted===true&&
+  {!!bookingRef&&value?.accepted===true&&
    !["SOURCE_CANCELLED","SERVICE_NO_SHOW_REVIEW_REQUIRED",
      "SOURCE_CHANGED_REVIEW_REQUIRED"].includes(value.state)&&
    <NativeCenterMerchantCheckout key={bookingRef} subject="your"
     status={paymentStatus} begin={paymentStart} reconcile={paymentRecover}
     onExpired={onExpired} canInitiate/>}
-  {bookingRef&&btn("Check original contribution status",()=>void check(),busy)}
+  {!!bookingRef&&btn("Check original contribution status",()=>void check(),busy)}
   {uncertain&&<Text style={s.note}>Last acceptance may have succeeded.
    Do not generate another request. Checking uses this original appointment.</Text>}
  </View>;

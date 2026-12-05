@@ -38,6 +38,7 @@ function Menu({label,items,pathname,className,href}:{label:string;items:NavChild
 export function CmsSiteHeader({
  navigation,
  contact,
+ initialPatientUser=null,
  brandTitle="CareGanga",
  brandSub="FOUNDATION",
  logoSrc="/logo.png",
@@ -46,6 +47,7 @@ export function CmsSiteHeader({
 }:{
  navigation?:PublicCmsNavigation|null;
  contact?:Contact;
+ initialPatientUser?:{name:string;href:string}|null;
  brandTitle?:string;
  brandSub?:string;
  logoSrc?:string;
@@ -54,9 +56,34 @@ export function CmsSiteHeader({
 }){
  const [expanded,setExpanded]=useState(false);
  const [openAccordions,setOpenAccordions]=useState<Record<string,boolean>>({});
+ const [patientUser,setPatientUser]=useState<{name:string;href:string}|null>(initialPatientUser);
  const pathname=usePathname();
  const header=useRef<HTMLElement>(null);
  const toggle=useRef<HTMLButtonElement>(null);
+
+ useEffect(()=>{setPatientUser(initialPatientUser);},[initialPatientUser]);
+
+ useEffect(()=>{
+  const syncPatientAuth=()=>{
+   void fetch("/api/patients/me",{cache:"no-store",credentials:"same-origin"})
+    .then(async r=>{
+     if(r.ok){
+      const d=(await r.json().catch(()=>null)) as {firstName?:string;lastName?:string}|null;
+      const full=[d?.firstName,d?.lastName].filter(Boolean).join(" ").trim();
+      setPatientUser({name:full||"Patient Portal",href:"/patients/me"});
+     }else if(r.status===404){
+      const m=await fetch("/api/patients/mobile/status",{cache:"no-store",credentials:"same-origin"});
+      if(m.ok)setPatientUser({name:"Patient Portal",href:"/patients/me"});
+      else setPatientUser(null);
+     }else{
+      setPatientUser(null);
+     }
+    })
+    .catch(()=>{});
+  };
+  window.addEventListener("cg-patient-auth-changed",syncPatientAuth);
+  return ()=>window.removeEventListener("cg-patient-auth-changed",syncPatientAuth);
+ },[]);
 
  function closeDropdowns(){header.current?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(menu=>{menu.open=false;});}
  function closeNavigation(){closeDropdowns();setExpanded(false);}
@@ -278,7 +305,15 @@ export function CmsSiteHeader({
 
      {/* Right Action Pills + Mobile Hamburger */}
      <div className="cg-nav-actions">
-      {loginVisible&&<Link className="cg-site-login-btn" href={loginPath} aria-current={pathname===loginPath?"page":undefined}>LOGIN</Link>}
+      {patientUser?
+       <Link className="cg-site-login-btn" href={patientUser.href} aria-current={pathname===patientUser.href?"page":undefined}
+        style={{display:"inline-flex",alignItems:"center",gap:"6px",borderColor:"#0A5C2B",color:"#0A5C2B",background:"#EAF7EE",fontWeight:700,maxWidth:"180px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+        <span style={{width:20,height:20,borderRadius:"999px",background:"#0A5C2B",color:"#fff",fontSize:"0.68rem",fontWeight:800,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0}} aria-hidden="true">
+         {patientUser.name.slice(0,2).toUpperCase()}
+        </span>
+        <span style={{overflow:"hidden",textOverflow:"ellipsis"}}>{patientUser.name}</span>
+       </Link>:
+       loginVisible&&<Link className="cg-site-login-btn" href={loginPath} aria-current={pathname===loginPath?"page":undefined}>LOGIN</Link>}
       <Link className="cg-site-donate-btn" href={donationHref} aria-label="Donate Now">{donationLabel}</Link>
       <button ref={toggle} className="cg-site-menu-toggle" type="button"
        aria-label={expanded?"Close website navigation":"Open website navigation"}
@@ -326,9 +361,15 @@ export function CmsSiteHeader({
      }
      return <span key={node.key} className="cg-drawer-link cg-drawer-unavail">{node.label} <small>(Not available yet)</small></span>;
     })}
-    {loginVisible&&<div className="cg-drawer-actions">
-     <Link href={loginPath} className="cg-drawer-login" onClick={()=>setExpanded(false)}>LOGIN</Link>
-    </div>}
+    {patientUser?
+     <div className="cg-drawer-actions">
+      <Link href={patientUser.href} className="cg-drawer-login" onClick={()=>setExpanded(false)} style={{borderColor:"#0A5C2B",color:"#0A5C2B",background:"#EAF7EE"}}>
+       {patientUser.name}
+      </Link>
+     </div>:
+     loginVisible&&<div className="cg-drawer-actions">
+      <Link href={loginPath} className="cg-drawer-login" onClick={()=>setExpanded(false)}>LOGIN</Link>
+     </div>}
 
     {/* Contact info inside drawer for mobile/tablet */}
     <div className="cg-drawer-contact">

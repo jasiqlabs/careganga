@@ -28,6 +28,9 @@ function providerConfigured(){
   /^AC[a-f0-9]{32}$/i.test(sid)&&token.length>=20&&
   /^VA[a-f0-9]{32}$/i.test(service)&&hmac.length>=32;
 }
+function isDevOtpFallback(){
+ return process.env.NODE_ENV!=="production"&&!providerConfigured();
+}
 @Injectable()
 export class PublicPatientSignupService{
  constructor(@Inject(DATABASE)private readonly db:Pool,private readonly sessions:SessionService){}
@@ -85,8 +88,19 @@ export class PublicPatientSignupService{
   }catch(e){await tx.query("ROLLBACK").catch(()=>{});if(e&&typeof e==="object"&&"code" in e&&e.code==="23505")throw new ConflictException({code:"CG01_PUBLIC_SIGNUP_EXISTS",message:"An existing account uses this contact. Contact the Foundation."});throw e;}finally{tx.release();}
  }
  private async provider(path:"Verifications"|"VerificationCheck",form:URLSearchParams){
-  if(!providerConfigured())
+  if(!providerConfigured()){
+   if(isDevOtpFallback()){
+    const to=form.get("To")??"";
+    if(path==="Verifications"){
+     console.info(`[DEV OTP] Verification code for ${to}: 123456`);
+     return "pending";
+    }
+    const code=form.get("Code")??"";
+    if(code==="123456")return "approved";
+    throw new BadRequestException({code:"CG01_PUBLIC_SIGNUP_CODE_INVALID"});
+   }
    throw new ServiceUnavailableException({code:"CG01_PUBLIC_SIGNUP_UNAVAILABLE"});
+  }
   const sid=process.env.CG01_VERIFY_TWILIO_ACCOUNT_SID!;
   const token=process.env.CG01_VERIFY_TWILIO_AUTH_TOKEN!;
   const service=process.env.CG01_VERIFY_TWILIO_SERVICE_SID!;
@@ -124,6 +138,11 @@ export class PublicPatientSignupService{
   const status=await this.provider("Verifications",form);
   if(status!=="pending"&&status!=="approved")
    throw new ServiceUnavailableException({code:"CG01_PUBLIC_SIGNUP_UNAVAILABLE"});
+  if(isDevOtpFallback()){
+   return {status:"CODE_REQUESTED_UNCONFIRMED_DELIVERY" as const,
+    message:"Development mode: use test verification code 123456.",
+    devOtpHint:"123456"};
+  }
   return {status:"CODE_REQUESTED_UNCONFIRMED_DELIVERY" as const,
    message:"A code was requested for the provided mobile. Delivery may be delayed."};
  }
@@ -177,7 +196,7 @@ export class PublicPatientSignupService{
   const normalizedEmail=typeof email==="string"&&email.trim()?
    email.trim().toLowerCase():null;
   const digits=mobile.trim(),key=secret();
-  if(!providerConfigured())
+  if(!providerConfigured()&&!isDevOtpFallback())
    throw new ServiceUnavailableException({code:"CG01_PUBLIC_SIGNUP_UNAVAILABLE"});
   await this.attempt(remote,digits,key,"finish");
   const signature=hash(key,JSON.stringify({safeFirst,safeLast,digits,

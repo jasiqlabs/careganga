@@ -1,7 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
-import {ArrowLeft,CalendarOff,RefreshCw,ShieldCheck} from "lucide-react";
+import {ArrowLeft,CalendarOff,CheckCircle2,Clock,Info,RefreshCw,ShieldCheck} from "lucide-react";
+import {HealthSelect} from "../health-network/health-select";
 type Case={caseRef:string;reference:string;status:string;revision:number;title:string};
 type Detail=Case&{doctorName?:string;startAt?:string;endAt?:string;
  reason?:string;requiresIndependentReviewer:true};
@@ -101,8 +102,9 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
     typeof e.status==="number"&&e.status<500))setUncertain(true);
   }finally{setBusy(false);}
  }
- return <section className="role-workspace" aria-labelledby="doctor-leave-heading">
-  <header className="topbar">
+ const affectedTotal=ready.reduce((sum,x)=>sum+x.affectedCount,0);
+ return <section className="role-workspace" aria-labelledby="doctor-leave-heading" style={{display:"flex",flexDirection:"column",gap:"16px"}}>
+  <header className="topbar" style={{marginBottom:0}}>
    <div>
     <h1 id="doctor-leave-heading">Doctor Leave &amp; Schedule Approvals</h1>
     <p>CareGanga keeps the review decision and actual doctor-time blocking separate.
@@ -110,49 +112,92 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
    </div>
    <div className="cg-htopbar-actions">
     <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void load()}><RefreshCw size={15} aria-hidden="true"/> Refresh original cases</button>
-    <Link className="cg-hback-btn" href="/admin/health-network" aria-label="Back to Healthcare Providers" title="Back to Healthcare Providers"><ArrowLeft size={18} aria-hidden="true"/></Link>
+    <Link className="cg-hback-btn" href="/admin/health-network/schedules" aria-label="Back to Doctor Schedules" title="Back to Doctor Schedules"><ArrowLeft size={18} aria-hidden="true"/></Link>
    </div>
   </header>
+
+  <div className="cg-hstats-grid" aria-label="Doctor leave summary">
+   <div className="cg-hstat-card cg-hstat-card--amber">
+    <div className="cg-hstat-icon cg-hstat-icon--amber"><Clock size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Pending Leave Reviews</span>
+     <strong className="cg-hstat-value">{cases.length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--green">
+    <div className="cg-hstat-icon cg-hstat-icon--green"><CheckCircle2 size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Approved Ready to Apply</span>
+     <strong className="cg-hstat-value">{ready.length}</strong>
+    </div>
+   </div>
+   <div className="cg-hstat-card cg-hstat-card--blue">
+    <div className="cg-hstat-icon cg-hstat-icon--blue"><CalendarOff size={19} aria-hidden="true"/></div>
+    <div className="cg-hstat-meta">
+     <span className="cg-hstat-label">Confirmed Bookings Affected</span>
+     <strong className="cg-hstat-value">{affectedTotal}</strong>
+    </div>
+   </div>
+  </div>
+
+  <div className="cg14-status-banner" style={{marginBottom:0}}>
+   <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+   <span>Independent CG-03 review decisions and schedule leave application stay separated. Pending or approved leave never silently cancels an existing patient appointment.</span>
+  </div>
+
   {!!error&&<p role="alert" className="notice error">{error}</p>}
   {!!notice&&<p role="status" className="notice">{notice}</p>}
-  {uncertain&&<p role="alert">The result is uncertain. Refresh original
+  {uncertain&&<p role="alert" className="notice">The result is uncertain. Refresh original
    leave status before submitting a different request.</p>}
   {canReview&&<div className="cg-hcard">
    <div className="cg-hcard-header"><h2><ShieldCheck size={17} aria-hidden="true"/> Independent CG-03 reviewer</h2></div>
    <div className="cg-hcard-body">
-   {cases.length===0&&<p>No original doctor leave reviews available.</p>}
-   <div className="toolbar">{cases.map(c=><button type="button"
+   {cases.length===0&&<div className="cg14-subbox"><p className="muted" style={{margin:0}}>No original doctor leave reviews available.</p></div>}
+   {cases.length>0&&<div className="toolbar" style={{flexWrap:"wrap",gap:"8px",marginBottom:"14px"}}>{cases.map(c=><button type="button"
      key={c.caseRef} disabled={busy}
+     className={detail?.caseRef===c.caseRef?"cg14-btn-green":"cg-hbtn-outline"}
      aria-pressed={detail?.caseRef===c.caseRef}
      onClick={()=>void open(c.caseRef)}>
-     {c.title} · {status(c.status)} · {c.reference}</button>)}</div>
-   {detail&&<section aria-label="Original doctor leave review">
-    <h3>{detail.title}</h3>
-    <p>Original case: {detail.reference}. Status: {status(detail.status)}.</p>
-    {detail.startAt&&detail.endAt&&<>
-     <p>Doctor: {detail.doctorName}. Requested leave:
-      {timestamp(detail.startAt)} to {timestamp(detail.endAt)}.</p>
-     <p>Reason (protected): {detail.reason}</p>
-    </>}
+     {c.title} · {status(c.status)} · {c.reference}</button>)}</div>}
+   {detail&&<section className="cg14-subbox" aria-label="Original doctor leave review">
+    <div className="cg14-subbox-head">
+     <div>
+      <h4>{detail.title}</h4>
+      <span className="muted">Original case: <strong>{detail.reference}</strong></span>
+     </div>
+     <span className="cg-hbadge cg-hbadge--pending">{status(detail.status)}</span>
+    </div>
+    {detail.startAt&&detail.endAt&&<div className="cg14-form-grid-3" style={{marginBottom:"12px"}}>
+     <div className="cg14-field"><span className="muted">Doctor</span><strong>{detail.doctorName}</strong></div>
+     <div className="cg14-field"><span className="muted">Requested leave</span><strong>{timestamp(detail.startAt)} to {timestamp(detail.endAt)}</strong></div>
+     <div className="cg14-field"><span className="muted">Reason (protected)</span><strong>{detail.reason||"—"}</strong></div>
+    </div>}
     {["SUBMITTED","IN_REVIEW"].includes(detail.status)&&
-     <div className="form-grid">
-      <label>Independent decision
-       <select value={decision} disabled={busy}
-        onChange={e=>{setDecision(e.target.value as Decision);decisionKey.current="";}}>
-        <option value="APPROVE">Approve</option>
-        <option value="RETURN">Return for correction</option>
-        <option value="REJECT">Reject</option>
-       </select></label>
-      <label>Reviewer remarks (optional)
-       <textarea rows={2} value={remarks} maxLength={500} disabled={busy}
-        onChange={e=>{setRemarks(e.target.value);decisionKey.current="";}}/>
-      </label>
-      <label>Current protected Foundation password
-       <input type="password" autoComplete="current-password" value={reviewPassword}
-        disabled={busy} onChange={e=>setReviewPassword(e.target.value)}/>
-      </label>
-      <button type="button" disabled={busy||uncertain||reviewPassword.length<8}
-       onClick={()=>void decide()}>Record independent CG-03 decision</button>
+     <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
+      <div className="cg14-form-grid-3">
+       <div className="cg14-field">Independent decision
+        <HealthSelect ariaLabel="Independent decision" value={decision} disabled={busy}
+         onChange={v=>{setDecision(v as Decision);decisionKey.current="";}}
+         options={[
+          {value:"APPROVE",label:"Approve"},
+          {value:"RETURN",label:"Return for correction"},
+          {value:"REJECT",label:"Reject"}
+         ]}/>
+       </div>
+       <label className="cg14-field">Reviewer remarks (optional)
+        <textarea rows={2} value={remarks} maxLength={500} disabled={busy}
+         placeholder="Optional review note"
+         onChange={e=>{setRemarks(e.target.value);decisionKey.current="";}}/>
+       </label>
+       <label className="cg14-field">Current protected Foundation password
+        <input type="password" autoComplete="current-password" value={reviewPassword}
+         disabled={busy} onChange={e=>setReviewPassword(e.target.value)}/>
+       </label>
+      </div>
+      <div className="toolbar">
+       <button type="button" className="cg14-btn-green" disabled={busy||uncertain||reviewPassword.length<8}
+        onClick={()=>void decide()}>Record independent CG-03 decision</button>
+      </div>
      </div>}
    </section>}
    </div>
@@ -160,27 +205,29 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
   {canManage&&<div className="cg-hcard">
    <div className="cg-hcard-header"><h2><CalendarOff size={17} aria-hidden="true"/> Apply independently approved doctor leave</h2></div>
    <div className="cg-hcard-body">
-   <p>Foundation schedule management does not provide the independent
+   <p className="muted" style={{marginTop:0}}>Foundation schedule management does not provide the independent
     reviewer permission. Only previously approved original cases appear below.</p>
-   <label className="field" style={{maxWidth:"26rem",marginBottom:".9rem"}}>Current Foundation password for protected leave application
-    <input type="password" autoComplete="current-password" value={publishPassword}
-     disabled={busy} onChange={e=>setPublishPassword(e.target.value)}/>
-   </label>
-   {ready.length===0&&<p role="status">No approved doctor leave awaits application.</p>}
+   <div className="cg14-form-grid-2" style={{marginBottom:"14px"}}>
+    <label className="cg14-field">Current Foundation password for protected leave application
+     <input type="password" autoComplete="current-password" value={publishPassword}
+      disabled={busy} onChange={e=>setPublishPassword(e.target.value)}/>
+    </label>
+   </div>
+   {ready.length===0&&<div className="cg14-subbox" style={{marginBottom:"12px"}}><p role="status" className="muted" style={{margin:0}}>No approved doctor leave awaits application.</p></div>}
    {appliedImpact?.status==="ACTIVE"&&
-    <div className="notice" role="status">
-     <p>{appliedImpact.message}</p>
+    <div className="notice" role="status" style={{marginBottom:"12px"}}>
+     <p style={{margin:0}}>{appliedImpact.message}</p>
      {!!appliedImpact.impactedBookingIds?.length&&
-      <p><strong>Confirmed bookings requiring individual follow-up:</strong>
+      <p style={{margin:"6px 0 0"}}><strong>Confirmed bookings requiring individual follow-up:</strong>
        {" "+appliedImpact.impactedBookingIds.join(", ")}
        {appliedImpact.moreImpactedBookings?" (additional bookings exist; review full current center list)":""}
       </p>}
     </div>}
-   <div className="role-table-wrap"><table className="role-table">
+   <div className="table-wrap"><table className="role-table">
     <thead><tr><th>Doctor and center</th><th>Approved dates</th>
      <th>Original case</th><th>Confirmed bookings affected</th><th>Action</th></tr></thead>
     <tbody>{ready.map(item=><tr key={item.caseRef}>
-     <td>{item.doctorName} — {item.centerName}</td>
+     <td><strong>{item.doctorName}</strong> — {item.centerName}</td>
      <td>{timestamp(item.startAt)} to {timestamp(item.endAt)}</td>
      <td>{item.reference}</td>
      <td>{item.affectedCount>0?<details>
@@ -190,15 +237,20 @@ export function DoctorLeaveReviewWorkspace({canReview,canManage}:{
          " (more bookings exist; review the current H15 booking list)":""}</p>
        <p>None of these bookings will be automatically cancelled or notified.</p>
       </details>:"None"}</td>
-     <td>{item.affectedCount>0&&
-      <label><input type="checkbox" checked={impactAcknowledged===item.caseRef}
-       disabled={busy||uncertain} onChange={e=>setImpactAcknowledged(e.target.checked?item.caseRef:"")}/>
-       I reviewed the affected bookings and will arrange individual follow-up
-      </label>}
-      <button type="button" disabled={busy||uncertain||
-       publishPassword.length<8||(item.affectedCount>0&&impactAcknowledged!==item.caseRef)}
-       onClick={()=>void apply(item)}>
-       Apply approved leave</button></td>
+     <td>
+      <div style={{display:"flex",flexDirection:"column",gap:"8px"}}>
+       {item.affectedCount>0&&
+        <label style={{display:"flex",alignItems:"flex-start",gap:"6px",cursor:"pointer"}}>
+         <input type="checkbox" style={{width:"auto",marginTop:"3px"}} checked={impactAcknowledged===item.caseRef}
+          disabled={busy||uncertain} onChange={e=>setImpactAcknowledged(e.target.checked?item.caseRef:"")}/>
+         <span>I reviewed the affected bookings and will arrange individual follow-up</span>
+        </label>}
+       <button type="button" className="cg14-btn-green" disabled={busy||uncertain||
+        publishPassword.length<8||(item.affectedCount>0&&impactAcknowledged!==item.caseRef)}
+        onClick={()=>void apply(item)}>
+        Apply approved leave</button>
+      </div>
+     </td>
     </tr>)}</tbody>
    </table></div>
    </div>

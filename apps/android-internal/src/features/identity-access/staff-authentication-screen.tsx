@@ -27,6 +27,7 @@ const ChangePasswordScreen = lazy(() => import("./change-password-screen").then(
 const MyAccountScreen = lazy(() => import("./my-account-screen").then(m => ({ default: m.MyAccountScreen })));
 const NativeRegistrationInbox = lazy(() => import("../registration-approvals/native-registration-inbox").then(m => ({ default: m.NativeRegistrationInbox })));
 const NativeOwnCenterPortal = lazy(() => import("../health-network/native-own-center-portal").then(m => ({ default: m.NativeOwnCenterPortal })));
+const NativeErpGrantReviews = lazy(() => import("../health-network/native-erp-grant-reviews").then(m => ({ default: m.NativeErpGrantReviews })));
 const NativePlatformConfiguration = lazy(() => import("../platform-configuration/native-platform-configuration").then(m => ({ default: m.NativePlatformConfiguration })));
 const NativeCmsEditorial = lazy(() => import("../cms/native-cms-editorial").then(m => ({ default: m.NativeCmsEditorial })));
 const NativeDoctorManagement = lazy(() => import("../health-network/native-doctor-management").then(m => ({ default: m.NativeDoctorManagement })));
@@ -174,6 +175,7 @@ export function StaffAuthenticationScreen() {
   const [centerPublisherOpen, setCenterPublisherOpen] = useState(false);
   const [healthProviderOpen, setHealthProviderOpen] = useState(false);
   const [healthReviewsOpen, setHealthReviewsOpen] = useState(false);
+  const [erpGrantReviewsOpen, setErpGrantReviewsOpen] = useState(false);
   const [doctorLeaveReviewsOpen, setDoctorLeaveReviewsOpen] = useState(false);
   const [patientAdminOpen, setPatientAdminOpen] = useState(false);
   const [patientQueueOpen, setPatientQueueOpen] = useState(false);
@@ -234,6 +236,7 @@ export function StaffAuthenticationScreen() {
   const closeCenterPublisher = useCallback(() => setCenterPublisherOpen(false), []);
   const closeHealthProvider = useCallback(() => setHealthProviderOpen(false), []);
   const closeHealthReviews = useCallback(() => setHealthReviewsOpen(false), []);
+  const closeErpGrantReviews = useCallback(() => setErpGrantReviewsOpen(false), []);
   const closeDoctorLeaveReviews = useCallback(() => setDoctorLeaveReviewsOpen(false), []);
   const closePatientAdmin = useCallback(() => setPatientAdminOpen(false), []);
   const closePatientQueue = useCallback(() => setPatientQueueOpen(false), []);
@@ -285,6 +288,7 @@ export function StaffAuthenticationScreen() {
       centerPublisherOpen ||
       healthProviderOpen ||
       healthReviewsOpen ||
+      erpGrantReviewsOpen ||
       doctorLeaveReviewsOpen ||
       patientAdminOpen ||
       patientQueueOpen ||
@@ -330,7 +334,7 @@ export function StaffAuthenticationScreen() {
       setRolesOpen(false);
       setPolicyOpen(false);
       setApprovalsOpen(false);
-      setOwnCenterOpen(false); setWebsiteCmsOpen(false); setPlatformConfigOpen(false); setHealthDoctorOpen(false); setCenterPublisherOpen(false); setHealthProviderOpen(false); setHealthReviewsOpen(false);
+      setOwnCenterOpen(false); setWebsiteCmsOpen(false); setPlatformConfigOpen(false); setHealthDoctorOpen(false); setCenterPublisherOpen(false); setHealthProviderOpen(false); setHealthReviewsOpen(false); setErpGrantReviewsOpen(false);
       setDoctorLeaveReviewsOpen(false);
       setPatientAdminOpen(false); setPatientQueueOpen(false); setLabOrdersOpen(false); setLabEquipmentOpen(false); setHealthcarePoliciesOpen(false); setCenterMerchantOpen(false); setFoundationLiabilitiesOpen(false); setMonthlyProviderSettlementsOpen(false); setLabTestMasterOpen(false); setMyLabPricingOpen(false);
       setPatientBookingOpen(false);
@@ -370,6 +374,7 @@ export function StaffAuthenticationScreen() {
     centerPublisherOpen,
     healthProviderOpen,
     healthReviewsOpen,
+    erpGrantReviewsOpen,
     doctorLeaveReviewsOpen,
     patientAdminOpen,
     patientQueueOpen,
@@ -665,7 +670,7 @@ export function StaffAuthenticationScreen() {
         setRolesOpen(false);
         setPolicyOpen(false);
         setApprovalsOpen(false);
-        setOwnCenterOpen(false); setWebsiteCmsOpen(false); setPlatformConfigOpen(false); setHealthDoctorOpen(false); setCenterPublisherOpen(false); setHealthProviderOpen(false); setHealthReviewsOpen(false);
+        setOwnCenterOpen(false); setWebsiteCmsOpen(false); setPlatformConfigOpen(false); setHealthDoctorOpen(false); setCenterPublisherOpen(false); setHealthProviderOpen(false); setHealthReviewsOpen(false); setErpGrantReviewsOpen(false);
         setDoctorLeaveReviewsOpen(false);
         setPatientAdminOpen(false); setPatientQueueOpen(false); setClinicianActivityOpen(false); setLabOrdersOpen(false); setLabEquipmentOpen(false); setHealthcarePoliciesOpen(false); setCenterMerchantOpen(false); setFoundationLiabilitiesOpen(false); setMonthlyProviderSettlementsOpen(false); setLabTestMasterOpen(false); setMyLabPricingOpen(false);
         setPatientBookingOpen(false);
@@ -730,6 +735,7 @@ export function StaffAuthenticationScreen() {
       openCenterContentPublisher: () => openOnly(setCenterPublisherOpen),
       openHealthProviderManagement: () => openOnly(setHealthProviderOpen),
       openHealthReviews: () => openOnly(setHealthReviewsOpen),
+      openErpGrantReviews: () => openOnly(setErpGrantReviewsOpen),
       openDocuments: () => openOnly(setDocumentsOpen),
       openNotifications: () => openOnly(setNotificationsOpen),
       openCommunications: () => openOnly(setCommunicationsOpen),
@@ -1324,6 +1330,17 @@ export function StaffAuthenticationScreen() {
           onExit={closeHealthReviews} onExpired={expireSession}/>
       </Suspense>
     </ScreenErrorBoundary>, "healthReviews", closeHealthReviews);
+  if (erpGrantReviewsOpen && token && actor &&
+    ((roleActions.includes("approvals.review") && roleActions.includes("health.providers.verify")) ||
+      roleActions.includes("health.centers.publish")))
+    return renderInShell(<ScreenErrorBoundary onExit={closeErpGrantReviews}>
+      <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
+        <NativeErpGrantReviews token={token}
+          canReview={roleActions.includes("approvals.review") && roleActions.includes("health.providers.verify")}
+          canPublish={roleActions.includes("health.centers.publish")}
+          onExit={closeErpGrantReviews} onExpired={expireSession}/>
+      </Suspense>
+    </ScreenErrorBoundary>, "erpGrantReviews", closeErpGrantReviews);
 
   if (notificationsOpen && token && actor) {
     if (!roleActions.includes("communications.notifications.view"))

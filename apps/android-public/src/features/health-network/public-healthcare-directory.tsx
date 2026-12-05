@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {
- ActivityIndicator,AppState,BackHandler,Image,Linking,Pressable,ScrollView,StyleSheet,
- Text,TextInput,View
+ ActivityIndicator,AppState,BackHandler,Image,Linking,Modal,Pressable,ScrollView,StyleSheet,
+ Text,TextInput,View,useWindowDimensions
 } from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {careGangaPublicTheme as theme} from "../../../../../packages/design-tokens/src/index";
@@ -11,6 +11,44 @@ import {NativeApprovedConsultationBenefits} from "./native-approved-consultation
 import {NativePublicPartnerOffers} from "./native-public-partner-offers";
 
 const base=process.env.EXPO_PUBLIC_API_URL;
+const SERVICE_BANNER_IMAGES:Record<string,number>={
+ POLYCLINIC:require("../../../assets/images/services/poly-clinic.webp"),
+ DIAGNOSTIC_CENTER:require("../../../assets/images/services/diagnostic-centre.webp"),
+ DENTAL_CLINIC:require("../../../assets/images/services/dental-clinic.webp"),
+ MEDICAL_LABORATORY:require("../../../assets/images/services/medical-laboratory.webp"),
+ HOSPITAL:require("../../../assets/images/services/hospital-nursing-home.webp"),
+ NURSING_HOME:require("../../../assets/images/services/hospital-nursing-home.webp"),
+ PHARMACY:require("../../../assets/images/services/retail-pharmacy.webp"),
+ ORTHOPEDIC_CLINIC:require("../../../assets/images/services/orthopedic-centre.webp"),
+ HOMEOPATHY_CLINIC:require("../../../assets/images/services/homoeopathy-centre.webp"),
+ AYURVEDIC_CLINIC:require("../../../assets/images/services/ayurvedic-centre.webp")
+};
+const SERVICE_CARDS:{code:string;title:string;badge:string}[]=[
+ {code:"POLYCLINIC",title:"Poly Clinic",badge:"PC"},
+ {code:"DIAGNOSTIC_CENTER",title:"Diagnostic Centre",badge:"DC"},
+ {code:"DENTAL_CLINIC",title:"Dental Clinic",badge:"DN"},
+ {code:"MEDICAL_LABORATORY",title:"Medical Laboratories",badge:"ML"},
+ {code:"HOSPITAL",title:"Hospital & Nursing Home",badge:"HN"},
+ {code:"PHARMACY",title:"Retail Pharmacy",badge:"RX"},
+ {code:"ORTHOPEDIC_CLINIC",title:"Orthopedic Centre",badge:"OR"},
+ {code:"HOMEOPATHY_CLINIC",title:"Homoeopathy Centre",badge:"HM"},
+ {code:"AYURVEDIC_CLINIC",title:"Ayurvedic Centre",badge:"AY"}
+];
+function CenterBannerImage({remoteUri,type,altText}:{remoteUri?:string|null;type:string;altText:string}){
+ const [failed,setFailed]=useState(false);
+ const fallback=SERVICE_BANNER_IMAGES[type]??SERVICE_BANNER_IMAGES.POLYCLINIC;
+ return (
+  <View style={styles.bannerWrap}>
+   <Image
+    accessibilityLabel={altText}
+    style={styles.bannerImg}
+    resizeMode="cover"
+    source={remoteUri&&!failed?{uri:remoteUri}:fallback}
+    onError={()=>setFailed(true)}
+   />
+  </View>
+ );
+}
 type Mode="centers"|"doctors";
 type Fee={currency:string;amountMinor:number;kind:string;mode:string};
 type Center={slug:string;centerName:string;providerName:string;type:string;
@@ -69,6 +107,9 @@ const label=(title:string,onPress:()=>void,active=false)=>(
  </Pressable>);
 export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,initialCategory=""}:{onExit:()=>void;initialCategory?:string;onPatientProfile?:()=>void;
  reschedule?:{bookingRef:string;expectedVersion:number}}){
+ const {width}=useWindowDimensions();
+ const isTiny=width<360;
+ const [mapOpen,setMapOpen]=useState(false);
  const [mode,setMode]=useState<Mode>(reschedule?"doctors":"centers"),[search,setSearch]=useState("");
  const [labMenu,setLabMenu]=useState(false),[labCenterSlug,setLabCenterSlug]=useState("");
  const [linkNotice,setLinkNotice]=useState("");
@@ -243,8 +284,26 @@ export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,in
    <View style={styles.headingRow}>{label("‹ Back",back)}
     <Text accessibilityRole="header" style={styles.heading}>Healthcare Network</Text></View>
    {!!linkNotice&&<Text accessibilityRole="alert" onPress={()=>setLinkNotice("")}>{linkNotice}</Text>}
-   {!selection?<><View style={styles.hero}><Text style={styles.heroTitle}>Healthcare assistance</Text><Text style={styles.heroText}>Find verified doctors and partner centers.</Text></View><Text style={styles.helper}>Search only current verified centers and doctors.
-    Check appointment times before booking. Assistance is confirmed separately.</Text>
+   {!selection?<>
+    <View style={styles.hero}>
+     <Text style={styles.heroEyebrow}>CareGanga Foundation · Integrated Healthcare</Text>
+     <Text style={styles.heroTitle}>CareGanga Healthcare Assistance</Text>
+     <Text style={styles.heroText}>Find verified doctors, diagnostic labs, and partner centers with Foundation-approved contribution support.</Text>
+     <View style={styles.discountStrip}>
+      {[
+       {pct:"50%",label:"Consultation"},
+       {pct:"Upto 40%",label:"Diagnostics"},
+       {pct:"Upto 20%",label:"Pharmacy"},
+       {pct:"Upto 30%",label:"Nursing & OT"}
+      ].map(d=>(
+       <View key={d.label} style={styles.discountPill}>
+        <Text style={styles.discountPct}>{d.pct}</Text>
+        <Text style={styles.discountLabel}>{d.label}</Text>
+       </View>
+      ))}
+     </View>
+    </View>
+    <Text style={styles.helper}>Search only current verified centers and doctors. Check appointment times before booking. Assistance is confirmed separately.</Text>
     <View style={styles.row}>
      {!reschedule&&label("Centers",()=>{if(mode!=="centers"){seq.current++;setState({status:"LOADING",items:[],next:null,details:null});setMode("centers");}},mode==="centers")}
      {label("Doctors",()=>{if(mode!=="doctors"){seq.current++;setState({status:"LOADING",items:[],next:null,details:null});setMode("doctors");}},mode==="doctors")}
@@ -252,8 +311,35 @@ export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,in
       setLabCenterSlug("");setLabMenu(true);})}
     </View>
     {mode==="centers"&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>{["","POLYCLINIC","DIAGNOSTIC_CENTER","DENTAL_CLINIC","MEDICAL_LABORATORY","HOSPITAL","NURSING_HOME","PHARMACY","ORTHOPEDIC_CLINIC","HOMEOPATHY_CLINIC","AYURVEDIC_CLINIC"].map(v=><View key={v||"all"}>{label(v?nice(v):"All centers",()=>{setCategory(v);void load("",false,false,v);},category===v)}</View>)}</ScrollView>}
+    {mode==="centers"&&!reschedule&&(
+     <View style={{gap:8}}>
+      <Text style={styles.label}>Our Healthcare Services</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceCardsRow}>
+       {SERVICE_CARDS.map(svc=>{
+        const selected=category===svc.code;
+        return (
+         <View key={svc.code} style={[styles.serviceCard,selected&&styles.serviceCardSelected]}>
+          <CenterBannerImage type={svc.code} altText={svc.title}/>
+          <View style={styles.serviceBadgeCircle}>
+           <Text style={styles.serviceBadgeText}>{svc.badge}</Text>
+          </View>
+          <Text style={styles.serviceCardTitle} numberOfLines={2}>{svc.title}</Text>
+          <Pressable
+           accessibilityRole="button"
+           style={styles.serviceCardBtn}
+           onPress={()=>{setCategory(svc.code);void load("",false,false,svc.code);}}
+          >
+           <Text style={styles.serviceCardBtnText}>Find &amp; Book →</Text>
+          </Pressable>
+         </View>
+        );
+       })}
+      </ScrollView>
+     </View>
+    )}
     <Text style={styles.label}>Search name or qualification</Text>
     <TextInput accessibilityLabel="Search current verified directory" style={styles.input}
+     autoComplete="off" importantForAutofill="no" textContentType="none"
      value={search} onChangeText={setSearch} maxLength={80} placeholder="Name or qualification"/>
     {label(filtersExpanded?"Hide additional filters":"Additional filters",()=>{
       setFiltersExpanded(v=>!v);
@@ -341,7 +427,11 @@ export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,in
      <Text accessibilityLiveRegion="polite">No currently verified listings match the filters.</Text>}
     {state.status==="READY"&&state.items.map((item,i)=>mode==="centers"?
      <View key={"c-"+(item as Center).slug+"-"+i} style={styles.card}>
-      {!!base&&(item as Center).photo&&<Image accessibilityLabel={(item as Center).photo!.altText} style={styles.listPhoto} source={{uri:new URL("/api/documents/health-center-content/public/"+encodeURIComponent((item as Center).slug)+"/"+encodeURIComponent((item as Center).photo!.fileRef),base).toString()}}/>}
+      <CenterBannerImage
+       remoteUri={base&&(item as Center).photo?new URL("/api/documents/health-center-content/public/"+encodeURIComponent((item as Center).slug)+"/"+encodeURIComponent((item as Center).photo!.fileRef),base).toString():null}
+       type={(item as Center).type}
+       altText={(item as Center).photo?.altText||item.centerName}
+      />
        <Text accessibilityRole="header" style={styles.cardTitle}>{item.centerName}</Text>
       <Text style={styles.helper}>Verified center · {nice((item as Center).type)}</Text>
       <Text style={styles.label}>{(item as Center).providerName}</Text>
@@ -450,29 +540,108 @@ export function PublicHealthcareDirectory({onExit,reschedule,onPatientProfile,in
      Results may have changed; no saved details are shown.</Text>
     {label("Recheck now",()=>selection?void show(selection,false):void load("",false,true))}
    </View>}
+   {!selection&&(
+    <View style={styles.trustBox}>
+     {[
+      "Verified Partners",
+      "Foundation Contribution",
+      "Affordable Healthcare",
+      "Easy Online Booking",
+      "Multiple Centers",
+      "Dedicated Support"
+     ].map(t=>(
+      <View key={t} style={styles.trustItem}>
+       <Text style={styles.trustText}>✓ {t}</Text>
+      </View>
+     ))}
+     <Pressable
+      accessibilityRole="button"
+      style={[styles.mapCta,isTiny&&{width:"100%"}]}
+      onPress={()=>setMapOpen(true)}
+     >
+      <Text style={styles.mapCtaText}>View All Centers on Map ›</Text>
+     </Pressable>
+    </View>
+   )}
   </ScrollView>
+  <Modal visible={mapOpen} animationType="slide" onRequestClose={()=>setMapOpen(false)}>
+   <SafeAreaView style={styles.page}>
+    <View style={styles.mapHeader}>
+     <Text style={styles.mapHeaderTitle}>Verified Healthcare Centers Map</Text>
+     <Pressable accessibilityRole="button" style={styles.mapCloseBtn} onPress={()=>setMapOpen(false)}>
+      <Text style={styles.mapCloseText}>Close</Text>
+     </Pressable>
+    </View>
+    <ScrollView contentContainerStyle={styles.content}>
+     {state.items.filter((x): x is Center=>"slug" in x&&validCoordinates(x.latitude,x.longitude)).length===0?(
+      <View style={styles.card}>
+       <Text style={styles.cardTitle}>No Map Coordinates Loaded</Text>
+       <Text style={styles.helper}>Switch to the Centers tab or load verified centers to open Google Maps directions for each location.</Text>
+      </View>
+     ):(
+      state.items.filter((x): x is Center=>"slug" in x&&validCoordinates(x.latitude,x.longitude)).map(c=>(
+       <View key={c.slug} style={styles.card}>
+        <Text style={styles.cardTitle}>{c.centerName}</Text>
+        <Text style={styles.helper}>{c.address}, {c.pinCode}</Text>
+        <View style={styles.row}>
+         {label("Open in Google Maps",()=>openDirections(c.latitude,c.longitude),true)}
+         {label("View center",()=>{setMapOpen(false);void show({kind:"center",slug:c.slug});})}
+        </View>
+       </View>
+      ))
+     )}
+    </ScrollView>
+   </SafeAreaView>
+  </Modal>
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:theme.background},
- content:{padding:18,paddingBottom:48,gap:14,width:"100%",maxWidth:720,alignSelf:"center"},
+ page:{flex:1,backgroundColor:"#F4F7F6"},
+ content:{padding:16,paddingBottom:48,gap:14,width:"100%",maxWidth:780,alignSelf:"center"},
  headingRow:{flexDirection:"row",alignItems:"center",gap:12,flexWrap:"wrap"},
- heading:{fontSize:24,fontWeight:"800",color:theme.sidebar,flexShrink:1},
+ heading:{fontSize:22,fontWeight:"800",color:"#0A4D26",flexShrink:1},
  helper:{fontSize:13,lineHeight:20,color:theme.mutedText},
- label:{fontSize:14,fontWeight:"600",color:theme.text},
- input:{minHeight:48,padding:12,borderWidth:1,borderColor:theme.border,
+ label:{fontSize:13.5,fontWeight:"700",color:theme.text},
+ input:{minHeight:48,padding:12,borderWidth:1,borderColor:"#CBD5E1",
   backgroundColor:theme.surface,borderRadius:10,color:theme.text},
  row:{flexDirection:"row",flexWrap:"wrap",gap:8,alignItems:"center"},
- button:{minHeight:48,minWidth:72,borderWidth:1,borderColor:theme.border,
+ button:{minHeight:46,minWidth:72,borderWidth:1,borderColor:"#CBD5E1",backgroundColor:"#FFFFFF",
   borderRadius:10,paddingHorizontal:12,paddingVertical:10,justifyContent:"center"},
- selected:{backgroundColor:theme.selectedSurface,borderColor:theme.primary},
- hero:{backgroundColor:theme.primary,borderRadius:14,padding:18,gap:8},heroTitle:{color:theme.primaryText,fontSize:22,fontWeight:"800"},heroText:{color:theme.primaryText,fontSize:14,lineHeight:20},categoryRow:{gap:8,paddingVertical:4},
+ selected:{backgroundColor:"#EAF7EE",borderColor:"#0A5C2B"},
+ hero:{backgroundColor:"#0A4D26",borderRadius:14,padding:18,gap:8},
+ heroEyebrow:{color:"#FEF08A",fontSize:11.5,fontWeight:"800",letterSpacing:0.5},
+ heroTitle:{color:"#FFFFFF",fontSize:21,fontWeight:"800"},
+ heroText:{color:"#DCFCE7",fontSize:13.5,lineHeight:19},
+ discountStrip:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:6},
+ discountPill:{backgroundColor:"rgba(255,255,255,0.14)",borderWidth:1,borderColor:"rgba(255,255,255,0.25)",borderRadius:10,paddingHorizontal:10,paddingVertical:6,minWidth:78},
+ discountPct:{color:"#FDE047",fontSize:13.5,fontWeight:"800"},
+ discountLabel:{color:"#FFFFFF",fontSize:11,fontWeight:"600"},
+ categoryRow:{gap:8,paddingVertical:4},
  buttonLabel:{color:theme.text,fontWeight:"600"},
- card:{backgroundColor:theme.surface,borderRadius:16,borderWidth:1,
-  borderColor:theme.border,padding:18,gap:12},
+ card:{backgroundColor:theme.surface,borderRadius:14,borderWidth:1,
+  borderColor:"#E2E8F0",padding:16,gap:10},
  subcard:{borderTopWidth:1,borderColor:theme.border,paddingTop:12,gap:6},
- cardTitle:{fontSize:18,fontWeight:"700",color:theme.text},
- listPhoto:{width:"100%",height:150,borderRadius:10,backgroundColor:theme.selectedSurface},
- tag:{paddingHorizontal:9,paddingVertical:5,borderRadius:8,backgroundColor:theme.selectedSurface,color:theme.text,fontSize:12},
- photo:{width:"100%",height:220,borderRadius:10}
+ cardTitle:{fontSize:17,fontWeight:"700",color:theme.text},
+ listPhoto:{width:"100%",aspectRatio:16/9,borderRadius:10,backgroundColor:"#F3F7F4"},
+ bannerWrap:{width:"100%",aspectRatio:16/9,borderRadius:10,overflow:"hidden",backgroundColor:"#F3F7F4"},
+ bannerImg:{width:"100%",height:"100%"},
+ serviceCardsRow:{gap:10,paddingVertical:4},
+ serviceCard:{width:196,backgroundColor:"#FFFFFF",borderRadius:12,borderWidth:1,borderColor:"#E2E8F0",overflow:"hidden",paddingBottom:12,alignItems:"center",gap:8},
+ serviceCardSelected:{borderColor:"#0A5C2B",borderWidth:2,backgroundColor:"#F4F8F5"},
+ serviceBadgeCircle:{width:36,height:36,borderRadius:18,backgroundColor:"#0A5C2B",borderWidth:2,borderColor:"#FFFFFF",alignItems:"center",justifyContent:"center",marginTop:-22},
+ serviceBadgeText:{color:"#FFFFFF",fontSize:11,fontWeight:"800"},
+ serviceCardTitle:{fontSize:13,fontWeight:"700",color:"#0F172A",textAlign:"center",paddingHorizontal:8},
+ serviceCardBtn:{backgroundColor:"#0A5C2B",borderRadius:999,paddingHorizontal:12,paddingVertical:6},
+ serviceCardBtnText:{color:"#FFFFFF",fontSize:11.5,fontWeight:"700"},
+ tag:{paddingHorizontal:9,paddingVertical:5,borderRadius:8,backgroundColor:"#EAF7EE",color:"#0A4D26",fontSize:12,fontWeight:"600"},
+ photo:{width:"100%",height:220,borderRadius:10},
+ trustBox:{flexDirection:"row",flexWrap:"wrap",gap:8,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2E8F0",borderRadius:12,padding:12,alignItems:"center"},
+ trustItem:{backgroundColor:"#F4F8F5",borderWidth:1,borderColor:"#C3E6CB",borderRadius:999,paddingHorizontal:10,paddingVertical:5},
+ trustText:{fontSize:11.5,fontWeight:"700",color:"#0A5C2B"},
+ mapCta:{backgroundColor:"#FEF08A",borderWidth:1,borderColor:"#EAB308",borderRadius:999,paddingHorizontal:14,paddingVertical:8,alignItems:"center"},
+ mapCtaText:{fontSize:12,fontWeight:"800",color:"#0A4D26"},
+ mapHeader:{backgroundColor:"#0A4D26",paddingHorizontal:16,paddingVertical:14,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
+ mapHeaderTitle:{color:"#FFFFFF",fontSize:16,fontWeight:"800",flex:1},
+ mapCloseBtn:{backgroundColor:"rgba(255,255,255,0.16)",paddingHorizontal:12,paddingVertical:6,borderRadius:8},
+ mapCloseText:{color:"#FFFFFF",fontSize:12.5,fontWeight:"700"}
 });

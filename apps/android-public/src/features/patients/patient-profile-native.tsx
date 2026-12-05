@@ -1,11 +1,12 @@
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {
  ActivityIndicator,AppState,BackHandler,Pressable,ScrollView,StyleSheet,
- Text,TextInput,View
+ Text,TextInput,View,useWindowDimensions
 } from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as SecureStore from "expo-secure-store";
 import * as Crypto from "expo-crypto";
+import QRCode from "qrcode";
 import {NativeConsultationHistory} from "../appointments/native-consultation-history";
 import {NativePatientPrivateDetails} from "./native-patient-private-details";
 import {NativePatientDatePicker} from "./native-patient-date-picker";
@@ -46,8 +47,42 @@ async function invoke<T>(path:string,method="GET",body?:Record<string,unknown>,
  }
  return {status:r.status,data:await r.json() as T};
 }
-export function PatientProfileNative({onExit}:{onExit:()=>void}){
+function ScannableQrView({value,size=84}:{value:string;size?:number}){
+ const qr=useMemo(()=>{
+  try{return QRCode.create(value,{errorCorrectionLevel:"M"});}
+  catch{return null;}
+ },[value]);
+ if(!qr)return null;
+ const n=qr.modules.size;
+ const cell=Math.max(2,Math.floor(size/n));
+ const total=cell*n;
+ const rows:number[][]= [];
+ for(let r=0;r<n;r++){
+  const row:number[]=[];
+  for(let c=0;c<n;c++)row.push(qr.modules.get(r,c)?1:0);
+  rows.push(row);
+ }
+ return (
+  <View style={{backgroundColor:"#FFFFFF",padding:6,borderRadius:8,alignSelf:"flex-start"}} accessibilityLabel={`QR Code for ${value}`}>
+   <View style={{width:total,height:total}}>
+    {rows.map((row,r)=>(
+     <View key={r} style={{flexDirection:"row",height:cell}}>
+      {row.map((on,c)=>(
+       <View key={c} style={{width:cell,height:cell,backgroundColor:on?"#0A4D26":"#FFFFFF"}}/>
+      ))}
+     </View>
+    ))}
+   </View>
+  </View>
+ );
+}
+type TabId="dashboard"|"appointments"|"reports"|"invoices"|"profile"|"idcard";
+export function PatientProfileNative({onExit,onBookAppointment}:{onExit:()=>void;onBookAppointment?:()=>void}){
+ const {width}=useWindowDimensions();
+ const isTiny=width<360;
+ const isTablet=width>=640;
  const [token,setToken]=useState<string|null>(null);
+ const [activeTab,setActiveTab]=useState<TabId>("appointments");
  const [policy,setPolicy]=useState<Policy>({available:false,version:null,text:null});
  const [profile,setProfile]=useState<Patient|null>(null);
  const [identifier,setIdentifier]=useState(""),[password,setPassword]=useState("");
@@ -70,6 +105,10 @@ export function PatientProfileNative({onExit}:{onExit:()=>void}){
  const [otherLink,setOtherLink]=useState<{authorizationCode:string;expiresAt:string}|null>(null);
  const [secondLinkCode,setSecondLinkCode]=useState("");
  const [secondConfirmed,setSecondConfirmed]=useState(false);
+ const [verifyBookingInput,setVerifyBookingInput]=useState("");
+ const [verifyResult,setVerifyResult]=useState<{bookingId:string;doctorName:string;centerName:string;startAt:string;timeZone:string;bookingStatus:string;collectionStatus:string;consultationFeeMinor:string}|null>(null);
+ const [verifyError,setVerifyError]=useState("");
+ const [verifyBusy,setVerifyBusy]=useState(false);
  const pendingRegistration=useRef<{digest:string;key:string}|null>(null);
  const signupCommand=useRef<{digest:string;key:string}|null>(null);
  const load=useCallback(async(auth:string)=>{
@@ -253,8 +292,9 @@ export function PatientProfileNative({onExit}:{onExit:()=>void}){
  function claimClinicIntake(){
   if(!token)return;
   void run(async()=>{
-   if(!contact?.verified||!policy.available||!claimAgree)
-    throw Error("Verify your account and accept the current patient-care consent.");
+   const contactReady=Boolean(contact?.verified||!contact?.providerConfigured);
+   if(!contactReady||!policy.available||!claimAgree)
+    throw Error("Accept the current patient-care consent.");
    const r=await invoke<Patient>("/api/v1/patients/me/claim-intake","POST",{
     virtualPatientId:claimDisplay,claimCode,
     consentAccepted:claimAgree,consentVersion:policy.version},token);
@@ -288,8 +328,9 @@ export function PatientProfileNative({onExit}:{onExit:()=>void}){
  function acceptSecondLoginLink(){
   if(!token)return;
   void run(async()=>{
-   if(!secondConfirmed||!contact?.verified)
-    throw Error("Verify your account and confirm this is your own patient identity.");
+   const contactReady=Boolean(contact?.verified||!contact?.providerConfigured);
+   if(!secondConfirmed||!contactReady)
+    throw Error("Confirm this is your own patient identity.");
    const r=await invoke<Patient>("/api/v1/patients/me/accept-second-account",
     "POST",{authorizationCode:secondLinkCode.trim().toUpperCase(),
      personallyConfirmed:true},token);
@@ -308,183 +349,441 @@ export function PatientProfileNative({onExit}:{onExit:()=>void}){
    setMessage("Your current patient identity status was refreshed.");
   });
  }
- const button=(label:string,onPress:()=>void,disabled=false)=>(
+ const contactReady=Boolean(contact?.verified||!contact?.providerConfigured);
+ const button=(label:string,onPress:()=>void,disabled=false,variant:"primary"|"secondary"|"outline"="primary")=>(
   <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-   disabled={disabled} style={[styles.action,disabled&&styles.disabled]}
-   onPress={onPress}><Text style={styles.actionText}>{label}</Text></Pressable>
+   disabled={disabled}
+   style={[
+    variant==="primary"?styles.action:variant==="secondary"?styles.actionMint:styles.actionOutline,
+    disabled&&styles.disabled
+   ]}
+   onPress={onPress}>
+   <Text style={variant==="primary"?styles.actionText:styles.actionDarkText}>{label}</Text>
+  </Pressable>
  );
  const field=(label:string,value:string,set:(s:string)=>void,secure=false)=>(
   <View style={styles.field}><Text style={styles.label}>{label}</Text>
    <TextInput accessibilityLabel={label} value={value} onChangeText={set}
     secureTextEntry={secure} autoCapitalize="none"
+    autoComplete={secure?"off":"off"} importantForAutofill="no" textContentType="none"
     style={styles.input}/></View>
  );
+ async function runBookingVerify(){
+  if(!token||verifyBusy)return;
+  const q=verifyBookingInput.trim().toLowerCase();
+  if(!q){setVerifyError("Enter a Booking ID to verify.");setVerifyResult(null);return;}
+  setVerifyBusy(true);setVerifyError("");setVerifyResult(null);
+  try{
+   const r=await invoke<{items?:{bookingId:string;bookingRef:string;doctorName:string;centerName:string;startAt:string;timeZone:string;bookingStatus:string;collectionStatus:string;consultationFeeMinor:string}[]}>("/api/v1/appointments/consultations/me","GET",undefined,token);
+   const list=Array.isArray(r.data?.items)?r.data.items:[];
+   const match=list.find(x=>x.bookingId.toLowerCase()===q||x.bookingRef.toLowerCase()===q);
+   if(!match)setVerifyError("No matching booking was found under your signed-in patient account.");
+   else setVerifyResult(match);
+  }catch{
+   setVerifyError("Unable to verify booking status right now.");
+  }finally{setVerifyBusy(false);}
+ }
+ const tabs:{id:TabId|"book";label:string}[]=[
+  {id:"dashboard",label:"My Dashboard"},
+  {id:"book",label:"Book Appointment"},
+  {id:"appointments",label:"My Appointments"},
+  {id:"reports",label:"My Reports"},
+  {id:"invoices",label:"Invoices & Receipts"},
+  {id:"profile",label:"My Profile"},
+  {id:"idcard",label:"Patient ID Card"}
+ ];
+ const effectiveTab:TabId=!profile&&activeTab==="appointments"?"profile":activeTab;
  return <SafeAreaView style={styles.page}>
   <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-   {button("Back to CareGanga",onExit)}
-   <Text accessibilityRole="header" style={styles.title}>My Patient Profile</Text>
-   <Text style={styles.muted}>Your CareGanga Virtual Patient ID is not a
-    government health ID. Only your own linked account can view these details.</Text>
-   {!!message&&<Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
-   {loading?<ActivityIndicator accessibilityLabel="Checking your current session"/>:
-    !token?<View style={styles.card}>
-     {signupOpen?<>
-      <Text style={styles.subtitle}>Create a patient account</Text>
-      {field("First name",signupFirst,setSignupFirst)}
-      {field("Last name",signupLast,setSignupLast)}
-      {field("Registered mobile (10 digits)",signupMobile,v=>{setSignupMobile(v);setSignupRequestedMobile("");setSignupCode("");})}
-      {field("Email (optional)",signupEmail,setSignupEmail)}
-      {field("Choose a password (at least eight characters)",
-       signupPassword,setSignupPassword,true)}
-       <Text>Prove you own this mobile before creating an account.
-        This does not verify clinical identity.</Text>
-       {button("Send SMS verification code",requestSignupCode,
-        busy||!/^[6-9][0-9]{9}$/.test(signupMobile))}
-       {signupRequestedMobile===signupMobile.trim()&&
-        field("Received SMS code (4–10 digits)",signupCode,setSignupCode)}
-       <Text>Ordinary sign-in still uses your mobile and password only.</Text>
-      {button(busy?"Checking…":"Create patient account",signup,
-       busy||signupFirst.trim().length<2||!signupLast.trim()||
-       !/^[6-9][0-9]{9}$/.test(signupMobile)||signupPassword.length<8||
+   <View style={styles.topRow}>
+    {button("← Back to CareGanga",onExit,false,"outline")}
+    {!!token&&button("Sign out",signOut,busy,"outline")}
+   </View>
+   <View style={styles.heroCard}>
+    <View style={styles.heroHeaderRow}>
+     <View style={{flex:1}}>
+      <Text accessibilityRole="header" style={styles.heroTitle}>CareGanga Patient Health Portal</Text>
+      <Text style={styles.heroSub}>
+       {profile?`${profile.firstName} ${profile.lastName} · ${profile.virtualPatientId}`:"Your private appointments, reports, receipts & Virtual Patient ID."}
+      </Text>
+     </View>
+     {profile&&(
+      <View style={styles.statusPill}>
+       <Text style={styles.statusPillText}>{profile.profileStatus==="VERIFIED"?"VERIFIED":"ACTIVE"}</Text>
+      </View>
+     )}
+    </View>
+   </View>
+   {!!message&&(
+    <View style={styles.noticeBox}>
+     <Text accessibilityRole="alert" style={styles.noticeText}>{message}</Text>
+    </View>
+   )}
+   {loading?<ActivityIndicator accessibilityLabel="Checking your current session" color="#0A5C2B"/>:
+    !token?<View style={styles.fgCard}>
+     <View style={styles.fgCardHead}>
+      <Text style={styles.fgCardHeadText}>{signupOpen?"Create Patient Account":"Patient Sign In"}</Text>
+     </View>
+     <View style={styles.fgCardBody}>
+      {signupOpen?<>
+       {field("First name",signupFirst,setSignupFirst)}
+       {field("Last name",signupLast,setSignupLast)}
+       {field("Registered mobile (10 digits)",signupMobile,v=>{setSignupMobile(v);setSignupRequestedMobile("");setSignupCode("");})}
+       {field("Email (optional)",signupEmail,setSignupEmail)}
+       {field("Choose a password (at least eight characters)",signupPassword,setSignupPassword,true)}
+       <Text style={styles.muted}>Prove you own this mobile before creating an account. This does not verify clinical identity.</Text>
+       {button("Send SMS verification code",requestSignupCode,busy||!/^[6-9][0-9]{9}$/.test(signupMobile),"secondary")}
+       {signupRequestedMobile===signupMobile.trim()&&field("Received SMS code (4–10 digits)",signupCode,setSignupCode)}
+       {button(busy?"Checking…":"Create patient account",signup,
+        busy||signupFirst.trim().length<2||!signupLast.trim()||
+        !/^[6-9][0-9]{9}$/.test(signupMobile)||signupPassword.length<8||
         signupRequestedMobile!==signupMobile.trim()||!/^[0-9]{4,10}$/.test(signupCode))}
-      {button("Already registered? Sign in",()=>setSignupOpen(false),busy)}
-     </>:<>
-      {field("Registered mobile number or email",identifier,setIdentifier)}
-      {field("Password",password,setPassword,true)}
-      {button(busy?"Checking…":"Sign in",signIn,busy||!identifier.trim()||!password)}
-      {button("New patient? Create an account",()=>setSignupOpen(true),busy)}
-     </>}
-    </View>:<View style={styles.card}>
-     {button("Sign out",signOut,busy)}
-     {profile?<View>
-      <Text style={styles.subtitle}>Virtual Patient ID: {profile.virtualPatientId}</Text>
-      <Text>{profile.profileStatus==="PROVISIONAL"?"Contact-verified profile; identity verification pending":profile.profileStatus}</Text>
-      <Text>Patient-care consent: {profile.consentGranted?"Granted":"Withdrawn"}</Text>
-     </View>:<Text>No patient profile is linked yet. A verified account
-       contact and approved patient-care consent are required.</Text>}
-     {profile&&<NativeConsultationHistory key={profile.virtualPatientId}/>}
-     {profile?.profileStatus==="PROVISIONAL"&&<View style={styles.field}>
-      <Text style={styles.subtitle}>Verify patient identity at a healthcare center</Text>
-      <Text>Mobile verification confirms the account, not clinical identity.
-       Visit an approved center with an identity document and show your
-       Virtual Patient ID and this one-time code to assigned staff.</Text>
-      {button("Get one-time clinic verification code",issueIdentityProof,
-       busy||!profile.consentGranted)}
-      {identityProof&&<Text selectable style={styles.subtitle}>
-       {identityProof.verificationCode}</Text>}
-      {identityProof&&<Text>Expires {new Date(identityProof.expiresAt).toLocaleTimeString("en-IN")}</Text>}
-      {button("Check current identity status",checkIdentityStatus,busy)}
-     </View>}
-     {!profile&&<View style={styles.field}>
-      <Text style={styles.subtitle}>Link your other personal login</Text>
-      <Text>Use a private recipient-specific code issued while you were signed
-       in to your original verified patient account. A shared family phone
-       does not make two people the same patient.</Text>
-      {field("One-time link code",secondLinkCode,
-       v=>setSecondLinkCode(v.trim().toUpperCase()))}
-      {button(secondConfirmed?"Same person confirmed":
-       "I am the same individually verified patient",()=>setSecondConfirmed(!secondConfirmed),
-       busy)}
-      {button("Link this second personal account",acceptSecondLoginLink,
-       busy||!contact?.verified||!secondConfirmed||
-        !/^CGL-[A-F0-9]{32}$/.test(secondLinkCode))}
-     </View>}
-     {!profile&&<View style={styles.field}>
-      <Text style={styles.subtitle}>Verify account mobile contact</Text>
-      {contact?.verified?<Text>Your CareGanga contact is verified.</Text>:
-       !contact?.hasNumber?<Text>Your existing account has no verification contact.
-        Ask CareGanga Foundation to record your contact first.</Text>:
-       !contact?.providerConfigured?<Text>Mobile verification is not configured.
-        Patient registration is unavailable for now.</Text>:
-       <View style={styles.field}>
-        <Text>The code is sent only to the saved contact
-         {contact.maskedContact?" ending "+contact.maskedContact:""}.
-         A shared family phone does not give access to other patients.</Text>
-        {button("Request verification code",startVerification,busy)}
-        {field("One-time code",verificationCode,setVerificationCode)}
-        {button("Verify code",confirmVerification,
-         busy||!/^\d{4,10}$/.test(verificationCode))}
-       </View>}
-     </View>}
-     {!profile&&<View style={styles.field}>
-      <Text style={styles.subtitle}>Already registered at a clinic?</Text>
-      <Text>Ask the authorized receptionist to check your identity document
-       and give you the one-time claim code. Your mobile number alone never
-       claims or merges another person's patient record.</Text>
-      {field("Existing Virtual Patient ID",claimDisplay,v=>setClaimDisplay(v.trim().toUpperCase()))}
-      {field("One-time claim code from clinic",claimCode,v=>setClaimCode(v.trim().toUpperCase()))}
-      <Text>{policy.available?policy.text:
-       "Approved patient consent is not configured for account claims."}</Text>
-      {policy.available&&button(claimAgree?"Consent accepted":"I accept patient-care consent",
-       ()=>setClaimAgree(!claimAgree),busy)}
-      {button("Claim my existing clinic patient record",claimClinicIntake,
-       busy||!contact?.verified||!policy.available||!claimAgree||
-        !/^CGP-[A-F0-9]{16}$/.test(claimDisplay)||!/^CGC-[A-F0-9]{24}$/.test(claimCode))}
-     </View>}
-     {field("First name",first,setFirst)}
-     {field("Last name",last,setLast)}
-     <NativePatientDatePicker value={dob} onChange={setDob}
-      disabled={busy}/>
-     {!profile&&<View style={styles.field}>
-      <Text style={styles.subtitle}>Patient-care consent</Text>
-      <Text>{policy.available?policy.text:
-       "Approved consent details are unavailable. Registration is disabled."}</Text>
-      {policy.available&&button(agreed?"Consent selected":"I agree to the consent above",
-       ()=>setAgreed(!agreed))}
-     </View>}
-     {button(busy?"Saving…":profile?"Save details":"Create patient profile",
-      profile?save:register,busy||!first.trim()||!last.trim()||
-       (!profile&&(!policy.available||!agreed||!contact?.verified)))}
-     {profile?.profileStatus==="VERIFIED"&&profile.consentGranted&&
-      profile.canLinkAnotherAccount&&token&&<View style={styles.field}>
-       <Text style={styles.subtitle}>Use your patient profile from another account</Text>
-       <Text>Only authorize another account personally controlled by you,
-        the same verified person. Never grant your records to a different family
-        member. No staff or volunteer permissions are transferred.</Text>
-       {field("Second account's own email or mobile login",otherLogin,
-        v=>{setOtherLogin(v);setOtherLink(null);})}
-       {button("Issue recipient-specific 15-minute link code",issueSecondLoginLink,
-        busy||otherLogin.trim().length<6)}
-       {otherLink&&<Text selectable style={styles.subtitle}>
-        Private code: {otherLink.authorizationCode}</Text>}
-       {otherLink&&<Text>Expires {new Date(otherLink.expiresAt).toLocaleTimeString("en-IN")}.
-        Sign into that exact second account to accept.</Text>}
-      </View>}
-     {profile?.profileStatus==="VERIFIED"&&token&&
-      <NativePatientPrivateDetails token={token}
-       consentGranted={profile.consentGranted} onExpired={clear}/>}
-     {profile?.profileStatus==="VERIFIED"&&token&&profile.consentGranted&&
-      <NativeMyLabReports token={token} onExpired={clear}/>}
-     {profile?.profileStatus==="VERIFIED"&&token&&
-      <NativePatientPrivateFiles token={token}
-       consentGranted={profile.consentGranted} onExpired={clear}/>}
-     {profile?.profileStatus==="VERIFIED"&&token&&
-      <NativePatientPartnerClaims token={token}
-       consentGranted={profile.consentGranted} onExpired={clear}/>}
-     {profile&&<View style={styles.field}>
-      <Text style={styles.subtitle}>Manage patient-care consent</Text>
-      {!profile.consentGranted&&policy.available&&<Text>{policy.text}</Text>}
-      {button(profile.consentGranted?"Withdraw consent":"Grant consent",
-       consent,busy||(!profile.consentGranted&&!policy.available))}
-     </View>}
-    </View>}
+       {button("Already registered? Sign in",()=>setSignupOpen(false),busy,"outline")}
+      </>:<>
+       {field("Registered mobile number or email",identifier,setIdentifier)}
+       {field("Password",password,setPassword,true)}
+       {button(busy?"Checking…":"Sign in",signIn,busy||!identifier.trim()||!password)}
+       {button("New patient? Create an account",()=>setSignupOpen(true),busy,"secondary")}
+      </>}
+     </View>
+    </View>:<>
+     {/* 7-Tab CareGanga Patient Navigation Bar */}
+     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+      {tabs.map(tab=>{
+       const selected=tab.id!=="book"&&effectiveTab===tab.id;
+       return (
+        <Pressable
+         key={tab.id}
+         accessibilityRole="tab"
+         accessibilityState={{selected}}
+         style={[styles.tabBtn,selected&&styles.tabBtnActive]}
+         onPress={()=>{
+          if(tab.id==="book"){
+           if(onBookAppointment)onBookAppointment();
+           else onExit();
+          }else{
+           setActiveTab(tab.id);
+          }
+         }}
+        >
+         <Text style={[styles.tabBtnText,selected&&styles.tabBtnTextActive]}>{tab.label}</Text>
+        </Pressable>
+       );
+      })}
+     </ScrollView>
+
+     {effectiveTab==="dashboard"&&(
+      <View style={styles.fgCard}>
+       <View style={styles.fgCardHead}>
+        <Text style={styles.fgCardHeadText}>My Health &amp; Booking Overview</Text>
+       </View>
+       <View style={styles.fgCardBody}>
+        {profile?(
+         <>
+          <Text style={styles.subtitle}>Welcome, {profile.firstName} {profile.lastName}</Text>
+          <Text style={styles.muted}>Virtual Patient ID: {profile.virtualPatientId} · Consent: {profile.consentGranted?"Granted":"Withdrawn"}</Text>
+          <View style={styles.quickGrid}>
+           {button("Book Appointment",()=>{if(onBookAppointment)onBookAppointment();else onExit();})}
+           {button("My Appointments",()=>setActiveTab("appointments"),false,"secondary")}
+           {button("Patient ID Card",()=>setActiveTab("idcard"),false,"outline")}
+          </View>
+         </>
+        ):(
+         <View style={styles.emptyBox}>
+          <Text style={styles.subtitle}>Complete Your Patient Profile</Text>
+          <Text style={styles.muted}>Create your CareGanga patient profile to book appointments, access consultation slips, and receive your Virtual Patient ID.</Text>
+          {button("Go to My Profile",()=>setActiveTab("profile"))}
+         </View>
+        )}
+       </View>
+      </View>
+     )}
+
+     {effectiveTab==="appointments"&&(
+      <View style={styles.sectionStack}>
+       {profile?(
+        <>
+         <View style={styles.fgCard}>
+          <View style={styles.fgCardHead}>
+           <Text style={styles.fgCardHeadText}>Verify Appointment / Booking Status</Text>
+          </View>
+          <View style={styles.fgCardBody}>
+           <Text style={styles.muted}>Enter your Booking ID (e.g. CG-APT-...) to verify live consultation status and payment confirmation.</Text>
+           {field("Booking ID",verifyBookingInput,setVerifyBookingInput)}
+           {button(verifyBusy?"Verifying…":"Verify Booking Status",()=>void runBookingVerify(),verifyBusy||!verifyBookingInput.trim(),"secondary")}
+           {!!verifyError&&<Text accessibilityRole="alert" style={{color:"#DC2626",fontSize:12.5,fontWeight:"600"}}>{verifyError}</Text>}
+           {verifyResult&&(
+            <View style={styles.consentBox}>
+             <Text style={styles.consentTitle}>Verified: {verifyResult.bookingId} ({verifyResult.bookingStatus})</Text>
+             <Text style={styles.consentText}>{verifyResult.doctorName} · {verifyResult.centerName}</Text>
+             <Text style={styles.consentText}>
+              {new Date(verifyResult.startAt).toLocaleString("en-IN",{timeZone:verifyResult.timeZone,dateStyle:"medium",timeStyle:"short"})} · Fee ₹{(Number(verifyResult.consultationFeeMinor)/100).toFixed(0)} · {verifyResult.collectionStatus}
+             </Text>
+            </View>
+           )}
+          </View>
+         </View>
+         <NativeConsultationHistory key={profile.virtualPatientId}/>
+        </>
+       ):(
+        <View style={styles.emptyBox}>
+         <Text style={styles.subtitle}>Complete Your Patient Profile to View Appointments</Text>
+         <Text style={styles.muted}>Create your CareGanga patient profile once to view past and upcoming appointments and download consultation slips.</Text>
+         {button("Complete My Profile",()=>setActiveTab("profile"))}
+        </View>
+       )}
+      </View>
+     )}
+
+     {effectiveTab==="reports"&&(
+      <View style={styles.sectionStack}>
+       {profile?(
+        <>
+         {profile.consentGranted&&<NativeMyLabReports token={token} onExpired={clear}/>}
+         <NativePatientPrivateFiles token={token} consentGranted={profile.consentGranted} onExpired={clear}/>
+        </>
+       ):(
+        <View style={styles.emptyBox}>
+         <Text style={styles.subtitle}>Complete Your Patient Profile to View Reports</Text>
+         <Text style={styles.muted}>Create your CareGanga patient profile to upload private medical files and view lab reports.</Text>
+         {button("Complete My Profile",()=>setActiveTab("profile"))}
+        </View>
+       )}
+      </View>
+     )}
+
+     {effectiveTab==="invoices"&&(
+      <View style={styles.sectionStack}>
+       {profile?(
+        <NativePatientPartnerClaims token={token} consentGranted={profile.consentGranted} onExpired={clear}/>
+       ):(
+        <View style={styles.emptyBox}>
+         <Text style={styles.subtitle}>Complete Your Patient Profile to View Invoices &amp; Receipts</Text>
+         <Text style={styles.muted}>Create your CareGanga patient profile to access your consultation payment receipts and Foundation claims.</Text>
+         {button("Complete My Profile",()=>setActiveTab("profile"))}
+        </View>
+       )}
+      </View>
+     )}
+
+     {effectiveTab==="profile"&&(
+      <View style={styles.sectionStack}>
+       <View style={styles.fgCard}>
+        <View style={styles.fgCardHead}>
+         <Text style={styles.fgCardHeadText}>Personal Information</Text>
+         {profile&&<Text style={styles.vidHeaderPill}>{profile.virtualPatientId}</Text>}
+        </View>
+        <View style={styles.fgCardBody}>
+         {field("First name *",first,setFirst)}
+         {field("Last name *",last,setLast)}
+         <NativePatientDatePicker value={dob} onChange={setDob} disabled={busy}/>
+         {!profile&&(
+          <View style={styles.consentBox}>
+           <Text style={styles.consentTitle}>Patient-care consent</Text>
+           <Text style={styles.consentText}>{policy.available?policy.text:"Approved consent details are unavailable. Registration is disabled."}</Text>
+           {policy.available&&button(agreed?"✓ Consent Accepted":"Accept Patient-Care Consent",()=>setAgreed(!agreed),false,agreed?"primary":"outline")}
+          </View>
+         )}
+         {button(busy?"Saving…":profile?"Save Patient Details":"Create My Patient Profile",
+          profile?save:register,busy||!first.trim()||!last.trim()||
+          (!profile&&(!policy.available||!agreed||!contactReady)))}
+        </View>
+       </View>
+
+       {profile&&(
+        <>
+         <NativePatientPrivateDetails token={token} consentGranted={profile.consentGranted} onExpired={clear}/>
+         <View style={styles.fgCard}>
+          <View style={styles.fgCardHead}>
+           <Text style={styles.fgCardHeadText}>Patient-Care Consent</Text>
+          </View>
+          <View style={styles.fgCardBody}>
+           <View style={styles.consentBox}>
+            <Text style={styles.consentText}>You can withdraw your permission for new patient-care information sharing at any time. Past legally retained records remain protected.</Text>
+            {!profile.consentGranted&&policy.available&&<Text style={styles.consentText}>{policy.text}</Text>}
+           </View>
+           {button(profile.consentGranted?"Withdraw Patient-Care Consent":"Grant Patient-Care Consent",
+            consent,busy||(!profile.consentGranted&&!policy.available),profile.consentGranted?"outline":"primary")}
+          </View>
+         </View>
+        </>
+       )}
+      </View>
+     )}
+
+     {effectiveTab==="idcard"&&(
+      <View style={styles.sectionStack}>
+       {profile?(
+        <View style={[styles.idCard,isTiny&&{padding:12}]}>
+         <View style={styles.idCardTop}>
+          <View style={{flex:1,minWidth:0}}>
+           <Text style={styles.idCardBrand}>CareGanga Foundation</Text>
+           <Text style={styles.idCardSub}>Digital Virtual Patient ID Card</Text>
+          </View>
+          <View style={styles.idCardBadge}>
+           <Text style={styles.idCardBadgeText}>{profile.profileStatus==="PROVISIONAL"?"CONTACT VERIFIED":"VERIFIED PATIENT"}</Text>
+          </View>
+         </View>
+         <View style={[styles.idCardBody,isTiny&&{flexDirection:"column",alignItems:"flex-start"}]}>
+          <View style={{flex:1,minWidth:0,gap:8}}>
+           <Text style={[styles.idCardName,isTiny&&{fontSize:16}]}>{profile.firstName} {profile.lastName}</Text>
+           <View style={styles.idCardVidWrap}>
+            <Text selectable style={styles.idCardVid}>{profile.virtualPatientId}</Text>
+           </View>
+           <Text style={styles.idCardMeta}>
+            {contact?.maskedContact?`Mobile: ${contact.maskedContact} · `:""}Consent: {profile.consentGranted?"Granted":"Withdrawn"}
+           </Text>
+          </View>
+          <ScannableQrView value={profile.virtualPatientId} size={isTiny?76:88}/>
+         </View>
+        </View>
+       ):(
+        <View style={styles.emptyBox}>
+         <Text style={styles.subtitle}>No CareGanga Patient ID Card Yet</Text>
+         <Text style={styles.muted}>Create your patient profile in My Profile to generate your Virtual Patient ID (CGP-...), or claim a center-issued record below.</Text>
+        </View>
+       )}
+
+       {profile?.profileStatus==="PROVISIONAL"&&(
+        <View style={styles.fgCard}>
+         <View style={styles.fgCardHead}>
+          <Text style={styles.fgCardHeadText}>Verify Patient Identity at a Healthcare Center</Text>
+         </View>
+         <View style={styles.fgCardBody}>
+          <Text style={styles.muted}>Visit an approved center with an identity document and show your Virtual Patient ID and one-time code to assigned staff.</Text>
+          {button("Get One-Time Clinic Verification Code",issueIdentityProof,busy||!profile.consentGranted)}
+          {identityProof&&(
+           <View style={styles.consentBox}>
+            <Text selectable style={styles.consentTitle}>{identityProof.verificationCode}</Text>
+            <Text style={styles.muted}>Expires {new Date(identityProof.expiresAt).toLocaleTimeString("en-IN")}</Text>
+           </View>
+          )}
+          {button("Refresh Identity Status",checkIdentityStatus,busy,"outline")}
+         </View>
+        </View>
+       )}
+
+       {!profile&&(
+        <View style={isTablet?{flexDirection:"row",gap:12,alignItems:"flex-start"}:styles.sectionStack}>
+         <View style={[styles.fgCard,isTablet&&{flex:1}]}>
+          <View style={styles.fgCardHead}>
+           <Text style={styles.fgCardHeadText}>Already registered at a healthcare center?</Text>
+          </View>
+          <View style={styles.fgCardBody}>
+           <Text style={styles.muted}>Ask the authorized receptionist to check your identity document and give you the one-time claim code.</Text>
+           {field("CareGanga Virtual Patient ID (CGP-...)",claimDisplay,v=>setClaimDisplay(v.trim().toUpperCase()))}
+           {field("One-time claim code (CGC-...)",claimCode,v=>setClaimCode(v.trim().toUpperCase()))}
+           <View style={styles.consentBox}>
+            <Text style={styles.consentText}>{policy.available?policy.text:"Approved patient consent is not configured for account claims."}</Text>
+            {policy.available&&button(claimAgree?"✓ Consent Accepted":"I accept patient-care consent",()=>setClaimAgree(!claimAgree),busy,claimAgree?"primary":"outline")}
+           </View>
+           {button("Claim My Patient Record",claimClinicIntake,
+            busy||!contactReady||!policy.available||!claimAgree||
+            !/^CGP-[A-F0-9]{16}$/.test(claimDisplay)||!/^CGC-[A-F0-9]{24}$/.test(claimCode))}
+          </View>
+         </View>
+
+          <View style={[styles.fgCard,isTablet&&{flex:1}]}>
+           <View style={styles.fgCardHead}>
+            <Text style={styles.fgCardHeadText}>Already have a profile under another login?</Text>
+           </View>
+          <View style={styles.fgCardBody}>
+           <Text style={styles.muted}>Use a private recipient-specific code issued while signed in to your original verified patient account.</Text>
+           {field("One-time link code (CGL-...)",secondLinkCode,v=>setSecondLinkCode(v.trim().toUpperCase()))}
+           {button(secondConfirmed?"✓ Same Person Confirmed":"I am the same individually verified patient",()=>setSecondConfirmed(!secondConfirmed),busy,secondConfirmed?"primary":"outline")}
+           {button("Link This Second Personal Account",acceptSecondLoginLink,
+            busy||!contactReady||!secondConfirmed||!/^CGL-[A-F0-9]{32}$/.test(secondLinkCode))}
+          </View>
+         </View>
+        </View>
+       )}
+
+       {!profile&&contact?.providerConfigured&&!contact?.verified&&(
+        <View style={styles.fgCard}>
+         <View style={styles.fgCardHead}>
+          <Text style={styles.fgCardHeadText}>Verify Account Mobile Contact</Text>
+         </View>
+         <View style={styles.fgCardBody}>
+          <Text style={styles.muted}>The code is sent to your saved contact{contact.maskedContact?" ending "+contact.maskedContact:""}.</Text>
+          {button("Request verification code",startVerification,busy,"secondary")}
+          {field("One-time code",verificationCode,setVerificationCode)}
+          {button("Verify code",confirmVerification,busy||!/^\d{4,10}$/.test(verificationCode))}
+         </View>
+        </View>
+       )}
+
+       {profile?.profileStatus==="VERIFIED"&&profile.consentGranted&&profile.canLinkAnotherAccount&&token&&(
+        <View style={styles.fgCard}>
+         <View style={styles.fgCardHead}>
+          <Text style={styles.fgCardHeadText}>Link Another Personal Account</Text>
+         </View>
+         <View style={styles.fgCardBody}>
+          <Text style={styles.muted}>Only authorize another account personally controlled by you, the same verified person.</Text>
+          {field("Second account's email or mobile login",otherLogin,v=>{setOtherLogin(v);setOtherLink(null);})}
+          {button("Issue 15-minute link code",issueSecondLoginLink,busy||otherLogin.trim().length<6)}
+          {otherLink&&(
+           <View style={styles.consentBox}>
+            <Text selectable style={styles.consentTitle}>Private code: {otherLink.authorizationCode}</Text>
+            <Text style={styles.muted}>Expires {new Date(otherLink.expiresAt).toLocaleTimeString("en-IN")}. Sign into that exact second account to accept.</Text>
+           </View>
+          )}
+         </View>
+        </View>
+       )}
+      </View>
+     )}
+    </>}
   </ScrollView>
  </SafeAreaView>;
 }
 const styles=StyleSheet.create({
- page:{flex:1,backgroundColor:theme.background},
- content:{padding:18,paddingBottom:48,gap:16,width:"100%",maxWidth:720,alignSelf:"center"},
- title:{fontSize:24,fontWeight:"800",color:theme.sidebar},
- subtitle:{fontSize:17,fontWeight:"700",color:theme.text},
- muted:{color:theme.mutedText},
- error:{color:theme.error,padding:12,backgroundColor:theme.surface},
- card:{borderWidth:1,borderColor:theme.border,borderRadius:16,
-  padding:18,backgroundColor:theme.surface,gap:16},
- field:{gap:8},label:{color:theme.text,fontWeight:"600"},
- input:{borderWidth:1,borderColor:theme.border,borderRadius:10,minHeight:48,
-  padding:12,color:theme.text,backgroundColor:theme.surface},
- action:{borderRadius:10,backgroundColor:theme.primary,padding:14,minHeight:48,
-  alignItems:"center",justifyContent:"center"},
- actionText:{fontWeight:"700",color:theme.primaryText},
+ page:{flex:1,backgroundColor:"#F4F7F6"},
+ content:{padding:14,paddingBottom:48,gap:12,width:"100%",maxWidth:780,alignSelf:"center"},
+ topRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"},
+ heroCard:{backgroundColor:"#0A4D26",borderRadius:14,padding:16,gap:6},
+ heroHeaderRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:10},
+ heroTitle:{fontSize:19,fontWeight:"800",color:"#FFFFFF"},
+ heroSub:{fontSize:12.5,color:"#DCFCE7",lineHeight:18},
+ statusPill:{backgroundColor:"#16A34A",paddingHorizontal:10,paddingVertical:4,borderRadius:999},
+ statusPillText:{color:"#FFFFFF",fontSize:11,fontWeight:"800"},
+ noticeBox:{backgroundColor:"#EAF7EE",borderWidth:1,borderColor:"#C3E6CB",borderRadius:10,padding:12},
+ noticeText:{color:"#0A4D26",fontSize:13,fontWeight:"600"},
+ tabRow:{gap:8,paddingVertical:4},
+ tabBtn:{paddingHorizontal:14,paddingVertical:9,borderRadius:999,borderWidth:1,borderColor:"#CBD5E1",backgroundColor:"#FFFFFF"},
+ tabBtnActive:{backgroundColor:"#0A5C2B",borderColor:"#0A5C2B"},
+ tabBtnText:{fontSize:12.5,fontWeight:"700",color:"#334155"},
+ tabBtnTextActive:{color:"#FFFFFF"},
+ sectionStack:{gap:12},
+ fgCard:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2E8F0",borderRadius:12,overflow:"hidden"},
+ fgCardHead:{backgroundColor:"#0A4D26",paddingHorizontal:14,paddingVertical:11,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:8},
+ fgCardHeadText:{color:"#FFFFFF",fontSize:14.5,fontWeight:"700"},
+ vidHeaderPill:{color:"#FFFFFF",fontSize:11.5,fontWeight:"700",backgroundColor:"rgba(255,255,255,0.16)",paddingHorizontal:8,paddingVertical:3,borderRadius:999},
+ fgCardBody:{padding:14,gap:12},
+ quickGrid:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:4},
+ consentBox:{backgroundColor:"#F4F8F5",borderWidth:1,borderColor:"#C3E6CB",borderRadius:10,padding:12,gap:8},
+ consentTitle:{fontSize:13.5,fontWeight:"700",color:"#0A4D26"},
+ consentText:{fontSize:12.5,lineHeight:18,color:"#334155"},
+ emptyBox:{borderWidth:1.5,borderStyle:"dashed",borderColor:"#CBD5E1",backgroundColor:"#F8FAF9",borderRadius:12,padding:20,gap:10,alignItems:"center"},
+ idCard:{backgroundColor:"#0A4D26",borderRadius:14,padding:18,gap:12,borderWidth:1,borderColor:"#136F3A"},
+ idCardTop:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",alignItems:"flex-start",gap:8,borderBottomWidth:1,borderBottomColor:"rgba(255,255,255,0.18)",paddingBottom:10},
+ idCardBody:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",alignItems:"center",gap:12},
+ idCardBrand:{fontSize:15,fontWeight:"800",color:"#FFFFFF"},
+ idCardSub:{fontSize:11.5,color:"#DCFCE7"},
+ idCardBadge:{backgroundColor:"rgba(255,255,255,0.16)",paddingHorizontal:9,paddingVertical:4,borderRadius:999,borderWidth:1,borderColor:"rgba(255,255,255,0.28)"},
+ idCardBadgeText:{color:"#FFFFFF",fontSize:10.5,fontWeight:"800"},
+ idCardName:{fontSize:19,fontWeight:"800",color:"#FFFFFF"},
+ idCardVidWrap:{alignSelf:"flex-start",backgroundColor:"rgba(255,255,255,0.14)",paddingHorizontal:10,paddingVertical:5,borderRadius:6,borderWidth:1,borderColor:"rgba(255,255,255,0.24)"},
+ idCardVid:{fontSize:13.5,fontWeight:"700",color:"#FFFFFF",letterSpacing:0.8},
+ idCardMeta:{fontSize:12,color:"#DCFCE7"},
+ subtitle:{fontSize:15.5,fontWeight:"700",color:"#0F172A"},
+ muted:{fontSize:12.5,lineHeight:18,color:"#475569"},
+ field:{gap:5},
+ label:{color:"#334155",fontSize:12.5,fontWeight:"700"},
+ input:{borderWidth:1,borderColor:"#CBD5E1",borderRadius:8,minHeight:46,paddingHorizontal:12,color:"#0F172A",backgroundColor:"#FFFFFF",fontSize:14},
+ action:{borderRadius:8,backgroundColor:"#0A5C2B",paddingHorizontal:16,paddingVertical:11,minHeight:44,alignItems:"center",justifyContent:"center"},
+ actionMint:{borderRadius:8,backgroundColor:"#EAF7EE",borderWidth:1,borderColor:"#C3E6CB",paddingHorizontal:16,paddingVertical:11,minHeight:44,alignItems:"center",justifyContent:"center"},
+ actionOutline:{borderRadius:8,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#0A5C2B",paddingHorizontal:14,paddingVertical:10,minHeight:44,alignItems:"center",justifyContent:"center"},
+ actionText:{fontWeight:"700",color:"#FFFFFF",fontSize:13.5},
+ actionDarkText:{fontWeight:"700",color:"#0A5C2B",fontSize:13.5},
  disabled:{opacity:0.45}
 });

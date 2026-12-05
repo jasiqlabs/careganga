@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {HealthSelect} from "./health-select";
 
 type Association={associationRef:string;centerRef:string;name:string;status:string;
   centerStatus:string;version:number};
@@ -89,12 +90,22 @@ export function DoctorCenterManagement({doctorRef,verified,canManage,canVerify}:
     void load().catch(e=>setError(failed(e))).finally(()=>setLoading(false));
   },[load]);
   async function findCenters(){
-    setError("");
+    setError("");setNotice("");
     try{
       const result=await call<{centers:Center[]}>("/eligible-centers?q="+
         encodeURIComponent(query.trim()));
-      setOptions(Array.isArray(result.centers)?result.centers:[]);
-      setChosen("");
+      const list=Array.isArray(result.centers)?result.centers:[];
+      setOptions(list);
+      if(list.length===1){
+        setChosen(list[0].centerRef);
+        setNotice(`1 verified center found: ${list[0].name}. Click "Propose center association" to link.`);
+      }else if(list.length>1){
+        setChosen("");
+        setNotice(`${list.length} verified centers found. Select one from the Healthcare center dropdown.`);
+      }else{
+        setChosen("");
+        setNotice("No verified & enabled centers matched. Check that the provider & center are Verified and Center Access is Enabled.");
+      }
     }catch(e){setError(failed(e));}
   }
   async function change(action:string,endpoint:string,body:object,after:()=>Promise<void>){
@@ -161,131 +172,149 @@ export function DoctorCenterManagement({doctorRef,verified,canManage,canVerify}:
       {expectedVersion:fee.version},async()=>await loadFees(row.associationRef));
   }
   const selected=associations.find(a=>a.associationRef===active);
-  return <section className="form-section">
-    <h3>Doctor at healthcare centers</h3>
-    {!verified&&<p role="status">This registration must pass independent doctor
-      verification before a center can be assigned.</p>}
-    {loading&&<p role="status">Loading approved center associations…</p>}
+  const badge=(s:string)=>["APPROVED","ACTIVE","VERIFIED"].includes(s)?"cg-hbadge cg-hbadge--verified":
+    ["SUSPENDED","REJECTED"].includes(s)?"cg-hbadge cg-hbadge--suspended":"cg-hbadge cg-hbadge--pending";
+  return <div className="cg14-subbox">
+    <div className="cg14-subbox-head">
+      <div>
+        <h4>Doctor at healthcare centers</h4>
+        {!verified&&<p className="muted" role="status">This registration must pass independent doctor
+          verification before a center can be assigned.</p>}
+      </div>
+    </div>
+    {loading&&<p role="status" className="muted">Loading approved center associations…</p>}
     {!!error&&<p role="alert" className="notice error">{error}</p>}
     {!!notice&&<p role="status" className="notice">{notice}</p>}
     {uncertain&&<div className="notice" role="alert">
       The last change may have succeeded. Refresh the original associations and fees
       before taking another action.
-      <button type="button" onClick={()=>{
+      <button type="button" className="cg-hbtn-outline" onClick={()=>{
         void load().then(async()=>{
           if(active)await loadFees(active);
           setUncertain(false);keys.current={};setError("");
         }).catch(e=>setError(failed(e)));
       }}>Refresh current records</button>
     </div>}
-    {verified&&canManage&&<div className="form">
-      <h4>Add an approved center</h4>
-      <div className="form-grid">
-        <label className="field">Find verified center by name
+    {verified&&canManage&&<div className="cg14-subbox" style={{marginBottom:"14px"}}>
+      <div className="cg14-subbox-head"><h4>Add an approved center</h4></div>
+      <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+        <label className="cg14-field">Find verified center by name
           <input type="search" maxLength={80} value={query} disabled={busy||uncertain}
+            placeholder="Search center name or city"
             onChange={e=>setQuery(e.target.value)}/>
         </label>
-        <div className="toolbar"><button type="button" disabled={busy||uncertain}
-          onClick={()=>void findCenters()}>Find centers</button></div>
-        <label className="field">Healthcare center
-          <select value={chosen} disabled={busy||uncertain||options.length===0}
-            onChange={e=>setChosen(e.target.value)}>
-            <option value="">Select a verified center</option>
-            {options.map(c=><option key={c.centerRef} value={c.centerRef}>
-              {c.name} — {c.providerName} ({c.pinCode})
-            </option>)}
-          </select>
-        </label>
+        <div className="toolbar">
+          <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
+            onClick={()=>void findCenters()}>Find centers</button>
+        </div>
+        <div className="cg14-field">Healthcare center
+          <HealthSelect ariaLabel="Healthcare center" value={chosen}
+            disabled={busy||uncertain||options.length===0}
+            onChange={setChosen}
+            options={[{value:"",label:"Select a verified center"},
+              ...options.map(c=>({value:c.centerRef,label:`${c.name} — ${c.providerName} (${c.pinCode})`}))]}/>
+        </div>
       </div>
-      <button type="button" className="primary" disabled={!chosen||busy||uncertain}
-        onClick={()=>void proposeAssociation()}>Propose center association</button>
-      <p className="muted">A center association remains pending until separately approved.
-        It does not enable booking or publish a doctor.</p>
+      <div className="toolbar" style={{marginTop:"12px",alignItems:"center",gap:"12px",flexWrap:"wrap"}}>
+        <button type="button" className="cg14-btn-green" disabled={!chosen||busy||uncertain}
+          onClick={()=>void proposeAssociation()}>Propose center association</button>
+        <span className="muted" style={{fontSize:"13px"}}>A center association remains pending until separately approved.
+          It does not enable booking or publish a doctor.</span>
+      </div>
     </div>}
-    {!loading&&associations.length===0&&<p>No healthcare center association is recorded.</p>}
+    {!loading&&associations.length===0&&<p className="muted">No healthcare center association is recorded.</p>}
     {associations.length>0&&<div className="table-wrap"><table>
       <thead><tr><th>Healthcare center</th><th>Association</th><th>Actions</th></tr></thead>
       <tbody>{associations.map(row=><tr key={row.associationRef}>
-        <td>{row.name}</td><td>{readable(row.status)}</td><td>
-          <div className="toolbar">
+        <td><strong>{row.name}</strong></td>
+        <td><span className={badge(row.status)}>{readable(row.status)}</span></td><td>
+          <div className="toolbar" style={{flexWrap:"wrap",gap:"8px"}}>
             {["APPROVED","SUSPENDED"].includes(row.status)&&
-              <button type="button" disabled={busy||uncertain}
+              <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
                 onClick={()=>void openFees(row)}>
                 {row.status==="SUSPENDED"?"View past fee history":"View center fees"}
               </button>}
-            {row.status==="PENDING"&&canVerify&&<button type="button" className="primary"
+            {row.status==="PENDING"&&canVerify&&<button type="button" className="cg14-btn-green"
               disabled={busy||uncertain}
               onClick={()=>void decideAssociation(row,"approve")}>Approve association</button>}
             {row.status==="APPROVED"&&canVerify&&confirmSuspend!==row.associationRef&&
-              <button type="button" disabled={busy||uncertain}
+              <button type="button" className="cg-hbtn-outline" disabled={busy||uncertain}
                 onClick={()=>setConfirmSuspend(row.associationRef)}>Suspend at center</button>}
             {row.status==="APPROVED"&&canVerify&&confirmSuspend===row.associationRef&&<>
-              <button type="button" disabled={busy||uncertain}
+              <button type="button" className="cg14-btn-green" disabled={busy||uncertain}
                 onClick={()=>void decideAssociation(row,"suspend")}>Confirm suspension</button>
-              <button type="button" disabled={busy}
+              <button type="button" className="cg-hbtn-outline" disabled={busy}
                 onClick={()=>setConfirmSuspend(null)}>Cancel</button>
             </>}
           </div>
         </td>
       </tr>)}</tbody>
     </table></div>}
-    {selected&&<section className="form-section">
-      <h4>{selected.name} — consultation fees</h4>
-      <p>Only this center's approved prices and original proposed history are shown.
-        A fee is not an appointment, payment or availability slot.</p>
-      {!loading&&fees.length===0&&<p>No consultation fees are recorded for this center.</p>}
-      {fees.length>0&&<div className="table-wrap"><table>
+    {selected&&<div className="cg14-subbox" style={{marginTop:"14px"}}>
+      <div className="cg14-subbox-head">
+        <div>
+          <h4>{selected.name} — consultation fees</h4>
+          <p className="muted">Only this center&apos;s approved prices and original proposed history are shown.
+            A fee is not an appointment, payment or availability slot.</p>
+        </div>
+      </div>
+      {!loading&&fees.length===0&&<p className="muted">No consultation fees are recorded for this center.</p>}
+      {fees.length>0&&<div className="table-wrap" style={{marginBottom:"14px"}}><table>
         <thead><tr><th>Type</th><th>Mode</th><th>Amount</th>
           <th>Valid from</th><th>Valid until</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{fees.map(f=><tr key={f.feeRef}>
           <td>{readable(f.feeKind)}</td><td>{readable(f.consultationMode)}</td>
-          <td>{currency(f.amountMinor)}</td>
+          <td><strong>{currency(f.amountMinor)}</strong></td>
           <td>{new Date(f.effectiveFromUtc).toLocaleString("en-IN")}</td>
           <td>{f.effectiveToUtc?new Date(f.effectiveToUtc).toLocaleString("en-IN"):"Until changed"}</td>
-          <td>{f.current?"Current approved":readable(f.status)}</td>
+          <td><span className={badge(f.current?"APPROVED":f.status)}>{f.current?"Current approved":readable(f.status)}</span></td>
           <td>{f.status==="PROPOSED"&&canVerify&&
-            <button type="button" disabled={busy||uncertain}
+            <button type="button" className="cg14-btn-green" disabled={busy||uncertain}
               onClick={()=>void approveFee(selected,f)}>Approve price</button>}</td>
         </tr>)}</tbody></table></div>}
-      {canManage&&selected.status==="APPROVED"&&<form className="form"
+      {canManage&&selected.status==="APPROVED"&&<form
         onSubmit={e=>void proposeFee(e)}>
-        <h4>Propose a center fee</h4>
-        <div className="form-grid">
-          <label className="field">Fee type
-            <select disabled={busy||uncertain} value={feeKind}
-              onChange={e=>setFeeKind(e.target.value as typeof feeKind)}>
-              <option value="CONSULTATION">Consultation</option>
-              <option value="FOLLOW_UP">Follow-up</option>
-            </select>
-          </label>
-          <label className="field">Consultation mode
-            <select disabled={busy||uncertain} value={mode}
-              onChange={e=>setMode(e.target.value as typeof mode)}>
-              <option value="IN_PERSON">At center</option>
-              <option value="VIDEO">Video consultation</option>
-            </select>
-          </label>
-          <label className="field">Fee in rupees (₹)
+        <h4 style={{marginBottom:"10px"}}>Propose a center fee</h4>
+        <div className="cg14-form-grid-3">
+          <div className="cg14-field">Fee type
+            <HealthSelect ariaLabel="Fee type" disabled={busy||uncertain} value={feeKind}
+              onChange={v=>setFeeKind(v as typeof feeKind)}
+              options={[
+                {value:"CONSULTATION",label:"Consultation"},
+                {value:"FOLLOW_UP",label:"Follow-up"}
+              ]}/>
+          </div>
+          <div className="cg14-field">Consultation mode
+            <HealthSelect ariaLabel="Consultation mode" disabled={busy||uncertain} value={mode}
+              onChange={v=>setMode(v as typeof mode)}
+              options={[
+                {value:"IN_PERSON",label:"At center"},
+                {value:"VIDEO",label:"Video consultation"}
+              ]}/>
+          </div>
+          <label className="cg14-field">Fee in rupees (₹)
             <input required inputMode="decimal" placeholder="300.00"
               value={rupees} disabled={busy||uncertain}
               onChange={e=>setRupees(e.target.value)}/>
           </label>
-          <label className="field">Effective from (local date and time)
+          <label className="cg14-field">Effective from (local date and time)
             <input required type="datetime-local" value={starts}
               disabled={busy||uncertain}
               onChange={e=>setStarts(e.target.value)}/>
           </label>
-          <label className="field">Valid until (optional)
+          <label className="cg14-field">Valid until (optional)
             <input type="datetime-local" value={ends}
               disabled={busy||uncertain}
               onChange={e=>setEnds(e.target.value)}/>
           </label>
         </div>
-        <button type="submit" className="primary" disabled={busy||uncertain}>
-          {busy?"Saving fee proposal…":"Save fee proposal"}</button>
-        <p className="muted">For a future fee change, choose a start time after the
-          current approved price. The earlier amount stays in history.</p>
+        <div className="toolbar" style={{marginTop:"12px",alignItems:"center",gap:"12px",flexWrap:"wrap"}}>
+          <button type="submit" className="cg14-btn-green" disabled={busy||uncertain}>
+            {busy?"Saving fee proposal…":"Save fee proposal"}</button>
+          <span className="muted" style={{fontSize:"13px"}}>For a future fee change, choose a start time after the
+            current approved price. The earlier amount stays in history.</span>
+        </div>
       </form>}
-    </section>}
-  </section>;
+    </div>}
+  </div>;
 }

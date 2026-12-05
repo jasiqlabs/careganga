@@ -1,6 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import {CalendarCheck,Info} from "lucide-react";
 import {ConsultationContribution} from "../healthcare-assistance/consultation-contribution";
+import {HealthSelect} from "../health-network/health-select";
 
 type Doctor={doctorRef:string;doctorName:string};
 type Day={status:string;bookingEnabled:boolean;doctorName:string;centerName:string;
@@ -228,93 +230,115 @@ export function CenterAssistedConsultationBooking({centerRef}:{centerRef:string}
   setPatientId("");setCode("");setSelected(null);holdAttempt.current=null;confirmAttempt.current=null;
   slipKey.current=null;
  };
- if(loading)return <p role="status">Checking current receptionist permission…</p>;
+ if(loading)return <p role="status" className="muted">Checking current receptionist permission…</p>;
  if(!permission)return null;
- return <section className="form-section" aria-label="Reception-assisted consultation booking">
-  <h2>Book a consultation for a verified patient</h2>
-  <p>Only your assigned center and current verified doctor schedules are available.
-   The patient must separately authorize one reservation from their own account.
-   The patient amount is shown after the actual contribution policy check; no payment is collected here.</p>
-  {!!message&&<p role="status" aria-live="polite">{message}</p>}
-  {booking?<div className="notice" role="status">
+ return <section className="cg14-settlement-card" aria-label="Reception-assisted consultation booking">
+  <div className="cg14-settlement-head">
+    <div className="cg14-settlement-title">
+      <div className="cg14-settlement-title-icon" aria-hidden="true">
+        <CalendarCheck size={18} strokeWidth={2}/>
+      </div>
+      <h3>Book a consultation for a verified patient</h3>
+    </div>
+  </div>
+  <div className="cg14-status-banner" style={{marginBottom:"14px"}}>
+    <Info size={16} aria-hidden="true" style={{flexShrink:0}}/>
+    <span>Only your assigned center and current verified doctor schedules are available.
+     The patient must separately authorize one reservation from their own account.
+     The patient amount is shown after the actual contribution policy check; no payment is collected here.</span>
+  </div>
+  {!!message&&<p role="status" className="notice" aria-live="polite">{message}</p>}
+  {booking?<div className="cg14-subbox" role="status" style={{display:"flex",flexDirection:"column",gap:"10px"}}>
    <strong>Confirmed booking: {booking.bookingId}</strong>
-   <p>Status: {booking.bookingStatus}. Payment: {booking.collectionStatus}.
-    Consultation: {money(booking.consultationFeeMinor)}.</p>
+   <p style={{margin:0}}>Status: <span className="cg-hbadge cg-hbadge--verified">{booking.bookingStatus}</span> · Payment: <strong>{booking.collectionStatus}</strong> ·
+    Consultation: <strong>{money(booking.consultationFeeMinor)}</strong>.</p>
    {chargeAccess.view&&<ConsultationContribution
     key={booking.bookingRef} bookingRef={booking.bookingRef}
     centerRef={centerRef} canAccept={chargeAccess.accept}
     canViewCollections={collectionAccess.view}
     canRecordCollections={collectionAccess.record}
     canRefundCollections={collectionAccess.refund}/>}
-   <button type="button" onClick={clear}>Start another authorized booking</button>
+   <div className="toolbar">
+    <button type="button" className="cg-hbtn-outline" onClick={clear}>Start another authorized booking</button>
+   </div>
   </div>:<>
-   <div style={{display:"grid",gap:10,maxWidth:520}}>
-    <label>Doctor at this center
-     <select value={doctor} disabled={busy||uncertain||!!hold} onChange={e=>{
-      requestEpoch.current++;setDoctor(e.target.value);setAvailability(null);
-      setSelected(null);setPatientId("");setCode("");
-      holdAttempt.current=null;confirmAttempt.current=null;}}>
-      <option value="">Choose a verified doctor</option>
-      {doctors.map(d=><option key={d.doctorRef} value={d.doctorRef}>
-       {d.doctorName}</option>)}
-     </select></label>
-    <label>Consultation date (next 30 days)
+   <div className="cg14-form-grid-3" style={{alignItems:"end"}}>
+    <div className="cg14-field">Doctor at this center
+     <HealthSelect ariaLabel="Doctor at this center" value={doctor} disabled={busy||uncertain||!!hold}
+      onChange={v=>{
+       requestEpoch.current++;setDoctor(v);setAvailability(null);
+       setSelected(null);setPatientId("");setCode("");
+       holdAttempt.current=null;confirmAttempt.current=null;}}
+      options={[{value:"",label:"Choose a verified doctor"},
+       ...doctors.map(d=>({value:d.doctorRef,label:d.doctorName}))]}/>
+    </div>
+    <label className="cg14-field">Consultation date (next 30 days)
      <input type="date" value={date} disabled={busy||uncertain||!!hold}
       onChange={e=>{requestEpoch.current++;setDate(e.target.value);
        setAvailability(null);setSelected(null);setPatientId("");setCode("");
        holdAttempt.current=null;confirmAttempt.current=null;}}/></label>
-    <button type="button" disabled={busy||uncertain||!doctor||!date||!!hold}
-     onClick={()=>void refreshSlots(doctor,date)}>
-     {slotsLoading?"Checking…":"Check original available times"}</button>
-    <label>Patient's Virtual Patient ID
+    <div className="toolbar">
+     <button type="button" className="cg14-btn-green" disabled={busy||uncertain||!doctor||!date||!!hold}
+      onClick={()=>void refreshSlots(doctor,date)}>
+      {slotsLoading?"Checking…":"Check original available times"}</button>
+    </div>
+   </div>
+   <div className="cg14-form-grid-2" style={{marginTop:"12px"}}>
+    <label className="cg14-field">Patient&apos;s Virtual Patient ID
      <input value={patientId} disabled={busy||uncertain||!!hold} maxLength={20}
       onChange={e=>{setPatientId(e.target.value.trim().toUpperCase());holdAttempt.current=null;}}
       placeholder="CGP-XXXXXXXXXXXXXXXX"/></label>
-    <label>Patient's one-time code for this center
+    <label className="cg14-field">Patient&apos;s one-time code for this center
      <input value={code} disabled={busy||uncertain||!!hold} maxLength={28}
       onChange={e=>{setCode(e.target.value.trim().toUpperCase());holdAttempt.current=null;}}
       placeholder="CGB-XXXXXXXXXXXXXXXXXXXXXXXX"/></label>
    </div>
-   {availability&&<div className="form-section">
-    <h3>{availability.doctorName} — {availability.centerName}</h3>
-    <p>Local time: {availability.timeZone}. Current fee:
-     {availability.consultationFeeMinor!==null?
-      " "+money(availability.consultationFeeMinor):" unavailable"}.</p>
-    <div className="toolbar">
+   {availability&&<div className="cg14-subbox" style={{marginTop:"14px"}}>
+    <div className="cg14-subbox-head">
+      <div>
+        <h4>{availability.doctorName} — {availability.centerName}</h4>
+        <p className="muted">Local time: {availability.timeZone} · Current fee:{" "}
+         <strong>{availability.consultationFeeMinor!==null?money(availability.consultationFeeMinor):"unavailable"}</strong></p>
+      </div>
+    </div>
+    <div className="toolbar" style={{flexWrap:"wrap",gap:"8px"}}>
      {availability.slots.filter(s=>s.bookable).map(s=>
-      <button type="button" key={s.startAt} disabled={busy||uncertain||!!hold||
+      <button type="button" className="cg-hbtn-outline" key={s.startAt} disabled={busy||uncertain||!!hold||
        !VIRTUAL.test(patientId)||!CODE.test(code)}
        onClick={()=>void reserve(s)}>
        {s.startLocal}–{s.endLocal} · Reserve</button>)}
     </div>
     {!availability.slots.some(s=>s.bookable)&&
-     <p>No currently bookable consultation time is available on this date.</p>}
+     <p className="muted" style={{marginBottom:0}}>No currently bookable consultation time is available on this date.</p>}
    </div>}
-   {hold&&<div className="notice">
-    <h3>Time reserved</h3>
-    <p>{selected?.startAt?new Date(selected.startAt).toLocaleString("en-IN"):"Selected consultation"}.
-     Temporary hold expires {new Date(hold.expiresAt).toLocaleTimeString("en-IN")}.</p>
-    <p>Approved consultation fee: {money(hold.consultationFeeMinor)}.
-     The patient due is calculated from the original contribution policy.
-     No amount has been collected here.</p>
+   {hold&&<div className="cg14-subbox" style={{marginTop:"14px"}}>
+    <h4 style={{marginTop:0}}>Time reserved</h4>
+    <p>{selected?.startAt?new Date(selected.startAt).toLocaleString("en-IN"):"Selected consultation"} · Temporary hold expires{" "}
+     <strong>{new Date(hold.expiresAt).toLocaleTimeString("en-IN")}</strong>.</p>
+    <p className="muted">Approved consultation fee: <strong>{money(hold.consultationFeeMinor)}</strong>.
+     The patient due is calculated from the original contribution policy. No amount has been collected here.</p>
     {chargeAccess.view&&<ConsultationContribution
      key={hold.holdRef} holdRef={hold.holdRef} centerRef={centerRef}
-     canAccept={false}/>} 
-    <button type="button" disabled={busy||uncertain||Date.parse(hold.expiresAt)<=Date.now()}
-     onClick={()=>void confirm()}>Confirm this authorized appointment</button>
-    {!uncertain&&Date.parse(hold.expiresAt)<=Date.now()&&
-     <button type="button" disabled={busy} onClick={clear}>
-      Start a new verified booking after the hold expired</button>}
+     canAccept={false}/>}
+    <div className="toolbar" style={{gap:"8px",flexWrap:"wrap",marginTop:"10px"}}>
+     <button type="button" className="cg14-btn-green" disabled={busy||uncertain||Date.parse(hold.expiresAt)<=Date.now()}
+      onClick={()=>void confirm()}>Confirm this authorized appointment</button>
+     {!uncertain&&Date.parse(hold.expiresAt)<=Date.now()&&
+      <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={clear}>
+       Start a new verified booking after the hold expired</button>}
+    </div>
    </div>}
-   {uncertain&&<div role="alert" className="notice">
+   {uncertain&&<div role="alert" className="notice" style={{marginTop:"14px"}}>
     <p>The last action may already have succeeded. Do not create a different
      booking until you check this exact request.</p>
-    <button type="button" disabled={busy} onClick={()=>void checkOriginal()}>
-     Check original request</button>
-    {attemptKind==="HOLD"&&selected&&<button type="button" disabled={busy}
-     onClick={()=>void reserve(selected,true)}>Retry same hold request</button>}
-    {attemptKind==="CONFIRM"&&hold&&<button type="button" disabled={busy}
-     onClick={()=>void confirm(true)}>Retry same confirmation request</button>}
+    <div className="toolbar" style={{gap:"8px",flexWrap:"wrap"}}>
+     <button type="button" className="cg-hbtn-outline" disabled={busy} onClick={()=>void checkOriginal()}>
+      Check original request</button>
+     {attemptKind==="HOLD"&&selected&&<button type="button" className="cg14-btn-green" disabled={busy}
+      onClick={()=>void reserve(selected,true)}>Retry same hold request</button>}
+     {attemptKind==="CONFIRM"&&hold&&<button type="button" className="cg14-btn-green" disabled={busy}
+      onClick={()=>void confirm(true)}>Retry same confirmation request</button>}
+    </div>
    </div>}
   </>}
  </section>;
