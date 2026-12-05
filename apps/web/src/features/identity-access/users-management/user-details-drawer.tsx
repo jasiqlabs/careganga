@@ -293,7 +293,7 @@ export function UserDetailsDrawer({
                     <button
                       type="button"
                       role="menuitem"
-                      className={`cg-um-status-menu-item ${account.status === "DEACTIVATED" ? "selected" : ""}`}
+                      className="cg-um-status-menu-item"
                       onClick={() => {
                         setStatusDropdownOpen(false);
                         if (account.status !== "DEACTIVATED") onStatusChange(account, "DEACTIVATED");

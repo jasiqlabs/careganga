@@ -121,7 +121,7 @@ export async function CmsNgoChildRoute({section}:{section:string}){
  if(result.state!=="PUBLISHED"||result.page.kind!=="COMPLIANCE")
   return <UnavailablePage title="Foundation disclosure unavailable" description="The current approved information cannot be verified." linkHref="/ngo-information" linkLabel="NGO Information" />;
  if(!canShow(result.page,key))notFound();
- const {fact}=scope(result.page);
+ const {fact,docs}=scope(result.page);
  const docType=key==="annual-reports"?"ANNUAL_REPORT":"REGISTRATION";
  const matches=reports(result.page,docType);
  const annual:ApprovedAnnualReport[]=matches.map(item=>({

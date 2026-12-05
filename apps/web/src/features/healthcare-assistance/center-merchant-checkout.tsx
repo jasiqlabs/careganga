@@ -6,7 +6,9 @@ type Source={onlineAvailable?:boolean;reason?:string;status?:string;state?:strin
  refundedOrPartial?:boolean;message?:string;provider?:string};
 type Props={bookingRef:string;centerRef?:string;canInitiate?:boolean};
 type RzpOptions={key:string;order_id:string;amount:number;currency:"INR";
- name:string;description:string;handler:(proof:unknown)=>void;
+ name:string;description:string;image?:string;
+ prefill?:{name?:string;email?:string;contact?:string};
+ handler:(proof:unknown)=>void;
  modal:{ondismiss:()=>void};theme:{color:string}};
 declare global{interface Window{Razorpay?:new(options:RzpOptions)=>{open:()=>void}}}
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;

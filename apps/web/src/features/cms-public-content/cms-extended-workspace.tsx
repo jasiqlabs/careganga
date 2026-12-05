@@ -1383,7 +1383,6 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         draft.kind==="PARTNERS"?[{value:"FEATURE",label:"Verified corporate partner logo (optional)"}]:
         draft.kind==="IMPACT"?[{value:"IMPACT",label:"Impact group photo"}]:
         draft.kind==="GALLERY"?[{value:"GALLERY",label:"Gallery item"}]:
-        draft.kind==="COMPLIANCE"?[{value:"DOCUMENT",label:"Official proof scan or PDF"}]:
         draft.kind==="CONTACT"?[{value:"CONTACT",label:"Contact photo strip"}]:
         draft.kind==="HEALTHCARE"?[{value:"HERO",label:"Healthcare hero photograph"},{value:"FEATURE",label:"Healthcare category illustration"}]:
         [{value:"ARTICLE",label:"Article cover photo"}]
@@ -1397,8 +1396,7 @@ export function CmsExtendedWorkspace({canManage,canPublish,canViewNoticeSources,
         draft.kind==="HEALTHCARE"?items(draft.sections.find(v=>v.kind==="HEALTHCARE_CATEGORIES")?.fields.categories):
         draft.kind==="CONTACT"?[{title:"Original photo 1"},{title:"Original photo 2"},
           {title:"Original photo 3"}]:
-        draft.kind==="IMPACT"?draft.sections:draft.kind==="COMPLIANCE"?
-         items(draft.sections[0]?.fields.documents):items(draft.sections[0]?.fields.items))
+        draft.kind==="IMPACT"?draft.sections:items(draft.sections[0]?.fields.items))
         .map((value,i)=>({
          value:String(i),
          label:draft.kind==="PARTNERS"?str((value as Record<string,unknown>).title):draft.kind==="CONTACT"?"Original photo "+(i+1):draft.kind==="IMPACT"?str((value as Section).fields.group):str((value as Record<string,unknown>).title)||"Item "+(i+1)

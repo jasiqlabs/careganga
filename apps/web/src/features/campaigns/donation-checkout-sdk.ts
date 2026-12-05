@@ -23,8 +23,10 @@ export async function openDonationCheckout(order:DonationCheckoutOrder,prefill?:
   key:order.keyId,order_id:order.orderId,amount:Number(order.amountMinor),currency:"INR",
   name:"CareGanga Foundation",description:"Donation",image:"/careganga-mark.png",theme:{color:"#148c45"},
   ...(prefill?{prefill}:{}),
-  handler:async(v:Record<string,unknown>)=>{
+  handler:async(proof:unknown)=>{
    if(completed)return;completed=true;
+   const v:Record<string,unknown>={};
+   if(proof&&typeof proof==="object")Object.assign(v,proof);
    try{await fetch("/api/public/donations/verify-checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:v.razorpay_order_id,paymentId:v.razorpay_payment_id,signature:v.razorpay_signature}),cache:"no-store",signal:AbortSignal.timeout(20000)});}
    catch{/* Webhook or current backend status decides; never trust the callback alone. */}
    finally{window.location.assign(resultPath);}
