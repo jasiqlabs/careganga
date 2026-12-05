@@ -1185,7 +1185,7 @@ export function FoundationAdminNav({
         {/* Brand Header */}
         <div className="sidebar-brand">
           <div className="sidebar-brand-left">
-            <img alt="CareGanga Foundation" src="/careganga-mark.png" width="38" height="38" className="sidebar-logo-img" />
+            <img alt="CareGanga Foundation" src="/careganga-mark.webp" width="38" height="38" className="sidebar-logo-img" />
             <AnimatePresence initial={false}>
               {!isCollapsed && (
                 <motion.div

@@ -14,7 +14,7 @@ export const clientScreenshotHome = {
    tags:"MORE TREES, CLEANER AIR, HEALTHIER COMMUNITIES",
    visible:true,textOnly:false,headingFont:"SERIF" as const,headingWeight:"BOLD" as const,
    headingSize:"LARGE" as const,headingColor:"#FFE34A",subtitleColor:"#8CF442",
-   imageSrc:"/careganga-hero-community.jpg",
+   imageSrc:"/careganga-hero-community.webp",
    primaryLabel:"DONATE NOW",primaryPath:"/donate",secondaryLabel:"Explore Now",secondaryPath:"/our-work"
   },
   {
@@ -25,7 +25,7 @@ export const clientScreenshotHome = {
    tags:"ENVIRONMENT, COMMUNITY, HEALTHCARE",
    visible:true,textOnly:false,headingFont:"SANS" as const,headingWeight:"BOLD" as const,
    headingSize:"LARGE" as const,headingColor:"#FFE34A",subtitleColor:"#8CF442",
-   imageSrc:"/images/Flood-Relief-Operations.jpg",
+   imageSrc:"/images/Flood-Relief-Operations.webp",
    primaryLabel:"DONATE NOW",primaryPath:"/donate",secondaryLabel:"Explore Now",secondaryPath:"/healthcare"
   },
   {
@@ -36,7 +36,7 @@ export const clientScreenshotHome = {
    tags:"FREE EYE CHECK-UP, VISION CARE, CATARACT",
    visible:true,textOnly:false,headingFont:"SERIF" as const,headingWeight:"BOLD" as const,
    headingSize:"LARGE" as const,headingColor:"#FFE34A",subtitleColor:"#8CF442",
-   imageSrc:"/images/1000057991_1793530120627.jpg",
+   imageSrc:"/images/1000057991_1793530120627.webp",
    primaryLabel:"DONATE NOW",primaryPath:"/donate",secondaryLabel:"Learn More",secondaryPath:"/healthcare"
   },
   {
@@ -47,7 +47,7 @@ export const clientScreenshotHome = {
    tags:"BE A HERO, DONATE BLOOD, SUPPORT LIFE",
    visible:true,textOnly:false,headingFont:"SERIF" as const,headingWeight:"BOLD" as const,
    headingSize:"LARGE" as const,headingColor:"#FFE34A",subtitleColor:"#8CF442",
-   imageSrc:"/images/1000057997_1793530117602.jpg",
+   imageSrc:"/images/1000057997_1793530117602.webp",
    primaryLabel:"DONATE NOW",primaryPath:"/donate",secondaryLabel:"Join Now",secondaryPath:"/volunteer"
   }
  ],

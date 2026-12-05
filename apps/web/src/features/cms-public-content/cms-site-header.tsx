@@ -41,7 +41,7 @@ export function CmsSiteHeader({
  initialPatientUser=null,
  brandTitle="CareGanga",
  brandSub="FOUNDATION",
- logoSrc="/logo.png",
+ logoSrc="/logo.webp",
  loginPath="/admin/login",
  donatePath="/donate"
 }:{

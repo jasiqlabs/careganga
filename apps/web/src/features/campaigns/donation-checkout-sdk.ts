@@ -21,7 +21,7 @@ export async function openDonationCheckout(order:DonationCheckoutOrder,prefill?:
  const resultPath="/donate/success?ref="+encodeURIComponent(order.orderId);
  const checkout=new window.Razorpay({
   key:order.keyId,order_id:order.orderId,amount:Number(order.amountMinor),currency:"INR",
-  name:"CareGanga Foundation",description:"Donation",image:"/careganga-mark.png",theme:{color:"#148c45"},
+  name:"CareGanga Foundation",description:"Donation",image:"/careganga-mark.webp",theme:{color:"#148c45"},
   ...(prefill?{prefill}:{}),
   handler:async(proof:unknown)=>{
    if(completed)return;completed=true;

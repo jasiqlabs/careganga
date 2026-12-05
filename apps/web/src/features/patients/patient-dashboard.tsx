@@ -159,7 +159,7 @@ function PrintableSlipCard({
         <div className={styles.slipBrand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/careganga-mark.png"
+            src="/careganga-mark.webp"
             alt="CareGanga Foundation"
             className={styles.slipLogo}
           />
@@ -250,7 +250,7 @@ function PrintableSlipCard({
             <div className={styles.slipAvatar}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/images/health-network-clinic.jpg"
+                src="/images/health-network-clinic.webp"
                 alt={booking.centerName}
                 style={{ width: "100%", height: "100%", objectFit: "cover" }}
               />

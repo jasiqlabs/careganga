@@ -173,7 +173,7 @@ export function CmsProjectExplorer({
       <div style={{ background: "#FAF7EE", minHeight: "100vh", paddingBottom: 64 }}>
         <section style={{ position: "relative", width: "100%", height: "clamp(240px,34vw,390px)", overflow: "hidden", background: "#0F2942" }}>
           <img
-            src="/images/upcoming-projects-hero.jpg"
+            src="/images/upcoming-projects-hero.webp"
             alt="CareGanga Upcoming Projects"
             style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center", display: "block" }}
           />

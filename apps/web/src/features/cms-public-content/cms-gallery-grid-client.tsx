@@ -96,7 +96,7 @@ export function CmsGalleryGridClient({fields,assets,mediaType="PHOTO"}:{
   </div>:<div className="cg-site-gallery-grid">{matches.map(({item,index,asset})=>
    <article className="cg-site-gallery-card" key={index}>
     {mediaType==="PHOTO"?<img src={asset!.src} alt={asset!.altText}
-     className="cg-site-gallery-photo" loading="lazy"/>:
+     className="cg-site-gallery-photo" loading="lazy" decoding="async"/>:
      mediaType==="VIDEO"?<video src={asset!.src} controls preload="none"
       playsInline aria-label={asset!.altText}/>:
      <a href={asset!.src} download className="cg-site-action">

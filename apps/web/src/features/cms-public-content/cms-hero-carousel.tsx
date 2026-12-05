@@ -34,6 +34,18 @@ export function CmsHeroCarousel({slides,navigation}:{slides:Slide[];navigation?:
   return ()=>clearInterval(timer);
  },[slides.length,isPaused,active]);
 
+ useEffect(()=>{
+  if(slides.length<=1)return;
+  const nextSlide=slides[(active+1)%slides.length];
+  const nextSrc=nextSlide?.hero?.src??nextSlide?.mobile?.src;
+  if(!nextSrc)return;
+  const timer=window.setTimeout(()=>{
+   const img=new window.Image();
+   img.src=nextSrc;
+  },1200);
+  return ()=>window.clearTimeout(timer);
+ },[active,slides]);
+
  if(slides.length===0)return null;
  const index=Math.min(active,slides.length-1);
  const slide=slides[index];
@@ -46,7 +58,10 @@ export function CmsHeroCarousel({slides,navigation}:{slides:Slide[];navigation?:
   {(slide.hero||slide.mobile)&&<picture className="cg-site-hero-media" key={"hero-media-"+index}>
    {slide.mobile&&<source media="(max-width: 48rem)" srcSet={slide.mobile.src}/>}
    <img src={(slide.hero||slide.mobile)!.src}
-    alt={(slide.hero||slide.mobile)!.altText} loading={index===0?"eager":"lazy"}/>
+    alt={(slide.hero||slide.mobile)!.altText}
+    loading="eager"
+    decoding={index===0?"sync":"async"}
+    fetchPriority={index===0?"high":"auto"}/>
   </picture>}
   <div className="cg-site-hero-gradient" aria-hidden="true"/>
   <div className="cg-site-hero-content" key={"hero-content-"+index} aria-live="polite">

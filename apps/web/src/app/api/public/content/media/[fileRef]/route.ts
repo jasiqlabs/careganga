@@ -43,14 +43,13 @@ export async function GET(request:NextRequest,context:Context){
   if(partial&&(!range||type!=="video/mp4"||
     !/^bytes \d+-\d+\/\d+$/.test(contentRange)))
    return new NextResponse(null,{status:503,headers:NO_STORE});
-  const bytes=await response.arrayBuffer();
-  if(bytes.byteLength===0||bytes.byteLength>cap(type)||
-    declared!==bytes.byteLength)
-   return new NextResponse(null,{status:503,headers:NO_STORE});
+  if(!response.body)return new NextResponse(null,{status:503,headers:NO_STORE});
   const forceDownload=request.nextUrl.searchParams.get("download")==="1";
-  return new NextResponse(bytes,{status:partial?206:200,headers:{
-   ...NO_STORE,
-   "Content-Type":type,"Content-Length":String(bytes.byteLength),
+  const cacheHeader=forceDownload?"no-store":"public, max-age=300, stale-while-revalidate=3600";
+  return new NextResponse(response.body,{status:partial?206:200,headers:{
+   "Cache-Control":cacheHeader,
+   "X-Content-Type-Options":"nosniff",
+   "Content-Type":type,"Content-Length":String(declared),
    ...(type==="video/mp4"?{"Accept-Ranges":"bytes"}:{}),
    ...(partial?{"Content-Range":contentRange}:{}),
    "Content-Disposition":forceDownload?"attachment":"inline",

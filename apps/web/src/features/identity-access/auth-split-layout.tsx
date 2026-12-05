@@ -223,7 +223,7 @@ export function AuthSplitLayout({
                   className="cg-auth-brand-logo-img"
                   onError={e => {
                     // Safe fallback if mark image is missing
-                    (e.currentTarget as HTMLImageElement).src = "/careganga-brand-header.png";
+                    (e.currentTarget as HTMLImageElement).src = "/careganga-brand-header.webp";
                   }}
                 />
               </div>
@@ -274,7 +274,7 @@ export function AuthSplitLayout({
                   height={140}
                   className="cg-auth-wheel-img"
                   onError={e => {
-                    (e.currentTarget as HTMLImageElement).src = "/careganga-initiative-wheel.jpg";
+                    (e.currentTarget as HTMLImageElement).src = "/careganga-initiative-wheel.webp";
                   }}
                 />
               </motion.div>

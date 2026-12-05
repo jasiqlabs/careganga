@@ -375,7 +375,7 @@ export function CmsHealthcareView({
 
               <div className="cg-hc-hero-left-media">
                 <img
-                  src="/images/healthcare-hero-doctor-patient.jpg"
+                  src="/images/healthcare-hero-doctor-patient.webp"
                   alt="CareGanga doctor speaking with an elderly patient"
                 />
               </div>

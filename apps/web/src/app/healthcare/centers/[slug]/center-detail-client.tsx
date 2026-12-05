@@ -240,7 +240,7 @@ export function CenterDetailClient({
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src="/images/health-network-clinic.jpg"
+              src="/images/health-network-clinic.webp"
               alt={center.centerName}
               className={styles.heroPhotoImg}
             />
