@@ -32,7 +32,7 @@ export default async function BeneficiariesPage({initialRef}:{initialRef?:string
     canViewBranches={actions.includes("foundation.branches.view")}
     canViewFoundation={actions.includes("foundation.profile.view")}/>
    <main className="workspace cg-ops-workspace">
-    <BeneficiariesWorkspace key={initialRef??"list"} initialRef={initialRef} canManage={actions.includes("beneficiaries.manage")}
+    <BeneficiariesWorkspace key={initialRef??"list"} initialRef={initialRef} actorDisplayName={actor.displayName} actorRoleName={actor.roleName} canManage={actions.includes("beneficiaries.manage")}
      canLinkProjects={actions.includes("beneficiaries.projects.manage")&&actions.includes("projects.view")}
      canManageLifecycle={actions.includes("beneficiaries.lifecycle.manage")}
      canRevoke={actions.includes("beneficiaries.consent.revoke")}

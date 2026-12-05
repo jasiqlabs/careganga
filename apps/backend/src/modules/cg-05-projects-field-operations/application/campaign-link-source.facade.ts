@@ -12,13 +12,16 @@ export class CampaignLinkSourceFacade{
  constructor(private readonly branches:BranchSourceFacade,
   private readonly identity:FoundationStructureIdentityFacade){}
  /** Current CG05 owner project filter guard; a CG06 list filter never makes
-  * project membership enumerable to a staff user without projects.view. */
+  * project membership enumerable to a staff user without projects.view.
+  * Preserves read-only visibility across all permitted project lifecycle statuses
+  * (e.g. PLANNED/Upcoming zero links or COMPLETED/ON_HOLD historical links) while
+  * keeping new link creation restricted to ACTIVE projects in requireCurrent(). */
  async requireCurrentProjectForFilter(tx:PoolClient,a:Actor,projectRef:string){
   await this.identity.assertCurrent(tx,a,"projects.view");
-  const source=(await tx.query<{branch_ref:string|null;status:string}>(
-   "SELECT branch_ref,status FROM project WHERE root_realm_id=$1 AND id=$2 FOR SHARE",
+  const source=(await tx.query<{branch_ref:string|null}>(
+   "SELECT branch_ref FROM project WHERE root_realm_id=$1 AND id=$2 FOR SHARE",
    [a.realmId,projectRef])).rows[0];
-  if(!source||source.status!=="ACTIVE")
+  if(!source)
    throw new ForbiddenException("Choose a current permitted Foundation project");
   await this.branches.projectBranch(tx,a,source.branch_ref);
  }

@@ -1,92 +1,1076 @@
 "use client";
-import {useRouter} from "next/navigation";
-import {ClassificationSelect} from "./classification-select";
 
-import {useEffect,useRef,useState,type CSSProperties,type FormEvent} from "react";
-import {ProjectInternalReviewPanel} from "./project-internal-review-panel";
-import {ProjectEligibilityPanel} from "./project-eligibility-panel";
-import {ProjectCoverPanel} from "./project-cover-panel";
-import {ProjectRosterPanel} from "./project-roster-panel";
-import {ProjectCommentsPanel} from "./project-comments-panel";
-import {ProjectRelatedRecords} from "./project-related-records";
-import type {CG05Project as Project,CG05ProjectDetail as Detail,CG05ProjectList as List,CG05ProjectOptions as Options,CG05Option as Option,CG05ProjectDraft as BaseDraft,CG05ProjectFinance as Finance} from "@careganga/api-contracts";
-const statuses=["DRAFT","PLANNED","ACTIVE","ON_HOLD","COMPLETED","CANCELLED"],priorities=["LOW","NORMAL","HIGH","URGENT"];
-const transitions:Record<string,string[]>={DRAFT:["PLANNED","ACTIVE","CANCELLED"],PLANNED:["DRAFT","ACTIVE","CANCELLED"],ACTIVE:["ON_HOLD","COMPLETED","CANCELLED"],ON_HOLD:["ACTIVE","COMPLETED","CANCELLED"]};
-const nice=(v:string)=>v==="NORMAL"?"Medium":v==="PLANNED"?"Upcoming":v.toLowerCase().replaceAll("_"," ").replace(/^./,x=>x.toUpperCase());
-const money=(v:string|null)=>v===null?"Not set":"₹"+(Number(v)/100).toLocaleString("en-IN",{maximumFractionDigits:2});
-type Draft=BaseDraft & {departmentRef:string;blockRef:string;objectives:string;expectedOutcomes:string;latitude:string;longitude:string};
-const empty=():Draft=>({departmentRef:"",blockRef:"",objectives:"",expectedOutcomes:"",latitude:"",longitude:"",code:"",title:"",category:"",summary:"",description:"",priority:"NORMAL",ownerRef:"",branchRef:"",stateRef:"",districtRef:"",location:"",fundingSource:"",plannedStart:"",plannedEnd:"",plannedBudget:"",status:"DRAFT"});
-const filters=()=>({q:"",category:"",status:"ALL",priority:"ALL",fundingSource:"",stateRef:"",districtRef:"",ownerRef:"",from:"",to:""});
-const cards=[["Total Projects","total","#2563eb"],["Active Projects","active","#16a34a"],["On Hold Projects","hold","#d97706"],["Completed Projects","completed","#6d28d9"],["Cancelled Projects","cancelled","#dc2626"]] as const;
-const panel:CSSProperties={background:"var(--cg-surface,#fff)",border:"1px solid var(--cg-border)",borderRadius:12,padding:16,minWidth:0};
-const field:CSSProperties={display:"grid",gap:5,fontSize:13,fontWeight:500};
-const input:CSSProperties={padding:"10px 12px",border:"1px solid var(--cg-border)",borderRadius:8,width:"100%",minWidth:0,font:"inherit"};
-const primary:CSSProperties={background:"var(--cg-accent)",color:"#fff",border:0,padding:"10px 16px",borderRadius:8,fontWeight:600,cursor:"pointer"};
-const secondary:CSSProperties={background:"var(--cg-surface,#fff)",border:"1px solid var(--cg-border)",padding:"9px 12px",borderRadius:8,cursor:"pointer"};
-type Command={path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
-async function api<T>(path="",body?:Record<string,unknown>,method="POST"):Promise<T>{const r=await fetch("/api/projects"+path,{cache:"no-store",...(body?{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});const v=await r.json().catch(()=>null);if(!r.ok||!v)throw Object.assign(Error(v?.message??"Projects unavailable."),{status:r.status||503});return v as T;}
-const opts=(values:string[])=>values.map(value=>({value,label:nice(value)}));
-const fromProject=(p:Project):Draft=>({...empty(),code:p.code,title:p.title,category:p.category,summary:p.summary,description:p.description,priority:p.priority,ownerRef:p.ownerRef,branchRef:p.branchRef??"",stateRef:p.stateRef??"",districtRef:p.districtRef??"",departmentRef:p.departmentRef??"",blockRef:p.blockRef??"",objectives:p.objectives??"",expectedOutcomes:p.expectedOutcomes??"",latitude:p.latitude==null?"":String(p.latitude),longitude:p.longitude==null?"":String(p.longitude),location:p.location,fundingSource:p.fundingSource,plannedStart:p.plannedStart??"",plannedEnd:p.plannedEnd??"",plannedBudget:p.plannedBudgetMinor===null?"":(Number(p.plannedBudgetMinor)/100).toFixed(2),status:p.status});
-function FinanceSummary({value,detailed=false}:{value:Finance|undefined;detailed?:boolean}){if(!value||value.status==="UNAVAILABLE")return <p>Verified finance unavailable.</p>;if(value.status==="RESTRICTED")return <p>Finance access restricted.</p>;if(value.status==="NOT_LINKED")return <p>No finance budget linked. <a href="/admin/finance/budgets">Link in Finance Budgets</a></p>;if(!value.approved)return <p>Finance budget linked; approval pending or unavailable.</p>;return <div><p>Approved ceiling: {money(value.ceilingMinor)}</p><p>Allocated: {money(value.allocatedMinor)}</p><p>Utilised: {money(value.utilizedMinor)}</p><small>Actual CG-09 budget records, not payment totals.</small>{detailed&&!!value.budgets?.length&&<div style={{marginTop:10}}><strong>Linked Budgets ({value.budgets.length})</strong><ul style={{margin:"4px 0 0",paddingLeft:18}}>{value.budgets.map(b=><li key={b.ref}>{b.category} · {money(b.ceilingMinor)} · {nice(b.status)} ({b.periodStart} – {b.periodEnd})</li>)}</ul></div>}{detailed&&(value.vouchers===null?<p style={{marginTop:8}}><small>Financial voucher transactions require voucher view permission.</small></p>:value.vouchers&&value.vouchers.length>0?<div style={{marginTop:10}}><strong>Financial Transactions ({value.vouchers.length})</strong><ul style={{margin:"4px 0 0",paddingLeft:18}}>{value.vouchers.map(v=><li key={v.ref}>{v.voucherNumber} · {nice(v.voucherType)} · {money(v.amountMinor)} · {nice(v.status)} ({v.postingDate}) — {v.payeeName}</li>)}</ul></div>:detailed&&<p style={{marginTop:8}}><small>No expense vouchers linked yet.</small></p>)}{detailed&&<div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:8}}><a href="/admin/finance/budgets">Open Budgets</a><a href="/admin/finance/vouchers">Open Vouchers</a></div>}</div>;}
-export function ProjectsWorkspace({initialRef,canManage,canExport,canReadCover,canUploadCover,relatedActions=[]}:{initialRef?:string;canManage:boolean;canExport:boolean;canReadCover:boolean;canUploadCover:boolean;relatedActions?:string[]}){
- const [data,setData]=useState<List|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[qrLookup,setQrLookup]=useState(""),[reportBusy,setReportBusy]=useState(false),[loading,setLoading]=useState(true),[f,setF]=useState(filters),[applied,setApplied]=useState(filters),[offset,setOffset]=useState(0),[epoch,setEpoch]=useState(0),[mine,setMine]=useState(false);
- const [showFilters,setShowFilters]=useState(true);
- const [relatedSelection,setRelatedSelection]=useState<{kind:"Tasks"|"Field Visits"|"Activities"|"Beneficiaries";sequence:number}|null>(null);
- const [headerCover,setHeaderCover]=useState<{ref:string;version:number;fileRef:string}|null>(null),[failedCover,setFailedCover]=useState("");
- const [states,setStates]=useState<Option[]>([]),[districts,setDistricts]=useState<Option[]>([]),[detail,setDetail]=useState<Detail|null>(null),[detailBusy,setDetailBusy]=useState(false);
- const [mode,setMode]=useState<"create"|"edit"|"status"|"move"|null>(null),[draft,setDraft]=useState(empty),[options,setOptions]=useState<Options|null>(null),[optsBusy,setOptsBusy]=useState(false),[ownerSearch,setOwnerSearch]=useState(""),[reason,setReason]=useState(""),[nextStatus,setNextStatus]=useState(""),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[formError,setFormError]=useState("");
- const [draftCover,setDraftCover]=useState<File|null>(null),[coverPreview,setCoverPreview]=useState(""),[pendingCover,setPendingCover]=useState<{ref:string;version:number;file:File}|null>(null);
- useEffect(()=>{if(!draftCover){setCoverPreview("");return;}const u=URL.createObjectURL(draftCover);setCoverPreview(u);return()=>URL.revokeObjectURL(u);},[draftCover]);
- const running=useRef(false),command=useRef<Command|null>(null),seq=useRef(0),detailSeq=useRef(0);
- const locked=busy||uncertain;
- const drawer=useRef<HTMLElement|null>(null),returnFocus=useRef<HTMLElement|null>(null);
- useEffect(()=>{if(!mode)return;const el=drawer.current;if(!el)return;returnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;const previous=returnFocus.current;el.focus();return()=>{if(previous?.isConnected)previous.focus();};},[mode]);
- useEffect(()=>{if(initialRef)return;const n=++seq.current;setLoading(true);setData(null);setError("");const p=new URLSearchParams({...applied,offset:String(offset)});void api<List>((mine?"/me":"")+"?"+p).then(v=>{if(n===seq.current)setData(v);}).catch(e=>{if(n===seq.current)setError(e.message);}).finally(()=>{if(n===seq.current)setLoading(false);});return()=>{seq.current++;};},[initialRef,applied,offset,epoch,mine]);
- useEffect(()=>{let live=true;void api<Option[]>("/geography").then(v=>{if(live)setStates(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
- useEffect(()=>{let live=true;setDistricts([]);if(f.stateRef)void api<Option[]>("/geography?"+new URLSearchParams({stateRef:f.stateRef})).then(v=>{if(live)setDistricts(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[f.stateRef]);
- useEffect(()=>{if(!mode||mode==="status")return;let live=true;setOptions(null);setOptsBusy(true);const p=new URLSearchParams({branchRef:draft.branchRef,stateRef:draft.stateRef,districtRef:draft.districtRef,q:ownerSearch});void api<Options>("/options?"+p).then(v=>{if(live)setOptions(v);}).catch(e=>{if(live)setFormError(e.message);}).finally(()=>{if(live)setOptsBusy(false);});return()=>{live=false;};},[mode,draft.branchRef,draft.stateRef,draft.districtRef,ownerSearch]);
- const filter=(k:keyof typeof f,v:string)=>setF(x=>({...x,[k]:v,...(k==="stateRef"?{districtRef:""}:{})}));
- const apply=(e?:FormEvent)=>{e?.preventDefault();setOffset(0);setApplied({...f});};
- const tab=(status:string)=>{setF(v=>({...v,status}));setApplied(v=>({...v,status}));setOffset(0);};
- const loadDetail=async(ref:string,qr=false)=>{setRelatedSelection(null);setHeaderCover(null);setFailedCover("");const n=++detailSeq.current;setDetail(null);setDetailBusy(true);setError("");try{const v=await api<Detail>(qr?"/qr?"+new URLSearchParams({token:ref}):"/"+ref);if(n===detailSeq.current){if(qr&&!initialRef){router.push("/admin/projects/"+v.ref);}else setDetail(v);}}catch(e){if(n===detailSeq.current)setError(e instanceof Error?e.message:"Project unavailable.");}finally{if(n===detailSeq.current)setDetailBusy(false);}};
- const closeDetail=()=>{if(initialRef){router.push("/admin/projects");return;}setPendingCover(null);detailSeq.current++;setDetail(null);setDetailBusy(false);};
- const begin=(m:"create"|"edit"|"status"|"move")=>{if(locked)return;setDraftCover(null);setFormError("");setNotice("");setReason("");setNextStatus("");setOwnerSearch("");command.current=null;setOptions(null);setDraft(m==="create"||!detail?empty():fromProject(detail));setMode(m);};
- const close=()=>{if(!locked){setDraftCover(null);setMode(null);command.current=null;setOptions(null);setFormError("");}};
- const change=(k:keyof Draft,v:string)=>{setDraft(x=>({...x,[k]:v,...(k==="stateRef"?{districtRef:"",blockRef:""}:k==="districtRef"?{blockRef:""}:k==="branchRef"?{ownerRef:"",departmentRef:""}:{})}));};
- const send=async(e?:FormEvent)=>{e?.preventDefault();if(running.current||!mode)return;if(!command.current){
-  const requestKey=crypto.randomUUID(),expectedVersion=detail?.version;
-  if(mode==="status"){if(!detail||!nextStatus||reason.trim().length<3)return;command.current={path:"/"+detail.ref+"/change-status",method:"POST",body:{requestKey,expectedVersion,status:nextStatus,reason}};}
-  else if(mode==="move"){if(!detail||!draft.ownerRef||draft.branchRef===(detail.branchRef??"")||reason.trim().length<3)return;command.current={path:"/"+detail.ref+"/branch-change",method:"POST",body:{requestKey,expectedVersion,branchRef:draft.branchRef||null,ownerRef:draft.ownerRef,reason}};}
-  else{if(!draft.ownerRef||(!draft.branchRef&&!options?.canManageFoundation))return;const {branchRef,status,...values}=draft;command.current={path:mode==="edit"&&detail?"/"+detail.ref:"",method:mode==="edit"?"PATCH":"POST",body:{...values,requestKey,...(mode==="edit"?{expectedVersion}:{branchRef:branchRef||null,status})}};}
- }
- const c=command.current;running.current=true;setBusy(true);setFormError("");try{const v=await api<{ref:string;version:number}>(c.path,c.body,c.method);command.current=null;setUncertain(false);setMode(null);setPendingCover(draftCover&&(mode==="create"||mode==="edit")?{ref:v.ref,version:v.version,file:draftCover}:null);setDraftCover(null);setNotice(draftCover?"Project saved. Verify the selected private cover in Project Details.":"Project saved successfully.");setEpoch(x=>x+1);if(initialRef)void loadDetail(v.ref);else if(draftCover&&(mode==="create"||mode==="edit"))void loadDetail(v.ref);else router.push("/admin/projects/"+v.ref);}catch(e){const status=(e as {status?:number}).status;setFormError(e instanceof Error?e.message:"Could not confirm the result.");if(!status||status>=500||status===408||status===429){setUncertain(true);}else{command.current=null;setUncertain(false);}}finally{running.current=false;setBusy(false);}};
- const exportRows=async()=>{if(running.current||!data)return;running.current=true;setError("");try{const v=await api<{csv:string;hasMore:boolean;rows:number}>("/export?"+new URLSearchParams({...applied,offset:"0"}));const u=URL.createObjectURL(new Blob([v.csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download="projects.csv";a.click();URL.revokeObjectURL(u);setNotice(v.rows+" projects exported"+(v.hasMore?" (limited to 500; refine filters).":"."));}catch(e){setError(e instanceof Error?e.message:"Export unavailable.");}finally{running.current=false;}};
- const select=(label:string,k:keyof typeof f,values:Option[],all=true)=><label style={field}>{label}<select style={input} value={f[k]} onChange={e=>filter(k,e.target.value)}>{all&&<option value={k==="status"||k==="priority"?"ALL":""}>All {label.toLowerCase()}</option>}{values.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;
- const textField=(label:string,k:keyof Draft,required=false,type="text",maxLength=160)=><label style={field}>{label}<input style={input} required={required} type={type} maxLength={maxLength} value={draft[k]} onChange={e=>change(k,e.target.value)}/></label>;
- const draftSelect=(label:string,k:keyof Draft,values:Option[],placeholder:string,required=false)=><label style={field}>{label}<select style={input} required={required} value={draft[k]} onChange={e=>change(k,e.target.value)}>{placeholder&&<option value="">{placeholder}</option>}{values.map(v=><option key={v.value} value={v.value}>{v.label}</option>)}</select></label>;
- const exportProjectReport=async(id:string,code:string)=>{if(reportBusy)return;setReportBusy(true);setError("");try{const v=await api<{csv:string;restricted:string[]}>("/"+id+"/report");const u=URL.createObjectURL(new Blob([v.csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=code.replace(/[^A-Za-z0-9._-]/g,"_")+"-report.csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setNotice(v.restricted.length?"Report generated; restricted sections were excluded.":"Project report generated.");}catch(e){setError(e instanceof Error?e.message:"Report unavailable.");}finally{setReportBusy(false);}};
- const canEdit=canManage&&detail?.canManage&&!["COMPLETED","CANCELLED"].includes(detail.status);
- const router=useRouter();
- useEffect(()=>{if(!initialRef)return;void loadDetail(initialRef);return()=>{detailSeq.current++;};},[initialRef]);
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import type {
+  CG05Option,
+  CG05Project,
+  CG05ProjectDetail,
+  CG05ProjectList,
+  CG05ProjectOptions,
+} from "@careganga/api-contracts";
+import "./projects.css";
+import { ProjectDetailView } from "./project-detail-view";
+import { ProjectFormDrawer } from "./project-form-drawer";
+import { ProjectStatusModal } from "./project-status-modal";
+import {
+  ProjectOverviewDonut,
+  ProjectsBudgetOverview,
+  ProjectsKpiGrid,
+  RecentActivitiesCard,
+  TopCategoriesCard,
+} from "./projects-analytics";
+import { ProjectsFilters } from "./projects-filters";
+import {
+  ProjectDetailSkeleton,
+  ProjectsAnalyticsSkeleton,
+  ProjectsKpisSkeleton,
+} from "./projects-skeletons";
+import { ProjectsTable } from "./projects-table";
+import { ProjectsToastContainer } from "./projects-toast";
+import {
+  emptyDraft,
+  emptyFilters,
+  fromProject,
+  niceLabel,
+  STATUS_TRANSITIONS,
+  type ProjectCommand,
+  type ProjectDraft,
+  type ProjectFilterState,
+  type ProjectFormMode,
+  type ProjectToastItem,
+  type StatusTransitionTarget,
+} from "./projects-types";
 
- return <div className="cg05-project-workspace" style={{display:"grid",gap:16}}>
- <style>{`.cg05-project-workspace{--project-violet:#5035ef;--project-muted:#64748b}.cg05-project-workspace h2,.cg05-project-workspace h3{margin:0 0 10px;font-size:15px}.cg05-project-workspace .cg05-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12}.cg05-project-workspace .cg05-kpi{display:flex;align-items:center;gap:12}.cg05-project-workspace .cg05-kpi-icon{width:38px;height:38px;display:grid;place-items:center;color:white;border-radius:50%;flex:none}.cg05-project-workspace .cg05-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(235px,1fr);gap:16;align-items:start}.cg05-project-workspace .cg05-left{display:grid;gap:16;min-width:0}.cg05-project-workspace .cg05-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12}.cg05-project-workspace .cg05-tabs{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.cg05-project-workspace .cg05-tab{background:none;border:0;border-bottom:2px solid transparent;padding:10px 9px;color:var(--cg-muted);cursor:pointer;font-size:12px}.cg05-project-workspace .cg05-tab[aria-pressed=true]{border-color:var(--project-violet);color:var(--project-violet);font-weight:600}.cg05-project-workspace table th{background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;letter-spacing:.025em}.cg05-project-workspace table td{padding:12px 8px;font-size:12px}.cg05-project-workspace .cg05-status{display:inline-block;padding:4px 9px;border-radius:6px;font-weight:600;white-space:nowrap}.cg05-project-workspace .cg05-drawer{position:fixed;right:0;top:0;bottom:0;width:min(100%,540px);box-sizing:border-box;background:var(--cg-surface,#fff);z-index:90;overflow:auto;box-shadow:-12px 0 45px #0002;padding:22px}.cg05-project-workspace .cg05-form{display:grid;grid-template-columns:1fr 1fr;gap:12}.cg05-project-workspace .cg05-drawer label{margin-bottom:8px}.cg05-project-workspace .cg05-detail-head{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12}.cg05-project-workspace .cg05-detail-body{display:grid;grid-template-columns:1fr 1fr;gap:12}.cg05-project-workspace .cg05-footer{position:sticky;bottom:0;background:var(--cg-surface,#fff);padding:12px 0;border-top:1px solid var(--cg-border);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.cg05-project-workspace .cg05-cover-upload{border:1px dashed var(--cg-border);padding:20px;border-radius:10px;text-align:center;background:var(--cg-surface,#fff)}@media(max-width:1100px){.cg05-project-workspace .cg05-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.cg05-project-workspace .cg05-grid{grid-template-columns:1fr}.cg05-project-workspace .cg05-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.cg05-project-workspace .cg05-kpis,.cg05-project-workspace .cg05-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.cg05-project-workspace .cg05-form,.cg05-project-workspace .cg05-detail-head,.cg05-project-workspace .cg05-detail-body{grid-template-columns:1fr}.cg05-project-workspace .cg05-drawer{padding:16px}.cg05-project-workspace .cg05-kpi{gap:6px}.cg05-project-workspace .cg05-kpi-icon{width:30px;height:30px}}`}</style>
- {error&&<p role="alert">{error} <button style={secondary} onClick={()=>setEpoch(x=>x+1)}>Refresh</button></p>}{notice&&<p role="status">{notice}</p>}
- {!initialRef&&!detail&&!detailBusy&&<><div className="cg05-kpis">{cards.map(([label,key,color],i)=><div key={key} style={panel} className="cg05-kpi"><span aria-hidden="true" className="cg05-kpi-icon" style={{background:color}}>{["▣","✓","Ⅱ","✓","×"][i]}</span><div><small>{label}</small><div style={{fontSize:22,fontWeight:700}}>{data?data.counts[key]:"—"}</div></div></div>)}</div>
- <div className="cg05-grid"><div className="cg05-left"><section style={panel}><details className="cg-ops-qr"><summary>Open project from QR</summary><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><input aria-label="Scanned project QR reference" style={{...input,flex:1,minWidth:120}} placeholder="Paste scanned project QR reference" value={qrLookup} maxLength={36} onChange={e=>setQrLookup(e.target.value)}/><button style={secondary} disabled={detailBusy||!/^CGP-[A-F0-9]{32}$/i.test(qrLookup.trim())} onClick={()=>void loadDetail(qrLookup.trim(),true)}>Open Project</button></div></details><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><h2>Advanced Search &amp; Filters</h2><button type="button" style={secondary} aria-expanded={showFilters} onClick={()=>setShowFilters(v=>!v)}>{showFilters?"Hide Filters":"Show Filters"}</button></div>{showFilters&& <form onSubmit={apply} className="cg05-filters"><label style={field}>Search<input style={input} placeholder="Project, code, coordinator, location" value={f.q} onChange={e=>filter("q",e.target.value)}/></label><ClassificationSelect kind="projectCategory" label="Project Category" value={f.category} onChange={v=>filter("category",v)} filter existing={data?.categories.map(c=>c.label)}/>{select("Project Status","status",opts(statuses))}{select("Priority","priority",opts(priorities))}<ClassificationSelect kind="fundingSource" label="Funding Source" value={f.fundingSource} onChange={v=>filter("fundingSource",v)} filter />{select("State","stateRef",states)}{select("District","districtRef",districts)}{select("Project Director","ownerRef",data?.filterOptions?.owners??[])}<label style={field}>Start Date From<input type="date" style={input} value={f.from} onChange={e=>filter("from",e.target.value)}/></label><label style={field}>Start Date To<input type="date" style={input} value={f.to} onChange={e=>filter("to",e.target.value)}/></label><div className="cg-ops-filter-actions"><button type="button" style={secondary} onClick={()=>{setF(filters());setApplied(filters());setOffset(0);}}>Reset</button><button type="submit" style={{...primary,background:"#5035ef"}}>Apply Filters</button></div></form>}</section><section style={panel}>
- <div className="cg-ops-list-toolbar"><div className="cg05-tabs">{["ALL","DRAFT","PLANNED","ACTIVE","ON_HOLD","COMPLETED","CANCELLED"].map(v=><button key={v} className="cg05-tab" aria-pressed={applied.status===v} onClick={()=>tab(v)}>{v==="ALL"?"All Projects":nice(v)}{data&&applied.status==="ALL"&&v==="ALL"?" ("+data.counts.total+")":data&&applied.status==="ALL"&&v==="ACTIVE"?" ("+data.counts.active+")":data&&applied.status==="ALL"&&v==="ON_HOLD"?" ("+data.counts.hold+")":data&&applied.status==="ALL"&&v==="COMPLETED"?" ("+data.counts.completed+")":data&&applied.status==="ALL"&&v==="CANCELLED"?" ("+data.counts.cancelled+")":""}</button>)}<button style={mine?primary:secondary} aria-pressed={mine} onClick={()=>{setMine(x=>!x);setOffset(0);}}>My Projects</button></div><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{canExport&&<button style={secondary} disabled={loading||!data||mine} onClick={()=>void exportRows()}>Export</button>}{canManage&&<button style={{...primary,background:"#5035ef"}} onClick={()=>begin("create")}>+ Add New Project</button>}</div></div>
- {loading?<p role="status">Loading projects…</p>:!data?<p>Project results could not be confirmed.</p>:!data.items.length?<p className="cg05-reference-empty">No projects match your permitted scope and filters.</p>:<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",minWidth:760,textAlign:"left"}}><thead><tr>{["Project Code","Project Name","Category","Location","Start Date","End Date","Budget (₹)","Progress","Status","Project Director","Actions"].map(x=><th style={{padding:10,borderBottom:"1px solid var(--cg-border)"}} key={x}>{x}</th>)}</tr></thead><tbody>{data.items.map(p=><tr key={p.ref} style={{borderBottom:"1px solid var(--cg-border)"}}><td style={{padding:10}}><a className="cg-record-view-link" href={"/admin/projects/"+p.ref}>{p.code}</a></td><td><strong>{p.title}</strong><small> {nice(p.priority)} priority</small></td><td>{p.category}</td><td>{p.location||p.district||p.branch||"Foundation"}</td><td>{p.plannedStart??"—"}</td><td>{p.plannedEnd??"—"}</td><td>{money(p.plannedBudgetMinor)}</td><td>{p.progressPercent!=null?<><strong>{p.progressPercent}%</strong><progress aria-label="Measured task progress" max={100} value={p.progressPercent}/></>:<small>Not measured</small>}</td><td><span className="cg05-status" style={{color:p.status==="ACTIVE"?"#047857":p.status==="CANCELLED"?"#b91c1c":p.status==="ON_HOLD"?"#92400e":"#4338ca",background:p.status==="ACTIVE"?"#ecfdf5":p.status==="CANCELLED"?"#fef2f2":p.status==="ON_HOLD"?"#fffbeb":"#eef2ff"}}>{nice(p.status)}</span></td><td>{p.owner}</td><td><a className="cg-record-view-link" href={"/admin/projects/"+p.ref}>View Details</a></td></tr>)}</tbody></table></div>}
- <div style={{display:"flex",gap:8,marginTop:12}}><button style={secondary} disabled={loading||!offset} onClick={()=>setOffset(x=>Math.max(0,x-25))}>Previous</button><button style={secondary} disabled={loading||!data?.hasMore} onClick={()=>setOffset(x=>x+25)}>Next</button>{data&&<small style={{marginLeft:"auto",alignSelf:"center"}}>{data.items.length?`Showing ${offset+1}–${offset+data.items.length}`:"No entries"}</small>}</div></section></div>
- <aside style={{display:"grid",gap:12,alignContent:"start"}}><section style={panel}><h3>Project Overview</h3>{data&&data.counts.total>0?<><div role="img" aria-label="Project status distribution" style={{width:126,height:126,borderRadius:"50%",margin:"12px auto",background:"conic-gradient(#16a34a 0 "+(data.counts.active/data.counts.total*100)+"%, #d97706 0 "+((data.counts.active+data.counts.hold)/data.counts.total*100)+"%, #0891b2 0 "+((data.counts.active+data.counts.hold+data.counts.completed)/data.counts.total*100)+"%, #dc2626 0 "+((data.counts.active+data.counts.hold+data.counts.completed+data.counts.cancelled)/data.counts.total*100)+"%, #94a3b8 0 100%)",display:"grid",placeItems:"center"}}><div style={{background:"var(--cg-surface,#fff)",width:84,height:84,borderRadius:"50%",display:"grid",placeItems:"center"}}>{data.counts.total}</div></div>{cards.slice(1).map(([label,key])=><p key={key}>{label}: <strong>{data.counts[key]}</strong></p>)}<p>Draft / Planned: {data.counts.planned}</p></>:<p>{loading?"Loading…":data?"No projects":"Unavailable"}</p>}</section><section style={panel}><h3>Budget Overview</h3><p>Planned estimate: <strong>{data?money(data.counts.plannedBudgetMinor):"—"}</strong></p><small>Planning estimate only.</small><FinanceSummary value={data?.finance}/></section><section style={panel}><h3>Top Project Categories</h3>{data?.categories.map(c=><p key={c.label}>{c.label} · {c.count}</p>)}{data&&!data.categories.length&&<p>No categories yet.</p>}</section><section style={panel}><h3>Recent Activities</h3>{data?.recent.map((r,i)=><div key={r.at+i} style={{marginBottom:8}}><strong>{r.title}</strong><div>{nice(r.action)} · {nice(r.status)}</div><small>{new Date(r.at).toLocaleString()}</small></div>)}{data&&!data.recent.length&&<p>No project activity yet.</p>}</section></aside></div></>}
- {!initialRef&&detailBusy&&<p role="status">Loading project details…</p>}{initialRef&&!detail&&<section className="cg-record-state"><h2>Project details</h2>{error?<><p role="alert">{error}</p><button type="button" className="cg-record-view-link" onClick={()=>void loadDetail(initialRef)}>Retry</button></>:<p role="status">Loading project details…</p>}<a className="cg-record-back" href="/admin/projects">← Back to list</a></section>}{detail&&<section className="cg05-project-detail" style={{display:"grid",gap:12}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><h1 className="cg05-detail-title">Project Details</h1><small>Dashboard / Projects / {detail.code}</small></div><div className="cg-record-actions">{!initialRef&&detail&&<a className="cg-record-view-link" href={"/admin/projects/"+detail.ref}>Open separate details page</a>}<button style={secondary} onClick={closeDetail}>← Back to Projects</button></div></div><div className="cg05-detail-head"><section style={panel} className="cg05-reference-project-identity"><div className="cg05-reference-project-mark">{canReadCover&&headerCover?.ref===detail.ref&&headerCover.version===detail.version&&failedCover!==headerCover.fileRef?<img src={"/api/project-covers/files/"+headerCover.fileRef} alt="Verified private project cover" onError={()=>setFailedCover(headerCover.fileRef)}/>:<svg aria-hidden="true" viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M16 3 29 10 16 17 3 10Z M3 16 16 23 29 16 M3 22 16 29 29 22"/></svg>}</div><div><span className="cg05-status" style={{color:detail.status==="ACTIVE"?"#047857":detail.status==="CANCELLED"?"#b91c1c":detail.status==="ON_HOLD"?"#92400e":"#4338ca",background:detail.status==="ACTIVE"?"#ecfdf5":detail.status==="CANCELLED"?"#fef2f2":detail.status==="ON_HOLD"?"#fffbeb":"#eef2ff"}}>{nice(detail.status)}</span><small style={{display:"block",marginTop:6}}>{detail.code}</small><h2>{detail.title}</h2><p>{detail.location||"Location not set"}</p><small>{detail.plannedStart??"—"} – {detail.plannedEnd??"—"}</small></div></section><section style={panel}><h3>Project Manager</h3><div className="cg05-reference-manager"><span aria-hidden="true">{detail.owner.split(/\s+/).filter(Boolean).slice(0,2).map(v=>v[0]?.toUpperCase()).join("")}</span><div><strong>{detail.owner}</strong><p>{detail.branch??"Foundation"}</p></div></div></section><section style={panel} className="cg05-project-qr"><h3>Project Code</h3><strong>{detail.code}</strong>{detail.qr&&<div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",marginTop:8}}><svg width={86} height={86} viewBox="0 0 37 37" role="img" aria-label="Project reference QR code" shapeRendering="crispEdges"><rect width={37} height={37} fill="#fff"/>{detail.qr.matrix.map((row,y)=>row.map((black,x)=>black?<rect key={x+":"+y} x={x+4} y={y+4} width={1} height={1} fill="#000"/>:null))}</svg><small>Scan and open in the authorized Projects workspace.</small></div>}{canExport&&<button style={secondary} disabled={reportBusy} onClick={()=>void exportProjectReport(detail.ref,detail.code)}>{reportBusy?"Generating…":"Generate Report"}</button>}</section></div><div className="cg05-reference-project-metrics">{[{label:"Total Planned Budget",value:money(detail.plannedBudgetMinor)},{label:"Approved Ceiling",value:detail.finance?.status==="LINKED"&&detail.finance.approved?money(detail.finance.ceilingMinor):"—"},{label:"Allocated Budget",value:detail.finance?.status==="LINKED"&&detail.finance.approved?money(detail.finance.allocatedMinor):"—"},{label:"Utilised Budget",value:detail.finance?.status==="LINKED"&&detail.finance.approved?money(detail.finance.utilizedMinor):"—"},{label:"Task Progress",value:detail.progressPercent!=null?detail.progressPercent+"%":"Not measured"}].map((m,i)=><section style={panel} key={m.label} className="cg05-reference-project-metric"><span aria-hidden="true" className="cg05-reference-kpi-icon" style={{background:["#5143a4","#059669","#d97706","#1266c9","#169c75"][i]}}>{["₹","↓","▤","↑","✓"][i]}</span><div><small>{m.label}</small><strong>{m.value}</strong></div></section>)}</div><nav aria-label="Project sections" className="cg05-tabs cg05-detail-tabs" style={panel}><a href="#cg05-information">Overview</a>{relatedActions.includes("projects.tasks.view")&&<><a href="#cg05-team">Team &amp; Roles</a><a href="#cg05-volunteers">Volunteers</a></>}<a href="#cg05-finance">Budget &amp; Finance</a><a href="#cg05-project-cover">Documents</a><a href="#cg05-internal-review">Approvals</a>{([{kind:"Beneficiaries",permission:"beneficiaries.view"},{kind:"Field Visits",permission:"projects.visits.view"},{kind:"Tasks",permission:"projects.tasks.view"},{kind:"Activities",permission:"projects.activities.view"}] as const).filter(x=>relatedActions.includes(x.permission)).map(x=><a key={x.kind} href="#cg05-related" onClick={()=>setRelatedSelection(prev=>({kind:x.kind,sequence:(prev?.sequence??0)+1}))}>{x.kind}</a>)}<a href="#cg05-activity">Activity Log</a></nav><div className="cg05-reference-overview"><section id="cg05-information" style={panel}><div className="cg05-reference-heading"><h3>Project Information</h3>{canEdit&&<button type="button" style={secondary} onClick={()=>begin("edit")}>Edit</button>}</div><dl className="cg05-project-facts">{[["Project Code",detail.code],["Project Name",detail.title],["Category",detail.category||"—"],["Priority",nice(detail.priority)],["Task progress",detail.progressPercent!=null?detail.progressPercent+"%":"Not measured"],["Start Date",detail.plannedStart??"—"],["End Date",detail.plannedEnd??"—"],["Location",detail.location||"Not set"],["Geographic position",[detail.state,detail.district,detail.block].filter(Boolean).join(" / ")||"—"],["Funding Source",detail.fundingSource||"Not set"],["Department / Committee",detail.department??"General"],["Project Manager",detail.owner]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><h4>Project Description</h4><p>{detail.summary||"No summary provided."}</p><p style={{whiteSpace:"pre-wrap"}}>{detail.description||"No description provided."}</p></section><section style={panel}><div className="cg05-reference-heading"><h3>Objectives &amp; Outcomes</h3>{canEdit&&<button type="button" style={secondary} onClick={()=>begin("edit")}>Edit</button>}</div><strong>Objectives</strong><p style={{whiteSpace:"pre-wrap"}}>{detail.objectives||"No objectives added yet."}</p><strong>Expected Outcomes</strong><p style={{whiteSpace:"pre-wrap"}}>{detail.expectedOutcomes||"No expected outcomes added yet."}</p></section><section style={panel}><div className="cg05-reference-heading"><h3>Location Map</h3>{canEdit&&<button type="button" style={secondary} onClick={()=>begin("edit")}>Set Location</button>}</div>{detail.latitude!=null&&detail.longitude!=null?<div><p>Manually entered: {detail.latitude}, {detail.longitude}</p><iframe title="Project location map" loading="lazy" style={{width:"100%",height:220,border:"1px solid var(--cg-border)",borderRadius:8,marginBottom:8}} src={`https://www.openstreetmap.org/export/embed.html?bbox=${detail.longitude-0.015}%2C${detail.latitude-0.015}%2C${detail.longitude+0.015}%2C${detail.latitude+0.015}&layer=mapnik&marker=${detail.latitude}%2C${detail.longitude}`}/><a target="_blank" rel="noopener noreferrer" href={"https://www.openstreetmap.org/?mlat="+detail.latitude+"&mlon="+detail.longitude+"#map=15/"+detail.latitude+"/"+detail.longitude}>Open map (external)</a></div>:<div className="cg05-reference-map-empty">Add the project’s coordinates to show it on the map.</div>}</section></div><div className={relatedActions.includes("projects.tasks.view")?"cg05-reference-roster-actions":"cg05-reference-roster-actions single"}>{relatedActions.includes("projects.tasks.view")&&<div id="cg05-roster" style={{minWidth:0}}><ProjectRosterPanel key={detail.ref+":"+detail.version} projectRef={detail.ref} canEdit={!!canEdit&&relatedActions.includes("projects.tasks.manage")}/></div>}<section style={panel} className="cg05-quick-card" aria-label="Quick Actions"><h3>Quick Actions</h3><div className="cg05-reference-project-quick">{relatedActions.includes("projects.tasks.view")&&<a className="cg05-tab" href="/admin/tasks">Tasks &amp; Assignments</a>}{relatedActions.includes("projects.visits.view")&&<a className="cg05-tab" href="/admin/field-visits">Field Visits</a>}{canExport&&<button type="button" style={secondary} disabled={reportBusy} onClick={()=>void exportProjectReport(detail.ref,detail.code)}>{reportBusy?"Generating…":"Export Report CSV"}</button>}{detail.qr&&<button type="button" style={secondary} onClick={()=>{void navigator.clipboard?.writeText(detail.qr!.token).then(()=>setNotice("Project QR reference copied."),()=>setNotice("Project QR: "+detail.qr!.token));}}>Copy QR Reference</button>}<a className="cg05-tab" href="#cg05-project-cover">Documents &amp; Media</a><a className="cg05-tab cg05-quick-approval" href="#cg05-internal-review">Approval Workflow</a>{canManage&&detail.canManage&&<a className="cg05-tab cg05-quick-comment" href="#cg05-comments">Add Comment</a>}{canEdit&&relatedActions.includes("projects.tasks.manage")&&<a className="cg05-tab" href="#cg05-roster-assign">Assign / Reassign</a>}</div></section></div><div className="cg05-reference-lower"><section id="cg05-finance" style={panel}><h3>Budget &amp; Financial Report</h3><FinanceSummary value={detail.finance} detailed/></section><section id="cg05-project-cover" style={panel}><h3>Documents &amp; Media</h3>{canReadCover&&<><ProjectCoverPanel onProjectCover={setHeaderCover} key={detail.ref+":"+detail.version} projectRef={detail.ref} version={detail.version} canUpload={!!canEdit&&canUploadCover} initialFile={pendingCover?.ref===detail.ref&&pendingCover.version===detail.version?pendingCover.file:undefined}/><ProjectCoverPanel key={"docs:"+detail.ref+":"+detail.version} projectRef={detail.ref} version={detail.version} canUpload={!!canEdit&&canUploadCover} mediaKind="documents"/></>}<ProjectEligibilityPanel key={"eligibility:"+detail.ref+":"+detail.version} project={detail} canManage={!!canEdit} canReadCover={canReadCover}/></section><div style={{minWidth:0}}><ProjectInternalReviewPanel key={"review:"+detail.ref+":"+detail.version} project={detail}/></div></div>{canManage&&detail.canManage&&<ProjectCommentsPanel key={detail.ref} projectRef={detail.ref}/>}<ProjectRelatedRecords key={detail.ref+":"+detail.version} projectRef={detail.ref} actions={relatedActions} requested={relatedSelection}/><section id="cg05-activity" style={panel}><h3>Activity Log</h3>{detail.history.map((h,i)=><p key={h.at+i}>{nice(h.action)} · {nice(h.status)} · {h.actor} · {new Date(h.at).toLocaleString()} {h.reason&&"— "+h.reason}</p>)}<h3>Branch history</h3>{detail.branchHistory.map(h=><p key={h.validFrom}>{h.branch} · {new Date(h.validFrom).toLocaleString()} – {h.validTo?new Date(h.validTo).toLocaleString():"Current"}</p>)}</section>{canEdit&&<div className="cg05-footer cg05-detail-footer"><span className="cg05-footer-caption">Project actions</span><button style={primary} onClick={()=>begin("edit")}>Edit Project</button><a className="cg05-tab cg05-quick-approval" href="#cg05-internal-review">Approval Workflow</a>{transitions[detail.status]?.length>0&&<button style={secondary} onClick={()=>begin("status")}>Change Status</button>}<button style={secondary} onClick={()=>begin("move")}>Change Branch</button></div>}</section>}
- {mode&&<><div style={{position:"fixed",inset:0,zIndex:89,background:"#0f172a70",backdropFilter:"blur(3px)"}} onClick={close}/><section ref={drawer} tabIndex={-1} onKeyDown={e=>{if(e.key==="Escape"&&!locked){e.preventDefault();close();}if(e.key==="Tab"){const items=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]')).filter(x=>x.tabIndex>=0&&x.getClientRects().length>0);if(!items.length){e.preventDefault();return;}const first=items[0],last=items[items.length-1];if(e.shiftKey&&(document.activeElement===first||document.activeElement===e.currentTarget)){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}}} className={"cg05-drawer cg05-drawer-"+mode} role="dialog" aria-modal="true" aria-label={mode==="create"?"Create New Project":"Update Project"}><div className="cg-ops-drawer-header" style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}><h2>{mode==="create"?"Create New Project":mode==="edit"?"Edit Project":mode==="status"?"Change Project Status":"Change Project Branch"}</h2><button style={secondary} onClick={close} disabled={locked}>Close</button></div><form onSubmit={send}><fieldset className="cg05-project-drawer-fields" disabled={locked} style={{border:0,padding:0,margin:0}}>
- {mode==="status"?<><label style={field}>New status<select style={input} required value={nextStatus} onChange={e=>setNextStatus(e.target.value)}><option value="">Choose status</option>{(transitions[detail?.status??""]??[]).map(v=><option key={v} value={v}>{nice(v)}</option>)}</select></label></>:<>
- {mode!=="move"&&<><div className="cg05-form">{textField("Project Name","title",true)}{mode==="edit"?<label style={field}>Project reference <strong>{draft.code}</strong></label>:draftSelect("Status","status",opts(["DRAFT","PLANNED","ACTIVE"]),"",true)}</div>{canUploadCover&&<label className="cg05-cover-upload" style={field}><span>Project Cover Image (optional)</span><span className="cg-ops-upload-prompt"><span aria-hidden="true">↑</span> Click to upload Project Cover Image <small>PNG, JPG, WEBP · up to 10 MB</small></span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(!f){setDraftCover(null);return;}if(!["image/jpeg","image/png","image/webp"].includes(f.type)||f.size<1||f.size>10485760){setDraftCover(null);e.target.value="";setFormError("Choose a JPEG, PNG or WebP image up to 10 MB.");return;}setFormError("");setDraftCover(f);}}/>{coverPreview&&<img src={coverPreview} alt="Local selected cover — not verified" style={{maxWidth:"100%",maxHeight:180,objectFit:"contain"}}/>}</label>}<label style={field}>Short Description / Tagline<textarea style={input} maxLength={500} value={draft.summary} onChange={e=>change("summary",e.target.value)}/></label><label style={field}>Full Project Description<textarea style={input} rows={5} maxLength={4000} value={draft.description} onChange={e=>change("description",e.target.value)}/></label><div className="cg05-form">{textField("Location","location",false,"text",250)}{textField("Budget estimate (₹)","plannedBudget",false,"text",16)}</div><div className="cg05-form cg-classification-three"><ClassificationSelect kind="projectCategory" label="Category" value={draft.category} onChange={v=>change("category",v)} required disabled={locked}/>{draftSelect("Priority","priority",opts(priorities),"",true)}<ClassificationSelect kind="fundingSource" label="Funding Source" value={draft.fundingSource} onChange={v=>change("fundingSource",v)}  disabled={locked}/></div></>}
- {mode!=="edit"&&draftSelect("Branch / Foundation","branchRef",[...(options?.canManageFoundation?[{value:"",label:"Foundation-wide"}]:[]),...(options?.branches??[])],options?.canManageFoundation?"":"Choose branch")}
- <label style={field}>Find project manager / director<input style={input} value={ownerSearch} onChange={e=>setOwnerSearch(e.target.value)}/></label>{draftSelect("Project Manager / Director","ownerRef",options?.owners??[],"Choose eligible coordinator",true)}
- {optsBusy&&<p role="status">Loading permitted choices…</p>}{mode!=="move"&&<>{draftSelect("Department / Committee","departmentRef",options?.departments??[],"No department / General")}<h3>Geographic Position</h3><div className="cg05-form">{draftSelect("State","stateRef",options?.states??[],"Optional state")}{draftSelect("District","districtRef",options?.districts??[],"Optional district")}{draftSelect("Block","blockRef",options?.blocks??[],"Optional block")}{textField("Latitude (optional)","latitude",false,"text",16)}{textField("Longitude (optional)","longitude",false,"text",16)}{textField("Start Date","plannedStart",false,"date")}{textField("End Date","plannedEnd",false,"date")}</div><label style={field}>Objectives<textarea style={input} rows={4} maxLength={4000} value={draft.objectives} onChange={e=>change("objectives",e.target.value)}/></label><label style={field}>Expected Outcomes<textarea style={input} rows={4} maxLength={4000} value={draft.expectedOutcomes} onChange={e=>change("expectedOutcomes",e.target.value)}/></label><p><small>Optional private preview only. After saving, verify the selected image with the original scanner in Project Details. Saving does not publish or post money.</small></p></>}</>}
+const BACKEND_PAGE_SIZE = 25;
 
- {(mode==="move"||mode==="status")&&<label style={field}>Reason<textarea rows={4} style={input} required minLength={3} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}</fieldset>
- {formError&&<p role="alert">{formError}</p>}{uncertain&&<p>Result unconfirmed. Retry the original request; changes remain locked.</p>}<div className="cg05-footer"><button type="button" style={secondary} onClick={close} disabled={locked}>Cancel</button><button style={primary} type="submit" disabled={busy||(!uncertain&&(mode==="status"?(!nextStatus||reason.trim().length<3):optsBusy||!options||!draft.ownerRef||mode==="move"&&(reason.trim().length<3||draft.branchRef===(detail?.branchRef??""))||mode!=="move"&&(!draft.title.trim()||mode==="edit"&&!draft.code.trim()||!draft.category.trim())))}>{busy?"Saving…":uncertain?"Retry original request":mode==="create"?"Create Project":"Save Changes"}</button></div></form></section></>}
- </div>;
+async function api<T>(
+  path = "",
+  body?: Record<string, unknown>,
+  method: "GET" | "POST" | "PATCH" = "POST"
+): Promise<T> {
+  const r = await fetch("/api/projects" + path, {
+    cache: "no-store",
+    ...(body
+      ? {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {}),
+  });
+  const v = await r.json().catch(() => null);
+  if (!r.ok || !v) {
+    throw Object.assign(Error(v?.message ?? "Projects unavailable."), {
+      status: r.status || 503,
+    });
+  }
+  return v as T;
+}
+
+export function ProjectsWorkspace({
+  initialRef,
+  canManage,
+  canExport,
+  canReadCover,
+  canUploadCover,
+  relatedActions = [],
+}: {
+  initialRef?: string;
+  canManage: boolean;
+  canExport: boolean;
+  canReadCover: boolean;
+  canUploadCover: boolean;
+  relatedActions?: string[];
+}) {
+  const router = useRouter();
+
+  // List & filter state
+  const [data, setData] = useState<CG05ProjectList | null>(null);
+  const [visibleItems, setVisibleItems] = useState<CG05Project[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [applyingFilters, setApplyingFilters] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [f, setF] = useState<ProjectFilterState>(emptyFilters);
+  const [applied, setApplied] = useState<ProjectFilterState>(emptyFilters);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [epoch, setEpoch] = useState(0);
+  const [mine, setMine] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
+
+  // Geography filter options
+  const [states, setStates] = useState<CG05Option[]>([]);
+  const [districts, setDistricts] = useState<CG05Option[]>([]);
+
+  // Detail state
+  const [detail, setDetail] = useState<CG05ProjectDetail | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+
+  // Drawer (Create / Edit / Detail Status / Branch Move) state
+  const [mode, setMode] = useState<ProjectFormMode | null>(null);
+  const [drawerFocusSection, setDrawerFocusSection] = useState<
+    "identity" | "objectives" | "location" | null
+  >(null);
+  const [drawerTarget, setDrawerTarget] = useState<CG05Project | null>(null);
+  const [drawerVerifying, setDrawerVerifying] = useState(false);
+  const [drawerCanManage, setDrawerCanManage] = useState<boolean | null>(null);
+  const [draft, setDraft] = useState<ProjectDraft>(emptyDraft);
+  const [options, setOptions] = useState<CG05ProjectOptions | null>(null);
+  const [optsBusy, setOptsBusy] = useState(false);
+  const [ownerSearch, setOwnerSearch] = useState("");
+  const [reason, setReason] = useState("");
+  const [nextStatus, setNextStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  // Cover upload state
+  const [draftCover, setDraftCover] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState("");
+  const [pendingCover, setPendingCover] = useState<{
+    ref: string;
+    version: number;
+    file: File;
+  } | null>(null);
+
+  // Row three-dot status modal state
+  const [statusModalTarget, setStatusModalTarget] =
+    useState<StatusTransitionTarget | null>(null);
+  const [statusVerifying, setStatusVerifying] = useState(false);
+  const [statusCanManage, setStatusCanManage] = useState<boolean | null>(null);
+  const [statusModalVersion, setStatusModalVersion] = useState<number | null>(
+    null
+  );
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusUncertain, setStatusUncertain] = useState(false);
+  const [statusError, setStatusError] = useState("");
+
+  // Toast notification state
+  const [toasts, setToasts] = useState<ProjectToastItem[]>([]);
+
+  const running = useRef(false);
+  const command = useRef<ProjectCommand | null>(null);
+  const statusCommand = useRef<ProjectCommand | null>(null);
+  const statusRunning = useRef(false);
+  const seq = useRef(0);
+  const detailSeq = useRef(0);
+  const drawerVerifySeq = useRef(0);
+  const statusVerifySeq = useRef(0);
+  const draftDirtyRef = useRef(false);
+  const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    const existing = toastTimers.current.get(id);
+    if (existing) {
+      clearTimeout(existing);
+      toastTimers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (item: Omit<ProjectToastItem, "id">) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const durationMs =
+        item.durationMs ?? (item.type === "ERROR" ? 5500 : 4000);
+      setToasts((prev) => [...prev.slice(-3), { ...item, id, durationMs }]);
+      const timer = setTimeout(() => {
+        toastTimers.current.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, durationMs);
+      toastTimers.current.set(id, timer);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!draftCover) {
+      setCoverPreview("");
+      return;
+    }
+    const u = URL.createObjectURL(draftCover);
+    setCoverPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [draftCover]);
+
+  const locked = busy || uncertain;
+
+  // Load projects list (supporting 10 / 25 / 50 entries per page via existing 25-item API offsets)
+  useEffect(() => {
+    if (initialRef) return;
+    const n = ++seq.current;
+    setLoading(true);
+    setError("");
+
+    const startIdx = (page - 1) * pageSize;
+    const endIdx = startIdx + pageSize;
+    const firstApiOffset =
+      Math.floor(startIdx / BACKEND_PAGE_SIZE) * BACKEND_PAGE_SIZE;
+    const lastApiOffset =
+      Math.floor(Math.max(startIdx, endIdx - 1) / BACKEND_PAGE_SIZE) *
+      BACKEND_PAGE_SIZE;
+
+    const loadList = async () => {
+      try {
+        const collected: CG05Project[] = [];
+        let latestPayload: CG05ProjectList | null = null;
+
+        for (
+          let apiOffset = firstApiOffset;
+          apiOffset <= lastApiOffset;
+          apiOffset += BACKEND_PAGE_SIZE
+        ) {
+          const p = new URLSearchParams({
+            ...applied,
+            offset: String(apiOffset),
+          });
+          const chunk = await api<CG05ProjectList>((mine ? "/me" : "") + "?" + p);
+          if (n !== seq.current) return;
+          latestPayload = chunk;
+          collected.push(...chunk.items);
+          if (!chunk.hasMore) break;
+        }
+
+        if (n !== seq.current || !latestPayload) return;
+
+        const sliceStart = startIdx - firstApiOffset;
+        const sliceEnd = sliceStart + pageSize;
+        const sliced = collected.slice(sliceStart, sliceEnd);
+
+        const totalCount = latestPayload.counts.total;
+        const maxPages = Math.max(1, Math.ceil(totalCount / pageSize));
+        if (page > maxPages && totalCount > 0) {
+          setPage(maxPages);
+          return;
+        }
+
+        setData(latestPayload);
+        setVisibleItems(sliced);
+      } catch (e) {
+        if (n === seq.current) {
+          setError(
+            e instanceof Error ? e.message : "Projects could not be loaded."
+          );
+        }
+      } finally {
+        if (n === seq.current) {
+          setLoading(false);
+          setApplyingFilters(false);
+        }
+      }
+    };
+
+    void loadList();
+    return () => {
+      seq.current++;
+    };
+  }, [initialRef, applied, page, pageSize, epoch, mine]);
+
+  // Geography states & districts for filters
+  useEffect(() => {
+    let live = true;
+    void api<CG05Option[]>("/geography")
+      .then((v) => {
+        if (live) setStates(v);
+      })
+      .catch((e) => {
+        if (live) setError(e instanceof Error ? e.message : "States unavailable.");
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    setDistricts([]);
+    if (f.stateRef) {
+      void api<CG05Option[]>(
+        "/geography?" + new URLSearchParams({ stateRef: f.stateRef })
+      )
+        .then((v) => {
+          if (live) setDistricts(v);
+        })
+        .catch((e) => {
+          if (live)
+            setError(e instanceof Error ? e.message : "Districts unavailable.");
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [f.stateRef]);
+
+  // Form options for Create / Edit / Move (debounced search when typing)
+  useEffect(() => {
+    if (!mode || mode === "status") return;
+    let live = true;
+    setOptions(null);
+    setOptsBusy(true);
+    const delay = ownerSearch.trim() ? 180 : 0;
+    const timer = setTimeout(() => {
+      const p = new URLSearchParams({
+        branchRef: draft.branchRef,
+        stateRef: draft.stateRef,
+        districtRef: draft.districtRef,
+        q: ownerSearch,
+      });
+      void api<CG05ProjectOptions>("/options?" + p)
+        .then((v) => {
+          if (live) setOptions(v);
+        })
+        .catch((e) => {
+          if (live)
+            setFormError(
+              e instanceof Error ? e.message : "Form options unavailable."
+            );
+        })
+        .finally(() => {
+          if (live) setOptsBusy(false);
+        });
+    }, delay);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [mode, draft.branchRef, draft.stateRef, draft.districtRef, ownerSearch]);
+
+  const loadDetail = useCallback(async (ref: string, qr = false) => {
+    const n = ++detailSeq.current;
+    setDetail(null);
+    setDetailBusy(true);
+    setError("");
+    try {
+      const v = await api<CG05ProjectDetail>(
+        qr ? "/qr?" + new URLSearchParams({ token: ref }) : "/" + ref
+      );
+      if (n === detailSeq.current) {
+        setDetail(v);
+      }
+    } catch (e) {
+      if (n === detailSeq.current) {
+        setError(e instanceof Error ? e.message : "Project unavailable.");
+      }
+    } finally {
+      if (n === detailSeq.current) setDetailBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialRef) return;
+    void loadDetail(initialRef);
+    return () => {
+      detailSeq.current++;
+    };
+  }, [initialRef, loadDetail]);
+
+  const closeDetail = () => {
+    if (initialRef) {
+      router.push("/admin/projects");
+      return;
+    }
+    setPendingCover(null);
+    detailSeq.current++;
+    setDetail(null);
+    setDetailBusy(false);
+  };
+
+  const handleFilterChange = (k: keyof ProjectFilterState, v: string) => {
+    setF((x) => ({
+      ...x,
+      [k]: v,
+      ...(k === "stateRef" ? { districtRef: "" } : {}),
+    }));
+  };
+
+  const handleApplyFilters = (e?: FormEvent) => {
+    e?.preventDefault();
+    setApplyingFilters(true);
+    setPage(1);
+    setApplied({ ...f });
+  };
+
+  const handleResetFilters = () => {
+    const clean = emptyFilters();
+    setF(clean);
+    setApplied(clean);
+    setPage(1);
+  };
+
+  const handleSelectTab = (status: string) => {
+    setF((v) => ({ ...v, status }));
+    setApplied((v) => ({ ...v, status }));
+    setPage(1);
+  };
+
+  const begin = useCallback(
+    (
+      m: ProjectFormMode,
+      rowTarget?: CG05Project,
+      focusSection?: "identity" | "objectives" | "location"
+    ) => {
+      if (locked) return;
+      const source = rowTarget ?? detail;
+      setDraftCover(null);
+      setFormError("");
+      setReason("");
+      setNextStatus("");
+      setOwnerSearch("");
+      command.current = null;
+      setOptions(null);
+      draftDirtyRef.current = false;
+      setDrawerTarget(m === "create" ? null : source ?? null);
+      setDrawerCanManage(m === "create" ? canManage : detail && !rowTarget ? detail.canManage : null);
+      setDraft(m === "create" || !source ? emptyDraft() : fromProject(source));
+      setDrawerFocusSection(focusSection ?? null);
+      setMode(m);
+
+      // When opening Edit from a list row, verify fresh revision & branch-level canManage
+      if (m === "edit" && rowTarget) {
+        const vSeq = ++drawerVerifySeq.current;
+        setDrawerVerifying(true);
+        void api<CG05ProjectDetail>("/" + rowTarget.ref)
+          .then((fresh) => {
+            if (vSeq !== drawerVerifySeq.current) return;
+            setDrawerTarget(fresh);
+            setDrawerCanManage(fresh.canManage);
+            if (!draftDirtyRef.current) {
+              setDraft(fromProject(fresh));
+            }
+          })
+          .catch((e) => {
+            if (vSeq === drawerVerifySeq.current) {
+              setFormError(
+                e instanceof Error
+                  ? e.message
+                  : "Could not verify latest project revision."
+              );
+            }
+          })
+          .finally(() => {
+            if (vSeq === drawerVerifySeq.current) {
+              setDrawerVerifying(false);
+            }
+          });
+      } else {
+        setDrawerVerifying(false);
+      }
+    },
+    [locked, detail, canManage]
+  );
+
+  const closeDrawer = useCallback(() => {
+    if (locked) return;
+    drawerVerifySeq.current++;
+    setDraftCover(null);
+    setMode(null);
+    setDrawerFocusSection(null);
+    setDrawerTarget(null);
+    setDrawerVerifying(false);
+    setDrawerCanManage(null);
+    command.current = null;
+    setOptions(null);
+    setFormError("");
+  }, [locked]);
+
+  const handleDraftFieldChange = (k: keyof ProjectDraft, v: string) => {
+    draftDirtyRef.current = true;
+    setDraft((x) => ({
+      ...x,
+      [k]: v,
+      ...(k === "stateRef"
+        ? { districtRef: "", blockRef: "" }
+        : k === "districtRef"
+        ? { blockRef: "" }
+        : k === "branchRef"
+        ? { ownerRef: "", departmentRef: "" }
+        : {}),
+    }));
+  };
+
+  const sendDrawer = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (running.current || !mode) return;
+    const activeTarget = drawerTarget ?? detail;
+
+    if (!command.current) {
+      const requestKey = crypto.randomUUID();
+      const expectedVersion = activeTarget?.version;
+
+      if (mode === "status") {
+        if (!activeTarget || !nextStatus || reason.trim().length < 3) return;
+        command.current = {
+          path: "/" + activeTarget.ref + "/change-status",
+          method: "POST",
+          body: {
+            requestKey,
+            expectedVersion,
+            status: nextStatus,
+            reason: reason.trim(),
+          },
+        };
+      } else if (mode === "move") {
+        if (
+          !activeTarget ||
+          !draft.ownerRef ||
+          draft.branchRef === (activeTarget.branchRef ?? "") ||
+          reason.trim().length < 3
+        )
+          return;
+        command.current = {
+          path: "/" + activeTarget.ref + "/branch-change",
+          method: "POST",
+          body: {
+            requestKey,
+            expectedVersion,
+            branchRef: draft.branchRef || null,
+            ownerRef: draft.ownerRef,
+            reason: reason.trim(),
+          },
+        };
+      } else {
+        if (
+          !draft.ownerRef ||
+          (mode === "create" && !draft.branchRef && !options?.canManageFoundation)
+        )
+          return;
+        const { branchRef, status, ...values } = draft;
+        command.current = {
+          path: mode === "edit" && activeTarget ? "/" + activeTarget.ref : "",
+          method: mode === "edit" ? "PATCH" : "POST",
+          body: {
+            ...values,
+            requestKey,
+            ...(mode === "edit"
+              ? { expectedVersion }
+              : { branchRef: branchRef || null, status }),
+          },
+        };
+      }
+    }
+
+    const c = command.current;
+    const currentMode = mode;
+    const hadCover = Boolean(
+      draftCover && (currentMode === "create" || currentMode === "edit")
+    );
+    const savedCoverFile = draftCover;
+
+    running.current = true;
+    setBusy(true);
+    setFormError("");
+
+    try {
+      const v = await api<{ ref: string; version: number }>(
+        c.path,
+        c.body,
+        c.method
+      );
+      command.current = null;
+      setUncertain(false);
+      setMode(null);
+      setDrawerFocusSection(null);
+      setDrawerTarget(null);
+      setPendingCover(
+        hadCover && savedCoverFile
+          ? { ref: v.ref, version: v.version, file: savedCoverFile }
+          : null
+      );
+      setDraftCover(null);
+
+      const successTitle =
+        currentMode === "create"
+          ? "Project created"
+          : currentMode === "edit"
+          ? "Project updated"
+          : currentMode === "status"
+          ? "Status updated"
+          : "Branch updated";
+      const successMessage = hadCover
+        ? "Project saved. Verify the selected private cover in Project Details."
+        : currentMode === "create"
+        ? "Project created successfully."
+        : currentMode === "edit"
+        ? "Project updated successfully."
+        : "Project status updated successfully.";
+
+      pushToast({
+        type: "SUCCESS",
+        title: successTitle,
+        message: successMessage,
+      });
+
+      setEpoch((x) => x + 1);
+
+      if (initialRef || detail) {
+        void loadDetail(v.ref);
+      } else if (hadCover) {
+        void loadDetail(v.ref);
+      } else if (currentMode === "create") {
+        // Stay on dashboard or refresh list so user sees created project immediately
+        setPage(1);
+      }
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      const msg =
+        e instanceof Error ? e.message : "Could not confirm the result.";
+      setFormError(msg);
+      pushToast({
+        type: "ERROR",
+        title:
+          currentMode === "create"
+            ? "Unable to create project"
+            : "This project could not be updated",
+        message: msg,
+      });
+      if (!status || status >= 500 || status === 408 || status === 429) {
+        setUncertain(true);
+      } else {
+        command.current = null;
+        setUncertain(false);
+      }
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+
+  // Three-dot status transition modal flow
+  const handleRequestStatusChange = useCallback(
+    (target: StatusTransitionTarget) => {
+      if (statusBusy || statusUncertain) return;
+      setStatusModalTarget(target);
+      setStatusModalVersion(target.project.version);
+      setStatusCanManage(canManage ? null : false);
+      setStatusError("");
+      statusCommand.current = null;
+
+      const vSeq = ++statusVerifySeq.current;
+      setStatusVerifying(true);
+      void api<CG05ProjectDetail>("/" + target.project.ref)
+        .then((fresh) => {
+          if (vSeq !== statusVerifySeq.current) return;
+          setStatusModalVersion(fresh.version);
+          setStatusCanManage(fresh.canManage);
+          const allowed = STATUS_TRANSITIONS[fresh.status] ?? [];
+          if (!allowed.includes(target.targetStatus)) {
+            setStatusError(
+              `Status changed to ${niceLabel(
+                fresh.status
+              )}. This transition is no longer available.`
+            );
+          }
+          setStatusModalTarget((prev) =>
+            prev ? { ...prev, project: fresh } : null
+          );
+        })
+        .catch((e) => {
+          if (vSeq === statusVerifySeq.current) {
+            setStatusError(
+              e instanceof Error
+                ? e.message
+                : "Could not verify project permissions."
+            );
+          }
+        })
+        .finally(() => {
+          if (vSeq === statusVerifySeq.current) {
+            setStatusVerifying(false);
+          }
+        });
+    },
+    [statusBusy, statusUncertain, canManage]
+  );
+
+  const closeStatusModal = useCallback(() => {
+    if (statusBusy || statusUncertain) return;
+    statusVerifySeq.current++;
+    setStatusModalTarget(null);
+    setStatusVerifying(false);
+    setStatusCanManage(null);
+    setStatusModalVersion(null);
+    setStatusError("");
+    statusCommand.current = null;
+  }, [statusBusy, statusUncertain]);
+
+  const handleConfirmStatusTransition = async (transitionReason: string) => {
+    if (statusRunning.current || !statusModalTarget) return;
+    if (!statusCommand.current) {
+      if (transitionReason.trim().length < 3) return;
+      const expectedVersion =
+        statusModalVersion ?? statusModalTarget.project.version;
+      statusCommand.current = {
+        path: "/" + statusModalTarget.project.ref + "/change-status",
+        method: "POST",
+        body: {
+          requestKey: crypto.randomUUID(),
+          expectedVersion,
+          status: statusModalTarget.targetStatus,
+          reason: transitionReason.trim(),
+        },
+      };
+    }
+
+    const cmd = statusCommand.current;
+    const targetRef = statusModalTarget.project.ref;
+    const nextSt = statusModalTarget.targetStatus;
+
+    statusRunning.current = true;
+    setStatusBusy(true);
+    setStatusError("");
+
+    try {
+      const res = await api<{ ref: string; version: number }>(
+        cmd.path,
+        cmd.body,
+        cmd.method
+      );
+      statusCommand.current = null;
+      setStatusUncertain(false);
+      setStatusModalTarget(null);
+
+      // Optimistically reflect updated status and version in current rows while refreshing full dashboard
+      setVisibleItems((prev) =>
+        prev.map((item) =>
+          item.ref === targetRef
+            ? { ...item, status: nextSt, version: res.version }
+            : item
+        )
+      );
+
+      pushToast({
+        type: "SUCCESS",
+        title: "Status updated",
+        message: "Project status updated successfully.",
+      });
+
+      setEpoch((x) => x + 1);
+      if (detail && detail.ref === targetRef) {
+        void loadDetail(targetRef);
+      }
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      const msg =
+        e instanceof Error
+          ? e.message
+          : "Could not confirm project status update.";
+      setStatusError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Status update failed",
+        message: msg,
+      });
+      if (!st || st >= 500 || st === 408 || st === 429) {
+        setStatusUncertain(true);
+      } else {
+        statusCommand.current = null;
+        setStatusUncertain(false);
+      }
+    } finally {
+      statusRunning.current = false;
+      setStatusBusy(false);
+    }
+  };
+
+  const exportRows = async () => {
+    if (running.current || !data) return;
+    running.current = true;
+    setExporting(true);
+    setError("");
+    try {
+      const v = await api<{ csv: string; hasMore: boolean; rows: number }>(
+        "/export?" + new URLSearchParams({ ...applied, offset: "0" })
+      );
+      const u = URL.createObjectURL(
+        new Blob([v.csv], { type: "text/csv;charset=utf-8" })
+      );
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = "projects.csv";
+      a.click();
+      URL.revokeObjectURL(u);
+      pushToast({
+        type: "SUCCESS",
+        title: "Export ready",
+        message:
+          v.rows +
+          " projects exported" +
+          (v.hasMore ? " (limited to 500; refine filters)." : "."),
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Export unavailable.";
+      setError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Export failed",
+        message: msg,
+      });
+    } finally {
+      running.current = false;
+      setExporting(false);
+    }
+  };
+
+  const exportProjectReport = async (id: string, code: string) => {
+    if (reportBusy) return;
+    setReportBusy(true);
+    setError("");
+    try {
+      const v = await api<{ csv: string; restricted: string[] }>(
+        "/" + id + "/report"
+      );
+      const u = URL.createObjectURL(
+        new Blob([v.csv], { type: "text/csv;charset=utf-8" })
+      );
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = code.replace(/[^A-Za-z0-9._-]/g, "_") + "-report.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(u), 1000);
+      pushToast({
+        type: "SUCCESS",
+        title: "Report generated",
+        message: v.restricted.length
+          ? "Report generated; restricted sections were excluded."
+          : "Project report generated successfully.",
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Report unavailable.";
+      setError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Report unavailable",
+        message: msg,
+      });
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  return (
+    <div className="cg05-project-workspace cg-proj-root">
+      <ProjectsToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {error && (
+        <div className="cg-proj-error-banner" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="cg-proj-btn cg-proj-btn-secondary cg-proj-btn-sm"
+            onClick={() => setEpoch((x) => x + 1)}
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+
+      {/* List / Dashboard View */}
+      {!initialRef && !detail && !detailBusy && (
+        <>
+          {loading && !data ? (
+            <ProjectsKpisSkeleton />
+          ) : (
+            <ProjectsKpiGrid
+              counts={data?.counts ?? null}
+              loading={loading}
+            />
+          )}
+
+          <div className="cg-proj-workspace-grid">
+            <div className="cg-proj-main-col">
+              <ProjectsFilters
+                filters={f}
+                showFilters={showFilters}
+                loading={loading}
+                applying={applyingFilters}
+                states={states}
+                districts={districts}
+                owners={data?.filterOptions?.owners ?? []}
+                categories={data?.categories ?? []}
+                onToggleShow={() => setShowFilters((v) => !v)}
+                onChange={handleFilterChange}
+                onApply={handleApplyFilters}
+                onReset={handleResetFilters}
+              />
+
+              <ProjectsTable
+                data={data}
+                items={visibleItems}
+                loading={loading}
+                exporting={exporting}
+                appliedStatus={applied.status}
+                mine={mine}
+                canManage={canManage}
+                canExport={canExport}
+                page={page}
+                pageSize={pageSize}
+                totalEntries={data?.counts.total ?? 0}
+                onSelectTab={handleSelectTab}
+                onToggleMine={() => {
+                  setMine((x) => !x);
+                  setPage(1);
+                }}
+                onExport={() => void exportRows()}
+                onCreateNew={() => begin("create")}
+                onEditProject={(project) => begin("edit", project)}
+                onRequestStatusChange={handleRequestStatusChange}
+                onPageChange={(nextPage) => setPage(nextPage)}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setPage(1);
+                }}
+                onRefresh={() => setEpoch((x) => x + 1)}
+              />
+            </div>
+
+            {loading && !data ? (
+              <ProjectsAnalyticsSkeleton />
+            ) : (
+              <aside className="cg-proj-aside" aria-label="Project analytics">
+                <ProjectOverviewDonut counts={data?.counts ?? null} />
+                <ProjectsBudgetOverview
+                  plannedBudgetMinor={data?.counts.plannedBudgetMinor}
+                  finance={data?.finance}
+                />
+                <TopCategoriesCard
+                  categories={data?.categories}
+                  totalProjects={data?.counts.total ?? 0}
+                />
+                <RecentActivitiesCard recent={data?.recent} />
+              </aside>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Project Detail Loading Skeleton */}
+      {!initialRef && detailBusy && <ProjectDetailSkeleton />}
+
+      {initialRef && !detail && (
+        error ? (
+          <section className="cg-record-state">
+            <h2>Project details</h2>
+            <p role="alert">{error}</p>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+              <button
+                type="button"
+                className="cg-record-view-link"
+                onClick={() => void loadDetail(initialRef)}
+              >
+                Retry
+              </button>
+              <a className="cg-record-back" href="/admin/projects">
+                ← Back to list
+              </a>
+            </div>
+          </section>
+        ) : (
+          <ProjectDetailSkeleton />
+        )
+      )}
+
+      {/* Redesigned Project Details View */}
+      {detail && (
+        <ProjectDetailView
+          detail={detail}
+          initialRef={initialRef}
+          relatedActions={relatedActions}
+          canManage={canManage}
+          canExport={canExport}
+          canReadCover={canReadCover}
+          canUploadCover={canUploadCover}
+          pendingCover={pendingCover}
+          reportBusy={reportBusy}
+          onClose={closeDetail}
+          onBeginDrawer={(m, focusSec) => begin(m, undefined, focusSec)}
+          onExportReport={(refId, code) => void exportProjectReport(refId, code)}
+          onPushToast={pushToast}
+          onQrLookupResolved={(resolved) => {
+            if (initialRef && resolved.ref !== initialRef) {
+              router.push("/admin/projects/" + resolved.ref);
+            } else {
+              setDetail(resolved);
+            }
+          }}
+        />
+      )}
+
+      {/* Create / Edit / Status / Move Drawer */}
+      <ProjectFormDrawer
+        mode={mode}
+        focusSection={drawerFocusSection}
+        targetProject={drawerTarget ?? detail}
+        draft={draft}
+        options={options}
+        optsBusy={optsBusy}
+        verifyingTarget={drawerVerifying}
+        canManageTarget={drawerCanManage}
+        canUploadCover={canUploadCover}
+        ownerSearch={ownerSearch}
+        reason={reason}
+        nextStatus={nextStatus}
+        draftCover={draftCover}
+        coverPreview={coverPreview}
+        busy={busy}
+        uncertain={uncertain}
+        formError={formError}
+        onClose={closeDrawer}
+        onSubmit={sendDrawer}
+        onFieldChange={handleDraftFieldChange}
+        onOwnerSearchChange={setOwnerSearch}
+        onReasonChange={setReason}
+        onNextStatusChange={setNextStatus}
+        onCoverSelect={(file, errMsg) => {
+          setDraftCover(file);
+          if (errMsg) setFormError(errMsg);
+          else setFormError("");
+        }}
+        onNotifyOption={(kindLabel, addedLabel) => {
+          pushToast({
+            type: "SUCCESS",
+            title: `${kindLabel} added`,
+            message: `"${addedLabel}" has been saved and selected.`,
+          });
+        }}
+        onNotifyOptionError={(message) => {
+          pushToast({
+            type: "ERROR",
+            title: "Option could not be added",
+            message,
+          });
+        }}
+      />
+
+      {/* Row Three-Dot Action Confirmation Modal */}
+      <ProjectStatusModal
+        target={statusModalTarget}
+        verifying={statusVerifying}
+        canManageRevision={statusCanManage}
+        busy={statusBusy}
+        uncertain={statusUncertain}
+        error={statusError}
+        onClose={closeStatusModal}
+        onConfirm={(r) => void handleConfirmStatusTransition(r)}
+      />
+    </div>
+  );
 }

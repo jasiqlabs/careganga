@@ -18662,12 +18662,14 @@ button:disabled {
 .shell > .sidebar .sidebar-brand {background:var(--cg-ref-sidebar-header);border-color:#253552!important;}
 .shell > .sidebar .sidebar-filter input {background:var(--cg-ref-sidebar-search)!important;border-color:#344569!important;}
 .shell > .sidebar .sidebar-link.selected {background:linear-gradient(110deg,#244bd6,var(--cg-ref-sidebar-selected),#2a5ee3)!important;box-shadow:none!important;}
-.shell > .sidebar .sidebar-link-nested.selected {border-radius:.45rem!important;}
+.shell > .sidebar .sidebar-link-nested {border-radius:.45rem!important;padding-left:.65rem!important;padding-right:.65rem!important;font-size:.83rem!important;}
+.shell > .sidebar .sidebar-link-nested.selected {border-radius:.45rem!important;background:#2758de!important;}
 .shell > .sidebar .sidebar-link:focus-visible,.shell > .sidebar .sidebar-collapse-btn:focus-visible,.shell > .sidebar .sidebar-close-btn:focus-visible {outline:2px solid #fff;outline-offset:-2px;}
 .shell > .sidebar .sidebar-menu-disclosure {font-family:inherit;}
-.shell > .sidebar .sidebar-menu-chevron {margin-left:auto;flex-shrink:0;opacity:.7;}
-.shell > .sidebar .sidebar-menu-children {border-left:1px solid #253552;margin:6px 0 4px 1rem;padding-left:.75rem;display:grid;gap:4px;min-width:0;}
-@media(prefers-reduced-motion:reduce){.shell > .sidebar,.shell > .sidebar .sidebar-link{transition:none!important;}}
+.shell > .sidebar .sidebar-menu-chevron {margin-left:auto;flex-shrink:0;opacity:.78;transition:transform .2s cubic-bezier(.22,1,.36,1);}
+.shell > .sidebar .sidebar-menu-chevron.is-expanded {transform:rotate(180deg);}
+.shell > .sidebar .sidebar-menu-children {border-left:1.5px solid rgba(148,163,184,.28);margin:6px 0 6px 1.05rem;padding-left:.75rem;display:grid;gap:4px;min-width:0;}
+@media(prefers-reduced-motion:reduce){.shell > .sidebar,.shell > .sidebar .sidebar-link,.shell > .sidebar .sidebar-menu-chevron{transition:none!important;}}
 .sidebar .sidebar-brand-name strong { letter-spacing: 0.05em; font-size: 0.94rem; }
 .sidebar .sidebar-brand-name span { font-family: var(--cg-font-brand); font-weight: 600; color: #D1DDF5; font-size: 0.68rem; letter-spacing: 0.2em; text-transform: uppercase; }
 .sidebar:not(.is-collapsed) .sidebar-link-text { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }

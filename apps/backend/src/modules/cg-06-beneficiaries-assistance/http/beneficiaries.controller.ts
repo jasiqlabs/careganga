@@ -26,6 +26,9 @@ export class BeneficiariesController{
   @Query("branchRef")branch?:string,@Query("q")q?:string){
   return this.beneficiaries.projectOptions(token,branch,q);
  }
+ @Get("recent-activities") @Header("Cache-Control","private, no-store") recentActivities(@Headers("authorization")token:string,@Query()query:Record<string,unknown>){
+  return this.beneficiaries.recentActivities(token,query);
+ }
  @Post() create(@Headers("authorization")token:string,@Body()body:unknown){
   return this.beneficiaries.create(token,body);
  }

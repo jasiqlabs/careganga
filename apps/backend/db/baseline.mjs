@@ -252,6 +252,15 @@ async function assertSameDatabase(owner,runtime){
  }finally{await owner.query("SELECT pg_advisory_unlock($1::int,$2::int)",[a,b]);}
 }
 const ident=s=>'"'+String(s).replaceAll('"','""')+'"';
+const LEAST_PRIVILEGE_TABLE_ACCESS=new Map([
+ ["project_comment","SELECT,INSERT"],
+ ["project_roster","SELECT,INSERT,UPDATE"],
+ ["project_roster_event","SELECT,INSERT"],
+ ["project_internal_review","SELECT,INSERT"],
+ ["cg03_project_internal_process_current","SELECT,INSERT"],
+ ["operation_option_default","SELECT"],
+ ["operation_option_custom","SELECT,INSERT"]
+]);
 // Only installation-created application objects receive runtime grants. Existing
 // business-table permissions are not widened during an upgrade. Never give the
 // runtime role ledger writes, schema CREATE, ownership or administrative rights.
@@ -262,7 +271,7 @@ async function grantFreshRuntime(c,role){
  for(const x of tables.rows){
   const name="public."+ident(x.relname);
   if(x.relkind==="S"){await c.query("GRANT USAGE,SELECT ON SEQUENCE "+name+" TO "+q);continue;}
-  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":["cg07_campaign_publication_event","cg07_online_posting_policy","cg07_automatic_posting_audit"].includes(x.relname)?"SELECT,INSERT":"SELECT,INSERT,UPDATE,DELETE";
+  const access=x.relname==="schema_migration"||x.relname==="cms_release_install"||x.relkind==="v"||x.relkind==="m"?"SELECT":x.relname==="cms_release_asset"?"SELECT,INSERT,DELETE":x.relname==="cg19_application_notification"?"SELECT,INSERT,UPDATE":["cg07_campaign_publication_event","cg07_online_posting_policy","cg07_automatic_posting_audit"].includes(x.relname)?"SELECT,INSERT":LEAST_PRIVILEGE_TABLE_ACCESS.get(x.relname)??"SELECT,INSERT,UPDATE,DELETE";
   await c.query("GRANT "+access+" ON TABLE "+name+" TO "+q);
  }
  // The install marker is insert-once with an immutable database trigger.
@@ -280,7 +289,12 @@ const UPGRADE_RUNTIME_TABLES=new Map([
  ["10005_cg04_volunteer_document_review_notes.sql",["volunteer_document_review","volunteer_internal_note"]],
  ["10006_cg04_volunteer_staff_registration.sql",["volunteer_staff_registration"]],
  ["10007_cg19_volunteer_pack.sql",["cg19_volunteer_pack_document"]],
- ["10014_cg07_donation_support_context.sql",["cg07_donation_support_context"]]
+ ["10014_cg07_donation_support_context.sql",["cg07_donation_support_context"]],
+ ["10021_cg05_project_department_comments.sql",["project_comment"]],
+ ["10022_cg05_project_roster.sql",["project_roster","project_roster_event"]],
+ ["10024_cg05_project_internal_review.sql",["project_internal_review","cg03_project_internal_process_current"]],
+ ["10031_cg05_cg06_operation_option_catalogue.sql",["operation_option_default","operation_option_custom"]],
+ ["10032_cg06_beneficiary_reference_fields.sql",["beneficiary_benefit_item"]]
 ]);
 async function grantUpgradeTablesRuntime(c,role,pending){
  const q=ident(role);
@@ -295,8 +309,24 @@ async function grantUpgradeTablesRuntime(c,role,pending){
    await c.query("GRANT SELECT,INSERT ON TABLE public.cg07_campaign_publication_event TO "+q);
   const tables=UPGRADE_RUNTIME_TABLES.get(u.filename);
   if(!tables)continue;
-  for(const t of tables)await c.query("GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public."+ident(t)+" TO "+q);
+  for(const t of tables){
+   const access=LEAST_PRIVILEGE_TABLE_ACCESS.get(t)??"SELECT,INSERT,UPDATE,DELETE";
+   await c.query("GRANT "+access+" ON TABLE public."+ident(t)+" TO "+q);
+  }
  }
+}
+async function grantUpgradeReleaseRuntime(c,role,pending){
+ if(pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
+  await grantCmsUpgradeRuntime(c,role);
+ await grantUpgradeTablesRuntime(c,role,pending);
+ if(pending.some(x=>x.filename==="10010_cg19_application_notifications.sql"))
+  await c.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(role));
+}
+function parseRuntimeUrl(value){
+ let u;try{u=new URL(value);}catch{throw Error("Invalid database connection configuration");}
+ if(!["postgres:","postgresql:"].includes(u.protocol)||!u.hostname||!u.username||!u.pathname.slice(1)||u.hash)
+  throw Error("Invalid database connection configuration");
+ return u;
 }
 // The only normal startup DDL path. The build contract, database major, exact
 // historical checksums, blank check and release lock are mandatory. No reset,
@@ -305,7 +335,7 @@ async function prepareDeployment(){
  const release=loadBundle();
  const runtimeUrl=process.env.DATABASE_URL;
  if(!runtimeUrl)throw Error("Missing DATABASE_URL");
- await withDb(new URL(runtimeUrl),async runtime=>{
+ await withDb(parseRuntimeUrl(runtimeUrl),async runtime=>{
   // Healthy restarts need no DDL connection or write privileges.
   const runtimeMajor=await major(runtime);
   if(![release.manifest.postgresMajor, 16, 17, 18].includes(runtimeMajor))throw Error("Target PostgreSQL major version differs from baseline");
@@ -336,13 +366,7 @@ async function prepareDeployment(){
     const pending=release.upgrades.slice(rows.length-release.manifest.migrations.length);
     await transaction(owner,async()=>{
      await applyUpgrades(owner,pending);
-     if(roles.ownerRole!==roles.runtimeRole){
-      if(pending.some(x=>x.filename==="10000_cg18_release_baseline_install.sql"))
-       await grantCmsUpgradeRuntime(owner,roles.runtimeRole);
-      await grantUpgradeTablesRuntime(owner,roles.runtimeRole,pending);
-      if(pending.some(x=>x.filename==="10010_cg19_application_notifications.sql"))
-       await owner.query("GRANT SELECT,INSERT,UPDATE ON TABLE public.cg19_application_notification TO "+ident(roles.runtimeRole));
-     }
+     if(roles.ownerRole!==roles.runtimeRole)await grantUpgradeReleaseRuntime(owner,roles.runtimeRole,pending);
      requireLedger(await ledger(owner),release.current);
     });
     console.log("CareGanga database upgraded and verified.");
@@ -377,7 +401,19 @@ async function upgrade(){
   const rows=await ledger(c);if(!rows)throw Error("Run explicit first installation before upgrading");
   if(requirePrefix(rows,current,manifest.migrations)){console.log("Database release already current; no SQL applied.");return;}
   const pending=upgrades.slice(rows.length-manifest.migrations.length);
-  await transaction(c,async()=>{await applyUpgrades(c,pending);requireLedger(await ledger(c),current);});
+  const runtimeUrl=process.env.DATABASE_URL;
+  const runUpgrade=async roles=>{
+   await transaction(c,async()=>{
+    await applyUpgrades(c,pending);
+    if(roles&&roles.ownerRole!==roles.runtimeRole)await grantUpgradeReleaseRuntime(c,roles.runtimeRole,pending);
+    requireLedger(await ledger(c),current);
+   });
+  };
+  if(runtimeUrl)await withDb(parseRuntimeUrl(runtimeUrl),async runtime=>{
+   const roles=await assertSameDatabase(c,runtime);
+   await runUpgrade(roles);
+  });
+  else await runUpgrade(null);
   console.log("Database release upgraded and verified.");
  }));
 }

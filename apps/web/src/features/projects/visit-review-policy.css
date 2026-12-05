@@ -1,0 +1,1053 @@
+/* ==========================================================================
+   CAREGANGA FIELD VISITS — VISIT APPROVAL SETTINGS (PREMIUM UI/UX)
+   Scoped cleanly to .cg-vas-workspace and .cg-vas-* classes.
+   ========================================================================== */
+
+.cg-vas-workspace {
+  --vas-accent: #5035ef;
+  --vas-accent-hover: #4127d6;
+  --vas-accent-active: #371ec2;
+  --vas-accent-soft: #eef2ff;
+  --vas-accent-tint: #f5f3ff;
+  --vas-accent-border: #c7d2fe;
+  --vas-surface: #ffffff;
+  --vas-surface-subtle: #f8fafc;
+  --vas-border: #e2e8f0;
+  --vas-border-strong: #cbd5e1;
+  --vas-text: #0f172a;
+  --vas-text-body: #334155;
+  --vas-muted: #64748b;
+  --vas-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 1px 3px rgba(15, 23, 42, 0.03);
+  --vas-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04),
+    0 10px 28px -10px rgba(15, 23, 42, 0.08);
+  --vas-shadow-btn: 0 2px 6px rgba(80, 53, 239, 0.24),
+    0 1px 2px rgba(80, 53, 239, 0.16);
+
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.cg-vas-shell {
+  width: 100%;
+  max-width: 880px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--vas-text);
+  box-sizing: border-box;
+}
+
+.cg-vas-shell *,
+.cg-vas-shell *::before,
+.cg-vas-shell *::after {
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   1. PREMIUM PAGE HEADER
+   ========================================================================== */
+.cg-vas-header-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  animation: cgVasHeaderEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cgVasHeaderEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cg-vas-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--vas-border);
+  background: var(--vas-surface);
+  color: var(--vas-text-body);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  box-shadow: var(--vas-shadow-sm);
+  transition: border-color 0.16s ease, color 0.16s ease,
+    background-color 0.16s ease, box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+
+.cg-vas-back-btn:hover {
+  border-color: var(--vas-accent-border);
+  background: #fafbff;
+  color: var(--vas-accent);
+  box-shadow: 0 3px 10px -2px rgba(80, 53, 239, 0.12);
+}
+
+.cg-vas-back-btn:active {
+  transform: translateY(1px);
+}
+
+.cg-vas-back-btn:focus-visible {
+  outline: 2px solid var(--vas-accent);
+  outline-offset: 2px;
+}
+
+.cg-vas-page-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.cg-vas-header-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+  border: 1px solid #c7d2fe;
+  color: var(--vas-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px -2px rgba(80, 53, 239, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.cg-vas-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cg-vas-header-copy h1 {
+  margin: 0;
+  font-size: clamp(1.375rem, 1.15rem + 0.7vw, 1.6875rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--vas-text);
+  overflow-wrap: anywhere;
+}
+
+.cg-vas-header-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--vas-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   2. SETTINGS CARD CONTAINER
+   ========================================================================== */
+.cg-vas-card {
+  width: 100%;
+  min-width: 0;
+  background: var(--vas-surface);
+  border: 1px solid var(--vas-border);
+  border-radius: 16px;
+  box-shadow: var(--vas-shadow-card);
+  overflow: hidden;
+}
+
+.cg-vas-inline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--vas-border);
+  background: var(--vas-surface);
+  color: var(--vas-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.cg-vas-inline-toggle:hover:not(:disabled) {
+  border-color: var(--vas-accent-border);
+  color: var(--vas-accent);
+  background: #fafbff;
+}
+
+.cg-vas-inline-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cg-vas-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+}
+
+.cg-vas-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cg-vas-card-heading-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--vas-accent-soft);
+  color: var(--vas-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cg-vas-card-heading h2,
+.cg-vas-card-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--vas-text);
+}
+
+.cg-vas-dirty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cg-vas-synced-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cg-vas-synced-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #16a34a;
+  flex-shrink: 0;
+}
+
+.cg-vas-card-body {
+  padding: 22px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   3. APPROVAL ROUTE SELECTABLE OPTION CARDS
+   ========================================================================== */
+.cg-vas-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin: 0;
+  min-width: 0;
+}
+
+.cg-vas-options-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.cg-vas-option {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--vas-border);
+  background: var(--vas-surface);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease,
+    box-shadow 0.18s ease, transform 0.14s ease;
+}
+
+.cg-vas-option:hover:not(.is-disabled) {
+  border-color: #b4bef8;
+  background: #fafbff;
+  box-shadow: 0 3px 10px -3px rgba(80, 53, 239, 0.1);
+}
+
+.cg-vas-option.is-selected {
+  border-color: var(--vas-accent);
+  background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%);
+  box-shadow: 0 0 0 1px var(--vas-accent),
+    0 6px 16px -6px rgba(80, 53, 239, 0.22);
+}
+
+.cg-vas-option.is-selected:hover:not(.is-disabled) {
+  border-color: var(--vas-accent);
+  background: linear-gradient(135deg, #f3f0ff 0%, #e9eeff 100%);
+}
+
+.cg-vas-option.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
+.cg-vas-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  cursor: inherit;
+  display: grid;
+  place-items: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.cg-vas-radio::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: scale(0);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cg-vas-option:hover:not(.is-disabled) .cg-vas-radio:not(:checked) {
+  border-color: #818cf8;
+}
+
+.cg-vas-radio:checked {
+  border-color: var(--vas-accent);
+  background: var(--vas-accent);
+  box-shadow: 0 0 0 3px rgba(80, 53, 239, 0.14);
+}
+
+.cg-vas-radio:checked::after {
+  transform: scale(1);
+}
+
+.cg-vas-radio:focus-visible {
+  outline: 2px solid var(--vas-accent);
+  outline-offset: 2px;
+}
+
+@supports selector(:has(*)) {
+  .cg-vas-option:has(.cg-vas-radio:focus-visible) {
+    outline: 2px solid var(--vas-accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(80, 53, 239, 0.15);
+  }
+  .cg-vas-option:has(.cg-vas-radio:focus-visible) .cg-vas-radio:focus-visible {
+    outline: none;
+  }
+}
+
+.cg-vas-option-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.cg-vas-option.is-selected .cg-vas-option-icon {
+  background: #e0e7ff;
+  color: var(--vas-accent);
+}
+
+.cg-vas-option-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cg-vas-option-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.cg-vas-option-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--vas-text);
+  overflow-wrap: anywhere;
+}
+
+.cg-vas-option.is-selected .cg-vas-option-title {
+  color: #1e1b4b;
+}
+
+.cg-vas-option-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cg-vas-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cg-vas-option.is-selected .cg-vas-step-badge {
+  background: #ffffff;
+  border-color: #c7d2fe;
+  color: #4338ca;
+}
+
+.cg-vas-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cg-vas-option-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--vas-muted);
+  overflow-wrap: anywhere;
+}
+
+.cg-vas-option.is-selected .cg-vas-option-desc {
+  color: #4338ca;
+}
+
+/* ==========================================================================
+   4. APPROVAL INSTRUCTIONS CALLOUT
+   ========================================================================== */
+.cg-vas-info-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8faff;
+  border: 1px solid #dbeafe;
+  border-left: 3px solid var(--vas-accent);
+  min-width: 0;
+}
+
+.cg-vas-info-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #e0e7ff;
+  color: #4338ca;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.cg-vas-info-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cg-vas-info-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.35;
+}
+
+.cg-vas-info-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--vas-text-body);
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   5. CURRENT PASSWORD SECTION
+   ========================================================================== */
+.cg-vas-security-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 20px;
+  border-top: 1px solid #f1f5f9;
+  min-width: 0;
+}
+
+.cg-vas-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+}
+
+.cg-vas-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-vas-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vas-text);
+  line-height: 1.35;
+}
+
+.cg-vas-required-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--vas-muted);
+}
+
+.cg-vas-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.cg-vas-password-lead-icon {
+  position: absolute;
+  left: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+  flex-shrink: 0;
+  transition: color 0.16s ease;
+}
+
+.cg-vas-password-wrap:focus-within .cg-vas-password-lead-icon {
+  color: var(--vas-accent);
+}
+
+.cg-vas-password-input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 44px 0 38px;
+  border: 1px solid var(--vas-border-strong);
+  border-radius: 10px;
+  background: var(--vas-surface);
+  color: var(--vas-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  outline: none;
+  box-shadow: var(--vas-shadow-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.cg-vas-password-input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.cg-vas-password-input:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+.cg-vas-password-input:focus {
+  border-color: var(--vas-accent);
+  box-shadow: 0 0 0 3.5px rgba(80, 53, 239, 0.14);
+}
+
+.cg-vas-password-input.is-invalid {
+  border-color: #dc2626;
+}
+
+.cg-vas-password-input.is-invalid:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3.5px rgba(220, 38, 38, 0.14);
+}
+
+.cg-vas-password-input:disabled {
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.cg-vas-password-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.cg-vas-password-toggle:hover:not(:disabled) {
+  color: var(--vas-text);
+  background: #f1f5f9;
+}
+
+.cg-vas-password-toggle:focus-visible {
+  outline: 2px solid var(--vas-accent);
+  outline-offset: 1px;
+}
+
+.cg-vas-password-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cg-vas-field-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--vas-muted);
+}
+
+.cg-vas-field-hint.is-error {
+  color: #dc2626;
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   6. STATUS, ERROR & ACTION FOOTER
+   ========================================================================== */
+.cg-vas-feedback-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+.cg-vas-feedback-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cg-vas-feedback-banner span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cg-vas-feedback-banner.is-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.cg-vas-feedback-banner.is-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.cg-vas-feedback-banner.is-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.cg-vas-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.cg-vas-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--vas-accent);
+  background: var(--vas-accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--vas-shadow-btn);
+  transition: background-color 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.cg-vas-save-btn:hover:not(:disabled) {
+  background: var(--vas-accent-hover);
+  border-color: var(--vas-accent-hover);
+  box-shadow: 0 6px 16px -4px rgba(80, 53, 239, 0.36);
+}
+
+.cg-vas-save-btn:active:not(:disabled) {
+  background: var(--vas-accent-active);
+  border-color: var(--vas-accent-active);
+}
+
+.cg-vas-save-btn:focus-visible {
+  outline: 2px solid var(--vas-accent);
+  outline-offset: 3px;
+}
+
+.cg-vas-save-btn:disabled {
+  background: #cbd5e1;
+  border-color: #cbd5e1;
+  color: #ffffff;
+  box-shadow: none;
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.cg-vas-save-btn.is-busy:disabled {
+  background: var(--vas-accent);
+  border-color: var(--vas-accent);
+  opacity: 0.88;
+  cursor: wait;
+}
+
+.cg-vas-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--vas-border-strong);
+  background: var(--vas-surface);
+  color: var(--vas-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--vas-shadow-sm);
+  transition: border-color 0.16s ease, color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.cg-vas-retry-btn:hover {
+  border-color: var(--vas-accent);
+  color: var(--vas-accent);
+  background: #fafbff;
+}
+
+.cg-vas-retry-btn:focus-visible {
+  outline: 2px solid var(--vas-accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   7. LOADING SKELETON & SPINNER
+   ========================================================================== */
+.cg-vas-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cg-vas-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vas-muted);
+}
+
+.cg-vas-skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: cgVasShimmer 1.45s infinite ease-in-out;
+  border-radius: 8px;
+}
+
+.cg-vas-skeleton-option {
+  height: 76px;
+  border-radius: 12px;
+}
+
+.cg-vas-skeleton-info {
+  height: 68px;
+  border-radius: 12px;
+}
+
+.cg-vas-skeleton-input {
+  height: 42px;
+  max-width: 420px;
+  border-radius: 10px;
+}
+
+.cg-vas-skeleton-btn {
+  width: 190px;
+  height: 42px;
+  border-radius: 10px;
+}
+
+@keyframes cgVasShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.cg-vas-spin {
+  animation: cgVasSpin 0.75s linear infinite;
+}
+
+@keyframes cgVasSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================================================
+   8. RESPONSIVE BREAKPOINTS (Tablet, Mobile, Small Mobile)
+   ========================================================================== */
+@media (max-width: 900px) {
+  .cg-vas-card-header {
+    padding: 18px 20px 14px;
+  }
+
+  .cg-vas-card-body {
+    padding: 18px 20px 20px;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .cg-vas-shell {
+    gap: 16px;
+  }
+
+  .cg-vas-header-block {
+    gap: 14px;
+  }
+
+  .cg-vas-page-header {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .cg-vas-header-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  .cg-vas-card {
+    border-radius: 14px;
+  }
+
+  .cg-vas-card-header {
+    padding: 16px;
+  }
+
+  .cg-vas-card-body {
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .cg-vas-option {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .cg-vas-option-icon {
+    display: none;
+  }
+
+  .cg-vas-field-group {
+    max-width: 100%;
+  }
+
+  .cg-vas-skeleton-input {
+    max-width: 100%;
+  }
+
+  .cg-vas-actions {
+    width: 100%;
+  }
+
+  .cg-vas-save-btn,
+  .cg-vas-retry-btn,
+  .cg-vas-skeleton-btn {
+    width: 100%;
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 380px) {
+  .cg-vas-back-btn {
+    max-width: 100%;
+    min-height: 38px;
+    padding: 8px 12px;
+  }
+
+  .cg-vas-card-header,
+  .cg-vas-card-body {
+    padding: 14px;
+  }
+
+  .cg-vas-option {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .cg-vas-info-box {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .cg-vas-info-icon {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* ==========================================================================
+   9. REDUCED MOTION SUPPORT
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .cg-vas-header-block,
+  .cg-vas-skeleton,
+  .cg-vas-spin {
+    animation: none !important;
+  }
+
+  .cg-vas-back-btn,
+  .cg-vas-inline-toggle,
+  .cg-vas-option,
+  .cg-vas-radio,
+  .cg-vas-radio::after,
+  .cg-vas-option-icon,
+  .cg-vas-password-lead-icon,
+  .cg-vas-password-input,
+  .cg-vas-password-toggle,
+  .cg-vas-save-btn,
+  .cg-vas-retry-btn {
+    transition: none !important;
+  }
+
+  .cg-vas-back-btn:active {
+    transform: none;
+  }
+}

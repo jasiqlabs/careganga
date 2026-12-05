@@ -1,4 +1,6 @@
+"use client";
 import { Fragment, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 type MenuLink = { key: string; label: string; href: string };
 const groups: readonly { name: string; heading?: boolean; keys: readonly string[] }[] = [
@@ -15,6 +17,7 @@ const groups: readonly { name: string; heading?: boolean; keys: readonly string[
 ];
 const submenus: Record<string, { label?: string; listLabel: string; extra: readonly string[]; fallback?: boolean }> = {
   cmsNgo: { listLabel: "80G Tax Benefit", extra: ["cmsPan", "cmsRegistration", "cmsAnnual", "cmsFinancial", "cmsTransparency"] },
+  beneficiaries: { label: "Beneficiaries", listLabel: "All Beneficiaries", extra: ["beneficiaryCreate"] },
   campaigns: { listLabel: "All Campaigns", extra: ["campaignCreate","campaignReview"] },
   donations: { label:"Donations", listLabel: "All Donations", extra: ["donationCreate"] },
   financeVouchers: { label: "Voucher Entry & Approval", listLabel: "Voucher Drafts", extra: ["financeReviews"], fallback: true },
@@ -32,6 +35,7 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
   onExpandSidebar?: () => void;
 }) {
   const [overrides, setOverrides] = useState<{ active: string; values: Record<string, boolean> }>({ active, values: {} });
+  const shouldReduceMotion = useReducedMotion();
   const needle = query.trim().toLowerCase();
   const matches = (item: T) => !needle || item.label.toLowerCase().includes(needle);
   const visible = new Map(links.map(item => [item.key, item]));
@@ -77,11 +81,22 @@ export function FoundationAdminMenuGroups<T extends MenuLink>({ links, collapsed
             onClick={activate}>
             <span className="sidebar-link-icon">{renderIcon(key)}</span>
             {!collapsed && <><span className="sidebar-link-text">{label}</span>
-            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="sidebar-menu-chevron"><path d={expanded?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg></>}
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" className={`sidebar-menu-chevron${expanded ? " is-expanded" : ""}`}><path d="M4 6l4 4 4-4"/></svg></>}
           </button>
-          {expanded && <div className="sidebar-menu-children">
-            {children.map(child => <Fragment key={child.key}>{renderItem(child,true)}</Fragment>)}
-          </div>}
+          <AnimatePresence initial={false}>
+            {expanded && (
+              <motion.div
+                className="sidebar-menu-children"
+                initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                animate={shouldReduceMotion ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                style={{ overflow: "hidden" }}
+              >
+                {children.map(child => <Fragment key={child.key}>{renderItem(child,true)}</Fragment>)}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>;
       })}
     </div>)}

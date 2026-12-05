@@ -1,112 +1,1025 @@
 "use client";
-import {useRouter} from "next/navigation";
-import {ClassificationSelect} from "./classification-select";
 
-import {useEffect,useRef,useState,type FormEvent,type CSSProperties,type KeyboardEvent} from "react";
-import type {CG05VisitDetail,CG05VisitList,CG05VisitOptions,CG05VisitReview,CG05Option} from "@careganga/api-contracts";
-import {ProjectCoverPanel} from "./project-cover-panel";
-const panel:CSSProperties={background:"var(--cg-surface,#fff)",border:"1px solid var(--cg-border,#ddd)",borderRadius:12,padding:16,minWidth:0};
-const input:CSSProperties={width:"100%",minWidth:0,padding:9,border:"1px solid var(--cg-border,#ddd)",borderRadius:7,font:"inherit",background:"var(--cg-surface,#fff)"};
-const field:CSSProperties={display:"grid",gap:6,fontSize:12,fontWeight:600,minWidth:0};
-const primary:CSSProperties={padding:"10px 15px",border:0,borderRadius:8,background:"var(--cg-accent,#4f24dd)",color:"#fff",fontWeight:600};
-const secondary:CSSProperties={padding:"9px 12px",border:"1px solid var(--cg-border,#ddd)",borderRadius:8,background:"var(--cg-surface,#fff)"};
-const tabs=["Overview","Route/Map","Report","Photos & Videos","Documents","Team & Roles","Beneficiaries","Approval Docs","Comments & Log","Notifications"];
-const statuses=["DRAFT","PLANNED","IN_PROGRESS","PENDING_PROOF","PENDING_APPROVAL","RETURNED","REJECTED","COMPLETED","CANCELLED"];
-const reviewLabel=(v:string)=>({OWNER_COMPLETED:"Approved",FINAL_APPROVED:"Approved",SUBMITTED:"Awaiting review",IN_REVIEW:"Awaiting final approval",PENDING_OWNER:"Finalizing approval",RETURNED:"Sent back",REJECTED:"Rejected",CANCELLED:"Cancelled"} as Record<string,string>)[v]??"Review pending";
-const decisionLabel=(action:string,step?:number,totalSteps?:number)=>action==="RETURN"?"Sent back":action==="REJECT"?"Rejected":action==="FORWARD"?"Forwarded":action==="APPROVE"&&step===1&&totalSteps===2?"Coordinator approved":"Approved";
-const nice=(v:string)=>v.toLowerCase().replaceAll("_"," ").replace(/^./,x=>x.toUpperCase());
-const stamp=(v:string|null)=>v?new Date(v).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"Not recorded";
-const wall=(v:string)=>new Date(Date.parse(v)+19800000).toISOString().slice(0,16);
-const named=(values:string[])=>values.map(value=>({value,label:nice(value)}));
-const filters=()=>({q:"",projectRef:"",visitType:"",status:"ALL",stateRef:"",districtRef:"",branchRef:"",actorRef:"",tab:"ALL",from:"",to:""});
-const blank=()=>({projectRef:"",taskRef:"",actorRef:"",volunteerRef:"",stateRef:"",districtRef:"",visitType:"",location:"",plannedAt:wall(new Date().toISOString()),purpose:"",report:"",status:"DRAFT"});
-type Draft=ReturnType<typeof blank>;
-type Command={path:string;method:"POST"|"PATCH";body:Record<string,unknown>;target?:string;lookup?:boolean;password?:boolean};
-type Result={ref?:string;confirmed?:boolean;version?:number;status?:string;saved?:boolean};
-async function api<T>(path:string,c?:Command,password?:string):Promise<T>{
- const r=await fetch("/api/"+path,{cache:"no-store",...(c?{method:c.method,headers:{"Content-Type":"application/json"},body:JSON.stringify({...c.body,...(c.password?{currentPassword:password}: {})})}:{})});
- const v=await r.json().catch(()=>null);if(!r.ok||!v)throw Object.assign(Error(v?.message??"Visit result could not be confirmed."),{status:r.ok?503:r.status,field:v?.field});return v as T;
-}
-function Select({label,value,options,onChange,empty="Choose",disabled=false}:{label:string;value:string;options:CG05Option[];onChange:(v:string)=>void;empty?:string;disabled?:boolean}){return <label style={field}>{label}<select style={input} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}><option value="">{empty}</option>{options.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>;}
-function Field({label,value,onChange,type="text",multi=false,disabled=false}:{label:string;value:string;onChange:(v:string)=>void;type?:string;multi?:boolean;disabled?:boolean}){return <label style={field}>{label}{multi?<textarea rows={4} style={input} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}/>:<input style={input} type={type} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}/>}</label>;}
-function fromVisit(v:CG05VisitDetail):Draft{return {projectRef:v.projectRef,taskRef:v.taskRef??"",actorRef:v.actorRef,volunteerRef:v.volunteerRef??"",stateRef:v.stateRef??"",districtRef:v.districtRef??"",visitType:v.visitType,location:v.location,plannedAt:wall(v.plannedAt),purpose:v.purpose,report:v.report,status:v.status};}
-function VisitMap({detail}:{detail:CG05VisitDetail}){
- const pts=detail.captures.filter(c=>c.latitude!==null&&c.longitude!==null);
- const focus=pts[pts.length-1];
- return <section><h4>Recorded positions (private)</h4><p>This is a point-only view, not a navigation route or live tracking.</p>{focus?<><iframe title="Field visit captured position map" loading="lazy" style={{width:"100%",height:220,border:"1px solid var(--cg-border)",borderRadius:8,marginBottom:8}} src={`https://www.openstreetmap.org/export/embed.html?bbox=${focus.longitude!-0.015}%2C${focus.latitude!-0.015}%2C${focus.longitude!+0.015}%2C${focus.latitude!+0.015}&layer=mapnik&marker=${focus.latitude!}%2C${focus.longitude!}`}/><a target="_blank" rel="noopener noreferrer" href={`https://www.openstreetmap.org/?mlat=${focus.latitude!}&mlon=${focus.longitude!}#map=15/${focus.latitude!}/${focus.longitude!}`}>Open map (external)</a></>:<p>No coordinates available. Map provider and route not verified.</p>}{detail.captures.map(p=><p key={p.kind}><strong>{nice(p.kind)}</strong> · {stamp(p.recordedAt)} · {p.locationProvenance==="DEVICE_GPS"?"Device-reported (not independently verified)":nice(p.locationProvenance)}{p.latitude!==null&&p.longitude!==null&&<> · {p.latitude.toFixed(5)}, {p.longitude.toFixed(5)}</>}{p.accuracyM!==null&&<> · Accuracy {Math.round(p.accuracyM)} m</>}</p>)}<p>Travel distance: not measured.</p></section>;
-}
-export function FieldVisitsWorkspace({initialRef,canManage,canExport,canReadEvidence,canUploadEvidence}:{initialRef?:string;canManage:boolean;canExport:boolean;canReadEvidence:boolean;canUploadEvidence:boolean}){
- const [f,setF]=useState(()=>({...filters(),tab:canManage?"ALL":"MY"})),[applied,setApplied]=useState(f),[offset,setOffset]=useState(0),[epoch,setEpoch]=useState(0),[data,setData]=useState<CG05VisitList|null>(null),[detail,setDetail]=useState<CG05VisitDetail|null>(null),[review,setReview]=useState<CG05VisitReview|null>(null),[tab,setTab]=useState("Overview"),[full,setFull]=useState(!!initialRef),[mode,setMode]=useState<"create"|"edit"|null>(null),[draft,setDraft]=useState(blank),[options,setOptions]=useState<CG05VisitOptions|null>(null),[states,setStates]=useState<CG05Option[]>([]),[districts,setDistricts]=useState<CG05Option[]>([]),[actorSearch,setActorSearch]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState<Command|null>(null),[password,setPassword]=useState(""),[remarks,setRemarks]=useState(""),[comment,setComment]=useState(""),[lat,setLat]=useState(""),[lon,setLon]=useState(""),[captureKind,setCaptureKind]=useState<"check-in"|"check-out"|null>(null),[captureConsent,setCaptureConsent]=useState(false),[denied,setDenied]=useState(false),[showFilters,setShowFilters]=useState(true);
- const running=useRef(false),detailSeq=useRef(0),listSeq=useRef(0),dialog=useRef<HTMLElement|null>(null),locked=busy||!!pending;
- const count=(s:string)=>data?.counts.find(x=>x.status===s)?.count??0;
- const formManage=mode==="create"?canManage:!!detail?.canManage&&!detail.startedAt;
- const query=()=>new URLSearchParams({...applied,offset:String(offset)});
- useEffect(()=>{if(initialRef)return;let n=++listSeq.current;setData(null);setLoading(true);void api<CG05VisitList>("field-visits?"+query()).then(v=>{if(n===listSeq.current)setData(v);}).catch(e=>{if(n===listSeq.current)setError(e.message);}).finally(()=>{if(n===listSeq.current)setLoading(false);});return()=>{listSeq.current++;};},[initialRef,applied,offset,epoch]);
- useEffect(()=>{let live=true;void api<CG05Option[]>("field-visits/geography").then(v=>{if(live)setStates(v);}).catch(()=>{if(live)setStates([]);});return()=>{live=false;};},[]);
- useEffect(()=>{let live=true;setDistricts([]);if(f.stateRef)void api<CG05Option[]>("field-visits/geography?stateRef="+encodeURIComponent(f.stateRef)).then(v=>{if(live)setDistricts(v);}).catch(()=>{});return()=>{live=false;};},[f.stateRef]);
- useEffect(()=>{if(!mode||!formManage)return;let live=true;setOptions(null);const timer=setTimeout(()=>void api<CG05VisitOptions>("field-visits/options?"+new URLSearchParams({projectRef:draft.projectRef,actorRef:draft.actorRef,volunteerRef:draft.volunteerRef,stateRef:draft.stateRef,q:actorSearch})).then(v=>{if(live)setOptions(v);}).catch(e=>{if(live)setError(e.message);}),150);return()=>{live=false;clearTimeout(timer);};},[mode,draft.projectRef,draft.actorRef,draft.volunteerRef,draft.stateRef,actorSearch,formManage]);
- useEffect(()=>{if(mode||full||captureKind)dialog.current?.focus();},[mode,full,captureKind]);
- async function load(ref:string){const n=++detailSeq.current;setDetail(null);setReview(null);setError("");if(detail?.ref!==ref)setTab("Overview");try{const v=await api<CG05VisitDetail>("field-visits/"+ref);if(n!==detailSeq.current)return;setDetail(v);if(v.assignmentCurrent){try{const k=await api<CG05VisitReview>("field-visit-review/visits/"+ref);if(n===detailSeq.current)setReview(k);}catch{if(n===detailSeq.current)setReview(null);}}}catch(e){if(n===detailSeq.current){setError(e instanceof Error?e.message:"Visit details unavailable.");if(!initialRef)setFull(false);}}}
- function closeDetail(){detailSeq.current++;setDetail(null);setReview(null);setFull(false);setPassword("");setRemarks("");}
- function changed(k:keyof Draft,v:string){
-  const selected=k==="volunteerRef"?options?.volunteers.find(x=>x.value===v):null;
-  setDraft(x=>({...x,[k]:v,...(k==="projectRef"?{actorRef:"",volunteerRef:"",taskRef:""}:
-   k==="volunteerRef"?{actorRef:selected?.accountRef??"",taskRef:""}:
-   k==="actorRef"?{volunteerRef:"",taskRef:""}:k==="stateRef"?{districtRef:""}:{})}));
- }
- function finish(c:Command,result:Result){setPending(null);setPassword("");setRemarks("");setComment("");setMode(null);setCaptureKind(null);setNotice(c.path.endsWith("/check-in")?"Check-in saved. Check out when your visit ends.":c.path.endsWith("/check-out")?"Check-out saved. Complete the report and submit for review.":c.path.endsWith("/submit")?"Report submitted for review.":c.path.endsWith("/decide")?"Review action saved.":c.path.endsWith("/comments")?"Comment added.":c.path.endsWith("/cancel")?"Visit cancelled.":"Visit saved successfully.");setEpoch(x=>x+1);const ref=result.ref??c.target;if(ref){if(initialRef)void load(ref);else router.push("/admin/field-visits/"+ref);}}
- async function send(c:Command,retry=false){if(running.current)return;running.current=true;setBusy(true);setError("");try{
-   if(retry&&c.lookup){const original=await api<Result>("field-visits/commands/"+String(c.body.requestKey));if(original.confirmed){finish(c,original);return;}}
-   const result=await api<Result>(c.path,c,password);finish(c,result);
-  }catch(e){const s=(e as {status?:number}).status;setError(e instanceof Error?e.message:"Result unconfirmed.");if(!s||s>=500||s===408||s===429){setPending(c);}else{setPending(null);if(s===403||s===409){setMode(null);setCaptureKind(null);if(detail)void load(detail.ref);setEpoch(x=>x+1);}}}
-  finally{setPassword("");setBusy(false);running.current=false;}}
- const submit=(e:FormEvent)=>{e.preventDefault();if(locked||!mode)return;const {status,...rest}=draft;const body={...rest,taskRef:rest.taskRef||null,volunteerRef:rest.volunteerRef||null,stateRef:rest.stateRef||null,districtRef:rest.districtRef||null,plannedAt:mode==="edit"&&!formManage&&detail?detail.plannedAt:rest.plannedAt+"+05:30",requestKey:crypto.randomUUID(),...(mode==="create"?{status}:{expectedVersion:detail?.version})};void send({path:"field-visits"+(mode==="edit"?"/"+detail?.ref:""),method:mode==="edit"?"PATCH":"POST",body,target:detail?.ref,lookup:true});};
- const visitCommand=(kind:string,extra:Record<string,unknown>={})=>{if(!detail||locked)return;void send({path:"field-visits/"+detail.ref+"/"+kind,method:"POST",body:{requestKey:crypto.randomUUID(),expectedVersion:detail.version,...extra},target:detail.ref,lookup:true});};
- function capture(provenance:"DEVICE_GPS"|"MANUAL_ENTERED"|"UNAVAILABLE",values:Record<string,unknown>={}){
-  if(!detail||!captureKind||locked)return;visitCommand(captureKind,{locationProvenance:provenance,consentState:provenance==="DEVICE_GPS"?"GRANTED":provenance==="MANUAL_ENTERED"?"MANUAL_DECLARED":denied?"DENIED":"NOT_REQUESTED",...values});
- }
- function device(){if(!captureConsent||!captureKind||!detail||locked||running.current)return;if(!navigator.geolocation){setError("Device location unavailable. Record without coordinates.");return;}running.current=true;setBusy(true);navigator.geolocation.getCurrentPosition(p=>{running.current=false;setBusy(false);if(p.coords.accuracy>1000||p.coords.accuracy<.1){setError("Location accuracy unavailable. Retry or record without verified coordinates.");return;}capture("DEVICE_GPS",{latitude:p.coords.latitude,longitude:p.coords.longitude,accuracyM:p.coords.accuracy,deviceRecordedAt:new Date(p.timestamp).toISOString()});},e=>{running.current=false;setBusy(false);setDenied(e.code===1);setError("Location permission denied or unavailable. Use a manual location or record without coordinates.");},{enableHighAccuracy:true,timeout:15000,maximumAge:0});}
- function decision(action:string){if(!detail||!review?.caseRef||!review.revision||!review.allowedDecisions?.includes(action as "APPROVE"|"FORWARD"|"RETURN"|"REJECT")||review.requiresCurrentPassword&&password.length<8||locked)return;void send({path:"field-visit-review/cases/"+review.caseRef+"/decide",method:"POST",body:{requestKey:crypto.randomUUID(),expectedRevision:review.revision,action,remarks},target:detail.ref,lookup:false,password:!!review.requiresCurrentPassword});}
- const dialogKeys=(e:KeyboardEvent<HTMLElement>)=>{if(e.key==="Escape"&&!locked){e.preventDefault();setMode(null);setCaptureKind(null);}if(e.key==="Tab"){const nodes=Array.from(e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]")).filter(x=>x.getClientRects().length>0);if(!nodes.length){e.preventDefault();return;}const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&(document.activeElement===first||document.activeElement===e.currentTarget)){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};
- const exportCsv=async()=>{try{const v=await api<{csv:string}>("field-visits/export?"+query());const a=document.createElement("a"),url=URL.createObjectURL(new Blob([v.csv],{type:"text/csv;charset=utf-8"}));a.href=url;a.download="field-visits.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError(e instanceof Error?e.message:"Export unavailable.");}};
- const canEdit=!!detail&&(detail.canManage&&!detail.startedAt||detail.assignmentCurrent&&(detail.canManage||detail.canCapture))&&["DRAFT","PLANNED","IN_PROGRESS","PENDING_PROOF","RETURNED"].includes(detail.status);
- const canSubmit=!!detail&&detail.assignmentCurrent&&(detail.canManage||detail.canCapture)&&["PENDING_PROOF","RETURNED"].includes(detail.status);
- const pickFilter=(label:string,k:keyof typeof f,values:CG05Option[],empty="All")=><Select label={label} value={f[k]} options={values} empty={empty} disabled={locked} onChange={v=>setF(x=>({...x,[k]:v,...(k==="stateRef"?{districtRef:""}:k==="status"&&!v?{status:"ALL"}:{})}))}/>;
- const textFilter=(label:string,k:keyof typeof f,type="text")=><Field label={label} value={f[k]} type={type} disabled={locked} onChange={v=>setF(x=>({...x,[k]:v}))}/>;
- const pickDraft=(label:string,k:keyof Draft,values:CG05Option[],empty="Choose",fixed=false)=><Select label={label} value={draft[k]} options={values} empty={empty} disabled={locked||fixed} onChange={v=>changed(k,v)}/>;
- const textDraft=(label:string,k:keyof Draft,type="text",multi=false,fixed=false)=><Field label={label} value={draft[k]} type={type} multi={multi} disabled={locked||fixed} onChange={v=>changed(k,v)}/>;
- const overview=detail&&<><p><strong>{detail.code} · {detail.project}</strong></p><p>{detail.visitType} · {detail.location} · {detail.branch??"Foundation-wide"}</p><p>Assigned staff: {detail.actor}{!detail.assignmentCurrent?" (assignment no longer current)":""}</p><p>Planned: {stamp(detail.plannedAt)}<br/>Check-in: {stamp(detail.startedAt)}<br/>Check-out: {stamp(detail.completedAt)}</p><p>Status: <strong>{nice(detail.status)}</strong></p><p>Purpose: {detail.purpose}</p></>;
- const router=useRouter();
- useEffect(()=>{if(!initialRef)return;void load(initialRef);return()=>{detailSeq.current++;};},[initialRef]);
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import type {
+  CG05Option,
+  CG05VisitDetail,
+  CG05VisitList,
+  CG05VisitOptions,
+  CG05VisitReview,
+} from "@careganga/api-contracts";
+import "./field-visits.css";
+import {
+  FieldVisitCancelModal,
+  FieldVisitCaptureModal,
+} from "./field-visit-capture-modal";
+import {
+  FieldVisitDetailSkeleton,
+  FieldVisitDetailView,
+} from "./field-visit-detail";
+import { FieldVisitFormModal } from "./field-visit-form-modal";
+import { FieldVisitsFilters } from "./field-visits-filters";
+import { FieldVisitsKpiGrid } from "./field-visits-kpis";
+import {
+  ApprovalPanelsColumn,
+  VisitMapAndDetailsCard,
+} from "./field-visits-panels";
+import {
+  FieldVisitsTableCard,
+  RecentVisitActivitiesCard,
+} from "./field-visits-table";
+import { FieldVisitsToastContainer } from "./field-visits-toast";
+import {
+  emptyVisitDraft,
+  emptyVisitFilters,
+  fromVisitDetail,
+  VISIT_DASHBOARD_TABS,
+  type VisitCommand,
+  type VisitDetailTab,
+  type VisitDraft,
+  type VisitFilterState,
+  type VisitResult,
+  type VisitToastItem,
+} from "./field-visits-types";
 
- return <div className="cg05-task-page cg05-visit-page">
- {!initialRef&&!full&&<>
- <section>
- <div className="cg05-task-kpis">{[["Total Field Visits",data?.total],["Completed Visits",count("COMPLETED")],["Pending Approval",count("PENDING_APPROVAL")],["Rejected Visits",count("REJECTED")],["In Progress",count("IN_PROGRESS")],["Live Field Visits",count("IN_PROGRESS") ]].map(([label,v],i)=><article style={panel} key={label} className="cg05-task-kpi"><span className="cg05-task-icon" aria-hidden="true" style={{background:["#4338ca","#16a34a","#f59e0b","#dc2626","#2563eb","#059669"][i]}}>{["◉","✓","◷","×","▶","●"][i]}</span><div><small>{label}</small><strong>{data?String(v):"—"}</strong><small>{!data?"Awaiting current data":i===0?"Current permitted visits":i===5?"Checked in, not checked out":(data.total?Math.round(Number(v)/data.total*100):0)+"% of visits"}</small></div></article>)}</div></section>
- <div className="cg05-visit-list-grid"><div className="cg05-task-main">
- <section style={panel}><div className="cg05-task-toolbar"><h3>Advanced Search &amp; Filters</h3><button type="button" style={secondary} aria-expanded={showFilters} onClick={()=>setShowFilters(v=>!v)}>{showFilters?"Hide Filters":"Show Filters"}</button></div>{showFilters&&<form className="cg05-task-filters" onSubmit={e=>{e.preventDefault();setApplied({...f});setOffset(0);}}>
- {textFilter("Search Keyword","q")}{pickFilter("Project","projectRef",data?.filterOptions.projects??[])}<ClassificationSelect kind="visitType" label="Visit Type" value={f.visitType} onChange={v=>setF(x=>({...x,visitType:v}))} filter existing={data?.filterOptions.types} disabled={locked}/>{pickFilter("Visit Status","status",[{value:"ALL",label:"All Status"},...named(statuses)])}{pickFilter("State","stateRef",states)}{pickFilter("District","districtRef",districts)}{pickFilter("Branch / Location","branchRef",data?.filterOptions.branches??[])}{pickFilter("Volunteer / Assigned Staff","actorRef",data?.filterOptions.actors??[])}{textFilter("Date From","from","date")}{textFilter("Date To","to","date")}<div className="cg05-task-actions"><button style={secondary} type="button" disabled={locked} onClick={()=>{const next={...filters(),tab:canManage?"ALL":"MY"};setF(next);setApplied(next);setOffset(0);}}>Reset</button><button style={primary} disabled={locked}>Apply Filters</button></div></form>}</section><section style={panel}>
- <div className="cg05-task-toolbar"><div className="cg05-task-tabs" role="group" aria-label="Visit status">{[["ALL","All Visits"],["PENDING_APPROVAL","Pending Approval"],["COMPLETED","Approved"],["REJECTED","Rejected"],["IN_PROGRESS","In Progress"],["MY","My Visits"]].map(([v,label])=><button key={v} aria-pressed={applied.tab===(v==="MY"?"MY":"ALL")&&applied.status===(v==="MY"?"ALL":v)} className={applied.tab===(v==="MY"?"MY":"ALL")&&applied.status===(v==="MY"?"ALL":v)?"current":""} disabled={locked} onClick={()=>{const next={...applied,tab:v==="MY"?"MY":canManage?"ALL":"MY",status:v==="MY"?"ALL":v};setF(next);setApplied(next);setOffset(0);}}>{label}{data&&v!=="MY"&&(applied.tab==="ALL"||!canManage)?" ("+(v==="ALL"?data.total:count(v))+")":""}</button>)}</div><div className="cg05-task-actions"><button style={secondary} disabled={locked} onClick={()=>setEpoch(x=>x+1)}>Refresh</button>{canExport&&<button style={secondary} disabled={locked||!data?.items.length} onClick={()=>void exportCsv()}>Export</button>}{canManage&&<button style={primary} disabled={locked} onClick={()=>{setDraft(blank());setActorSearch("");setMode("create");}}>＋ Add Field Visit</button>}</div></div>
- {loading?<p role="status">Loading visits…</p>:!data?<p>Current visits unavailable.</p>:!data.items.length?<p className="cg05-reference-empty">No field visits match the current filters.</p>:<div className="cg05-task-table"><table><thead><tr>{["Visit ID","Project / Type","Location","Assigned Staff","Visit Date","Status","Approval","Action"].map(v=><th key={v}>{v}</th>)}</tr></thead><tbody>{data.items.map(v=><tr key={v.ref} aria-selected={detail?.ref===v.ref} className={detail?.ref===v.ref?"cg05-visit-selected":undefined}><td><a className="cg-record-view-link" href={"/admin/field-visits/"+v.ref}>{v.code}</a></td><td>{v.project}<small>{v.visitType}</small></td><td>{v.location}<small>{v.branch??"Foundation-wide"}</small></td><td>{v.actor}</td><td>{stamp(v.plannedAt)}</td><td><span className={"cg05-visit-status cg05-visit-"+v.status.toLowerCase()}>{nice(v.status)}</span></td><td>{v.status==="COMPLETED"?"Approved":v.status==="PENDING_APPROVAL"?"Pending":v.status==="REJECTED"?"Rejected":v.status==="RETURNED"?"Sent back":"—"}</td><td><a className="cg-record-view-link" href={"/admin/field-visits/"+v.ref}>View</a></td></tr>)}</tbody></table></div>}
- {data?.items.length||offset>0?<div className="cg05-task-actions"><button style={secondary} disabled={locked||offset===0} onClick={()=>setOffset(x=>Math.max(0,x-50))}>Previous</button><button style={secondary} disabled={locked||!data?.hasMore} onClick={()=>setOffset(x=>x+50)}>Next</button></div>:null}</section>
- <section style={panel}><h3>Recent Visit Activities</h3>{data&&!data.recent.length&&<p className="cg05-task-muted">No field visit activity recorded yet.</p>}{data?.recent.map((v,i)=><p key={v.at+":"+i}><a className="cg-record-view-link" href={"/admin/field-visits/"+v.ref}>{v.code} · {v.project}</a><small>{nice(v.kind)} · {stamp(v.at)}</small></p>)}</section>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
- {pending&&<section style={panel}><strong>Result not confirmed. Check the original request, not a new entry.</strong>{pending.password&&<Field label="Re-enter current password" type="password" value={password} onChange={setPassword}/>}<button style={primary} disabled={busy||!!pending.password&&password.length<8} onClick={()=>void send(pending,true)}>Check & Retry Original Request</button></section>}
- </div><aside className="cg05-task-aside">
- <section style={panel}><h3>Visit Map &amp; Details</h3>{detail?<>{overview}<button style={primary} disabled={locked} onClick={()=>setFull(true)}>View Full Details</button><button style={secondary} disabled={locked} onClick={closeDetail}>Close</button><VisitMap detail={detail}/></>:<p className="cg05-reference-empty">Select a field visit from the table to see its map, timings and evidence.</p>}</section></aside><aside className="cg05-task-aside">
- <section style={panel}><h3>Approval Summary</h3>{data&&!data.total?<p className="cg05-reference-empty">No data in this scope yet.</p>:data&&<div className="cg05-visit-summary-counts"><span>Approved <strong>{count("COMPLETED")}</strong></span><span>Pending <strong>{count("PENDING_APPROVAL")}</strong></span><span>Rejected <strong>{count("REJECTED")}</strong></span></div>}{detail?<><p>{review?.caseNumber??"No confirmed review"}</p><p>{review?reviewLabel(review.status):"Review unavailable / not submitted"}</p><p>{review?.verifiedFileCount??"—"} included verified files</p></>:null}</section><section style={panel}><h3>Pending Approval Actions</h3>{detail&&(canSubmit||review?.canReview)?<button style={primary} disabled={locked} onClick={()=>{setFull(true);setTab("Approval Docs");}}>Open Review Actions</button>:<p>No permitted pending action for the selected visit.</p>}</section><section style={panel}><h3>Approval / Rejection Details</h3>{review?.decisions?.length?review.decisions.map((d,i)=><p key={i}>{decisionLabel(d.action,d.step,d.caseNumber===review.caseNumber?review.totalSteps:undefined)} · {d.reviewer}<small> {stamp(d.at)}</small></p>):<p>No confirmed decision for this visit.</p>}</section><section style={panel}><h3>Visit Documents &amp; Media</h3>{detail&&canReadEvidence&&detail.assignmentCurrent?<div className="cg05-task-quick"><button style={secondary} onClick={()=>{setFull(true);setTab("Photos & Videos");}}>Photos &amp; Videos</button><button style={secondary} onClick={()=>{setFull(true);setTab("Documents");}}>Documents</button></div>:<p>Select a visit with permitted evidence access.</p>}</section></aside></div></>}
- {!initialRef&&full&&!detail&&<section style={panel}><p role="status">Refreshing visit details…</p><button style={secondary} onClick={()=>setFull(false)}>Back to visits</button></section>}{initialRef&&!detail&&<section className="cg-record-state"><h2>Field visit details</h2>{error?<><p role="alert">{error}</p><button type="button" className="cg-record-view-link" onClick={()=>void load(initialRef)}>Retry</button></>:<p role="status">Loading field visit details…</p>}<a className="cg-record-back" href="/admin/field-visits">← Back to list</a></section>}
- {(initialRef||full)&&detail&&<section ref={dialog} tabIndex={-1} aria-label="Field visit details" className="cg05-visit-detail"><div className="cg-record-header"><div><small>Field Visits / {detail.code}</small><h1>Field Visit Details</h1></div><button className="cg-record-back" disabled={locked} onClick={()=>router.push("/admin/field-visits")}>← Back to Field Visits</button></div>{error&&<p role="alert" className="cg-record-alert">{error}</p>}{notice&&<p role="status" className="cg-record-notice">{notice}</p>}<div className="cg05-visit-detail-grid"><div className="cg05-task-main"><section style={panel}>{overview}</section><div className="cg05-task-tabs" role="tablist">{tabs.map(v=><button key={v} role="tab" aria-selected={tab===v} disabled={locked} className={tab===v?"current":""} onClick={()=>setTab(v)}>{v}</button>)}</div>
- <section style={panel} role="tabpanel" aria-label={tab}>
- {tab==="Overview"&&<div className="cg05-visit-detail-cards"><section style={panel}><h3>Route &amp; GPS Tracking</h3><VisitMap detail={detail}/></section><section style={panel}><h3>Visit Report &amp; Comments</h3><p style={{whiteSpace:"pre-wrap"}}>{detail.report||"No report saved yet."}</p><button style={secondary} onClick={()=>setTab("Report")}>Open report</button></section><section style={panel}><h3>Photos &amp; Videos</h3><button style={secondary} onClick={()=>setTab("Photos & Videos")}>View evidence</button></section><section style={panel}><h3>Documents</h3><button style={secondary} onClick={()=>setTab("Documents")}>View documents</button></section><section style={panel}><h3>Team &amp; Roles</h3><p>{detail.actor} · {detail.task??"No linked task"}</p><button style={secondary} onClick={()=>setTab("Team & Roles")}>View team</button></section><section style={panel}><h3>Beneficiaries</h3><p>{detail.beneficiarySummary?.status==="AVAILABLE"?`${detail.beneficiarySummary.count} linked beneficiaries`:"Beneficiary summary unavailable to your current role or assignment."}</p>{detail.beneficiarySummary?.status==="AVAILABLE"&&<button style={secondary} onClick={()=>setTab("Beneficiaries")}>View beneficiary summary</button>}</section></div>}{tab==="Route/Map"&&<VisitMap detail={detail}/>}
- {tab==="Report"&&<><p>{detail.report||"No report saved."}</p>{canEdit&&<button style={primary} disabled={locked} onClick={()=>{setDraft(fromVisit(detail));setMode("edit");}}>Save Changes / Edit Report</button>}</>}
- {(tab==="Photos & Videos"||tab==="Documents")&&(canReadEvidence&&detail.assignmentCurrent?<ProjectCoverPanel key={detail.ref+":"+detail.version+":"+tab} projectRef={detail.ref} version={detail.version} sourceKind="visit" mediaKind={tab==="Documents"?"documents":"media"} canUpload={canUploadEvidence&&canEdit}/>:<p>Private evidence unavailable to your current assignment or role.</p>)}
- {tab==="Team & Roles"&&<><p>Assigned field staff: {detail.actor}</p><p>Project: {detail.project}</p><p>Task: {detail.task??"No linked task"}</p><p>Current assignment: {detail.assignmentCurrent?"Current":"Not current"}</p></>}
- {tab==="Beneficiaries"&&<section style={panel}><h3>Linked beneficiaries</h3><p>{detail.beneficiarySummary?.status==="AVAILABLE"?`${detail.beneficiarySummary.count} distinct beneficiaries linked to this visit`:"Beneficiary summary unavailable to your current role or assignment."}</p><p>Private profiles are accessible only through the authorized beneficiary register.</p></section>}
- {tab==="Approval Docs"&&<><p>Case: {review?.caseNumber??"Not submitted / unavailable"}</p><p>{review?reviewLabel(review.status):"No confirmed review"}</p>{review?.report&&<><h4>Frozen report</h4><p>{review.report}</p><p>Location: {review.locationState==="DEVICE_REPORTED"?"Device-reported; not independently GPS verified":"Unverified location"}</p><p>Included verified files: {review.verifiedFileCount??0}</p></>}{review?.decisions?.map((d,i)=><p key={i}>{decisionLabel(d.action,d.step,d.caseNumber===review.caseNumber?review.totalSteps:undefined)} · {d.reviewer} · {stamp(d.at)}{d.caseNumber&&d.caseNumber!==review.caseNumber?" · Earlier review "+d.caseNumber:""} · {d.remarks}</p>)}{canSubmit&&<button style={primary} disabled={locked} onClick={()=>void send({path:"field-visit-review/visits/"+detail.ref+"/submit",method:"POST",body:{requestKey:crypto.randomUUID(),expectedVersion:detail.version},target:detail.ref,lookup:true})}>Submit for Review</button>}{review?.canReview&&<><p>Review approves the report, not independent GPS verification. Check the original evidence first.</p><Field label="Review remark" value={remarks} onChange={setRemarks} multi disabled={locked}/><p>Review step {review.currentStep??1} of {review.totalSteps??1}</p>{review.requiresCurrentPassword&&<Field label="Current Foundation password" type="password" value={password} onChange={setPassword} disabled={locked}/>}<div className="cg05-task-actions"><button style={primary} disabled={locked||!!review.requiresCurrentPassword&&password.length<8||remarks.trim().length>500} onClick={()=>decision("APPROVE")}>{review.requiresCurrentPassword?"Approve":"Approve & Forward"}</button><button style={secondary} disabled={locked||!!review.requiresCurrentPassword&&password.length<8||remarks.trim().length<3||remarks.trim().length>500} onClick={()=>decision("RETURN")}>Send Back</button><button style={secondary} disabled={locked||!!review.requiresCurrentPassword&&password.length<8||remarks.trim().length<3} onClick={()=>decision("REJECT")}>Reject</button>{review.allowedDecisions?.includes("FORWARD")&&<button style={secondary} disabled={locked} onClick={()=>decision("FORWARD")}>Forward for Approval</button>}</div></>}</>}
- {tab==="Comments & Log"&&<>{detail.comments.map((c,i)=><p key={i}>{c.actor} · {stamp(c.at)}<br/>{c.body}</p>)}{detail.assignmentCurrent&&(detail.canManage||detail.canCapture)&&<><Field label="Private comment" value={comment} onChange={setComment} multi disabled={locked}/><button style={primary} disabled={locked||!comment.trim()||comment.trim().length>2000} onClick={()=>void send({path:"field-visits/"+detail.ref+"/comments",method:"POST",body:{requestKey:crypto.randomUUID(),comment},target:detail.ref})}>Add Comment</button></>}{detail.history.map((h,i)=><p key={i}>{nice(h.kind)} · {nice(h.status)} · {h.actor} · {stamp(h.at)} {h.reason}</p>)}</>}
- {tab==="Notifications"&&<p>No confirmed visit notification delivery. No notification is marked sent merely by a visit action.</p>}
- </section></div><aside className="cg05-task-aside"><section style={panel}><h3>Visit Status &amp; Info</h3><p><span className={"cg05-visit-status cg05-visit-"+detail.status.toLowerCase()}>{nice(detail.status)}</span></p><p>Current approval: {review?reviewLabel(review.status):"Not submitted / unavailable"}</p><p>Last action: {detail.history[0]?nice(detail.history[0].kind):"No recorded action"}</p><p>Check-in: {stamp(detail.startedAt)}</p><p>Check-out: {stamp(detail.completedAt)}</p></section><section style={panel}><h3>Quick Actions</h3><div className="cg05-task-quick">{(canSubmit||review?.canReview)&&<button style={primary} disabled={locked} onClick={()=>setTab("Approval Docs")}>Review Visit</button>}<button style={secondary} disabled={locked} onClick={()=>setTab("Comments & Log")}>Comments &amp; Log</button>{canEdit&&<button style={secondary} disabled={locked} onClick={()=>{setDraft(fromVisit(detail));setMode("edit");}}>Edit / Save Changes</button>}{detail.canCapture&&["DRAFT","PLANNED","IN_PROGRESS"].includes(detail.status)&&<button style={primary} disabled={locked} onClick={()=>{setLat("");setLon("");setCaptureConsent(false);setDenied(false);setCaptureKind(detail.status==="IN_PROGRESS"?"check-out":"check-in");}}>{detail.status==="IN_PROGRESS"?"Check-out":"Check-in"}</button>}{detail.canManage&&["DRAFT","PLANNED","IN_PROGRESS","PENDING_PROOF","RETURNED"].includes(detail.status)&&<button style={secondary} disabled={locked} onClick={()=>{const reason=window.prompt("Reason for cancellation");if(reason&&reason.trim().length>=3)visitCommand("cancel",{reason});}}>Cancel Visit</button>}</div></section><section style={panel}><h3>Approval Workflow</h3>{review?.decisions?.length?review.decisions.map((d,i)=><p key={i}>{decisionLabel(d.action,d.step,d.caseNumber===review.caseNumber?review.totalSteps:undefined)} · {d.reviewer}<small> {stamp(d.at)}</small></p>):<p>No recorded decision.</p>}<button style={secondary} onClick={()=>setTab("Approval Docs")}>View full history</button></section></aside></div>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{pending&&<><p role="alert">Original result unconfirmed.</p>{pending.password&&<Field label="Re-enter password" type="password" value={password} onChange={setPassword}/>}<button style={primary} disabled={busy||!!pending.password&&password.length<8} onClick={()=>void send(pending,true)}>Check & Retry</button></>}</section>}
- {mode&&<div className="cg05-task-overlay cg05-visit-modal-overlay"><section ref={dialog} tabIndex={-1} onKeyDown={dialogKeys} role="dialog" aria-modal="true" aria-label={mode==="create"?"Add Field Visit":"Edit Field Visit"} className="cg05-visit-modal"><div className="cg05-task-toolbar cg05-reference-form-header"><div><h2>{mode==="create"?"Add Field Visit":"Edit Field Visit"}</h2><small>Record the site, timings and GPS for this visit.</small></div><button type="button" aria-label="Close visit form" style={secondary} disabled={locked} onClick={()=>setMode(null)}>×</button></div><form onSubmit={submit} className="cg05-visit-form">{formManage?<>{pickDraft("Project","projectRef",options?.projects??[],"Choose",mode==="edit")}{mode==="create"||!detail?.startedAt?<><Field label="Find assigned staff or approved volunteers" value={actorSearch} onChange={setActorSearch} disabled={locked}/>{pickDraft("Approved volunteer (optional)","volunteerRef",options?.volunteers??[],"Assign operator or employee")}{draft.volunteerRef?<p>Volunteer account is selected from the verified Foundation record. No staff role is granted.</p>:pickDraft("Assigned Staff","actorRef",options?.actors??[])}{pickDraft("Linked Task (optional)","taskRef",options?.tasks??[],"None")}</>:<p>Assigned staff: {detail?.actor}; task: {detail?.task??"None"}</p>}{pickDraft("State","stateRef",options?.states??[],"Not set")}{pickDraft("District","districtRef",options?.districts??[],"Not set")}</>:<><p>{detail?.project} · {detail?.actor}</p></>}<ClassificationSelect kind="visitType" label="Visit Type" value={draft.visitType} onChange={v=>changed("visitType",v)} required disabled={locked||!formManage}/>{textDraft("Site / Village","location","text",false,!formManage)}{textDraft("Visit Date / Time (IST)","plannedAt","datetime-local",false,!formManage)}{textDraft("Purpose","purpose","text",true,!formManage)}{textDraft("Notes / Visit Report","report","text",true)}{mode==="create"&&pickDraft("Status","status",named(["DRAFT","PLANNED"]))}<div className="cg05-reference-capture-summary"><p><strong>Check-in Time:</strong> {mode==="edit"&&detail?.startedAt?stamp(detail.startedAt):"Recorded during check-in"}</p><p><strong>Check-out Time:</strong> {mode==="edit"&&detail?.completedAt?stamp(detail.completedAt):"Recorded during checkout"}</p>{mode==="edit"&&detail?.captures.length?<p><strong>Coordinates:</strong> {detail.captures.map(c=>c.latitude!=null&&c.longitude!=null?nice(c.kind)+": "+c.latitude+", "+c.longitude+" ("+nice(c.locationProvenance)+")":nice(c.kind)+": unavailable").join(" · ")}</p>:<p>Latitude and longitude are recorded with explicit consent after saving.</p>}<p><strong>Beneficiaries linked:</strong> {mode==="edit"&&detail?.beneficiarySummary?.status==="AVAILABLE"?detail.beneficiarySummary.count:"Available from authorized linked records after saving"}</p></div>{error&&<p role="alert">{error}</p>}<div className="cg05-task-actions"><button type="submit" style={primary} disabled={locked||formManage&&!options||!draft.projectRef||!draft.actorRef||!draft.visitType||!draft.location||!draft.plannedAt||!draft.purpose||mode==="create"&&!draft.status}>{mode==="create"?"Create Visit":"Save Changes"}</button><button type="button" style={secondary} disabled={locked} onClick={()=>setMode(null)}>Cancel</button>{pending&&<button type="button" style={primary} disabled={busy} onClick={()=>void send(pending,true)}>Check & Retry</button>}</div></form></section></div>}
- {captureKind&&detail&&<div className="cg05-task-overlay"><section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Visit location capture" className="cg05-task-drawer"><h2>{captureKind==="check-in"?"Check-in":"Check-out"}</h2><p>Share device location only for this visit capture, with your consent. No background tracking.</p><label><input type="checkbox" checked={captureConsent} disabled={locked} onChange={e=>setCaptureConsent(e.target.checked)}/> I consent to capture my current device location.</label><button style={primary} disabled={locked||!captureConsent} onClick={device}>Capture Current Device GPS</button><h4>Manual location (unverified)</h4><Field label="Latitude" type="number" value={lat} onChange={setLat} disabled={locked}/><Field label="Longitude" type="number" value={lon} onChange={setLon} disabled={locked}/><button style={secondary} disabled={locked||!lat||!lon||!Number.isFinite(Number(lat))||!Number.isFinite(Number(lon))||Math.abs(Number(lat))>90||Math.abs(Number(lon))>180} onClick={()=>capture("MANUAL_ENTERED",{latitude:Number(lat),longitude:Number(lon)})}>Record Manual Coordinates</button><button style={secondary} disabled={locked} onClick={()=>capture("UNAVAILABLE")}>Record Without Coordinates (Unverified)</button>{error&&<p role="alert">{error}</p>}{pending&&<button style={primary} disabled={busy} onClick={()=>void send(pending,true)}>Check & Retry Original Capture</button>}<button style={secondary} disabled={locked} onClick={()=>setCaptureKind(null)}>Cancel</button></section></div>}
- </div>;
+async function api<T>(
+  path: string,
+  c?: VisitCommand,
+  password?: string
+): Promise<T> {
+  const r = await fetch("/api/" + path, {
+    cache: "no-store",
+    ...(c
+      ? {
+          method: c.method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...c.body,
+            ...(c.password ? { currentPassword: password } : {}),
+          }),
+        }
+      : {}),
+  });
+  const v = await r.json().catch(() => null);
+  if (!r.ok || !v) {
+    throw Object.assign(
+      Error(v?.message ?? "Visit result could not be confirmed."),
+      { status: r.ok ? 503 : r.status, field: v?.field }
+    );
+  }
+  return v as T;
+}
+
+export function FieldVisitsWorkspace({
+  initialRef,
+  canManage,
+  canExport,
+  canReadEvidence,
+  canUploadEvidence,
+}: {
+  initialRef?: string;
+  canManage: boolean;
+  canExport: boolean;
+  canReadEvidence: boolean;
+  canUploadEvidence: boolean;
+}) {
+  const router = useRouter();
+
+  const [f, setF] = useState<VisitFilterState>(() =>
+    emptyVisitFilters(canManage)
+  );
+  const [applied, setApplied] = useState<VisitFilterState>(() =>
+    emptyVisitFilters(canManage)
+  );
+  const [offset, setOffset] = useState(0);
+  const [epoch, setEpoch] = useState(0);
+  const [data, setData] = useState<CG05VisitList | null>(null);
+  const [detail, setDetail] = useState<CG05VisitDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [review, setReview] = useState<CG05VisitReview | null>(null);
+  const [tab, setTab] = useState<VisitDetailTab>("Overview");
+  const [full, setFull] = useState(!!initialRef);
+
+  const [mode, setMode] = useState<"create" | "edit" | null>(null);
+  const [draft, setDraft] = useState<VisitDraft>(emptyVisitDraft);
+  const [initialDraft, setInitialDraft] = useState<VisitDraft>(emptyVisitDraft);
+  const [options, setOptions] = useState<CG05VisitOptions | null>(null);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [states, setStates] = useState<CG05Option[]>([]);
+  const [districts, setDistricts] = useState<CG05Option[]>([]);
+  const [actorSearch, setActorSearch] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [applyingFilters, setApplyingFilters] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<string | undefined>(undefined);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<VisitCommand | null>(null);
+  const [password, setPassword] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [comment, setComment] = useState("");
+  const [lat, setLat] = useState("");
+  const [lon, setLon] = useState("");
+  const [captureKind, setCaptureKind] = useState<"check-in" | "check-out" | null>(
+    null
+  );
+  const [captureConsent, setCaptureConsent] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
+  const [toasts, setToasts] = useState<VisitToastItem[]>([]);
+
+  const running = useRef(false);
+  const detailSeq = useRef(0);
+  const listSeq = useRef(0);
+  const detailRef = useRef<CG05VisitDetail | null>(null);
+  detailRef.current = detail;
+  const dialog = useRef<HTMLElement | null>(null);
+  const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+
+  const locked = busy || !!pending;
+  const formManage =
+    mode === "create" ? canManage : !!detail?.canManage && !detail.startedAt;
+
+  const dismissToast = useCallback((id: string) => {
+    const existing = toastTimers.current.get(id);
+    if (existing) {
+      clearTimeout(existing);
+      toastTimers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((item: Omit<VisitToastItem, "id">) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const durationMs =
+      item.durationMs ?? (item.type === "ERROR" ? 5500 : 4000);
+    setToasts((prev) => [...prev.slice(-3), { ...item, id, durationMs }]);
+    const timer = setTimeout(() => {
+      toastTimers.current.delete(id);
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, durationMs);
+    toastTimers.current.set(id, timer);
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  const query = useCallback(
+    () => new URLSearchParams({ ...applied, offset: String(offset) }),
+    [applied, offset]
+  );
+
+  useEffect(() => {
+    if(initialRef)return;
+    const n = ++listSeq.current;
+    setLoading(true);
+    setError("");
+    void api<CG05VisitList>("field-visits?" + query())
+      .then((v) => {
+        if (n === listSeq.current) setData(v);
+      })
+      .catch((e) => {
+        if (n === listSeq.current) {
+          setError(
+            e instanceof Error ? e.message : "Field visits unavailable."
+          );
+        }
+      })
+      .finally(() => {
+        if (n === listSeq.current) {
+          setLoading(false);
+          setApplyingFilters(false);
+        }
+      });
+    return () => {
+      listSeq.current++;
+    };
+  }, [initialRef, query, epoch]);
+
+  useEffect(() => {
+    let live = true;
+    void api<CG05Option[]>("field-visits/geography")
+      .then((v) => {
+        if (live) setStates(v);
+      })
+      .catch(() => {
+        if (live) setStates([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    setDistricts([]);
+    if (f.stateRef) {
+      void api<CG05Option[]>(
+        "field-visits/geography?stateRef=" + encodeURIComponent(f.stateRef)
+      )
+        .then((v) => {
+          if (live) setDistricts(v);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      live = false;
+    };
+  }, [f.stateRef]);
+
+  useEffect(() => {
+    if (!mode) {
+      setOptions(null);
+      setOptionsLoading(false);
+      return;
+    }
+    if (!formManage) {
+      setOptionsLoading(false);
+      return;
+    }
+    let live = true;
+    setOptionsLoading(true);
+    const timer = setTimeout(() => {
+      void api<CG05VisitOptions>(
+        "field-visits/options?" +
+          new URLSearchParams({
+            projectRef: draft.projectRef,
+            actorRef: draft.actorRef,
+            volunteerRef: draft.volunteerRef,
+            stateRef: draft.stateRef,
+            q: actorSearch,
+          })
+      )
+        .then((v) => {
+          if (live) setOptions(v);
+        })
+        .catch((e) => {
+          if (live) {
+            setError(
+              e instanceof Error ? e.message : "Visit options unavailable."
+            );
+          }
+        })
+        .finally(() => {
+          if (live) setOptionsLoading(false);
+        });
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [
+    mode,
+    draft.projectRef,
+    draft.actorRef,
+    draft.volunteerRef,
+    draft.stateRef,
+    actorSearch,
+    formManage,
+  ]);
+
+  async function load(ref: string) {
+    const n = ++detailSeq.current;
+    const sameVisit = detailRef.current?.ref === ref;
+    if (!sameVisit) {
+      setDetail(null);
+      setReview(null);
+      setTab("Overview");
+    }
+    setDetailLoading(true);
+    setError("");
+    try {
+      const v = await api<CG05VisitDetail>("field-visits/" + ref);
+      if (n !== detailSeq.current) return;
+      setDetail(v);
+      if (v.assignmentCurrent) {
+        try {
+          const k = await api<CG05VisitReview>(
+            "field-visit-review/visits/" + ref
+          );
+          if (n === detailSeq.current) setReview(k);
+        } catch {
+          if (n === detailSeq.current) setReview(null);
+        }
+      } else {
+        setReview(null);
+      }
+    } catch (e) {
+      if (n === detailSeq.current) {
+        setError(
+          e instanceof Error ? e.message : "Visit details unavailable."
+        );
+        if (!initialRef && !sameVisit) setFull(false);
+      }
+    } finally {
+      if (n === detailSeq.current) setDetailLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!initialRef) return;
+    void load(initialRef);
+    return () => {
+      detailSeq.current++;
+    };
+  }, [initialRef]);
+
+  function closeDetail() {
+    detailSeq.current++;
+    setDetail(null);
+    setReview(null);
+    setDetailLoading(false);
+    setFull(false);
+    setPassword("");
+    setRemarks("");
+  }
+
+  function changed(k: keyof VisitDraft, v: string) {
+    const selected =
+      k === "volunteerRef"
+        ? options?.volunteers.find((x) => x.value === v)
+        : null;
+    setErrorField((prev) => (prev === k ? undefined : prev));
+    setDraft((x) => ({
+      ...x,
+      [k]: v,
+      ...(k === "projectRef"
+        ? { actorRef: "", volunteerRef: "", taskRef: "" }
+        : k === "volunteerRef"
+        ? { actorRef: selected?.accountRef ?? "", taskRef: "" }
+        : k === "actorRef"
+        ? { volunteerRef: "", taskRef: "" }
+        : k === "stateRef"
+        ? { districtRef: "" }
+        : {}),
+    }));
+  }
+
+  function finish(c: VisitCommand, result: VisitResult) {
+    setPending(null);
+    setPassword("");
+    setRemarks("");
+    setComment("");
+    setError("");
+    setErrorField(undefined);
+    setMode(null);
+    setCaptureKind(null);
+    setCancelOpen(false);
+    const msg = c.path.endsWith("/check-in")
+      ? "Check-in saved. Check out when your visit ends."
+      : c.path.endsWith("/check-out")
+      ? "Check-out saved. Complete the report and submit for review."
+      : c.path.endsWith("/submit")
+      ? "Report submitted for review."
+      : c.path.endsWith("/decide")
+      ? "Review action saved."
+      : c.path.endsWith("/comments")
+      ? "Comment added."
+      : c.path.endsWith("/cancel")
+      ? "Visit cancelled."
+      : "Visit saved successfully.";
+
+    const isCancel = c.path.endsWith("/cancel");
+    setNotice(isCancel ? "" : msg);
+    pushToast({
+      type: "SUCCESS",
+      title: "Field Visit Updated",
+      message: msg,
+    });
+    setEpoch((x) => x + 1);
+    const ref = result.ref ?? c.target;
+    if (ref) {
+      if (initialRef) void load(ref);
+      else router.push("/admin/field-visits/" + ref);
+    }
+  }
+
+  async function send(c: VisitCommand, retry = false) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    setErrorField(undefined);
+    try {
+      if (retry && c.lookup) {
+        const original = await api<VisitResult>(
+          "field-visits/commands/" + String(c.body.requestKey)
+        );
+        if (original.confirmed) {
+          finish(c, original);
+          return;
+        }
+      }
+      const result = await api<VisitResult>(c.path, c, password);
+      finish(c, result);
+    } catch (e) {
+      const errObj = e as { status?: number; field?: string };
+      const s = errObj.status;
+      const msg = e instanceof Error ? e.message : "Result unconfirmed.";
+      setError(msg);
+      setErrorField(errObj.field);
+      pushToast({
+        type: "ERROR",
+        title: "Action Could Not Be Completed",
+        message: msg,
+      });
+      if (!s || s >= 500 || s === 408 || s === 429) {
+        setPending(c);
+      } else {
+        setPending(null);
+        if (s === 403 || s === 409) {
+          setMode(null);
+          setCaptureKind(null);
+          setCancelOpen(false);
+          if (detail) void load(detail.ref);
+          setEpoch((x) => x + 1);
+        }
+      }
+    } finally {
+      setPassword("");
+      setBusy(false);
+      running.current = false;
+    }
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (locked || !mode) return;
+    const { status, ...rest } = draft;
+    const body = {
+      ...rest,
+      taskRef: rest.taskRef || null,
+      volunteerRef: rest.volunteerRef || null,
+      stateRef: rest.stateRef || null,
+      districtRef: rest.districtRef || null,
+      plannedAt:
+        mode === "edit" && !formManage && detail
+          ? detail.plannedAt
+          : rest.plannedAt + "+05:30",
+      requestKey: crypto.randomUUID(),
+      ...(mode === "create" ? { status } : { expectedVersion: detail?.version }),
+    };
+    void send({
+      path: "field-visits" + (mode === "edit" ? "/" + detail?.ref : ""),
+      method: mode === "edit" ? "PATCH" : "POST",
+      body,
+      target: detail?.ref,
+      lookup: true,
+    });
+  };
+
+  const visitCommand = (
+    kind: string,
+    extra: Record<string, unknown> = {}
+  ) => {
+    if (!detail || locked) return;
+    void send({
+      path: "field-visits/" + detail.ref + "/" + kind,
+      method: "POST",
+      body: {
+        requestKey: crypto.randomUUID(),
+        expectedVersion: detail.version,
+        ...extra,
+      },
+      target: detail.ref,
+      lookup: true,
+    });
+  };
+
+  function capture(
+    provenance: "DEVICE_GPS" | "MANUAL_ENTERED" | "UNAVAILABLE",
+    values: Record<string, unknown> = {}
+  ) {
+    if (!detail || !captureKind || locked) return;
+    visitCommand(captureKind, {
+      locationProvenance: provenance,
+      consentState:
+        provenance === "DEVICE_GPS"
+          ? "GRANTED"
+          : provenance === "MANUAL_ENTERED"
+          ? "MANUAL_DECLARED"
+          : denied
+          ? "DENIED"
+          : "NOT_REQUESTED",
+      ...values,
+    });
+  }
+
+  function device() {
+    if (!captureConsent || !captureKind || !detail || locked || running.current)
+      return;
+    if (!navigator.geolocation) {
+      setError("Device location unavailable. Record without coordinates.");
+      return;
+    }
+    running.current = true;
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        running.current = false;
+        setBusy(false);
+        if (p.coords.accuracy > 1000 || p.coords.accuracy < 0.1) {
+          setError(
+            "Location accuracy unavailable. Retry or record without verified coordinates."
+          );
+          return;
+        }
+        capture("DEVICE_GPS", {
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+          accuracyM: p.coords.accuracy,
+          deviceRecordedAt: new Date(p.timestamp).toISOString(),
+        });
+      },
+      (e) => {
+        running.current = false;
+        setBusy(false);
+        setDenied(e.code === 1);
+        setError(
+          "Location permission denied or unavailable. Use a manual location or record without coordinates."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  function decision(
+    action: "APPROVE" | "FORWARD" | "RETURN" | "REJECT"
+  ) {
+    if (
+      !detail ||
+      !review?.caseRef ||
+      !review.revision ||
+      !review.allowedDecisions?.includes(action) ||
+      (review.requiresCurrentPassword && password.length < 8) ||
+      locked
+    ) {
+      return;
+    }
+    void send({
+      path: "field-visit-review/cases/" + review.caseRef + "/decide",
+      method: "POST",
+      body: {
+        requestKey: crypto.randomUUID(),
+        expectedRevision: review.revision,
+        action,
+        remarks,
+      },
+      target: detail.ref,
+      lookup: false,
+      password: !!review.requiresCurrentPassword,
+    });
+  }
+
+  const exportCsv = async () => {
+    if (exporting || locked) return;
+    setExporting(true);
+    setError("");
+    try {
+      const v = await api<{ csv: string }>("field-visits/export?" + query());
+      const a = document.createElement("a");
+      const url = URL.createObjectURL(
+        new Blob([v.csv], { type: "text/csv;charset=utf-8" })
+      );
+      a.href = url;
+      a.download = "field-visits.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pushToast({
+        type: "SUCCESS",
+        title: "Export Ready",
+        message: "Field visits CSV downloaded.",
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Export unavailable.";
+      setError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Export Failed",
+        message: msg,
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const openCreateModal = () => {
+    if (locked || !canManage) return;
+    const fresh = emptyVisitDraft();
+    setDraft(fresh);
+    setInitialDraft(fresh);
+    setActorSearch("");
+    setError("");
+    setErrorField(undefined);
+    setPending(null);
+    setMode("create");
+  };
+
+  const openEditModal = () => {
+    if (!detail || locked) return;
+    const loaded = fromVisitDetail(detail);
+    setDraft(loaded);
+    setInitialDraft(loaded);
+    setActorSearch("");
+    setError("");
+    setErrorField(undefined);
+    setPending(null);
+    setMode("edit");
+  };
+
+  const startCaptureModal = (kind: "check-in" | "check-out") => {
+    if (locked) return;
+    setLat("");
+    setLon("");
+    setCaptureConsent(false);
+    setDenied(false);
+    setError("");
+    setPending(null);
+    setCaptureKind(kind);
+  };
+
+  const closeFormModal = useCallback(() => {
+    setMode(null);
+    setDraft(emptyVisitDraft());
+    setInitialDraft(emptyVisitDraft());
+    setActorSearch("");
+    setOptions(null);
+    setOptionsLoading(false);
+    setError("");
+    setErrorField(undefined);
+  }, []);
+
+  const closeCaptureModal = useCallback(() => {
+    setCaptureKind(null);
+    setError("");
+  }, []);
+
+  const closeCancelModal = useCallback(() => {
+    setCancelOpen(false);
+    setError("");
+  }, []);
+
+  const canEdit =
+    !!detail &&
+    ((detail.canManage && !detail.startedAt) ||
+      (detail.assignmentCurrent && (detail.canManage || detail.canCapture))) &&
+    [
+      "DRAFT",
+      "PLANNED",
+      "IN_PROGRESS",
+      "PENDING_PROOF",
+      "RETURNED",
+    ].includes(detail.status);
+
+  const canSubmit =
+    !!detail &&
+    detail.assignmentCurrent &&
+    (detail.canManage || detail.canCapture) &&
+    ["PENDING_PROOF", "RETURNED"].includes(detail.status);
+
+  const handleSelectTab = (
+    v: (typeof VISIT_DASHBOARD_TABS)[number]["value"]
+  ) => {
+    const next: VisitFilterState = {
+      ...applied,
+      tab: v === "MY" ? "MY" : canManage ? "ALL" : "MY",
+      status: v === "MY" ? "ALL" : v,
+    };
+    setF(next);
+    setApplied(next);
+    setOffset(0);
+  };
+
+  return (
+    <div className="cg-fv-root">
+      <FieldVisitsToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Dashboard View */}
+      {!initialRef && !full && (
+        <>
+          <FieldVisitsKpiGrid data={data} loading={loading} />
+
+          {error && !mode && !captureKind && !cancelOpen && (
+            <div className="cg-fv-banner is-error" role="alert">
+              <div className="cg-fv-banner-inner">
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                className="cg-fv-btn cg-fv-btn-secondary cg-fv-btn-sm"
+                onClick={() => setEpoch((x) => x + 1)}
+              >
+                Refresh
+              </button>
+            </div>
+          )}
+
+          {notice && (
+            <div className="cg-fv-banner is-notice" role="status">
+              <div className="cg-fv-banner-inner">
+                <span>{notice}</span>
+              </div>
+            </div>
+          )}
+
+          {pending && !mode && !captureKind && (
+            <div className="cg-fv-banner is-warning" role="alert">
+              <div className="cg-fv-banner-inner">
+                <strong>
+                  Result not confirmed. Check the original request, not a new
+                  entry.
+                </strong>
+              </div>
+              {pending.password && (
+                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 12 }}>Re-enter current password</span>
+                  <input
+                    type="password"
+                    className="cg-fv-input"
+                    style={{ width: 180 }}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                className="cg-fv-btn cg-fv-btn-indigo cg-fv-btn-sm"
+                disabled={
+                  busy || (!!pending.password && password.length < 8)
+                }
+                onClick={() => void send(pending, true)}
+              >
+                Check &amp; Retry Original Request
+              </button>
+            </div>
+          )}
+
+          <div className="cg-fv-workspace-grid">
+            {/* Left Column: Filters + Visits Table + Recent Visit Activities */}
+            <div className="cg-fv-left-col">
+              <FieldVisitsFilters
+                filters={f}
+                applied={applied}
+                canManage={canManage}
+                showFilters={showFilters}
+                locked={locked}
+                loading={loading}
+                applying={applyingFilters}
+                states={states}
+                districts={districts}
+                filterOptions={data?.filterOptions}
+                onToggleShow={() => setShowFilters((v) => !v)}
+                onChange={(k, val) =>
+                  setF((x) => ({
+                    ...x,
+                    [k]: val,
+                    ...(k === "stateRef"
+                      ? { districtRef: "" }
+                      : k === "status" && !val
+                      ? { status: "ALL" }
+                      : {}),
+                  }))
+                }
+                onApply={(e) => {
+                  e?.preventDefault();
+                  setApplyingFilters(true);
+                  setApplied({ ...f });
+                  setOffset(0);
+                }}
+                onReset={() => {
+                  const next = emptyVisitFilters(canManage);
+                  setF(next);
+                  setApplied(next);
+                  setOffset(0);
+                }}
+              />
+
+              <FieldVisitsTableCard
+                data={data}
+                loading={loading}
+                exporting={exporting}
+                locked={locked}
+                applied={applied}
+                selectedRef={detail?.ref ?? null}
+                offset={offset}
+                canManage={canManage}
+                canExport={canExport}
+                onSelectTab={handleSelectTab}
+                onSelectVisit={(ref) => void load(ref)}
+                onRefresh={() => setEpoch((x) => x + 1)}
+                onExport={() => void exportCsv()}
+                onAddVisit={openCreateModal}
+                onPageChange={(nextOffset) => setOffset(nextOffset)}
+              />
+
+              <RecentVisitActivitiesCard
+                recent={data?.recent}
+                loading={loading}
+              />
+            </div>
+
+            {/* Middle Column: Visit Map & Details */}
+            <div className="cg-fv-mid-col">
+              <VisitMapAndDetailsCard
+                detail={detail}
+                detailLoading={detailLoading}
+                locked={locked}
+                canEdit={canEdit}
+                onOpenFull={() => setFull(true)}
+                onClose={closeDetail}
+                onEdit={openEditModal}
+                onStartCapture={startCaptureModal}
+              />
+            </div>
+
+            {/* Right Column: Approval & Documents Panels */}
+            <ApprovalPanelsColumn
+              data={data}
+              listLoading={loading}
+              detail={detail}
+              detailLoading={detailLoading}
+              review={review}
+              locked={locked}
+              canSubmit={canSubmit}
+              canReadEvidence={canReadEvidence}
+              onOpenFullTab={(targetTab) => {
+                setFull(true);
+                setTab(targetTab);
+              }}
+            />
+          </div>
+        </>
+      )}
+
+      {/* Inline loading state when opening Full Details from dashboard */}
+      {!initialRef && full && !detail && !error && <FieldVisitDetailSkeleton />}
+
+      {/* Dedicated /admin/field-visits/[ref] initial skeleton loading or error state */}
+      {initialRef && !detail && !error && <FieldVisitDetailSkeleton />}
+
+      {initialRef && !detail && error && (
+        <section className="cg-record-state">
+          <h2>Field visit details</h2>
+          <p role="alert">{error}</p>
+          <button
+            type="button"
+            className="cg-record-view-link"
+            onClick={() => void load(initialRef)}
+          >
+            Retry
+          </button>
+          <a className="cg-record-back" href="/admin/field-visits">
+            ← Back to list
+          </a>
+        </section>
+      )}
+
+      {/* Full Details View (inline full mode OR /admin/field-visits/[ref]) */}
+      {(initialRef || full) && detail && (
+        <>
+          {!initialRef && (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <a
+                className="cg-fv-btn cg-fv-btn-secondary cg-fv-btn-sm"
+                href={"/admin/field-visits/"+detail.ref}
+              >
+                Open dedicated visit page
+              </a>
+            </div>
+          )}
+          <FieldVisitDetailView
+            detail={detail}
+            review={review}
+            tab={tab}
+            dialogRef={dialog}
+            locked={locked}
+            busy={busy}
+            canEdit={canEdit}
+            canSubmit={canSubmit}
+            canReadEvidence={canReadEvidence}
+            canUploadEvidence={canUploadEvidence}
+            error={error}
+            notice={notice}
+            pending={pending}
+            remarks={remarks}
+            password={password}
+            comment={comment}
+            onTabChange={setTab}
+            onBackToList={() => {
+              if (initialRef) router.push("/admin/field-visits");
+              else setFull(false);
+            }}
+            onEditClick={openEditModal}
+            onStartCapture={startCaptureModal}
+            onOpenCancel={() => {
+              setError("");
+              setCancelOpen(true);
+            }}
+            onSubmitForReview={() =>
+              void send({
+                path: "field-visit-review/visits/" + detail.ref + "/submit",
+                method: "POST",
+                body: {
+                  requestKey: crypto.randomUUID(),
+                  expectedVersion: detail.version,
+                },
+                target: detail.ref,
+                lookup: true,
+              })
+            }
+            onDecision={decision}
+            onAddComment={() =>
+              void send({
+                path: "field-visits/" + detail.ref + "/comments",
+                method: "POST",
+                body: { requestKey: crypto.randomUUID(), comment },
+                target: detail.ref,
+              })
+            }
+            onRemarksChange={setRemarks}
+            onPasswordChange={setPassword}
+            onCommentChange={setComment}
+            onRetryPending={(cmd) => void send(cmd, true)}
+          />
+        </>
+      )}
+
+      {/* Centered Add / Edit Field Visit Modal (Reference 2) */}
+      <FieldVisitFormModal
+        mode={mode}
+        detail={detail}
+        draft={draft}
+        initialDraft={initialDraft}
+        options={options}
+        optionsLoading={optionsLoading}
+        formManage={formManage}
+        actorSearch={actorSearch}
+        busy={busy}
+        locked={locked}
+        pending={pending}
+        error={error}
+        errorField={errorField}
+        onClose={closeFormModal}
+        onDraftChange={changed}
+        onActorSearchChange={setActorSearch}
+        onSubmit={submit}
+        onRetryPending={(cmd) => void send(cmd, true)}
+      />
+
+      {/* Check-in / Check-out Location Capture Modal */}
+      <FieldVisitCaptureModal
+        captureKind={captureKind}
+        detail={detail}
+        captureConsent={captureConsent}
+        lat={lat}
+        lon={lon}
+        busy={busy}
+        locked={locked}
+        pending={pending}
+        error={error}
+        onConsentChange={setCaptureConsent}
+        onLatChange={setLat}
+        onLonChange={setLon}
+        onCaptureDevice={device}
+        onCaptureManual={() =>
+          capture("MANUAL_ENTERED", {
+            latitude: Number(lat),
+            longitude: Number(lon),
+          })
+        }
+        onCaptureUnavailable={() => capture("UNAVAILABLE")}
+        onRetryPending={(cmd) => void send(cmd, true)}
+        onClose={closeCaptureModal}
+      />
+
+      {/* Cancel Visit Confirmation Modal */}
+      <FieldVisitCancelModal
+        open={cancelOpen}
+        visitCode={detail?.code ?? ""}
+        busy={busy}
+        locked={locked}
+        error={error}
+        onConfirm={(reason) => visitCommand("cancel", { reason })}
+        onClose={closeCancelModal}
+      />
+    </div>
+  );
 }

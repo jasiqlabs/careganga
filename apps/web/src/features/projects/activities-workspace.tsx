@@ -1,77 +1,794 @@
 "use client";
-import {useRouter} from "next/navigation";
-import {ClassificationSelect} from "./classification-select";
 
-import {ProjectEligibilityPanel} from "./project-eligibility-panel";
-import {ProjectCoverPanel} from "./project-cover-panel";
-import {useEffect,useRef,useState,type FormEvent,type CSSProperties} from "react";
-import type {CG05ActivityDetail,CG05ActivityList,CG05ActivityOptions,CG05Option,CG05ActivityStatus} from "@careganga/api-contracts";
-const tabs=[["ALL","All Activities"],["COMPLETED","Completed"],["ONGOING","Ongoing"],["UPCOMING","Upcoming"],["CANCELLED","Cancelled"],["MY","My Activities"]];
-const metrics=[["Total Activities","total"],["Completed Activities","completed"],["Ongoing Activities","ongoing"],["Upcoming Activities","upcoming"],["Cancelled Activities","cancelled"]] as const;
-const statuses=["DRAFT","SCHEDULED","ONGOING","COMPLETED","CANCELLED"];
-const nice=(v:string)=>v.toLowerCase().replaceAll("_"," ").replace(/^./,s=>s.toUpperCase());
-const stamp=(v:string)=>new Date(v).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
-const wall=(v:string)=>new Date(Date.parse(v)+19800000).toISOString().slice(0,16);
-const filters=()=>({q:"",projectRef:"",kind:"ALL",activityType:"",category:"",status:"ALL",stateRef:"",districtRef:"",branchRef:"",owner:"",location:"",from:"",to:""});
-const assignmentValid=(d:{ownerKind:string;ownerRef:string;volunteerRef:string},options:CG05ActivityOptions|null)=>!!options&&(d.ownerKind==="UNASSIGNED"||d.ownerKind==="STAFF"&&options.owners.some(x=>x.value===d.ownerRef)||d.ownerKind==="VOLUNTEER"&&!!options.volunteers?.some(x=>x.value===d.volunteerRef));
-const validCount=(v:string)=>v===""||/^\d{1,10}$/.test(v)&&Number(v)<=2147483647;
-const draft=()=>({projectRef:"",kind:"ACTIVITY",title:"",category:"",activityType:"",description:"",program:"",branchRef:"",stateRef:"",districtRef:"",blockRef:"",beneficiaryTarget:"",venue:"",ownerKind:"STAFF",ownerRef:"",volunteerRef:"",scheduledStart:"",scheduledEnd:"",status:"DRAFT"});
-type Cmd={path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
-const panel:CSSProperties={background:"var(--cg-surface,#fff)",border:"1px solid var(--cg-border,#ddd)",borderRadius:12,padding:16,minWidth:0};
-const input:CSSProperties={width:"100%",minWidth:0,padding:9,border:"1px solid var(--cg-border,#ddd)",borderRadius:7,background:"var(--cg-surface,#fff)",font:"inherit"};
-const field:CSSProperties={display:"grid",gap:6,fontSize:12,fontWeight:600,minWidth:0};
-const primary:CSSProperties={padding:"10px 15px",border:0,borderRadius:8,background:"var(--cg-accent,#4f24dd)",color:"#fff",fontWeight:600};
-const secondary:CSSProperties={padding:"9px 12px",border:"1px solid var(--cg-border,#ddd)",borderRadius:8,background:"var(--cg-surface,#fff)"};
-async function api<T>(path:string,c?:Cmd):Promise<T>{
- const r=await fetch("/api/activities"+path,{cache:"no-store",...(c?{method:c.method,headers:{"Content-Type":"application/json"},body:JSON.stringify(c.body)}:{})});
- const v=await r.json().catch(()=>null);
- if(!r.ok||!v)throw Object.assign(Error(v?.message??"Activity result could not be confirmed."),{status:r.ok?503:r.status,field:typeof v?.field==="string"?v.field:undefined});
- return v;
-}
-export function ActivitiesWorkspace({initialRef,canManage,canExport,canReadEvidence,canUploadEvidence}:{initialRef?:string;canManage:boolean;canExport:boolean;canReadEvidence:boolean;canUploadEvidence:boolean}){
- const [f,setF]=useState(filters),[applied,setApplied]=useState(filters),[tab,setTab]=useState("ALL"),[offset,setOffset]=useState(0),[epoch,setEpoch]=useState(0),[data,setData]=useState<CG05ActivityList|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[showFilters,setShowFilters]=useState(true);
- const [states,setStates]=useState<CG05Option[]>([]),[districts,setDistricts]=useState<CG05Option[]>([]),[detail,setDetail]=useState<CG05ActivityDetail|null>(null),[mode,setMode]=useState<"create"|"edit"|"status"|null>(null),[d,setD]=useState(draft),[options,setOptions]=useState<CG05ActivityOptions|null>(null),[ownerSearch,setOwnerSearch]=useState(""),[target,setTarget]=useState<CG05ActivityStatus>("DRAFT"),[reason,setReason]=useState(""),[outcome,setOutcome]=useState(""),[reached,setReached]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[formError,setFormError]=useState(""),[formField,setFormField]=useState("");
- const seq=useRef(0),detailSeq=useRef(0),cmd=useRef<Cmd|null>(null),running=useRef(false),drawer=useRef<HTMLElement|null>(null),locked=busy||pending;
- const query=()=>new URLSearchParams({...applied,tab,offset:String(offset)});
- useEffect(()=>{if(initialRef)return;const n=++seq.current;setData(null);setLoading(true);setError("");void api<CG05ActivityList>("?"+query()).then(v=>{if(n===seq.current)setData(v);}).catch(e=>{if(n===seq.current)setError(e.message);}).finally(()=>{if(n===seq.current)setLoading(false);});return()=>{seq.current++;};},[initialRef,applied,tab,offset,epoch]);
- useEffect(()=>{let live=true;void api<CG05Option[]>("/geography").then(v=>{if(live)setStates(v);}).catch(()=>{if(live)setStates([]);});return()=>{live=false;};},[epoch]);
- useEffect(()=>{let live=true;setDistricts([]);if(f.stateRef)void api<CG05Option[]>("/geography?"+new URLSearchParams({stateRef:f.stateRef})).then(v=>{if(live)setDistricts(v);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[f.stateRef]);
- useEffect(()=>{if(mode!=="create"&&mode!=="edit")return;let live=true;setOptions(null);const timer=setTimeout(()=>{void api<CG05ActivityOptions>("/options?"+new URLSearchParams({projectRef:d.projectRef,branchRef:d.branchRef,stateRef:d.stateRef,districtRef:d.districtRef,q:ownerSearch})).then(v=>{if(live)setOptions(v);}).catch(e=>{if(live)setFormError(e.message);});},180);return()=>{live=false;clearTimeout(timer);};},[mode,d.projectRef,d.branchRef,d.stateRef,d.districtRef,ownerSearch]);
- useEffect(()=>{if(!mode)return;const old=document.activeElement instanceof HTMLElement?document.activeElement:null;drawer.current?.focus();return()=>{if(old?.isConnected)old.focus();};},[mode]);
- const load=async(ref:string)=>{const n=++detailSeq.current;setDetail(null);setError("");try{const v=await api<CG05ActivityDetail>("/"+ref);if(n===detailSeq.current)setDetail(v);}catch(e){if(n===detailSeq.current)setError(e instanceof Error?e.message:"Activity unavailable.");}};
- const openCalendar=()=>{const today=new Date(Date.now()+19800000).toISOString().slice(0,10),month=today.slice(0,7),end=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);const dates={...filters(),from:month+"-01",to:end};setF(dates);setApplied(dates);setTab("ALL");setOffset(0);setShowFilters(true);setNotice("Activity Calendar · "+month+" · Scheduled dates. Adjust the date filters for another month.");};
- const begin=(m:"create"|"edit"|"status",s:CG05ActivityStatus="DRAFT")=>{if(locked)return;setFormError("");setFormField("");setOwnerSearch("");setReason("");setOutcome("");setReached("");setTarget(s);cmd.current=null;setOptions(null);if(m==="create")setD(draft());else if(detail)setD({projectRef:detail.projectRef??"",kind:detail.kind,title:detail.title,category:detail.category,activityType:detail.activityType,description:detail.description,program:detail.program,branchRef:detail.branchRef??"",stateRef:detail.stateRef??"",districtRef:detail.districtRef??"",blockRef:detail.blockRef??"",beneficiaryTarget:detail.beneficiaryTarget==null?"":String(detail.beneficiaryTarget),venue:detail.venue,ownerKind:detail.ownerKind??"STAFF",ownerRef:detail.ownerKind==="VOLUNTEER"?"":detail.ownerRef,volunteerRef:detail.volunteerRef??"",scheduledStart:wall(detail.scheduledStart),scheduledEnd:wall(detail.scheduledEnd),status:detail.status});setMode(m);};
- const close=()=>{if(!locked){setMode(null);cmd.current=null;setFormError("");setFormField("");}};
- const change=(k:keyof typeof d,v:string)=>setD(x=>({...x,[k]:v,...(k==="projectRef"?{branchRef:options?.projects.find(p=>p.value===v)?.branchRef??"",ownerRef:"",volunteerRef:""}:k==="branchRef"||k==="ownerKind"?{ownerRef:"",volunteerRef:""}:k==="stateRef"?{districtRef:"",blockRef:""}:k==="districtRef"?{blockRef:""}:{})}));
- const send=async(e?:FormEvent)=>{e?.preventDefault();if(running.current||!mode)return;
-  if(!cmd.current){
-   const requestKey=crypto.randomUUID();
-   if(mode==="status"){if(!detail||target==="CANCELLED"&&reason.trim().length<3||target==="COMPLETED"&&!validCount(reached))return;cmd.current={path:"/"+detail.ref+"/status",method:"POST",body:{requestKey,expectedVersion:detail.version,status:target,reason,outcome,...(target==="COMPLETED"?{beneficiariesReached:reached===""?null:Number(reached)}:{})}};}
-   else{if(!["ACTIVITY","EVENT"].includes(d.kind)||mode==="create"&&!["DRAFT","SCHEDULED"].includes(d.status)||!options||!assignmentValid(d,options)||!validCount(d.beneficiaryTarget)||!d.title.trim()||!d.category.trim()||!d.activityType.trim()||!d.venue.trim()||!d.scheduledStart||!d.scheduledEnd||d.scheduledStart>d.scheduledEnd)return;const {status,...v}=d;const values={...v,ownerRef:d.ownerKind==="STAFF"?d.ownerRef:null,volunteerRef:d.ownerKind==="VOLUNTEER"?d.volunteerRef:null,branchRef:d.branchRef||null,projectRef:d.projectRef||null,stateRef:d.stateRef||null,districtRef:d.districtRef||null,blockRef:d.blockRef||null,beneficiaryTarget:d.beneficiaryTarget===""?null:Number(d.beneficiaryTarget),scheduledStart:d.scheduledStart+":00+05:30",scheduledEnd:d.scheduledEnd+":00+05:30"};if(mode==="edit"&&!detail)return;cmd.current={path:mode==="create"?"":"/"+detail!.ref,method:mode==="create"?"POST":"PATCH",body:{...values,requestKey,...(mode==="create"?{status}:{expectedVersion:detail!.version})}};}
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { useReducedMotion } from "framer-motion";
+import { AlertCircle, ArrowLeft, CheckCircle2, RefreshCw } from "lucide-react";
+import type {
+  CG05ActivityDetail,
+  CG05ActivityList,
+  CG05ActivityOptions,
+  CG05ActivityStatus,
+  CG05Option,
+} from "@careganga/api-contracts";
+import "./activities.css";
+import { ActivitiesFilters } from "./activities-filters";
+import { ActivitiesKpiGrid } from "./activities-kpis";
+import { ActivitiesAsideColumn } from "./activities-panels";
+import { ActivityDetailSkeleton } from "./activities-skeletons";
+import { ActivitiesTableCard } from "./activities-table";
+import { ActivitiesToastContainer } from "./activities-toast";
+import {
+  emptyActivityDraft,
+  emptyActivityFilters,
+  fromActivityDetail,
+  isActivityAssignmentValid,
+  validActivityCount,
+  type ActivityCommand,
+  type ActivityDraft,
+  type ActivityFilterState,
+  type ActivityFormMode,
+  type ActivityToastItem,
+} from "./activities-types";
+import { ActivityDetailView } from "./activity-detail-view";
+import { ActivityFormDrawer } from "./activity-form-drawer";
+
+async function api<T>(path: string, c?: ActivityCommand): Promise<T> {
+  const r = await fetch("/api/activities" + path, {
+    cache: "no-store",
+    ...(c
+      ? {
+          method: c.method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(c.body),
+        }
+      : {}),
+  });
+  const v = await r.json().catch(() => null);
+  if (!r.ok || !v) {
+    throw Object.assign(
+      Error(v?.message ?? "Activity result could not be confirmed."),
+      {
+        status: r.ok ? 503 : r.status,
+        field: typeof v?.field === "string" ? v.field : undefined,
+      }
+    );
   }
-  running.current=true;setBusy(true);setFormError("");setFormField("");try{const v=await api<{ref:string;version:number}>(cmd.current.path,cmd.current);cmd.current=null;setPending(false);setMode(null);setNotice("Activity action confirmed.");setEpoch(x=>x+1);if(initialRef)void load(v.ref);else router.push("/admin/activities/"+v.ref);}catch(e){const code=(e as {status?:number}).status;setFormError(e instanceof Error?e.message:"Result unconfirmed.");setFormField((e as {field?:string}).field??"");if(!code||code>=500||code===408||code===429)setPending(true);else{cmd.current=null;setPending(false);if(code===409||code===403){setMode(null);setNotice("Activity or permission changed. Review the current record.");setEpoch(x=>x+1);if(detail)void load(detail.ref);}}}finally{running.current=false;setBusy(false);}
- };
- const exportCsv=async()=>{try{const p=query();p.set("offset","0");const v=await api<{csv:string;rows:number;hasMore:boolean}>("/export?"+p);const url=URL.createObjectURL(new Blob([v.csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="activity-report.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice(v.hasMore?"First 500 permitted records exported. Narrow filters for more.":v.rows+" records exported.");}catch(e){setError(e instanceof Error?e.message:"Export unavailable.");}};
- const textFilter=(label:string,k:keyof typeof f,type="text")=><label style={field}>{label}<input style={input} type={type} value={f[k]} onChange={e=>setF(x=>({...x,[k]:e.target.value}))}/></label>;
- const pickFilter=(label:string,k:keyof typeof f,values:CG05Option[],all="")=><label style={field}>{label}<select style={input} value={f[k]} onChange={e=>setF(x=>({...x,[k]:e.target.value,...(k==="stateRef"?{districtRef:""}:{})}))}><option value={all}>All</option>{values.map(v=><option key={v.value} value={v.value}>{v.label}</option>)}</select></label>;
- const named=(v:string[])=>v.map(value=>({label:value,value}));
- const textDraft=(label:string,k:keyof typeof d,type="text")=><label style={field}>{label}<input disabled={locked} style={input} type={type} value={d[k]} aria-invalid={formField===k} onChange={e=>change(k,e.target.value)}/>{formField===k&&!!formError&&<small role="alert">{formError}</small>}</label>;
- const pickDraft=(label:string,k:keyof typeof d,values:CG05Option[],placeholder="Choose")=><label style={field}>{label}<select disabled={locked||!options||(k==="branchRef"&&!!d.projectRef)} style={input} value={d[k]} aria-invalid={formField===k} onChange={e=>change(k,e.target.value)}><option value="">{placeholder}</option>{values.map(v=><option key={v.value} value={v.value}>{v.label}</option>)}</select>{formField===k&&!!formError&&<small role="alert">{formError}</small>}</label>;
- const action=(label:string,s:CG05ActivityStatus)=><button style={secondary} disabled={locked} onClick={()=>begin("status",s)}>{label}</button>;
- const visibleCounts:Record<string,number|undefined>={ALL:data?.counts.total,COMPLETED:data?.counts.completed,ONGOING:data?.counts.ongoing,UPCOMING:data?.counts.upcoming,CANCELLED:data?.counts.cancelled,MY:data?.counts.mine};
- const router=useRouter();
- useEffect(()=>{if(!initialRef)return;void load(initialRef);return()=>{detailSeq.current++;};},[initialRef]);
+  return v as T;
+}
 
- return <div className="cg05-task-page cg05-activity-page">{(error||notice)&&<p role={error?"alert":"status"}>{error||notice}</p>}
- {!initialRef&&!detail&&<><div className="cg05-task-kpis" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(155px,100%),1fr))"}}>{metrics.map(([label,key],i)=><section style={panel} key={key} className="cg05-task-kpi"><span aria-hidden="true" className="cg05-reference-kpi-icon" style={{background:["#5143a4","#079b27","#f59e0b","#dc3545","#1266c9"][i]}}>{["▤","✓","◷","▦","×"][i]}</span><div><small>{label}</small><strong>{data?.counts[key]??"—"}</strong></div></section>)}</div>
- <div className="cg05-task-grid"><div className="cg05-task-main"><section style={panel}><div className="cg05-task-toolbar"><h3>Advanced Search &amp; Filters</h3><button style={secondary} aria-expanded={showFilters} onClick={()=>setShowFilters(x=>!x)}>{showFilters?"Hide Filters":"Show Filters"}</button></div>
- {showFilters&&<form className="cg05-task-filters" onSubmit={e=>{e.preventDefault();setOffset(0);setApplied({...f});}}>{textFilter("Search Activity","q")}{pickFilter("Project","projectRef",data?.filterOptions.projects??[])}{pickFilter("Kind","kind",named(["ACTIVITY","EVENT"]),"ALL")}<ClassificationSelect kind="activityType" label="Activity Type" value={f.activityType} onChange={v=>setF(x=>({...x,activityType:v}))} filter existing={data?.filterOptions.types}/><ClassificationSelect kind="activityCategory" label="Category" value={f.category} onChange={v=>setF(x=>({...x,category:v}))} filter existing={data?.filterOptions.categories}/>{pickFilter("Status","status",statuses.map(value=>({value,label:nice(value)})),"ALL")}{pickFilter("State","stateRef",states)}{pickFilter("District","districtRef",districts)}{pickFilter("Branch","branchRef",data?.filterOptions.branches??[])}{pickFilter("Assigned Staff","owner",named(data?.filterOptions.owners??[]))}{pickFilter("Location","location",named(data?.filterOptions.locations??[]))}{textFilter("Date From","from","date")}{textFilter("Date To","to","date")}<div className="cg05-task-actions"><button type="button" style={secondary} onClick={()=>{setF(filters());setApplied(filters());setTab("ALL");setOffset(0);}}>Reset</button><button style={primary}>Apply Filters</button></div></form>}</section>
- <section style={panel}><div className="cg05-task-toolbar"><div className="cg05-task-tabs" role="group" aria-label="Activity status">{tabs.map(([k,label])=><button key={k} aria-pressed={tab===k} className={tab===k?"current":""} onClick={()=>{setTab(k);setOffset(0);}}>{label}{visibleCounts[k]===undefined?"":" ("+visibleCounts[k]+")"}</button>)}</div><div className="cg05-task-actions">{canExport&&<button style={secondary} onClick={()=>void exportCsv()}>Export</button>}{canManage&&<button style={primary} disabled={locked} onClick={()=>begin("create")}>＋ Add New Activity</button>}</div></div>
- {loading?<p role="status">Loading activities…</p>:!data?<p>Activities unavailable. <button style={secondary} onClick={()=>setEpoch(x=>x+1)}>Retry</button></p>:!data.items.length?<p className="cg05-reference-empty">No activities match the current filters.</p>:<div className="cg05-task-table"><table><thead><tr>{["Activity ID","Activity Name","Project / Program","Category","Location","Date & Time","Assigned Staff","Status","Actions"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{data.items.map(x=><tr key={x.ref}><td>{x.code}</td><td><strong>{x.title}</strong><small>{nice(x.kind)} · {x.activityType}</small></td><td>{x.project??"Standalone"}<small>{x.program}</small></td><td>{x.category}</td><td>{x.venue}<small>{x.branch??"Foundation-wide"}</small></td><td>{stamp(x.scheduledStart)}</td><td>{x.owner}{!x.ownerCurrent&&<small>Owner not current</small>}</td><td>{nice(x.status)}</td><td><a className="cg-record-view-link" href={"/admin/activities/"+x.ref}>View</a></td></tr>)}</tbody></table></div>}
- {data&&(data.items.length>0||offset>0)&&<div className="cg05-task-toolbar"><button style={secondary} disabled={!offset} onClick={()=>setOffset(x=>Math.max(0,x-25))}>Previous</button><small>Page {offset/25+1}</small><button style={secondary} disabled={!data.hasMore} onClick={()=>setOffset(x=>x+25)}>Next</button></div>}</section>
+export function ActivitiesWorkspace({
+  initialRef,
+  canManage,
+  canExport,
+  canReadEvidence,
+  canUploadEvidence,
+}: {
+  initialRef?: string;
+  canManage: boolean;
+  canExport: boolean;
+  canReadEvidence: boolean;
+  canUploadEvidence: boolean;
+}) {
+  const router = useRouter();
+  const reduceMotion = useReducedMotion();
 
- </div><aside className="cg05-task-aside"><section style={panel}><h3>Activities Overview</h3>{data?.categories.map((x,i)=><div key={x.label} style={{marginBottom:8}}><p style={{display:"flex",justifyContent:"space-between",margin:"4px 0"}}><span>{x.label}</span><strong>{x.count}</strong></p><div aria-hidden="true" style={{height:6,background:"#e5e7eb",borderRadius:5}}><div style={{width:`${100*x.count/Math.max(1,...data.categories.map(c=>c.count))}%`,height:6,borderRadius:5,background:["#4f46e5","#059669","#d97706","#0891b2"][i%4]}}/></div></div>)}{data&&!data.categories.length&&<p className="cg05-reference-empty">No data in this scope yet.</p>}</section><section style={panel}><h3>Activity Status</h3>{data?.statuses.map(x=><div key={x.label} style={{marginBottom:8}}><p style={{display:"flex",justifyContent:"space-between",margin:"4px 0"}}><span>{nice(x.label)}</span><strong>{x.count}</strong></p><div aria-hidden="true" style={{height:6,background:"#e5e7eb",borderRadius:5}}><div style={{height:6,borderRadius:5,width:`${100*x.count/Math.max(1,data.statuses.reduce((a,c)=>a+c.count,0))}%`,background:x.label==="COMPLETED"?"#059669":x.label==="CANCELLED"?"#64748b":"#4f46e5"}}/></div></div>)}{data&&!data.statuses.length&&<p>No activities recorded.</p>}</section><section style={panel}><h3>Recent Activities</h3>{data&&!data.recent.length&&<p className="cg05-task-muted">No activity recorded yet.</p>}{data?.recent.map((x,i)=><p key={x.at+":"+i}><a className="cg-record-view-link" href={"/admin/activities/"+x.ref}>{x.title}</a><small> {nice(x.status)} · {stamp(x.at)}</small></p>)}</section><section style={panel}><h3>Quick Actions</h3><div className="cg05-reference-quick-grid">{canManage&&<button style={primary} disabled={locked} onClick={()=>begin("create")}>Add Activity</button>}{canExport&&<button style={secondary} onClick={()=>void exportCsv()}>Activity Report</button>}<button style={secondary} disabled={locked} onClick={openCalendar}>Activity Calendar</button><button style={secondary} onClick={()=>{setTab("MY");setOffset(0);}}>My Activities</button></div></section></aside></div></>}
-{initialRef&&!detail&&<section className="cg-record-state"><h2>Activity details</h2>{error?<><p role="alert">{error}</p><button type="button" className="cg-record-view-link" onClick={()=>void load(initialRef)}>Retry</button></>:<p role="status">Loading activity details…</p>}<a className="cg-record-back" href="/admin/activities">← Back to list</a></section>}
- {detail&&<section className="cg-record-page"><div className="cg-record-header"><div><small>Activities / Details</small><h1>Activity Details</h1></div><button className="cg-record-back" disabled={locked} onClick={()=>router.push("/admin/activities")}>← Back to Activities</button></div><div className="cg-record-hero"><div><small>{detail.code}</small><h2>{detail.title}</h2><div className="cg-record-badges"><span className="cg-record-badge">{nice(detail.kind)}</span><span className="cg-record-badge">{nice(detail.status)}</span></div></div></div><div className="cg-record-grid"><section className="cg-record-card"><h3>Activity information</h3><dl className="cg-record-facts">{[["Project",detail.project??"Standalone"],["Category",detail.category],["Venue",detail.venue],["Responsible person",detail.owner],["Start",stamp(detail.scheduledStart)],["End",stamp(detail.scheduledEnd)]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><h3>Description</h3><p style={{whiteSpace:"pre-wrap"}}>{detail.description||"No description."}</p>{detail.scopeChanged&&<p role="alert">Project branch changed. Review the current assignment.</p>}<p>Block / Mandal: {detail.block??"Not set"} · Target: {detail.beneficiaryTarget??"Not set"} · Reached: {detail.beneficiariesReached??"Not recorded"}</p><p>{detail.outcome}</p></section><section className="cg-record-card"><h3>Activity actions</h3><div className="cg05-task-actions">{detail.canManage&&<><button style={secondary} disabled={locked} onClick={()=>begin("edit")}>Edit Activity</button>{detail.status==="DRAFT"&&action("Schedule","SCHEDULED")}{action("Cancel Activity","CANCELLED")}</>}{detail.canProgress&&detail.status==="SCHEDULED"&&action("Start Activity","ONGOING")}{detail.canProgress&&detail.status==="ONGOING"&&action("Complete Activity","COMPLETED")}</div></section></div><section className="cg-record-card"><h3>Activity history</h3>{detail.history.map((x,i)=><p key={x.at+":"+i}>{stamp(x.at)} · {x.actor} · {nice(x.action)} · {nice(x.status)} {x.reason}</p>)}</section>{canReadEvidence&&!detail.scopeChanged&&<section className="cg-record-card"><ProjectCoverPanel key={detail.ref+":"+detail.version} sourceKind="activity" projectRef={detail.ref} version={detail.version} canUpload={canUploadEvidence&&detail.canAttachEvidence}/></section>}{detail.kind==="EVENT"&&!detail.scopeChanged&&detail.status!=="CANCELLED"&&<ProjectEligibilityPanel key={"review:"+detail.ref+":"+detail.version} sourceKind="event" project={{...detail,plannedStart:stamp(detail.scheduledStart)}} canManage={detail.canReleaseEvent} canReadCover={canReadEvidence}/>}<p>Saved operational records are private; saving does not publish an event.</p></section>}
- {mode&&<div className="cg05-task-overlay"><section ref={drawer} tabIndex={-1} role="dialog" aria-modal="true" aria-label={mode==="status"?"Update activity":mode==="edit"?"Edit activity":"Add activity"} className="cg05-task-drawer" onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();close();}if(e.key==="Tab"){const nodes=Array.from(drawer.current?.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)")??[]);if(nodes.length){const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}}}}><div className="cg05-task-toolbar"><h3>{mode==="status"?nice(target)+" Activity":mode==="edit"?"Edit Activity":"Create & Assign Activity"}</h3><button style={secondary} disabled={locked} onClick={close}>Close</button></div><form onSubmit={send} className="cg05-reference-activity-form"><div className="cg05-task-filters">{mode==="status"?<><label style={field}>Reason {target==="CANCELLED"?"(required)":""}<textarea style={input} disabled={locked} value={reason} onChange={e=>setReason(e.target.value)}/></label>{target==="COMPLETED"&&<><label style={field}>Beneficiaries Reached (optional)<input type="number" min={0} max={2147483647} step={1} style={input} disabled={locked} value={reached} onChange={e=>setReached(e.target.value)}/></label><label style={field}>Outcome<textarea style={input} disabled={locked} value={outcome} onChange={e=>setOutcome(e.target.value)}/></label></>}</>:<><div className="cg05-reference-full">{textDraft("Activity Title / Name","title")}</div>{pickDraft("Kind","kind",[{value:"ACTIVITY",label:"Activity"},{value:"EVENT",label:"Event"}])}{mode==="create"&&pickDraft("Status","status",[{value:"DRAFT",label:"Draft"},{value:"SCHEDULED",label:"Upcoming"}])}<ClassificationSelect kind="activityCategory" label="Category" value={d.category} onChange={v=>change("category",v)} required disabled={locked}/><ClassificationSelect kind="activityType" label="Activity Type" value={d.activityType} onChange={v=>change("activityType",v)} required disabled={locked}/>{pickDraft("Project / Program","projectRef",options?.projects??[],"General (No specific project)")}{textDraft("Program (optional)","program")}{pickDraft("Assignment Type","ownerKind",[{value:"STAFF",label:"Staff"},{value:"VOLUNTEER",label:"Volunteer"},{value:"UNASSIGNED",label:"Unassigned (Open Roster)"}])}{d.ownerKind!=="UNASSIGNED"&&<><label style={field}>Find responsible person<input style={input} disabled={locked} value={ownerSearch} onChange={e=>setOwnerSearch(e.target.value)}/></label>{d.ownerKind==="VOLUNTEER"?pickDraft("Assign Work To (Volunteer)","volunteerRef",options?.volunteers??[]):pickDraft("Assign Work To (Staff)","ownerRef",options?.owners??[])}</>}<fieldset className="cg05-reference-geo"><legend>Geographic Location &amp; Venue</legend>{pickDraft("Branch / Location","branchRef",options?.branches??[],options?.canManageFoundation?"Foundation-wide":"Choose branch")}{pickDraft("State","stateRef",options?.states??[],"Not set")}{pickDraft("District","districtRef",options?.districts??[],"Not set")}{pickDraft("Block / Mandal","blockRef",options?.blocks??[],"Not set")}<div className="cg05-reference-full">{textDraft("Venue / Facility / Landmark","venue")}</div></fieldset>{textDraft("Beneficiary Target (optional)","beneficiaryTarget","number")}{textDraft("Scheduled Start (IST)","scheduledStart","datetime-local")}{textDraft("Scheduled End (IST)","scheduledEnd","datetime-local")}<label className="cg05-reference-full" style={field}>Description &amp; Assignment Instructions<textarea rows={4} style={input} disabled={locked} value={d.description} onChange={e=>change("description",e.target.value)}/></label></>}</div>{formError&&<p role="alert">{formError}</p>}{pending&&<p role="status">Result unconfirmed. Retry the same request to check the outcome.</p>}<div className="cg05-task-actions"><button type="button" style={secondary} disabled={locked} onClick={close}>Cancel</button><button style={primary} disabled={busy||(!pending&&mode!=="status"&&(!options||!["ACTIVITY","EVENT"].includes(d.kind)||mode==="create"&&!["DRAFT","SCHEDULED"].includes(d.status)||!assignmentValid(d,options)||!validCount(d.beneficiaryTarget)||!d.title.trim()||!d.category.trim()||!d.activityType.trim()||!d.venue.trim()||!d.scheduledStart||!d.scheduledEnd||d.scheduledStart>d.scheduledEnd))||(!pending&&mode==="status"&&(target==="CANCELLED"&&reason.trim().length<3||target==="COMPLETED"&&!validCount(reached)))}>{busy?"Checking…":pending?"Check & Retry":mode==="create"?"Save & Assign":"Save Changes"}</button></div></form></section></div>}</div>;
+  const [f, setF] = useState<ActivityFilterState>(emptyActivityFilters);
+  const [applied, setApplied] = useState<ActivityFilterState>(
+    emptyActivityFilters
+  );
+  const [tab, setTab] = useState("ALL");
+  const [offset, setOffset] = useState(0);
+  const [epoch, setEpoch] = useState(0);
+  const [data, setData] = useState<CG05ActivityList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [applyingFilters, setApplyingFilters] = useState(false);
+  const [paging, setPaging] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showFilters, setShowFilters] = useState(true);
+
+  const [states, setStates] = useState<CG05Option[]>([]);
+  const [districts, setDistricts] = useState<CG05Option[]>([]);
+
+  const [detail, setDetail] = useState<CG05ActivityDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(Boolean(initialRef));
+  const [mode, setMode] = useState<ActivityFormMode | null>(null);
+  const [d, setD] = useState<ActivityDraft>(emptyActivityDraft);
+  const [options, setOptions] = useState<CG05ActivityOptions | null>(null);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [ownerSearch, setOwnerSearch] = useState("");
+  const [target, setTarget] = useState<CG05ActivityStatus>("DRAFT");
+  const [reason, setReason] = useState("");
+  const [outcome, setOutcome] = useState("");
+  const [reached, setReached] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [formField, setFormField] = useState("");
+  const [toasts, setToasts] = useState<ActivityToastItem[]>([]);
+
+  const seq = useRef(0);
+  const detailSeq = useRef(0);
+  const cmd = useRef<ActivityCommand | null>(null);
+  const running = useRef(false);
+  const listSectionRef = useRef<HTMLElement | null>(null);
+  const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+
+  const locked = busy || pending;
+
+  const dismissToast = useCallback((id: string) => {
+    const existing = toastTimers.current.get(id);
+    if (existing) {
+      clearTimeout(existing);
+      toastTimers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((item: Omit<ActivityToastItem, "id">) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const durationMs =
+      item.durationMs ?? (item.type === "ERROR" ? 5500 : 4000);
+    setToasts((prev) => [...prev.slice(-3), { ...item, id, durationMs }]);
+    const timer = setTimeout(() => {
+      toastTimers.current.delete(id);
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, durationMs);
+    toastTimers.current.set(id, timer);
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  const query = useCallback(
+    () => new URLSearchParams({ ...applied, tab, offset: String(offset) }),
+    [applied, tab, offset]
+  );
+
+  // List fetch (keeps previous data mounted during filter/tab/page transitions)
+  useEffect(() => {
+    if (initialRef) return;
+    const n = ++seq.current;
+    setLoading(true);
+    setError("");
+    void api<CG05ActivityList>("?" + query())
+      .then((v) => {
+        if (n === seq.current) setData(v);
+      })
+      .catch((e) => {
+        if (n === seq.current) {
+          const msg =
+            e instanceof Error ? e.message : "Activities unavailable.";
+          setError(msg);
+          pushToast({
+            type: "ERROR",
+            title: "Could Not Load Activities",
+            message: msg,
+          });
+        }
+      })
+      .finally(() => {
+        if (n === seq.current) {
+          setLoading(false);
+          setApplyingFilters(false);
+          setPaging(false);
+        }
+      });
+    return () => {
+      seq.current++;
+    };
+  }, [initialRef, query, epoch, pushToast]);
+
+  // States geography list
+  useEffect(() => {
+    let live = true;
+    void api<CG05Option[]>("/geography")
+      .then((v) => {
+        if (live) setStates(v);
+      })
+      .catch(() => {
+        if (live) setStates([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [epoch]);
+
+  // Districts geography list for filter bar
+  useEffect(() => {
+    let live = true;
+    setDistricts([]);
+    if (f.stateRef) {
+      void api<CG05Option[]>(
+        "/geography?" + new URLSearchParams({ stateRef: f.stateRef })
+      )
+        .then((v) => {
+          if (live) setDistricts(v);
+        })
+        .catch((e) => {
+          if (live) {
+            setError(
+              e instanceof Error ? e.message : "District options unavailable."
+            );
+          }
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [f.stateRef]);
+
+  // Dynamic drawer options (preserves existing options while refreshing)
+  useEffect(() => {
+    if (mode !== "create" && mode !== "edit") {
+      setOptionsLoading(false);
+      return;
+    }
+    let live = true;
+    setOptionsLoading(true);
+    const timer = setTimeout(() => {
+      void api<CG05ActivityOptions>(
+        "/options?" +
+          new URLSearchParams({
+            projectRef: d.projectRef,
+            branchRef: d.branchRef,
+            stateRef: d.stateRef,
+            districtRef: d.districtRef,
+            q: ownerSearch,
+          })
+      )
+        .then((v) => {
+          if (live) setOptions(v);
+        })
+        .catch((e) => {
+          if (live) {
+            setFormError(
+              e instanceof Error ? e.message : "Activity options unavailable."
+            );
+          }
+        })
+        .finally(() => {
+          if (live) setOptionsLoading(false);
+        });
+    }, 180);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [
+    mode,
+    d.projectRef,
+    d.branchRef,
+    d.stateRef,
+    d.districtRef,
+    ownerSearch,
+  ]);
+
+  const load = useCallback(async (ref: string) => {
+    const n = ++detailSeq.current;
+    setDetail(null);
+    setDetailLoading(true);
+    setError("");
+    try {
+      const v = await api<CG05ActivityDetail>("/" + ref);
+      if (n === detailSeq.current) setDetail(v);
+    } catch (e) {
+      if (n === detailSeq.current) {
+        setError(e instanceof Error ? e.message : "Activity unavailable.");
+      }
+    } finally {
+      if (n === detailSeq.current) setDetailLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialRef) return;
+    void load(initialRef);
+    return () => {
+      detailSeq.current++;
+    };
+  }, [initialRef, load]);
+
+  const openCalendar = () => {
+    if (locked) return;
+    const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+    const month = today.slice(0, 7);
+    const end = new Date(
+      Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)
+    )
+      .toISOString()
+      .slice(0, 10);
+    const dates = { ...emptyActivityFilters(), from: month + "-01", to: end };
+    setF(dates);
+    setApplied(dates);
+    setTab("ALL");
+    setOffset(0);
+    setShowFilters(true);
+    setNotice("");
+    const msg =
+      "Activity Calendar · " +
+      month +
+      " · Scheduled dates. Adjust the date filters for another month.";
+    pushToast({
+      type: "INFO",
+      title: "Activity Calendar",
+      message: msg,
+    });
+  };
+
+  const begin = (
+    m: ActivityFormMode,
+    s: CG05ActivityStatus = "DRAFT"
+  ) => {
+    if (locked) return;
+    setFormError("");
+    setFormField("");
+    setOwnerSearch("");
+    setReason("");
+    setOutcome("");
+    setReached("");
+    setTarget(s);
+    cmd.current = null;
+    setOptions(null);
+    if (m === "create") {
+      setD(emptyActivityDraft());
+    } else if (detail) {
+      setD(fromActivityDetail(detail));
+    }
+    setMode(m);
+  };
+
+  const close = () => {
+    if (locked) return;
+    setMode(null);
+    cmd.current = null;
+    setOptions(null);
+    setFormError("");
+    setFormField("");
+  };
+
+  const change = (k: keyof ActivityDraft, v: string) => {
+    if (formField === k) setFormField("");
+    setD((x) => ({
+      ...x,
+      [k]: v,
+      ...(k === "projectRef"
+        ? {
+            branchRef:
+              options?.projects.find((p) => p.value === v)?.branchRef ?? "",
+            ownerRef: "",
+            volunteerRef: "",
+          }
+        : k === "branchRef" || k === "ownerKind"
+        ? { ownerRef: "", volunteerRef: "" }
+        : k === "stateRef"
+        ? { districtRef: "", blockRef: "" }
+        : k === "districtRef"
+        ? { blockRef: "" }
+        : {}),
+    }));
+  };
+
+  const send = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (running.current || !mode) return;
+
+    if (!cmd.current) {
+      const requestKey = crypto.randomUUID();
+      if (mode === "status") {
+        if (
+          !detail ||
+          (target === "CANCELLED" && reason.trim().length < 3) ||
+          (target === "COMPLETED" && !validActivityCount(reached))
+        ) {
+          return;
+        }
+        cmd.current = {
+          path: "/" + detail.ref + "/status",
+          method: "POST",
+          body: {
+            requestKey,
+            expectedVersion: detail.version,
+            status: target,
+            reason,
+            outcome,
+            ...(target === "COMPLETED"
+              ? {
+                  beneficiariesReached:
+                    reached === "" ? null : Number(reached),
+                }
+              : {}),
+          },
+        };
+      } else {
+        if (
+          !["ACTIVITY", "EVENT"].includes(d.kind) ||
+          (mode === "create" && !["DRAFT", "SCHEDULED"].includes(d.status)) ||
+          !options ||
+          !isActivityAssignmentValid(d, options) ||
+          !validActivityCount(d.beneficiaryTarget) ||
+          d.title.trim().length < 2 ||
+          !d.category.trim() ||
+          !d.activityType.trim() ||
+          d.venue.trim().length < 2 ||
+          !d.scheduledStart ||
+          !d.scheduledEnd ||
+          d.scheduledStart > d.scheduledEnd
+        ) {
+          return;
+        }
+        const { status, ...v } = d;
+        const values = {
+          ...v,
+          ownerRef: d.ownerKind === "STAFF" ? d.ownerRef : null,
+          volunteerRef: d.ownerKind === "VOLUNTEER" ? d.volunteerRef : null,
+          branchRef: d.branchRef || null,
+          projectRef: d.projectRef || null,
+          stateRef: d.stateRef || null,
+          districtRef: d.districtRef || null,
+          blockRef: d.blockRef || null,
+          beneficiaryTarget:
+            d.beneficiaryTarget === "" ? null : Number(d.beneficiaryTarget),
+          scheduledStart: d.scheduledStart + ":00+05:30",
+          scheduledEnd: d.scheduledEnd + ":00+05:30",
+        };
+        if (mode === "edit" && !detail) return;
+        cmd.current = {
+          path: mode === "create" ? "" : "/" + detail!.ref,
+          method: mode === "create" ? "POST" : "PATCH",
+          body: {
+            ...values,
+            requestKey,
+            ...(mode === "create"
+              ? { status }
+              : { expectedVersion: detail!.version }),
+          },
+        };
+      }
+    }
+
+    running.current = true;
+    setBusy(true);
+    setFormError("");
+    setFormField("");
+    setNotice("");
+    try {
+      const v = await api<{ ref: string; version: number }>(
+        cmd.current.path,
+        cmd.current
+      );
+      cmd.current = null;
+      setPending(false);
+      setMode(null);
+      setOptions(null);
+      pushToast({
+        type: "SUCCESS",
+        title:
+          mode === "create"
+            ? "Activity Created"
+            : mode === "edit"
+            ? "Activity Updated"
+            : "Status Updated",
+        message: "Activity action confirmed.",
+      });
+      setEpoch((x) => x + 1);
+      if (initialRef) void load(v.ref);
+      else router.push("/admin/activities/" + v.ref);
+    } catch (err) {
+      const code = (err as { status?: number }).status;
+      const msg =
+        err instanceof Error ? err.message : "Result unconfirmed.";
+      setFormError(msg);
+      setFormField((err as { field?: string }).field ?? "");
+      pushToast({
+        type: "ERROR",
+        title: "Action Could Not Be Completed",
+        message: msg,
+      });
+      if (!code || code >= 500 || code === 408 || code === 429) {
+        setPending(true);
+      } else {
+        cmd.current = null;
+        setPending(false);
+        if (code === 409 || code === 403) {
+          setMode(null);
+          setOptions(null);
+          const staleMsg =
+            "Activity or permission changed. Review the current record.";
+          setNotice(staleMsg);
+          setEpoch((x) => x + 1);
+          if (detail) void load(detail.ref);
+        }
+      }
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+
+  const exportCsv = async () => {
+    if (exporting || locked) return;
+    setExporting(true);
+    setError("");
+    setNotice("");
+    try {
+      const p = query();
+      p.set("offset", "0");
+      const v = await api<{ csv: string; rows: number; hasMore: boolean }>(
+        "/export?" + p
+      );
+      const url = URL.createObjectURL(
+        new Blob([v.csv], { type: "text/csv;charset=utf-8" })
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "activity-report.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const msg = v.hasMore
+        ? "First 500 permitted records exported. Narrow filters for more."
+        : v.rows + " records exported.";
+      pushToast({
+        type: "SUCCESS",
+        title: "Export Ready",
+        message: msg,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Export unavailable.";
+      setError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Export Failed",
+        message: msg,
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleFilterChange = (
+    key: keyof ActivityFilterState,
+    value: string
+  ) => {
+    setF((x) => ({
+      ...x,
+      [key]: value,
+      ...(key === "stateRef" ? { districtRef: "" } : {}),
+    }));
+  };
+
+  const handleApplyFilters = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (locked) return;
+    setApplyingFilters(true);
+    setOffset(0);
+    setApplied({ ...f });
+  };
+
+  const handleResetFilters = () => {
+    if (locked) return;
+    const clean = emptyActivityFilters();
+    setF(clean);
+    setApplied(clean);
+    setTab("ALL");
+    setOffset(0);
+  };
+
+  const handleSelectTab = (nextTab: string) => {
+    if (locked) return;
+    setTab(nextTab);
+    setOffset(0);
+  };
+
+  const handlePageChange = (nextOffset: number) => {
+    if (locked || loading) return;
+    setPaging(true);
+    setOffset(nextOffset);
+  };
+
+  const handleViewAll = () => {
+    if (locked) return;
+    const clean = emptyActivityFilters();
+    setF(clean);
+    setApplied(clean);
+    setTab("ALL");
+    setOffset(0);
+    listSectionRef.current?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  };
+
+  return (
+    <div className="cg-act-root">
+      <ActivitiesToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {error && (
+        <div className="cg-act-banner is-error" role="alert">
+          <div className="cg-act-banner-inner">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          {!initialRef && (
+            <button
+              type="button"
+              className="cg-act-btn cg-act-btn-secondary cg-act-btn-sm"
+              onClick={() => setEpoch((x) => x + 1)}
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {!error && notice && (
+        <div className="cg-act-banner is-notice" role="status">
+          <div className="cg-act-banner-inner">
+            <CheckCircle2 size={16} aria-hidden="true" />
+            <span>{notice}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Main Dashboard View */}
+      {!initialRef && !detail && (
+        <>
+          <ActivitiesKpiGrid
+            counts={data?.counts ?? null}
+            loading={loading}
+          />
+
+          <div className="cg-act-workspace-grid">
+            <div className="cg-act-main-col">
+              <ActivitiesFilters
+                filters={f}
+                applied={applied}
+                showFilters={showFilters}
+                locked={locked}
+                loading={loading}
+                applying={applyingFilters}
+                states={states}
+                districts={districts}
+                filterOptions={data?.filterOptions}
+                onToggleShow={() => setShowFilters((x) => !x)}
+                onChange={handleFilterChange}
+                onApply={handleApplyFilters}
+                onReset={handleResetFilters}
+              />
+
+              <ActivitiesTableCard
+                sectionRef={listSectionRef}
+                data={data}
+                loading={loading}
+                paging={paging}
+                exporting={exporting}
+                locked={locked}
+                tab={tab}
+                offset={offset}
+                canManage={canManage}
+                canExport={canExport}
+                onSelectTab={handleSelectTab}
+                onExport={() => void exportCsv()}
+                onCreateNew={() => begin("create")}
+                onPageChange={handlePageChange}
+                onRefresh={() => setEpoch((x) => x + 1)}
+              />
+            </div>
+
+            <ActivitiesAsideColumn
+              data={data}
+              loading={loading}
+              locked={locked}
+              exporting={exporting}
+              canManage={canManage}
+              canExport={canExport}
+              onOpenCreate={() => begin("create")}
+              onExport={() => void exportCsv()}
+              onOpenCalendar={openCalendar}
+              onChooseTab={handleSelectTab}
+              onViewAll={handleViewAll}
+            />
+          </div>
+        </>
+      )}
+
+      {/* Detail Route Loading / Unavailable State */}
+      {initialRef && !detail && (
+        detailLoading ? (
+          <ActivityDetailSkeleton />
+        ) : (
+          <section className="cg-act-card cg-act-empty-box">
+            <strong>Activity details unavailable</strong>
+            <p>{error || "The requested activity could not be loaded."}</p>
+            <div className="cg-act-detail-actions" style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                className="cg-act-btn cg-act-btn-secondary cg-act-btn-sm"
+                onClick={() => void load(initialRef)}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+              <a
+                className="cg-act-btn cg-act-btn-secondary cg-act-btn-sm"
+                href="/admin/activities"
+              >
+                <ArrowLeft size={13} aria-hidden="true" />
+                <span>Back to list</span>
+              </a>
+            </div>
+          </section>
+        )
+      )}
+
+      {/* Activity Detail View (/admin/activities/[ref]) */}
+      {detail && (
+        <ActivityDetailView
+          detail={detail}
+          locked={locked}
+          busy={busy}
+          canReadEvidence={canReadEvidence}
+          canUploadEvidence={canUploadEvidence}
+          onBack={() => router.push("/admin/activities")}
+          onBegin={begin}
+        />
+      )}
+
+      {/* Create / Edit / Status Drawer */}
+      <ActivityFormDrawer
+        mode={mode}
+        detail={detail}
+        draft={d}
+        options={options}
+        optionsLoading={optionsLoading}
+        ownerSearch={ownerSearch}
+        target={target}
+        reason={reason}
+        outcome={outcome}
+        reached={reached}
+        busy={busy}
+        pending={pending}
+        locked={locked}
+        formError={formError}
+        formField={formField}
+        onClose={close}
+        onSubmit={send}
+        onDraftChange={change}
+        onOwnerSearchChange={setOwnerSearch}
+        onReasonChange={setReason}
+        onOutcomeChange={setOutcome}
+        onReachedChange={setReached}
+        onOptionAdded={(kindLabel, addedLabel) =>
+          pushToast({
+            type: "SUCCESS",
+            title: `${kindLabel} Added`,
+            message: `"${addedLabel}" has been saved and selected.`,
+          })
+        }
+        onOptionError={(msg) =>
+          pushToast({
+            type: "ERROR",
+            title: "Could Not Add Option",
+            message: msg,
+          })
+        }
+      />
+    </div>
+  );
 }

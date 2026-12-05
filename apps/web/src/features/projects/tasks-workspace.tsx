@@ -1,105 +1,749 @@
 "use client";
-import {useRouter} from "next/navigation";
-import {ClassificationSelect} from "./classification-select";
 
-import {useEffect,useRef,useState,type FormEvent,type CSSProperties} from "react";
-import type {CG05Task,CG05TaskDetail,CG05TaskList,CG05TaskOptions,CG05TaskAssigneeKind} from "@careganga/api-contracts";
-type Command={path:string;method:"POST"|"PATCH";body:Record<string,unknown>};
-type Mode="create"|"edit"|"assign"|"progress";
-const tabs=[["ALL","All Tasks"],["MY","My Tasks"],["COMPLETED","Completed"],["IN_PROGRESS","In Progress"],["OVERDUE","Overdue"],["UPCOMING","Upcoming"],["CANCELLED","Cancelled"]] as const;
-const priorities=["LOW","NORMAL","HIGH","URGENT"],statuses=["DRAFT","ASSIGNED","IN_PROGRESS","COMPLETED","CANCELLED"];
-const metrics=[["Total Tasks","total","#5636a4","▤"],["Completed Tasks","completed","#18b922","✓"],["In Progress Tasks","inProgress","#f2ae13","◷"],["Overdue Tasks","overdue","#bd233b","!"],["Upcoming Tasks","upcoming","#1665bd","▦"],["Cancelled Tasks","cancelled","#5636a4","×"]] as const;
-const colors:Record<string,string>={DRAFT:"#94a3b8",ASSIGNED:"#286bc2",IN_PROGRESS:"#f2ae13",COMPLETED:"#18b922",CANCELLED:"#5636a4",URGENT:"#bd233b",HIGH:"#ea6b2a",NORMAL:"#ee9d0c",LOW:"#286bc2"};
-const nice=(s:string)=>s==="NORMAL"?"Medium":s.toLowerCase().replaceAll("_"," ").replace(/^./,v=>v.toUpperCase());
-const emptyFilters=()=>({q:"",projectRef:"",taskType:"",priority:"ALL",assignee:"",status:"ALL",location:"",startFrom:"",startTo:"",from:"",to:""});
-const emptyDraft=()=>({projectRef:"",title:"",taskType:"",description:"",location:"",priority:"NORMAL",startDate:"",dueDate:"",assigneeKind:"UNASSIGNED" as CG05TaskAssigneeKind,assigneeRef:""});
-const panel:CSSProperties={background:"var(--cg-surface,#fff)",border:"1px solid var(--cg-border,#e5e7eb)",borderRadius:12,padding:16,minWidth:0};
-const primary:CSSProperties={padding:"10px 15px",border:0,borderRadius:8,background:"var(--cg-accent,#4f24dd)",color:"#fff",fontWeight:600,cursor:"pointer"};
-const secondary:CSSProperties={padding:"9px 12px",border:"1px solid var(--cg-border,#ddd)",background:"var(--cg-surface,#fff)",borderRadius:8,cursor:"pointer"};
-const field:CSSProperties={display:"grid",gap:6,minWidth:0,fontSize:12,fontWeight:600};
-const input:CSSProperties={minWidth:0,width:"100%",border:"1px solid var(--cg-border,#ddd)",borderRadius:7,padding:9,font:"inherit",background:"var(--cg-surface,#fff)"};
-const stamp=(s:string)=>new Date(s).toLocaleString("en-IN");
-async function api<T>(path:string,command?:Command):Promise<T>{
- const r=await fetch("/api/project-tasks"+path,{cache:"no-store",...(command?{method:command.method,headers:{"Content-Type":"application/json"},body:JSON.stringify(command.body)}:{})});
- const v=await r.json().catch(()=>null);if(!r.ok||!v)throw Object.assign(Error(v?.message??"Task result unavailable."),{status:r.ok?503:r.status});return v as T;
-}
-function Status({task}:{task:CG05Task}){return <span style={{color:colors[task.status]??"inherit",fontWeight:600}}>{nice(task.status)}{task.overdue?" · Overdue":""}</span>;}
-export function TasksWorkspace({initialRef,canManage,canExport}:{initialRef?:string;canManage:boolean;canExport:boolean}){
- const [f,setF]=useState(emptyFilters),[applied,setApplied]=useState(emptyFilters),[tab,setTab]=useState("ALL"),[offset,setOffset]=useState(0),[epoch,setEpoch]=useState(0),[data,setData]=useState<CG05TaskList|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[showFilters,setShowFilters]=useState(true);
- const [detail,setDetail]=useState<CG05TaskDetail|null>(null),[detailBusy,setDetailBusy]=useState(false),[mode,setMode]=useState<Mode|null>(null),[draft,setDraft]=useState(emptyDraft),[options,setOptions]=useState<CG05TaskOptions|null>(null),[projectChoices,setProjectChoices]=useState<CG05TaskOptions["projects"]>([]),[search,setSearch]=useState(""),[optionsBusy,setOptionsBusy]=useState(false),[reason,setReason]=useState(""),[progress,setProgress]=useState(""),[percent,setPercent]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[formError,setFormError]=useState("");
- const running=useRef(false),command=useRef<Command|null>(null),seq=useRef(0),detailSeq=useRef(0),drawer=useRef<HTMLElement|null>(null);
- const locked=busy||pending,query=()=>new URLSearchParams({...applied,tab,offset:String(offset)});
- useEffect(()=>{if(initialRef)return;const n=++seq.current;setLoading(true);setData(null);setError("");void api<CG05TaskList>("?"+query()).then(v=>{if(n===seq.current)setData(v);}).catch(e=>{if(n===seq.current)setError(e.message);}).finally(()=>{if(n===seq.current)setLoading(false);});return()=>{seq.current++;};},[initialRef,applied,tab,offset,epoch]);
- useEffect(()=>{if(!canManage)return;let live=true;void api<CG05TaskOptions>("/options").then(v=>{if(live)setProjectChoices(v.projects);}).catch(()=>{if(live)setProjectChoices([]);});return()=>{live=false;};},[canManage,epoch]);
- useEffect(()=>{if(!mode||mode==="progress"||mode==="edit")return;let live=true;setOptions(null);setOptionsBusy(true);const timer=setTimeout(()=>{void api<CG05TaskOptions>("/options?"+new URLSearchParams({projectRef:draft.projectRef,q:search})).then(v=>{if(live){setOptions(v);setProjectChoices(v.projects);}}).catch(e=>{if(live)setFormError(e.message);}).finally(()=>{if(live)setOptionsBusy(false);});},200);return()=>{live=false;clearTimeout(timer);};},[mode,draft.projectRef,search]);
- useEffect(()=>{if(!mode)return;const old=document.activeElement instanceof HTMLElement?document.activeElement:null;drawer.current?.focus();return()=>{if(old?.isConnected)old.focus();};},[mode]);
- const filter=(k:keyof typeof f,v:string)=>setF(x=>({...x,[k]:v}));
- const chooseTab=(next:string)=>{if(locked)return;setTab(next);setOffset(0);};
- const apply=(e:FormEvent)=>{e.preventDefault();setOffset(0);setApplied({...f});};
- const loadDetail=async(ref:string,edit=false)=>{const n=++detailSeq.current;setDetail(null);setDetailBusy(true);setError("");try{const d=await api<CG05TaskDetail>("/"+ref);if(n===detailSeq.current){setDetail(d);if(edit){if(d.canManage)begin("edit","",d);else setError("Task editing is not currently permitted.");}}}catch(e){if(n===detailSeq.current)setError(e instanceof Error?e.message:"Task unavailable.");}finally{if(n===detailSeq.current)setDetailBusy(false);}};
- const closeDetail=()=>{if(locked)return;if(initialRef){router.push("/admin/tasks");return;}detailSeq.current++;setDetail(null);setDetailBusy(false);};
- const begin=(m:Mode,target="",candidate=detail)=>{if(locked)return;setFormError("");setNotice("");setReason("");setProgress(target);setPercent(candidate?.progressPercent==null?"":String(candidate.progressPercent));setSearch("");setOptions(null);command.current=null;
-  setDraft(m==="create"||!candidate?emptyDraft():{...emptyDraft(),projectRef:candidate.projectRef,title:candidate.title,taskType:candidate.taskType,description:candidate.description,location:candidate.taskLocation??"",priority:candidate.priority,startDate:candidate.startDate??"",dueDate:candidate.dueDate??""});setMode(m);};
- const close=()=>{if(!locked){setMode(null);command.current=null;setFormError("");}};
- const change=(k:keyof typeof draft,v:string)=>setDraft(x=>({...x,[k]:v,...(k==="projectRef"||k==="assigneeKind"?{assigneeRef:""}:{})}));
- const send=async(e?:FormEvent)=>{e?.preventDefault();if(running.current||!mode)return;
-  if(!command.current){
-   const key=crypto.randomUUID(),expectedVersion=detail?.version,{projectRef,assigneeKind,assigneeRef,...values}=draft;
-   if(mode==="create"||mode==="edit"){if(!values.title.trim()||!values.taskType.trim()||!projectRef||mode==="edit"&&!detail)return;if(mode==="create"&&assigneeKind!=="UNASSIGNED"&&!options?.assignees.some(a=>a.kind===assigneeKind&&a.value===assigneeRef))return;command.current={path:mode==="create"?"/project/"+projectRef:"/"+detail?.ref,method:mode==="create"?"POST":"PATCH",body:{...values,requestKey:key,...(mode==="create"?{assigneeKind,assigneeRef:assigneeRef||null}:{expectedVersion})}};}
-   else if(mode==="assign"){if(!detail||assigneeKind==="UNASSIGNED"||!options?.assignees.some(a=>a.kind===assigneeKind&&a.value===assigneeRef)||reason.trim().length<3)return;command.current={path:"/"+detail.ref+"/assign",method:"POST",body:{requestKey:key,expectedVersion,assigneeKind,assigneeRef,reason}};}
-   else {if(!detail||!progress||progress==="CANCELLED"&&reason.trim().length<3||progress==="IN_PROGRESS"&&percent!==""&&!/^(?:[0-9]|[1-9][0-9])$/.test(percent))return;command.current={path:"/"+detail.ref+"/progress",method:"POST",body:{requestKey:key,expectedVersion,status:progress,reason,...(progress==="IN_PROGRESS"&&percent!==""?{progressPercent:Number(percent)}:{})}};}
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import type {
+  CG05TaskDetail,
+  CG05TaskList,
+  CG05TaskOptions,
+} from "@careganga/api-contracts";
+import "./tasks.css";
+import { TaskDetailView } from "./task-detail-view";
+import { TaskFormDrawer } from "./task-form-drawer";
+import { TasksFilters } from "./tasks-filters";
+import { TasksKpiGrid } from "./tasks-kpis";
+import { TasksAsideColumn } from "./tasks-panels";
+import { TaskDetailSkeleton } from "./tasks-skeletons";
+import { TasksHistoryCard, TasksTableCard } from "./tasks-table";
+import { TasksToastContainer } from "./tasks-toast";
+import {
+  emptyTaskDraft,
+  emptyTaskFilters,
+  type TaskCommand,
+  type TaskDraft,
+  type TaskFilterState,
+  type TaskFormMode,
+  type TaskToastItem,
+} from "./tasks-types";
+
+type PendingNavToast = {
+  targetRef: string;
+  item: TaskToastItem;
+  expiresAt: number;
+};
+
+let pendingNavToast: PendingNavToast | null = null;
+
+async function api<T>(path: string, command?: TaskCommand): Promise<T> {
+  const r = await fetch("/api/project-tasks" + path, {
+    cache: "no-store",
+    ...(command
+      ? {
+          method: command.method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(command.body),
+        }
+      : {}),
+  });
+  const v = await r.json().catch(() => null);
+  if (!r.ok || !v) {
+    throw Object.assign(Error(v?.message ?? "Task result unavailable."), {
+      status: r.ok ? 503 : r.status,
+    });
   }
-  const cmd=command.current;running.current=true;setBusy(true);setFormError("");
-  try{const v=await api<{ref:string;version:number}>(cmd.path,cmd);command.current=null;setPending(false);setMode(null);setNotice("Task action confirmed.");setEpoch(x=>x+1);if(initialRef)void loadDetail(v.ref);else router.push("/admin/tasks/"+v.ref);}
-  catch(e){const code=(e as {status?:number}).status;setFormError(e instanceof Error?e.message:"Task result unconfirmed.");if(!code||code>=500||code===408||code===429)setPending(true);else{command.current=null;setPending(false);if(code===403||code===409){setMode(null);if(detail)void loadDetail(detail.ref);setNotice("Task or permission changed. Review the current record.");setEpoch(x=>x+1);}}}
-  finally{running.current=false;setBusy(false);}
- };
- const download=async()=>{setError("");try{const p=query();p.set("offset","0");const v=await api<{csv:string;rows:number;hasMore:boolean}>("/export?"+p);const u=URL.createObjectURL(new Blob([v.csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download="task-report.csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setNotice(v.hasMore?"First 500 permitted records exported. Narrow filters for more.":v.rows+" permitted records exported.");}catch(e){setError(e instanceof Error?e.message:"Export unavailable.");}};
- const textField=(label:string,k:keyof typeof f,type="text")=><label style={field}>{label}<input style={input} type={type} value={f[k]} onChange={e=>filter(k,e.target.value)}/></label>;
- const selectFilter=(label:string,k:keyof typeof f,choices:string[],all:string)=><label style={field}>{label}<select style={input} value={f[k]} onChange={e=>filter(k,e.target.value)}><option value="ALL">{all}</option>{choices.map(v=><option key={v} value={v}>{nice(v)}</option>)}</select></label>;
- const namedFilter=(label:string,k:keyof typeof f,values:string[],all:string)=><label style={field}>{label}<input list={"cg05-task-filter-"+k} style={input} value={f[k]} placeholder={all} onChange={e=>filter(k,e.target.value)}/><datalist id={"cg05-task-filter-"+k}>{values.map(v=><option key={v} value={v}/>)}</datalist></label>;
- const draftField=(label:string,k:keyof typeof draft,type="text")=><label style={field}>{label}<input disabled={locked} style={input} type={type} value={draft[k]} onChange={e=>change(k,e.target.value)}/></label>;
- const valid=mode==="progress"?!!progress&&(progress!=="CANCELLED"||reason.trim().length>=3)&&(progress!=="IN_PROGRESS"||percent===""&&detail?.status!=="IN_PROGRESS"||/^(?:[0-9]|[1-9][0-9])$/.test(percent)):mode==="assign"?!!draft.assigneeRef&&reason.trim().length>=3&&!optionsBusy:!!draft.projectRef&&draft.title.trim().length>=2&&!!draft.taskType.trim()&&(mode==="edit"||draft.assigneeKind==="UNASSIGNED"||!!draft.assigneeRef&&!optionsBusy);
- const tabCounts:Record<string,number|undefined>={ALL:data?.counts.total,MY:data?.counts.mine,COMPLETED:data?.counts.completed,IN_PROGRESS:data?.counts.inProgress,OVERDUE:data?.counts.overdue,UPCOMING:data?.counts.upcoming,CANCELLED:data?.counts.cancelled};
- const total=data?.counts.total??0;let cursor=0;const segments=data?.statusCounts.map(v=>{const start=cursor;cursor+=total?v.count/total*100:0;return (colors[v.label]??"#94a3b8")+" "+start+"% "+cursor+"%";})??[];
- const router=useRouter();
- useEffect(()=>{if(!initialRef)return;void loadDetail(initialRef);return()=>{detailSeq.current++;};},[initialRef]);
+  return v as T;
+}
 
- return <div className="cg05-task-page">
-  {(error||notice)&&<p role={error?"alert":"status"} style={{color:error?"#b42318":"#166534"}}>{error||notice}</p>}
-  {!initialRef&&!detail&&!detailBusy&&<><div className="cg05-task-kpis">{metrics.map(([label,key,color,mark])=><section key={key} style={panel} className="cg05-task-kpi"><span className="cg05-task-icon" style={{background:color}} aria-hidden="true">{mark}</span><div><small>{label}</small><strong>{data?.counts[key]??"—"}</strong><small>{data?(key==="total"?"Current permitted tasks":(total?Math.round(data.counts[key]/total*100):0)+"% of total tasks"):"Awaiting current source"}</small></div></section>)}</div>
-  <div className="cg05-task-grid"><div className="cg05-task-main">
-   <section style={panel}><div className="cg05-task-toolbar"><h3>Search &amp; Filters</h3><button style={secondary} onClick={()=>setShowFilters(v=>!v)} aria-expanded={showFilters}>{showFilters?"Hide Filters":"Show Filters"}</button></div>
-   {showFilters&&<form onSubmit={apply} className="cg05-task-filters">{textField("Search Task","q")}
-   <label style={field}>Project<select style={input} value={f.projectRef} onChange={e=>filter("projectRef",e.target.value)}><option value="">All Projects</option>{[...new Map([...projectChoices,...(data?.filterOptions.projects??[])].map(v=>[v.value,v])).values()].map(v=><option key={v.value} value={v.value}>{v.label}</option>)}</select></label>
-   <ClassificationSelect kind="taskType" label="Task Type" value={f.taskType} onChange={v=>filter("taskType",v)} filter existing={data?.filterOptions.types}/>{selectFilter("Priority","priority",priorities,"All Priorities")}{namedFilter("Assigned To","assignee",data?.filterOptions.assignees??[],"All Users")}{selectFilter("Status","status",statuses,"All Status")}{namedFilter("Location","location",data?.filterOptions.locations??[],"All Locations")}{textField("Start Date From","startFrom","date")}{textField("Start Date To","startTo","date")}{textField("Due Date From","from","date")}{textField("Due Date To","to","date")}
-   <div className="cg05-task-actions"><button type="button" style={secondary} onClick={()=>{const v=emptyFilters();setF(v);setApplied(v);setOffset(0);setTab("ALL");}}>Reset</button><button style={primary}>Apply Filters</button></div></form>}</section>
-   <section style={panel}><div className="cg05-task-toolbar"><div className="cg05-task-tabs" role="group" aria-label="Task status tabs">{tabs.map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} className={tab===id?"current":""} onClick={()=>chooseTab(id)}>{label}{tabCounts[id]===undefined?"":" ("+tabCounts[id]+")"}</button>)}</div><div className="cg05-task-actions">{canExport&&<button style={secondary} disabled={locked} onClick={()=>void download()}>Export</button>}{canManage&&<button style={primary} disabled={locked} onClick={()=>begin("create")}>＋ Create New Task</button>}</div></div>
-   {loading?<p role="status">Loading tasks…</p>:!data?<p>Current tasks could not be confirmed. <button style={secondary} onClick={()=>setEpoch(v=>v+1)}>Retry</button></p>:!data.items.length?<p className="cg05-reference-empty">No tasks match the current filters.</p>:<div className="cg05-task-table"><table><thead><tr>{["Task ID","Task Title","Project","Assigned To","Priority","Status","Start Date","Due Date","Progress","Actions"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{data.items.map(x=><tr key={x.ref}><td style={{color:"var(--cg-accent)"}}>{x.code}</td><td><strong>{x.title}</strong><small>{x.taskType}</small></td><td>{x.project}</td><td>{x.assignee??"Unassigned"}{x.assignee&&!x.assignmentCurrent&&<small>Assignment not current</small>}</td><td>{nice(x.priority)}</td><td><Status task={x}/></td><td>{x.startDate??"Not set"}</td><td>{x.dueDate??"Not set"}</td><td>{x.progressPercent!=null?<><small>{x.progressPercent}%</small><progress aria-label="Recorded task progress" value={x.progressPercent} max={100}/></>:<small>Not measured</small>}</td><td><div className="cg05-task-actions"><a className="cg-record-view-link" href={"/admin/tasks/"+x.ref}>View</a>{x.canManage&&<button style={secondary} disabled={locked||detailBusy} onClick={()=>void loadDetail(x.ref,true)}>Edit</button>}</div></td></tr>)}</tbody></table></div>}
-   {!!data&&<div className="cg05-task-toolbar"><button style={secondary} disabled={offset===0||locked} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><small>Page {offset/25+1}</small><button style={secondary} disabled={!data.hasMore||locked} onClick={()=>setOffset(v=>v+25)}>Next</button></div>}</section>
-   <section style={panel}><h3>Task Action History (Recent)</h3><p className="cg05-task-muted">Recorded coordinator and assignee actions. No approval case is required for this workflow.</p>{data?.recent.length?<div className="cg05-task-table"><table><thead><tr>{["Task ID","Task Title","Action","Action by","Action date & time","Remarks","View"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{data.recent.map((x,i)=><tr key={x.ref+":"+x.at+":"+i}><td>{x.code}</td><td>{x.title}</td><td>{nice(x.action)} · {nice(x.status)}</td><td>{x.actor}</td><td>{stamp(x.at)}</td><td>{x.reason||"—"}</td><td><a className="cg-record-view-link" href={"/admin/tasks/"+x.ref}>View</a></td></tr>)}</tbody></table></div>:<p>{data?"No recorded actions.":"History not confirmed."}</p>}</section>
+export function TasksWorkspace({
+  initialRef,
+  canManage,
+  canExport,
+}: {
+  initialRef?: string;
+  canManage: boolean;
+  canExport: boolean;
+}) {
+  const router = useRouter();
 
-  </div><aside className="cg05-task-aside">
-   <section style={panel}><h3>Tasks by Status</h3>{data&&!total?<p className="cg05-reference-empty">No data in this scope yet.</p>:<div className="cg05-task-status-chart"><div className="cg05-task-donut" role="img" aria-label={data?"Status distribution of "+total+" tasks":"Status distribution unavailable"} style={{background:total&&segments.length?"conic-gradient("+segments.join(",")+")":"#e5e7eb"}}><div><strong>{data?total:"—"}</strong><small>Total Tasks</small></div></div><div>{data?.statusCounts.map(x=><p key={x.label}><span style={{color:colors[x.label]}}>●</span> {nice(x.label)} · {x.count}</p>)}</div></div>}</section>
-   <section style={panel}><h3>Tasks by Priority</h3>{[...priorities].reverse().map(p=>{const n=data?.priorityCounts.find(x=>x.label===p)?.count??0;return <div key={p} className="cg05-task-priority"><div><span>{nice(p)}</span><small>{data?n+" ("+(total?Math.round(n/total*100):0)+"%)":"—"}</small></div><div className="cg05-task-track"><span style={{width:(total?n/total*100:0)+"%",background:colors[p]}}/></div></div>;})}</section>
-   <section style={panel}><div className="cg05-task-toolbar"><h3>Overdue Tasks</h3><button style={secondary} onClick={()=>chooseTab("OVERDUE")}>View All</button></div>{data?.overdueItems.length?data.overdueItems.map(x=><button key={x.ref} style={{...secondary,textAlign:"left",width:"100%",marginTop:6}} onClick={()=>router.push("/admin/tasks/"+x.ref)} disabled={locked}>{x.title} · {x.dueDate}</button>):<p>{data?"Nothing is overdue right now.":"Current overdue source unavailable."}</p>}</section>
-   <section style={panel}><h3>Quick Actions</h3><div className="cg05-task-quick">{canManage&&<button style={secondary} onClick={()=>begin("create")} disabled={locked}>＋ Create New Task</button>}<button style={secondary} onClick={()=>chooseTab("UPCOMING")}>Upcoming Tasks</button><button style={secondary} onClick={()=>chooseTab("MY")}>My Tasks</button>{canExport&&<button style={secondary} onClick={()=>void download()} disabled={locked}>Task Report</button>}</div></section>
-   <section style={panel}><h3>Approval Workflow</h3><p>Task assignment and progress are recorded by authorized staff. No separate approval is configured; completion is not approval.</p></section>
-  </aside></div></>}
-{initialRef&&!detail&&<section className="cg-record-state"><h2>Task details</h2>{error?<><p role="alert">{error}</p><button type="button" className="cg-record-view-link" onClick={()=>void loadDetail(initialRef)}>Retry</button></>:<p role="status">Loading task details…</p>}<a className="cg-record-back" href="/admin/tasks">← Back to list</a></section>}
-   {detailBusy&&<p role="status">Loading task…</p>}
-   {detail&&<section className="cg-record-page"><div className="cg-record-header"><div><small>Tasks &amp; Assignments / Details</small><h1>Task Details</h1></div><button className="cg-record-back" onClick={closeDetail} disabled={locked}>← Back to Tasks</button></div><div className="cg-record-hero"><div><small>{detail.code}</small><h2>{detail.title}</h2><div className="cg-record-badges"><span className="cg-record-badge"><Status task={detail}/></span><span className="cg-record-badge">{nice(detail.priority)} priority</span></div></div></div><div className="cg-record-grid"><section className="cg-record-card"><h3>Task information</h3><dl className="cg-record-facts">{[["Project",detail.project],["Branch",detail.branch??"Foundation-wide"],["Task type",detail.taskType],["Assigned to",detail.assignee??"Unassigned"],["Start date",detail.startDate??"Not set"],["Due date",detail.dueDate??"Not set"]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><h3>Description</h3><p style={{whiteSpace:"pre-wrap"}}>{detail.description||"No description recorded."}</p>{detail.assignmentCurrent&&!detail.canProgress&&detail.startDate&&detail.status==="ASSIGNED"&&<p>Work can be started when the planned start date and current permissions allow it.</p>}{!detail.assignmentCurrent&&detail.assignee&&<p role="alert">Current assignment is not actionable.</p>}
-   </section><section className="cg-record-card"><h3>Progress &amp; actions</h3><p className="cg-record-metric">{detail.progressPercent==null?"Not measured":detail.progressPercent+"%"}</p>{detail.progressPercent!=null&&<progress max={100} value={detail.progressPercent} aria-label="Recorded task progress"/>}<div className="cg05-task-actions">{detail.canManage&&<><button style={secondary} disabled={locked} onClick={()=>begin("edit")}>Edit Task</button><button style={secondary} disabled={locked} onClick={()=>begin("assign")}>Assign / Reassign</button>{detail.status!=="DRAFT"&&<button style={secondary} disabled={locked} onClick={()=>begin("progress","CANCELLED")}>Cancel Task</button>}</>}{detail.canProgress&&detail.status==="ASSIGNED"&&<button style={primary} disabled={locked} onClick={()=>begin("progress","IN_PROGRESS")}>Start Work</button>}{detail.canProgress&&detail.status==="IN_PROGRESS"&&<><button style={secondary} disabled={locked} onClick={()=>begin("progress","IN_PROGRESS")}>Update Progress</button><button style={primary} disabled={locked} onClick={()=>begin("progress","COMPLETED")}>Complete Task</button></>}</div>
-   </section></div><section className="cg-record-card"><h3>Assignment and progress history</h3>{detail.history.map((x,i)=><p key={x.at+":"+i}>{stamp(x.at)} · {x.actor} · {nice(x.action)} · {nice(x.status)}{x.assignee?" · "+x.assignee:""}{x.reason?" · "+x.reason:""}</p>)}<p>No visits linked in the current task workflow.</p></section></section>}
-  {mode&&<div className="cg05-task-overlay"><section ref={drawer} tabIndex={-1} role="dialog" aria-modal="true" aria-label={nice(mode)+" task"} className="cg05-task-drawer" onKeyDown={e=>{if(e.key==="Escape"&&!locked){e.preventDefault();close();}if(e.key==="Tab"){const all=Array.from(e.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])"));if(!all.length){e.preventDefault();return;}const first=all[0],last=all[all.length-1];if(e.shiftKey&&(document.activeElement===first||document.activeElement===e.currentTarget)){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}}}>
-   <div className="cg05-task-toolbar"><div><h2>{mode==="create"?"Create New Task":mode==="edit"?"Edit Task":mode==="assign"?"Assign Task":progress==="IN_PROGRESS"&&detail?.status==="IN_PROGRESS"?"Update Progress":nice(progress)}</h2><small>Assign work to a team member and track it to completion.</small></div><button style={secondary} disabled={locked} onClick={close}>Close</button></div>
-   <form onSubmit={send} className="cg05-task-form"><fieldset className="cg-task-create-grid" disabled={locked} style={{border:0,padding:0,display:"grid",gap:12,minWidth:0}}>
-   {(mode==="edit"||mode==="create")&&<>{draftField("Task Title","title")}<label style={field}>Description<textarea style={input} rows={3} maxLength={2000} value={draft.description} onChange={e=>change("description",e.target.value)}/></label></>}
-   {mode==="create"&&<label style={field}>Project<select style={input} value={draft.projectRef} onChange={e=>change("projectRef",e.target.value)} required><option value="">Choose project</option>{projectChoices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}
-   {(mode==="edit"||mode==="create")&&<><ClassificationSelect kind="taskType" label="Task Type" value={draft.taskType} onChange={v=>change("taskType",v)} required disabled={locked}/><label style={field}>Priority<select style={input} value={draft.priority} onChange={e=>change("priority",e.target.value)}>{priorities.map(x=><option key={x} value={x}>{nice(x)}</option>)}</select></label>{draftField("Location (optional; otherwise project location)","location")}{draftField("Start date (optional)","startDate","date")}{draftField("Due date (optional)","dueDate","date")}</>}
-   {(mode==="create"||mode==="assign")&&<><label style={field}>Assignee type<select style={input} value={draft.assigneeKind} onChange={e=>change("assigneeKind",e.target.value)}>{mode==="create"&&<option value="UNASSIGNED">Unassigned draft</option>}{mode==="assign"&&<option value="UNASSIGNED" disabled>Choose assignee type</option>}<option value="ACCOUNT">Foundation operator</option><option value="EMPLOYEE">Current employee</option><option value="VOLUNTEER">Approved volunteer</option></select></label>{draft.assigneeKind!=="UNASSIGNED"&&<><label style={field}>Find eligible assignee<input style={input} value={search} onChange={e=>{setSearch(e.target.value);change("assigneeRef","");}}/></label><label style={field}>Assigned to<select style={input} disabled={optionsBusy||!draft.projectRef} value={draft.assigneeRef} onChange={e=>change("assigneeRef",e.target.value)}><option value="">{optionsBusy?"Loading current assignees":"Choose assignee"}</option>{options?.assignees.filter(x=>x.kind===draft.assigneeKind).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label></>}</>}
-   {mode==="progress"&&progress==="IN_PROGRESS"&&<label style={field}>Progress (%)<input type="number" min={0} max={99} step={1} style={input} value={percent} onChange={e=>setPercent(e.target.value)}/></label>}{(mode==="assign"||mode==="progress")&&<label style={field}>{mode==="assign"||progress==="CANCELLED"?"Reason (required)":"Progress note (optional)"}<textarea style={input} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
-   </fieldset>{formError&&<p role="alert">{formError}</p>}{pending&&<p role="alert">Original outcome unknown. Retry the same request before another change.</p>}<div className="cg05-task-actions"><button type="button" disabled={locked} style={secondary} onClick={close}>Cancel</button><button disabled={busy||!pending&&!valid} style={primary}>{pending?"Retry original request":busy?"Confirming…":mode==="create"?"Create Task":"Confirm"}</button></div></form>
-  </section></div>}
- </div>;
+  const [f, setF] = useState<TaskFilterState>(emptyTaskFilters);
+  const [applied, setApplied] = useState<TaskFilterState>(emptyTaskFilters);
+  const [tab, setTab] = useState("ALL");
+  const [offset, setOffset] = useState(0);
+  const [epoch, setEpoch] = useState(0);
+  const [data, setData] = useState<CG05TaskList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [applyingFilters, setApplyingFilters] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState("");
+  const [showFilters, setShowFilters] = useState(true);
+
+  const [detail, setDetail] = useState<CG05TaskDetail | null>(null);
+  const [detailBusy, setDetailBusy] = useState(() => Boolean(initialRef));
+  const [editingRowRef, setEditingRowRef] = useState<string | null>(null);
+
+  const [mode, setMode] = useState<TaskFormMode | null>(null);
+  const [draft, setDraft] = useState<TaskDraft>(emptyTaskDraft);
+  const [options, setOptions] = useState<CG05TaskOptions | null>(null);
+  const [projectChoices, setProjectChoices] = useState<
+    CG05TaskOptions["projects"]
+  >([]);
+  const [search, setSearch] = useState("");
+  const [optionsBusy, setOptionsBusy] = useState(false);
+  const [reason, setReason] = useState("");
+  const [progress, setProgress] = useState("");
+  const [percent, setPercent] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  const [toasts, setToasts] = useState<TaskToastItem[]>([]);
+
+  const running = useRef(false);
+  const command = useRef<TaskCommand | null>(null);
+  const seq = useRef(0);
+  const detailSeq = useRef(0);
+  const consumedNavToastRef = useRef(false);
+
+  const locked = busy || pending;
+  const lockedRef = useRef(locked);
+  const detailRef = useRef(detail);
+  lockedRef.current = locked;
+  detailRef.current = detail;
+
+  const dismissToast = useCallback((id: string) => {
+    if (pendingNavToast?.item.id === id) {
+      pendingNavToast = null;
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (item: Omit<TaskToastItem, "id">, navTargetRef?: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const durationMs =
+        item.durationMs ?? (item.type === "ERROR" ? 5500 : 4000);
+      const nextToast: TaskToastItem = { ...item, id, durationMs };
+      if (navTargetRef) {
+        pendingNavToast = {
+          targetRef: navTargetRef,
+          item: { ...nextToast, skipEnter: true },
+          expiresAt: Date.now() + durationMs,
+        };
+      }
+      setToasts((prev) => [...prev.slice(-3), nextToast]);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!initialRef || consumedNavToastRef.current) return;
+    consumedNavToastRef.current = true;
+    const pendingToast = pendingNavToast;
+    pendingNavToast = null;
+    if (!pendingToast || pendingToast.targetRef !== initialRef) return;
+    const remainingMs = pendingToast.expiresAt - Date.now();
+    if (remainingMs <= 300) return;
+    setToasts((prev) => [
+      ...prev.filter((t) => t.id !== pendingToast.item.id).slice(-3),
+      { ...pendingToast.item, durationMs: remainingMs },
+    ]);
+  }, [initialRef]);
+
+  const query = useCallback(
+    () => new URLSearchParams({ ...applied, tab, offset: String(offset) }),
+    [applied, tab, offset]
+  );
+
+  useEffect(() => {
+    if (initialRef) return;
+    const n = ++seq.current;
+    setLoading(true);
+    setError("");
+    void api<CG05TaskList>("?" + query())
+      .then((v) => {
+        if (n === seq.current) setData(v);
+      })
+      .catch((e) => {
+        if (n === seq.current) {
+          setData(null);
+          setError(e instanceof Error ? e.message : "Task result unavailable.");
+        }
+      })
+      .finally(() => {
+        if (n === seq.current) {
+          setLoading(false);
+          setApplyingFilters(false);
+        }
+      });
+    return () => {
+      seq.current++;
+    };
+  }, [initialRef, query, epoch]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    let live = true;
+    void api<CG05TaskOptions>("/options")
+      .then((v) => {
+        if (live) setProjectChoices(v.projects);
+      })
+      .catch(() => {
+        if (live) setProjectChoices([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [canManage, epoch]);
+
+  useEffect(() => {
+    if (!mode || mode === "progress" || mode === "edit") return;
+    let live = true;
+    setOptions(null);
+    setOptionsBusy(true);
+    const timer = setTimeout(() => {
+      void api<CG05TaskOptions>(
+        "/options?" +
+          new URLSearchParams({ projectRef: draft.projectRef, q: search })
+      )
+        .then((v) => {
+          if (live) {
+            setOptions(v);
+            setProjectChoices(v.projects);
+          }
+        })
+        .catch((e) => {
+          if (live) {
+            setFormError(
+              e instanceof Error ? e.message : "Task options unavailable."
+            );
+          }
+        })
+        .finally(() => {
+          if (live) setOptionsBusy(false);
+        });
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [mode, draft.projectRef, search]);
+
+  const begin = useCallback(
+    (m: TaskFormMode, target = "", candidate: CG05TaskDetail | null = null) => {
+      if (lockedRef.current) return;
+      const source = candidate ?? detailRef.current;
+      setFormError("");
+      setReason("");
+      setProgress(target);
+      setPercent(
+        source?.progressPercent == null ? "" : String(source.progressPercent)
+      );
+      setSearch("");
+      setOptions(null);
+      command.current = null;
+      setDraft(
+        m === "create" || !source
+          ? emptyTaskDraft()
+          : {
+              ...emptyTaskDraft(),
+              projectRef: source.projectRef,
+              title: source.title,
+              taskType: source.taskType,
+              description: source.description,
+              location: source.taskLocation ?? "",
+              priority: source.priority,
+              startDate: source.startDate ?? "",
+              dueDate: source.dueDate ?? "",
+            }
+      );
+      setMode(m);
+    },
+    []
+  );
+
+  const loadDetail = useCallback(
+    async (ref: string, edit = false) => {
+      const n = ++detailSeq.current;
+      if (edit) {
+        setEditingRowRef(ref);
+      } else {
+        setDetail(null);
+        setDetailBusy(true);
+      }
+      setError("");
+      try {
+        const d = await api<CG05TaskDetail>("/" + ref);
+        if (!d || typeof d.ref !== "string") {
+          throw Error("Task details unavailable.");
+        }
+        if (n === detailSeq.current) {
+          if (edit) {
+            if (d.canManage) {
+              setDetail(d);
+              begin("edit", "", d);
+            } else {
+              const msg = "Task editing is not currently permitted.";
+              setError(msg);
+              pushToast({
+                type: "ERROR",
+                title: "Editing Unavailable",
+                message: msg,
+              });
+            }
+          } else {
+            setDetail(d);
+          }
+        }
+      } catch (e) {
+        if (n === detailSeq.current) {
+          const msg = e instanceof Error ? e.message : "Task unavailable.";
+          setError(msg);
+          if (edit) {
+            pushToast({
+              type: "ERROR",
+              title: "Task Unavailable",
+              message: msg,
+            });
+          }
+        }
+      } finally {
+        if (n === detailSeq.current) {
+          setDetailBusy(false);
+          setEditingRowRef(null);
+        }
+      }
+    },
+    [begin, pushToast]
+  );
+
+  useEffect(() => {
+    if (!initialRef) return;
+    void loadDetail(initialRef);
+    return () => {
+      detailSeq.current++;
+    };
+  }, [initialRef, loadDetail]);
+
+  const closeDetail = useCallback(() => {
+    if (locked) return;
+    if (initialRef) {
+      router.push("/admin/tasks");
+      return;
+    }
+    detailSeq.current++;
+    setDetail(null);
+    setDetailBusy(false);
+  }, [locked, initialRef, router]);
+
+  const closeDrawer = useCallback(() => {
+    if (!locked) {
+      setMode(null);
+      command.current = null;
+      setFormError("");
+    }
+  }, [locked]);
+
+  const filter = (k: keyof TaskFilterState, v: string) =>
+    setF((x) => ({ ...x, [k]: v }));
+
+  const chooseTab = (next: string) => {
+    if (locked) return;
+    setTab(next);
+    setOffset(0);
+  };
+
+  const apply = (e?: FormEvent) => {
+    e?.preventDefault();
+    const isSame =
+      offset === 0 &&
+      (Object.keys(f) as (keyof TaskFilterState)[]).every(
+        (k) => f[k] === applied[k]
+      );
+    setApplyingFilters(true);
+    setOffset(0);
+    setApplied({ ...f });
+    if (isSame) {
+      setEpoch((x) => x + 1);
+    }
+  };
+
+  const resetFilters = () => {
+    const v = emptyTaskFilters();
+    setF(v);
+    setApplied(v);
+    setOffset(0);
+    setTab("ALL");
+  };
+
+  const change = (k: keyof TaskDraft, v: string) =>
+    setDraft((x) => ({
+      ...x,
+      [k]: v,
+      ...(k === "projectRef" || k === "assigneeKind"
+        ? { assigneeRef: "" }
+        : {}),
+    }));
+
+  const send = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (running.current || !mode) return;
+    if (!command.current) {
+      const key = crypto.randomUUID();
+      const expectedVersion = detail?.version;
+      const { projectRef, assigneeKind, assigneeRef, ...values } = draft;
+      if (mode === "create" || mode === "edit") {
+        if (
+          !values.title.trim() ||
+          !values.taskType.trim() ||
+          !projectRef ||
+          (mode === "edit" && !detail)
+        )
+          return;
+        if (
+          mode === "create" &&
+          assigneeKind !== "UNASSIGNED" &&
+          !options?.assignees.some(
+            (a) => a.kind === assigneeKind && a.value === assigneeRef
+          )
+        )
+          return;
+        command.current = {
+          path: mode === "create" ? "/project/" + projectRef : "/" + detail?.ref,
+          method: mode === "create" ? "POST" : "PATCH",
+          body: {
+            ...values,
+            requestKey: key,
+            ...(mode === "create"
+              ? { assigneeKind, assigneeRef: assigneeRef || null }
+              : { expectedVersion }),
+          },
+        };
+      } else if (mode === "assign") {
+        if (
+          !detail ||
+          assigneeKind === "UNASSIGNED" ||
+          !options?.assignees.some(
+            (a) => a.kind === assigneeKind && a.value === assigneeRef
+          ) ||
+          reason.trim().length < 3
+        )
+          return;
+        command.current = {
+          path: "/" + detail.ref + "/assign",
+          method: "POST",
+          body: {
+            requestKey: key,
+            expectedVersion,
+            assigneeKind,
+            assigneeRef,
+            reason,
+          },
+        };
+      } else {
+        if (
+          !detail ||
+          !progress ||
+          (progress === "CANCELLED" && reason.trim().length < 3) ||
+          (progress === "IN_PROGRESS" &&
+            percent !== "" &&
+            !/^(?:[0-9]|[1-9][0-9])$/.test(percent))
+        )
+          return;
+        command.current = {
+          path: "/" + detail.ref + "/progress",
+          method: "POST",
+          body: {
+            requestKey: key,
+            expectedVersion,
+            status: progress,
+            reason,
+            ...(progress === "IN_PROGRESS" && percent !== ""
+              ? { progressPercent: Number(percent) }
+              : {}),
+          },
+        };
+      }
+    }
+
+    const cmd = command.current;
+    const currentMode = mode;
+    running.current = true;
+    setBusy(true);
+    setFormError("");
+    try {
+      const v = await api<{ ref: string; version: number }>(cmd.path, cmd);
+      command.current = null;
+      setPending(false);
+      setMode(null);
+      setError("");
+      pushToast(
+        {
+          type: "SUCCESS",
+          title:
+            currentMode === "create"
+              ? "Task Created"
+              : currentMode === "edit"
+              ? "Task Updated"
+              : currentMode === "assign"
+              ? "Task Assigned"
+              : "Task Progress Updated",
+          message: "Task action confirmed.",
+        },
+        !initialRef ? v.ref : undefined
+      );
+      setEpoch((x) => x + 1);
+      if (initialRef) void loadDetail(v.ref);
+      else router.push("/admin/tasks/" + v.ref);
+    } catch (e) {
+      const code = (e as { status?: number }).status;
+      const msg =
+        e instanceof Error ? e.message : "Task result unconfirmed.";
+      setFormError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Task Action Failed",
+        message: msg,
+      });
+      if (!code || code >= 500 || code === 408 || code === 429) {
+        setPending(true);
+      } else {
+        command.current = null;
+        setPending(false);
+        if (code === 403 || code === 409) {
+          setMode(null);
+          if (detail) void loadDetail(detail.ref);
+          setError("Task or permission changed. Review the current record.");
+          setEpoch((x) => x + 1);
+        }
+      }
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+
+  const download = async () => {
+    if (exporting || locked) return;
+    setExporting(true);
+    setError("");
+    try {
+      const p = query();
+      p.set("offset", "0");
+      const v = await api<{ csv: string; rows: number; hasMore: boolean }>(
+        "/export?" + p
+      );
+      const u = URL.createObjectURL(
+        new Blob([v.csv], { type: "text/csv;charset=utf-8" })
+      );
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = "task-report.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(u), 1000);
+      const msg = v.hasMore
+        ? "First 500 permitted records exported. Narrow filters for more."
+        : `${v.rows} permitted records exported.`;
+      pushToast({
+        type: "SUCCESS",
+        title: "Task Report Ready",
+        message: msg,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Export unavailable.";
+      setError(msg);
+      pushToast({
+        type: "ERROR",
+        title: "Export Failed",
+        message: msg,
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const valid =
+    mode === "progress"
+      ? !!progress &&
+        (progress !== "CANCELLED" || reason.trim().length >= 3) &&
+        (progress !== "IN_PROGRESS" ||
+          (percent === "" && detail?.status !== "IN_PROGRESS") ||
+          /^(?:[0-9]|[1-9][0-9])$/.test(percent))
+      : mode === "assign"
+      ? !!draft.assigneeRef && reason.trim().length >= 3 && !optionsBusy
+      : !!draft.projectRef &&
+        draft.title.trim().length >= 2 &&
+        !!draft.taskType.trim() &&
+        !(draft.startDate && draft.dueDate && draft.startDate > draft.dueDate) &&
+        (mode === "edit" ||
+          draft.assigneeKind === "UNASSIGNED" ||
+          (!!draft.assigneeRef && !optionsBusy));
+
+  return (
+    <div className="cg-tasks-root">
+      <TasksToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {error && !mode && !(initialRef && !detail) && (
+        <div className="cg-tasks-banner is-error" role="alert">
+          <div className="cg-tasks-banner-inner">
+            <span>{error}</span>
+          </div>
+          {!initialRef && !detail && (
+            <button
+              type="button"
+              className="cg-tasks-btn cg-tasks-btn-secondary cg-tasks-btn-sm"
+              onClick={() => setEpoch((v) => v + 1)}
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Dashboard View */}
+      {!initialRef && !detail && !detailBusy && (
+        <>
+          <TasksKpiGrid counts={data?.counts ?? null} loading={loading} />
+
+          <div className="cg-tasks-workspace-grid">
+            <div className="cg-tasks-main-col">
+              <TasksFilters
+                filters={f}
+                applied={applied}
+                showFilters={showFilters}
+                locked={locked}
+                loading={loading}
+                applying={applyingFilters}
+                projectChoices={projectChoices}
+                filterOptions={data?.filterOptions}
+                onToggleShow={() => setShowFilters((v) => !v)}
+                onChange={filter}
+                onApply={apply}
+                onReset={resetFilters}
+              />
+
+              <TasksTableCard
+                data={data}
+                loading={loading}
+                exporting={exporting}
+                locked={locked}
+                editingRef={editingRowRef}
+                tab={tab}
+                offset={offset}
+                canManage={canManage}
+                canExport={canExport}
+                onSelectTab={chooseTab}
+                onExport={() => void download()}
+                onCreateNew={() => begin("create")}
+                onEditTask={(ref) => void loadDetail(ref, true)}
+                onPageChange={(nextOffset) => setOffset(nextOffset)}
+                onRefresh={() => setEpoch((v) => v + 1)}
+              />
+
+              <TasksHistoryCard data={data} loading={loading} />
+            </div>
+
+            <TasksAsideColumn
+              data={data}
+              loading={loading}
+              locked={locked}
+              exporting={exporting}
+              canManage={canManage}
+              canExport={canExport}
+              onChooseTab={chooseTab}
+              onOpenCreate={() => begin("create")}
+              onExport={() => void download()}
+              onOpenTask={(ref) => router.push("/admin/tasks/" + ref)}
+            />
+          </div>
+        </>
+      )}
+
+      {/* Loading / Unavailable Task Detail View */}
+      {((initialRef && !detail) || (!initialRef && detailBusy && !detail)) &&
+        (detailBusy ? (
+          <TaskDetailSkeleton />
+        ) : (
+          <section className="cg-tasks-card cg-tasks-empty-box">
+            <h2 style={{ margin: 0, fontSize: 16 }}>Task details</h2>
+            {error ? (
+              <>
+                <p role="alert">{error}</p>
+                {initialRef && (
+                  <button
+                    type="button"
+                    className="cg-tasks-btn cg-tasks-btn-secondary cg-tasks-btn-sm"
+                    onClick={() => void loadDetail(initialRef)}
+                  >
+                    Retry
+                  </button>
+                )}
+              </>
+            ) : (
+              <p role="status">Loading task details…</p>
+            )}
+            <a
+              className="cg-tasks-btn cg-tasks-btn-secondary cg-tasks-btn-sm"
+              href="/admin/tasks"
+            >
+              ← Back to list
+            </a>
+          </section>
+        ))}
+
+      {/* Task Detail View */}
+      {detail && (
+        <TaskDetailView
+          detail={detail}
+          locked={locked}
+          onCloseDetail={closeDetail}
+          onBeginAction={(m, target) => begin(m, target)}
+        />
+      )}
+
+      {/* Create / Edit / Assign / Progress Drawer */}
+      <TaskFormDrawer
+        mode={mode}
+        detail={detail}
+        draft={draft}
+        options={options}
+        projectChoices={projectChoices}
+        optionsBusy={optionsBusy}
+        search={search}
+        progress={progress}
+        percent={percent}
+        reason={reason}
+        busy={busy}
+        pending={pending}
+        locked={locked}
+        valid={valid}
+        formError={formError}
+        onClose={closeDrawer}
+        onSubmit={send}
+        onDraftChange={change}
+        onSearchChange={setSearch}
+        onPercentChange={setPercent}
+        onReasonChange={setReason}
+        onOptionAdded={(addedLabel) =>
+          pushToast({
+            type: "SUCCESS",
+            title: "Task Type Added",
+            message: `"${addedLabel}" has been saved and selected.`,
+          })
+        }
+        onOptionError={(message) =>
+          pushToast({
+            type: "ERROR",
+            title: "Could Not Add Task Type",
+            message,
+          })
+        }
+      />
+    </div>
+  );
 }

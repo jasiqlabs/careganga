@@ -1,0 +1,1208 @@
+/* ==========================================================================
+   CAREGANGA — OPERATIONAL WORK SUMMARY
+   Strictly scoped to .cg-osum-page / .cg-osum-root.
+   Zero leakage into global shell, sidebar, header, or sibling modules.
+   ========================================================================== */
+
+.cg-osum-page {
+  --osum-accent: #5035ef;
+  --osum-accent-hover: #4127d6;
+  --osum-accent-soft: #eef2ff;
+  --osum-accent-border: #c7d2fe;
+  --osum-blue: #1e53dc;
+  --osum-surface: #ffffff;
+  --osum-canvas: #f8fafc;
+  --osum-border: #e2e8f0;
+  --osum-border-strong: #cbd5e1;
+  --osum-text: #0f172a;
+  --osum-text-body: #334155;
+  --osum-muted: #64748b;
+  --osum-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --osum-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03);
+
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  box-sizing: border-box;
+  color: var(--osum-text);
+  overflow-x: clip;
+}
+
+.cg-osum-page *,
+.cg-osum-root * {
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   1. PREMIUM PAGE HEADER & BREADCRUMB
+   ========================================================================== */
+.cg-osum-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cg-osum-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cg-osum-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--osum-muted);
+  min-width: 0;
+}
+
+.cg-osum-crumb-group {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.cg-osum-crumb-sep {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.cg-osum-breadcrumb a.cg-osum-crumb-link {
+  color: #475569;
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.cg-osum-breadcrumb a.cg-osum-crumb-link:hover {
+  color: var(--osum-blue);
+  background: #eff6ff;
+}
+
+.cg-osum-breadcrumb a.cg-osum-crumb-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(30, 83, 220, 0.22);
+}
+
+.cg-osum-crumb-current {
+  color: var(--osum-text);
+  font-weight: 700;
+}
+
+.cg-osum-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--osum-border-strong);
+  background: var(--osum-surface);
+  color: var(--osum-text-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease,
+    box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.cg-osum-back-btn:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+  color: var(--osum-text);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07);
+}
+
+.cg-osum-back-btn:active {
+  transform: scale(0.985);
+}
+
+.cg-osum-back-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(80, 53, 239, 0.22);
+  border-color: var(--osum-accent);
+}
+
+.cg-osum-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px 22px;
+  background: var(--osum-surface);
+  border: 1px solid var(--osum-border);
+  border-radius: 16px;
+  box-shadow: var(--osum-shadow-sm);
+}
+
+.cg-osum-hero-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+  border: 1px solid #c7d2fe;
+  color: var(--osum-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(80, 53, 239, 0.1);
+}
+
+.cg-osum-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cg-osum-hero-copy h1 {
+  margin: 0;
+  font-size: clamp(1.3rem, 1.15rem + 0.65vw, 1.65rem);
+  line-height: 1.22;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--osum-text);
+}
+
+.cg-osum-hero-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--osum-muted);
+  max-width: 68ch;
+}
+
+/* ==========================================================================
+   2. OPERATIONAL SUMMARY CONTAINER & TOOLBAR
+   ========================================================================== */
+.cg-osum-root.cg-osum-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--osum-surface);
+  border: 1px solid var(--osum-border);
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: var(--osum-shadow-sm);
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cg-osum-refresh-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #5035ef, #1e53dc, transparent);
+  background-size: 200% 100%;
+  animation: cgOsumShimmer 1.2s infinite ease-in-out;
+  z-index: 2;
+}
+
+.cg-osum-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.cg-osum-panel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.cg-osum-panel-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cg-osum-panel-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--osum-text);
+}
+
+.cg-osum-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #eef2ff;
+  color: #4338ca;
+  border: 1px solid #c7d2fe;
+}
+
+.cg-osum-panel-heading p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--osum-muted);
+  line-height: 1.45;
+}
+
+.cg-osum-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cg-osum-scope-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--osum-text-body);
+}
+
+.cg-osum-scope-label {
+  color: var(--osum-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cg-osum-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 158px;
+}
+
+/* Higher specificity (0, 4, 1) cleanly overrides legacy .cg-ops-dedicated rules */
+.cg-osum-root.cg-osum-panel .cg-osum-controls select.cg-osum-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 34px 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--osum-border-strong);
+  background: var(--osum-surface);
+  color: var(--osum-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls select.cg-osum-select:hover:not(:disabled) {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls select.cg-osum-select:focus-visible {
+  outline: none;
+  border-color: var(--osum-accent);
+  box-shadow: 0 0 0 3px rgba(80, 53, 239, 0.16);
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls select.cg-osum-select:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.cg-osum-select-chevron {
+  position: absolute;
+  right: 10px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.cg-osum-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn,
+.cg-osum-root.cg-osum-panel button.cg-osum-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease,
+    box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn:active:not(:disabled),
+.cg-osum-root.cg-osum-panel button.cg-osum-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn:focus-visible,
+.cg-osum-root.cg-osum-panel button.cg-osum-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(80, 53, 239, 0.22);
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn:disabled,
+.cg-osum-root.cg-osum-panel button.cg-osum-btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn-secondary,
+.cg-osum-root.cg-osum-panel button.cg-osum-btn-secondary {
+  background: var(--osum-surface);
+  border-color: var(--osum-border-strong);
+  color: var(--osum-text-body);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn-secondary:hover:not(:disabled),
+.cg-osum-root.cg-osum-panel button.cg-osum-btn-secondary:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: var(--osum-text);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn-primary,
+.cg-osum-root.cg-osum-panel button.cg-osum-btn-primary {
+  background: var(--osum-accent);
+  border-color: var(--osum-accent);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(80, 53, 239, 0.25);
+}
+
+.cg-osum-root.cg-osum-panel .cg-osum-controls button.cg-osum-btn-primary:hover:not(:disabled),
+.cg-osum-root.cg-osum-panel button.cg-osum-btn-primary:hover:not(:disabled) {
+  background: var(--osum-accent-hover);
+  border-color: var(--osum-accent-hover);
+  box-shadow: 0 4px 12px rgba(80, 53, 239, 0.26);
+}
+
+.cg-osum-root.cg-osum-panel button.cg-osum-btn-sm {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+
+/* ==========================================================================
+   3. STATUS BANNERS & SNAPSHOT METADATA BAR
+   ========================================================================== */
+.cg-osum-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font-size: 12.5px;
+  font-weight: 600;
+  align-self: flex-start;
+}
+
+.cg-osum-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.cg-osum-alert-body {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cg-osum-alert-body svg {
+  flex-shrink: 0;
+}
+
+.cg-osum-alert.is-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.cg-osum-alert.is-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.cg-osum-alert.is-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.cg-osum-snapshot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--osum-border);
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.cg-osum-snapshot-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.cg-osum-snapshot-main svg {
+  color: var(--osum-accent);
+  flex-shrink: 0;
+}
+
+.cg-osum-snapshot-main strong {
+  color: var(--osum-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   4. FOUR METRIC CARDS GRID
+   ========================================================================== */
+.cg-osum-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.cg-osum-metric-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  background: var(--osum-surface);
+  border: 1px solid var(--osum-border);
+  border-radius: 14px;
+  box-shadow: var(--osum-shadow-sm);
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.cg-osum-metric-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--card-accent, #5035ef);
+  opacity: 0.9;
+}
+
+.cg-osum-metric-card:hover {
+  box-shadow: var(--osum-shadow-md);
+  border-color: var(--osum-border-strong);
+}
+
+.cg-osum-metric-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cg-osum-metric-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cg-osum-metric-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--card-soft, #eef2ff);
+  color: var(--card-accent, #5035ef);
+  border: 1px solid var(--card-tint-border, #c7d2fe);
+}
+
+.cg-osum-metric-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--osum-text);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cg-osum-total-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--card-soft, #f8fafc);
+  border: 1px solid var(--card-tint-border, #e2e8f0);
+}
+
+.cg-osum-total-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--osum-text-body);
+  letter-spacing: 0.01em;
+}
+
+.cg-osum-total-value {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--osum-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.cg-osum-metric-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1;
+}
+
+.cg-osum-metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7.5px 4px;
+  border-bottom: 1px solid #f1f5f9;
+  border-radius: 6px;
+  transition: background-color 0.14s ease;
+}
+
+.cg-osum-metric-row:last-child {
+  border-bottom: 0;
+}
+
+.cg-osum-metric-row:hover {
+  background: #f8fafc;
+}
+
+.cg-osum-metric-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cg-osum-metric-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cg-osum-metric-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--osum-text-body);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.cg-osum-metric-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--osum-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cg-osum-metric-val.is-zero {
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   5. LINKED FINANCE BUDGET SECTION
+   ========================================================================== */
+.cg-osum-finance-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  border: 1px solid var(--osum-border);
+  box-shadow: var(--osum-shadow-sm);
+  min-width: 0;
+}
+
+.cg-osum-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cg-osum-section-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.cg-osum-section-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cg-osum-section-icon.is-finance {
+  background: #eff6ff;
+  color: #1e53dc;
+  border: 1px solid #bfdbfe;
+}
+
+.cg-osum-section-icon.is-events {
+  background: #f5f3ff;
+  color: #5035ef;
+  border: 1px solid #ddd6fe;
+}
+
+.cg-osum-section-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--osum-text);
+  line-height: 1.25;
+}
+
+.cg-osum-section-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--osum-muted);
+}
+
+.cg-osum-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.cg-osum-status-pill.is-success {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.cg-osum-status-pill.is-warning {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.cg-osum-status-pill.is-neutral {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+.cg-osum-status-pill.is-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.cg-osum-finance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
+.cg-osum-finance-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  border-radius: 11px;
+  background: var(--osum-surface);
+  border: 1px solid var(--osum-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+  min-width: 0;
+}
+
+.cg-osum-finance-tile-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--osum-muted);
+}
+
+.cg-osum-finance-tile-value {
+  font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.3rem);
+  font-weight: 800;
+  color: var(--osum-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.cg-osum-finance-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--osum-muted);
+}
+
+.cg-osum-finance-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--osum-surface);
+  border: 1px dashed var(--osum-border-strong);
+  color: var(--osum-text-body);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cg-osum-finance-empty svg {
+  color: var(--osum-muted);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   6. RECENT PERMITTED EVENTS TABLE & MOBILE CARDS
+   ========================================================================== */
+.cg-osum-events-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--osum-surface);
+  border: 1px solid var(--osum-border);
+  box-shadow: var(--osum-shadow-sm);
+  min-width: 0;
+}
+
+.cg-osum-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-osum-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px dashed var(--osum-border);
+  color: var(--osum-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cg-osum-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--osum-border);
+  border-radius: 11px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.cg-osum-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.cg-osum-table thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--osum-border);
+  white-space: nowrap;
+}
+
+.cg-osum-table tbody tr {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.14s ease;
+}
+
+.cg-osum-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.cg-osum-table tbody tr:hover {
+  background: #f8faff;
+}
+
+.cg-osum-table td {
+  padding: 11px 12px;
+  vertical-align: middle;
+  color: var(--osum-text-body);
+}
+
+.cg-osum-record-title {
+  font-weight: 600;
+  color: var(--osum-text);
+  overflow-wrap: anywhere;
+}
+
+.cg-osum-source-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.cg-osum-event-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.cg-osum-time-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--osum-muted);
+  font-size: 12px;
+}
+
+.cg-osum-mobile-events {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cg-osum-mobile-event-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--osum-border);
+  background: #ffffff;
+}
+
+.cg-osum-mobile-event-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-osum-mobile-event-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--osum-muted);
+}
+
+.cg-osum-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--osum-muted);
+}
+
+.cg-osum-footnote svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #94a3b8;
+}
+
+/* ==========================================================================
+   7. SKELETON SHIMMER & SPINNERS
+   ========================================================================== */
+.cg-osum-skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: cgOsumShimmer 1.45s infinite ease-in-out;
+  border-radius: 7px;
+}
+
+@keyframes cgOsumShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.cg-osum-spin {
+  animation: cgOsumSpin 0.78s linear infinite;
+}
+
+@keyframes cgOsumSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cg-osum-skel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cg-osum-skel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.cg-osum-skel-row:last-child {
+  border-bottom: 0;
+}
+
+/* ==========================================================================
+   8. RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+
+/* Laptop / Tablet Landscape & Portrait (640px – 1199px) */
+@media (max-width: 1199px) {
+  .cg-osum-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Tablet Portrait & Mobile (<= 767px) */
+@media (max-width: 767px) {
+  .cg-osum-hero {
+    padding: 15px 16px;
+    gap: 12px;
+  }
+
+  .cg-osum-hero-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .cg-osum-root.cg-osum-panel {
+    padding: 16px;
+    gap: 15px;
+    border-radius: 14px;
+  }
+
+  .cg-osum-controls {
+    width: 100%;
+  }
+
+  .cg-osum-scope-field {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .cg-osum-select-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cg-osum-btn-group {
+    width: 100%;
+  }
+
+  .cg-osum-root.cg-osum-panel .cg-osum-controls .cg-osum-btn-group button.cg-osum-btn {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+
+  .cg-osum-finance-card,
+  .cg-osum-events-card {
+    padding: 15px;
+  }
+
+  .cg-osum-desktop-table {
+    display: none;
+  }
+
+  .cg-osum-mobile-events {
+    display: flex;
+  }
+}
+
+/* Mobile & Small Mobile (<= 639px, down to 320px) */
+@media (max-width: 639px) {
+  .cg-osum-metrics-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .cg-osum-back-btn {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .cg-osum-metric-card {
+    padding: 16px;
+  }
+}
+
+/* Very Small Mobile (<= 380px) */
+@media (max-width: 380px) {
+  .cg-osum-hero {
+    align-items: flex-start;
+  }
+
+  .cg-osum-btn-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cg-osum-root.cg-osum-panel .cg-osum-controls .cg-osum-btn-group button.cg-osum-btn {
+    width: 100%;
+  }
+}
+
+/* Reduced-Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .cg-osum-skeleton,
+  .cg-osum-refresh-bar,
+  .cg-osum-spin {
+    animation: none !important;
+  }
+
+  .cg-osum-page *,
+  .cg-osum-root * {
+    transition: none !important;
+  }
+}

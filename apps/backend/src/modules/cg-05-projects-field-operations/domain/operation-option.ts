@@ -10,6 +10,7 @@ export const operationOptionKinds={
  beneficiaryCategory:{view:"beneficiaries.view",manage:"beneficiaries.manage",max:60},
  guardianOccupation:{view:"beneficiaries.view",manage:"beneficiaries.manage",max:160},
  incomeGroup:{view:"beneficiaries.view",manage:"beneficiaries.manage",max:80},
+ assistanceType:{view:"beneficiaries.view",manage:"beneficiaries.manage",max:80},
 } as const;
 export type OperationOptionKind=keyof typeof operationOptionKinds;
 export function optionKind(raw:string):OperationOptionKind{
